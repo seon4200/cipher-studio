@@ -1,7 +1,7 @@
 import type { BuildScene, StockCandidateDecision } from '../../shared/build-plan';
 
 export interface SearchCandidate {
-  id: string; provider: string; url: string; width: number; height: number; duration?: number;
+  id: string; provider: string; url: string; previewUrl?: string; width: number; height: number; duration?: number;
   pageUrl?: string; title?: string; tags?: string[]; type?: string;
   views?: number; downloads?: number; likes?: number; query: string; responseRank: number;
 }

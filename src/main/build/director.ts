@@ -16,6 +16,10 @@ export function createSceneDirector(director: Director) {
       scenes: Object.freeze(scenes.map(scene => Object.freeze({
         id: scene.id, phraseIndex: scene.phraseIndex, text: scene.text,
         category: scene.category, startFrame: scene.startFrame, frames: scene.frames,
+        contextBefore: Object.freeze(input.segments.slice(Math.max(0, scene.phraseIndex - 2), scene.phraseIndex)
+          .map(segment => segment.text)),
+        contextAfter: Object.freeze(input.segments.slice(scene.phraseIndex + 1, scene.phraseIndex + 3)
+          .map(segment => segment.text)),
       }))),
     });
     const proposal = await director.propose(request, signal, onMetadata);

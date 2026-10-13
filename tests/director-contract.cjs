@@ -31,8 +31,9 @@ const spec = () => ({ scriptText: 'El mar. La orilla.', projectPath: '/private/p
   weights: [40, 60, 0], aspectRatio: '9:16', originalAudio: false,
   segments: [{ start: 0, end: 3, text: 'El mar.' }, { start: 3, end: 5, text: 'La orilla.' }] });
 const signal = () => new AbortController().signal;
+const visualProposal = { idea: 'Superar un obstáculo', visibleTarget: 'persona practicando', relation: 'metaphorical', rationale: 'La práctica ilustra esfuerzo sin afirmar que ocurrió al hablante.', essentialElements: ['persona practicando'], optionalDetails: [] };
 const proposal = () => ({ scenes: scenes().map(s => ({ id: s.id, visualIntent: 'Oleaje en la costa',
-  searchQueries: ['ocean waves', 'coastal surf'], keyword: 'ocean waves', sourceStart: 1 })) });
+  visualProposal, searchQueries: ['ocean waves', 'coastal surf'], keyword: 'ocean waves', sourceStart: 1 })) });
 const reply = (items, metadata = {}) => new Response(JSON.stringify({ id: metadata.responseId,
   model: metadata.model, choices: [{ message: {
   content: JSON.stringify({ scenes: items }),
@@ -61,18 +62,18 @@ test('the legacy adapter preserves the request and restores Cipher scene order',
     assert.equal(body.temperature, 0.2);
     assert.deepEqual(body.response_format, { type: 'json_object' });
     assert.deepEqual(JSON.parse(body.messages[1].content), { script: spec().scriptText, scenes: [
-      { id: 'plan-s1', text: 'El mar.', category: 'stock', start: 0, duration: 3 },
-      { id: 'plan-s2', text: 'La orilla.', category: 'original', start: 3, duration: 2 },
+      { id: 'plan-s1', text: 'El mar.', contextBefore: [], contextAfter: ['La orilla.'], category: 'stock', start: 0, duration: 3 },
+      { id: 'plan-s2', text: 'La orilla.', contextBefore: ['El mar.'], contextAfter: [], category: 'original', start: 3, duration: 2 },
     ] });
     assert.ok(!init.body.includes('/private/'));
-    return reply([{ id: 'plan-s2', visualIntent: 'La orilla', searchQueries: [' beach ', 'shoreline'], timestamp: 4 },
-      { id: 'plan-s1', visualIntent: 'El mar', searchQueries: [' ocean ', 'coast'], timestamp: 0 }],
+    return reply([{ id: 'plan-s2', visualIntent: 'La orilla', visualProposal, searchQueries: [' beach ', 'shoreline'], timestamp: 4 },
+      { id: 'plan-s1', visualIntent: 'El mar', visualProposal, searchQueries: [' ocean ', 'coast'], timestamp: 0 }],
     { responseId: 'chatcmpl-test-1', model: 'deepseek-chat', requestId: 'req-deepseek-test-1' });
   });
   const metadata = {};
   assert.deepEqual(await directScenes(scenes(), spec(), signal(), value => Object.assign(metadata, value)), [
-    { id: 'plan-s1', visualIntent: 'El mar', searchQueries: ['ocean', 'coast'], keyword: 'ocean', sourceStart: 0 },
-    { id: 'plan-s2', visualIntent: 'La orilla', searchQueries: ['beach', 'shoreline'], keyword: 'beach', sourceStart: 4 },
+    { id: 'plan-s1', visualIntent: 'El mar', visualProposal, searchQueries: ['ocean', 'coast'], keyword: 'ocean', sourceStart: 0 },
+    { id: 'plan-s2', visualIntent: 'La orilla', visualProposal, searchQueries: ['beach', 'shoreline'], keyword: 'beach', sourceStart: 4 },
   ]);
   assert.deepEqual(metadata, { providerRequestId: 'req-deepseek-test-1',
     actualModelId: 'deepseek-chat', providerResponseId: 'chatcmpl-test-1' });
@@ -85,6 +86,7 @@ test('all adapters receive an immutable editorial snapshot and cannot overwrite 
     assert.deepEqual(Object.keys(request).sort(), ['fps', 'scenes', 'schemaVersion', 'scriptText']);
     assert.equal(request.fps, 30);
     assert.equal(request.scenes[1].phraseIndex, 1);
+    assert.deepEqual(request.scenes[0].contextAfter, ['La orilla.']);
     assert.throws(() => { request.scenes[0].frames = 999; }, TypeError);
     assert.throws(() => { request.scenes.push({}); }, TypeError);
     const result = proposal();
@@ -117,7 +119,7 @@ test('malformed or partial proposals are rejected as a whole with a typed error'
 
 test('legacy malformed JSON and null scene entries use the same validation failure', async t => {
   const responses = [new Response('not JSON'), new Response(JSON.stringify({ choices: [] })),
-    reply([null, { id: 'plan-s2', visualIntent: 'La orilla', searchQueries: ['beach'], timestamp: 0 }])];
+    reply([null, { id: 'plan-s2', visualIntent: 'La orilla', visualProposal, searchQueries: ['beach'], timestamp: 0 }])];
   fakeNetwork(t, async () => responses.shift());
   for (let i = 0; i < 3; i++)
     await assert.rejects(directScenes(scenes(), spec(), signal()), e => e.code === 'PLAN_RESPONSE');
@@ -166,7 +168,7 @@ test('the extracted transport retains its bounded retry on server failure', asyn
     calls++;
     return calls === 1 ? new Response('', { status: 500 }) :
       reply(scenes().map(s => ({ id: s.id, visualIntent: 'Oleaje en la costa',
-        searchQueries: ['ocean waves', 'coastal surf'], timestamp: 1 })));
+        visualProposal, searchQueries: ['ocean waves', 'coastal surf'], timestamp: 1 })));
   });
   assert.deepEqual(await directScenes(scenes(), spec(), signal()), proposal().scenes);
   assert.equal(calls, 2);

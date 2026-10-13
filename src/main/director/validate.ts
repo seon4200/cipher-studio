@@ -1,4 +1,4 @@
-import type { DirectorDecision, DirectorInput } from '../../shared/director';
+import type { DirectorDecision, DirectorInput, VisualProposal } from '../../shared/director';
 import { BuildFailure } from '../build/media';
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -26,8 +26,27 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
         (item.keyword !== undefined && keyword !== queries[0]) ||
         typeof item.sourceStart !== 'number' || !Number.isFinite(item.sourceStart) || item.sourceStart < 0)
       throw new BuildFailure('PLAN_RESPONSE', 'El director devolvió una búsqueda o intervalo inválido.', true);
+    const rawVisual = record(item.visualProposal) ? item.visualProposal : null;
+    const stringList = (value: unknown, minimum: number, maximum: number): string[] | null => {
+      if (!Array.isArray(value) || value.length < minimum || value.length > maximum ||
+          value.some(text => typeof text !== 'string' || !text.trim() || text.trim().length > 140)) return null;
+      return value.map(text => (text as string).trim());
+    };
+    const essentialElements = rawVisual ? stringList(rawVisual.essentialElements, 1, 3) : null;
+    const optionalDetails = rawVisual ? stringList(rawVisual.optionalDetails, 0, 4) : null;
+    const visualProposal = rawVisual && typeof rawVisual.idea === 'string' &&
+      typeof rawVisual.visibleTarget === 'string' && (rawVisual.relation === 'literal' || rawVisual.relation === 'metaphorical') &&
+      typeof rawVisual.rationale === 'string' && essentialElements && optionalDetails ? {
+        idea: rawVisual.idea.trim(), visibleTarget: rawVisual.visibleTarget.trim(),
+        relation: rawVisual.relation as VisualProposal['relation'], rationale: rawVisual.rationale.trim(),
+        essentialElements, optionalDetails,
+      } : null;
+    if (!visualProposal || !visualProposal.idea || visualProposal.idea.length > 240 ||
+        !visualProposal.visibleTarget || visualProposal.visibleTarget.length > 180 ||
+        !visualProposal.rationale || visualProposal.rationale.length > 240)
+      throw new BuildFailure('PLAN_RESPONSE', 'Falta una propuesta visual válida con elementos esenciales y detalles opcionales.', true);
     // Whitelist fields: provider-supplied timing, category, paths, etc. cannot alter the plan.
-    decisions.set(item.id, { id: item.id, visualIntent, searchQueries: queries,
+    decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
       keyword: queries[0], sourceStart: item.sourceStart });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);

@@ -85,9 +85,12 @@ function fixture(t, options = {}) {
           controller.enqueue(encoder.encode('data: {"type":"response.output_text.delta","delta":"{\\"scenes\\":["}\n\n'));
         } }), { headers: { 'Content-Type': 'text/event-stream', 'x-request-id': 'req-fixture-42' } });
       }
-      const proposal = state.inference === 'invalid-json' ? '{invalid-json'
+      const visualInput = request.instructions?.includes('evaluador visual editorial');
+      const proposal = state.inference === 'invalid-json' ? '{invalid-json' : visualInput
+        ? JSON.stringify({ planId: 'plan-test', planRevision: 4, sceneId: 'scene-one', decision: 'choose',
+            candidateId: 'pixabay:123', intervalId: 'window-mid', cropId: 'center', reason: 'La persona aparece en los tres tiempos y el encuadre la conserva.' })
         : JSON.stringify({ scenes: [{ id: 'scene-one', visualIntent: 'Superficie lunar',
-          searchQueries: ['moon surface'], sourceStart: 1 }] });
+          visualProposal: { idea: 'Noche iluminada', visibleTarget: 'luna en el cielo', relation: 'literal', rationale: 'La frase nombra la luna.', essentialElements: ['luna visible'], optionalDetails: [] }, searchQueries: ['moon surface'], sourceStart: 1 }] });
       const events = state.inference === 'partial'
         ? [{ type: 'response.incomplete', response: { id: 'resp-partial-1', model: 'test-model-one' } }]
         : [{ type: 'response.output_text.delta', delta: proposal },
@@ -129,7 +132,7 @@ function fixture(t, options = {}) {
 
 async function connected(f) { return f.runtime.signIn(); }
 const sampleInput = Object.freeze({ schemaVersion: 1, scriptText: 'La luna ilumina la noche.', fps: 30,
-  scenes: Object.freeze([{ id: 'scene-one', phraseIndex: 0, text: 'La luna.', category: 'stock', startFrame: 0, frames: 90 }]) });
+  scenes: Object.freeze([{ id: 'scene-one', phraseIndex: 0, text: 'La luna.', category: 'stock', startFrame: 0, frames: 90, contextBefore: [], contextAfter: [] }]) });
 
 test('legacy projects keep DeepSeek defaults and preserve stale model IDs for explicit replacement', () => {
   assert.deepEqual(normalizeDirectorPreference(undefined, undefined), { providerId: 'deepseek', modelId: 'deepseek-chat' });
@@ -186,6 +189,63 @@ test('catalog errors distinguish expired session, account/model permission, limi
   }
 });
 
+test('SIWC visual evaluation sends bounded labeled images and accepts only supplied plan/candidate/window/crop IDs', async t => {
+  const f = fixture(t); await connected(f);
+  const dataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD';
+  const input = { planId: 'plan-test', planRevision: 4, sceneId: 'scene-one',
+    scriptText: 'Una frase anterior. Sigue practicando. Una frase posterior.', sceneText: 'Sigue practicando.',
+    contextBefore: ['Una frase anterior.'], contextAfter: ['Una frase posterior.'],
+    visualIntent: 'El esfuerzo repetido representa la idea de persistir.', searchQuery: 'person practicing a skill', sampleLayout: 'single-crop',
+    proposal: { idea: 'Esfuerzo repetido', visibleTarget: 'persona practicando', relation: 'metaphorical',
+      rationale: 'La práctica ilustra insistencia sin afirmarla como hecho.', essentialElements: ['persona practicando'], optionalDetails: [] },
+    outputFormat: { aspectRatio: '9:16', width: 1080, height: 1920 }, clipDurationSeconds: 2.5,
+    candidates: [{ id: 'pixabay:123', title: 'Training', tags: ['training'], width: 1920, height: 1080,
+      durationSeconds: 10, intervals: [{ id: 'window-mid', startSeconds: 3, durationSeconds: 2.5 }],
+      crops: [{ id: 'center', label: 'Centro' }] }],
+    samples: [{ id: 'sample-1', candidateId: 'pixabay:123', intervalId: 'window-mid',
+      cropId: 'center', timeSeconds: 3.5, dataUrl }, { id: 'sample-2', candidateId: 'pixabay:123', intervalId: 'window-mid',
+      cropId: 'center', timeSeconds: 5, dataUrl }] };
+  const result = await f.runtime.reviewStockVisual('oaiapp_test_registration', 'test-model-one', input,
+    new AbortController().signal);
+  assert.deepEqual({ decision: result.decision, candidateId: result.candidateId,
+    intervalId: result.intervalId, cropId: result.cropId, planId: result.planId,
+    planRevision: result.planRevision, actualModelId: result.actualModelId },
+  { decision: 'choose', candidateId: 'pixabay:123', intervalId: 'window-mid', cropId: 'center',
+    planId: 'plan-test', planRevision: 4, actualModelId: 'test-model-one' });
+  const request = f.state.lastRequest;
+  assert.equal(request.model, 'test-model-one'); assert.equal(request.store, false); assert.equal(request.stream, true);
+  const visualRequest = JSON.parse(request.input[0].content[0].text);
+  assert.equal(visualRequest.scriptText, input.scriptText); assert.equal(visualRequest.sceneText, input.sceneText);
+  assert.equal(visualRequest.visualIntent, input.visualIntent); assert.equal(visualRequest.searchQuery, input.searchQuery);
+  assert.equal(visualRequest.sampleLayout, 'single-crop');
+  assert.deepEqual(visualRequest.contextBefore, input.contextBefore); assert.deepEqual(visualRequest.contextAfter, input.contextAfter);
+  assert.equal(request.input[0].content.at(-1).type, 'input_image');
+  assert.equal(request.input[0].content.some(item => item.type === 'input_image' && item.detail === 'low' && item.image_url === dataUrl), true);
+  assert.ok(request.instructions.includes('Solo has visto fotogramas'));
+  assert.ok(request.instructions.includes('Los essentialElements señalan lo necesario'));
+  assert.ok(request.instructions.includes('metáfora fácil de entender'));
+  const content = request.input[0].content;
+  const imageLabels = content.filter((item, index) => item.type === 'input_text' && content[index + 1]?.type === 'input_image');
+  assert.equal(imageLabels.length, 2);
+  assert.ok(imageLabels.every(item => item.text.includes('encuadre exacto center') && item.text.includes('únicamente este recorte')));
+});
+
+test('SIWC refuses a crop without two distinct labeled sample times before making an inference', async t => {
+  const f = fixture(t); await connected(f);
+  const dataUrl = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQABAAD/2wBD';
+  const input = { planId: 'plan-test', planRevision: 4, sceneId: 'scene-one', scriptText: 'Persistir.', sceneText: 'Persistir.',
+    contextBefore: [], contextAfter: [], visualIntent: 'Seguir practicando.', searchQuery: 'person practicing',
+    proposal: { idea: 'Esfuerzo', visibleTarget: 'persona practicando', relation: 'metaphorical', rationale: 'Representa persistir.',
+      essentialElements: ['persona practicando'], optionalDetails: [] }, outputFormat: { aspectRatio: '9:16', width: 1080, height: 1920 },
+    clipDurationSeconds: 2.5, sampleLayout: 'single-crop',
+    candidates: [{ id: 'pixabay:123', width: 1920, height: 1080, durationSeconds: 8,
+      intervals: [{ id: 'window-1', startSeconds: 1, durationSeconds: 2.5 }], crops: [{ id: 'left', label: 'Izquierda' }] }],
+    samples: [{ id: 'only-one-time', candidateId: 'pixabay:123', intervalId: 'window-1', cropId: 'left', timeSeconds: 1.5, dataUrl }] };
+  await assert.rejects(f.runtime.reviewStockVisual('oaiapp_test_registration', 'test-model-one', input, new AbortController().signal),
+    error => error instanceof SiwcError && /dos tiempos/.test(error.message));
+  assert.equal(f.state.inferenceCount, 0, 'invalid crop evidence must be rejected before SIWC inference');
+});
+
 test('model catalog uses the account slugs and inference accepts only a completed JSON proposal', async t => {
   const f = fixture(t);
   await connected(f);
@@ -193,10 +253,12 @@ test('model catalog uses the account slugs and inference accepts only a complete
   assert.deepEqual(models, [{ slug: 'test-model-one', displayName: 'Test Model One' }]);
   const proposal = await f.runtime.propose('oaiapp_test_registration', models[0].slug, sampleInput, new AbortController().signal);
   assert.deepEqual(proposal, { scenes: [{ id: 'scene-one', visualIntent: 'Superficie lunar',
-    searchQueries: ['moon surface'], sourceStart: 1 }] });
-  assert.equal(f.state.lastRequest.input[1].content.includes('C:\\private'), false);
-  assert.deepEqual(f.state.lastRequest.input[1].content && JSON.parse(f.state.lastRequest.input[1].content).scenes,
-    [{ id: 'scene-one', text: 'La luna.', category: 'stock', startFrame: 0, frames: 90 }]);
+    visualProposal: { idea: 'Noche iluminada', visibleTarget: 'luna en el cielo', relation: 'literal', rationale: 'La frase nombra la luna.', essentialElements: ['luna visible'], optionalDetails: [] }, searchQueries: ['moon surface'], sourceStart: 1 }] });
+  assert.equal(f.state.lastRequest.input[0].role, 'user');
+  assert.ok(f.state.lastRequest.instructions.includes('metáfora'));
+  assert.equal(f.state.lastRequest.input[0].content.includes('C:\\private'), false);
+  assert.deepEqual(JSON.parse(f.state.lastRequest.input[0].content).scenes,
+    [{ id: 'scene-one', text: 'La luna.', contextBefore: [], contextAfter: [], category: 'stock', startFrame: 0, frames: 90 }]);
   const after = await f.runtime.getState();
   assert.deepEqual(after.lastInference, { provider: 'chatgpt', model: 'test-model-one',
     completedAt: after.lastInference.completedAt, durationMs: after.lastInference.durationMs, status: 'completed',
@@ -259,7 +321,7 @@ test('malformed JSON and an uncancellable late response are discarded and record
   controller.abort(new Error('late-response-cancel'));
   assert.equal(late.state.requestSignal.aborted, true);
   const proposal = JSON.stringify({ scenes: [{ id: 'scene-one', visualIntent: 'Una idea tardía',
-    searchQueries: ['late response'], sourceStart: 0 }] });
+    visualProposal: { idea: 'Una idea tardía', visibleTarget: 'persona anotando una idea', relation: 'metaphorical', rationale: 'Una nota visible representa una idea que llega después.', essentialElements: ['persona escribiendo una nota'], optionalDetails: [] }, searchQueries: ['late response'], sourceStart: 0 }] });
   const events = [
     { type: 'response.output_text.delta', delta: proposal },
     { type: 'response.completed', response: { id: 'resp-too-late', model: 'test-model-one',

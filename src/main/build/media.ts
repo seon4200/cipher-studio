@@ -77,7 +77,7 @@ export async function validateMedia(file: string, frames: number, signal?: Abort
 }
 
 export async function cutMedia(source: string, output: string, requestedStart: number, frames: number,
-  aspectRatio: string, signal?: AbortSignal, outputWidth?: number, minimumFrames = 1) {
+  aspectRatio: string, signal?: AbortSignal, outputWidth?: number, minimumFrames = 1, cropChoice = 'center') {
   const meta = await probe(source, signal);
   const duration = frames / BUILD_FPS;
   if (!Number.isInteger(frames) || frames < minimumFrames || frames > 90 ||
@@ -88,17 +88,33 @@ export async function cutMedia(source: string, output: string, requestedStart: n
   const square = aspectRatio === '1:1' || aspectRatio === 'square';
   const width = outputWidth || (vertical || square ? 1080 : 1920);
   const height = Math.round((square ? width : vertical ? width * 16 / 9 : width * 9 / 16) / 2) * 2;
+  const targetRatio = width / height;
+  const sourceRatio = meta.width / meta.height;
+  const fits = Math.abs(sourceRatio - targetRatio) / targetRatio < 0.01;
+  const allowedCrops = fits ? ['fit', 'center'] : sourceRatio > targetRatio ? ['left', 'center', 'right'] : ['top', 'center', 'bottom'];
+  if (!allowedCrops.includes(cropChoice))
+    throw new BuildFailure('CROP_INVALID', 'El encuadre seleccionado no es válido para el formato de salida.');
+  const cropFilter = cropFrameFilter(width, height, cropChoice);
   await fs.mkdir(path.dirname(output), { recursive: true });
   const partial = `${output}.${randomUUID()}.part.mp4`;
   try {
     await command('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-ss', String(sourceStart), '-i', source,
       '-map', '0:v:0', '-an', '-vf',
-      `fps=${BUILD_FPS},scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},setsar=1`,
+      `fps=${BUILD_FPS},${cropFilter}`,
       '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', partial], signal);
     const verified = await validateMedia(partial, frames, signal, undefined, minimumFrames);
     signal?.throwIfAborted();
     await fs.rename(partial, output);
-    return { ...verified, sourceStart };
+    return { ...verified, sourceStart, cropId: cropChoice };
   } finally { await fs.rm(partial, { force: true }); }
+}
+
+/** Shared FFmpeg crop transform for model samples, playback previews and final clips. */
+export function cropFrameFilter(width: number, height: number, cropChoice: string) {
+  const x = cropChoice === 'left' ? '0' : cropChoice === 'right' ? 'in_w-out_w' : '(in_w-out_w)/2';
+  const y = cropChoice === 'top' ? '0' : cropChoice === 'bottom' ? 'in_h-out_h' : '(in_h-out_h)/2';
+  return cropChoice === 'fit'
+    ? 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease,pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2,setsar=1'
+    : 'scale=' + width + ':' + height + ':force_original_aspect_ratio=increase,crop=' + width + ':' + height + ':' + x + ':' + y + ',setsar=1';
 }

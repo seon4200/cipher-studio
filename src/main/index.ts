@@ -13,7 +13,8 @@ import { deepseekDirector } from './director/deepseek'
 import { chatGPTDirector } from './director/chatgpt'
 import { SiwcError, SiwcRuntime } from './siwc/runtime'
 import { DEFAULT_DIRECTOR_MODEL } from '../shared/director-provider'
-import { atomicJson, readJson, projectBusy, claimProject } from './build/storage'
+import { atomicJson, readJson, projectBusy, claimProject, loadPlan, savePlan } from './build/storage'
+import { stockSearchReformulationError } from '../shared/build-plan'
 import { ProjectLocationStore } from './project-location'
 import { cutMedia, probe } from './build/media'
 import { randomUUID } from 'crypto'
@@ -2033,10 +2034,14 @@ function construirAjustes(a: AjustesVideo | undefined, W: number, H: number): st
 }
 
 // IPC handle for exporting video (single clip or concatenating multiple clips) with aspect ratio crop
-ipcMain.handle('export-video', async (event, { clips, aspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath }) => {
+ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath }) => {
   try {
     if (projectPath) requireBuildProject(projectPath);
-    if (activeProjectPath) await buildRunner.validateExport(activeProjectPath, clips);
+    let aspectRatio = requestedAspectRatio;
+    if (activeProjectPath) {
+      const planFormat = await buildRunner.validateExport(activeProjectPath, clips);
+      if (planFormat) aspectRatio = planFormat.aspectRatio;
+    }
     // Mapeo de nombres internos de transiciones a nombres de FFmpeg xfade.
     // Los 38 nombres internos apuntan a 38 destinos DISTINTOS. Antes colapsaban en 21
     // (circleopen salia 5 veces, pixelize 4), asi que un video con las 38 asignadas
@@ -2647,6 +2652,114 @@ ipcMain.handle('cancel-build', async (_event, { projectPath }) => {
   try { requireBuildProject(projectPath); buildRunner.cancel(projectPath); return { success: true }; }
   catch (e: any) { return { success: false, error: e.message }; }
 });
+
+function resolveStockEvidencePath(projectPath: string, relativePath: string, prefix: string, suffix: string) {
+  const normalized = relativePath.replace(/\\/g, '/');
+  if (!normalized.startsWith(prefix) || !normalized.endsWith(suffix) ||
+      normalized.split('/').some(part => !part || part === '.' || part === '..'))
+    throw new Error('La ruta de evidencia visual no es válida.');
+  const root = path.resolve(projectPath), file = path.resolve(root, ...normalized.split('/'));
+  const relative = path.relative(root, file);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative))
+    throw new Error('La ruta de evidencia sale del proyecto activo.');
+  return file;
+}
+
+ipcMain.handle('get-stock-review-preview', async (event, params) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    const plan = await loadPlan(params.projectPath);
+    if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
+      throw new Error('El plan cambió. Actualiza la lista de revisión.');
+    const scene = plan.scenes.find(item => item.id === params.sceneId);
+    const sample = scene?.stockVisualReview?.samples.find(item => item.id === params.sampleId);
+    if (!sample) throw new Error('La muestra ya no pertenece a la escena actual.');
+    const file = resolveStockEvidencePath(params.projectPath, sample.relativePath, 'build/stock-previews/', '.jpg');
+    const bytes = await fs.promises.readFile(file);
+    if (bytes.length !== sample.bytes || createHash('sha256').update(bytes).digest('hex') !== sample.sha256)
+      throw new Error('La vista previa cambió o está dañada.');
+    return { success: true, dataUrl: 'data:image/jpeg;base64,' + bytes.toString('base64') };
+  } catch (error: any) { return { success: false, error: error.message }; }
+});
+
+ipcMain.handle('get-stock-review-playback-preview', async (event, params) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    const plan = await loadPlan(params.projectPath);
+    if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
+      throw new Error('El plan cambió. Actualiza la lista de revisión.');
+    const scene = plan.scenes.find(item => item.id === params.sceneId);
+    const playback = scene?.stockVisualReview?.playbackPreview;
+    if (!playback) throw new Error('Este plan todavía no tiene una previsualización reproducible del fragmento.');
+    const file = resolveStockEvidencePath(params.projectPath, playback.relativePath, 'build/stock-previews/', '.mp4');
+    const bytes = await fs.promises.readFile(file);
+    if (bytes.length !== playback.bytes || bytes.length > 12 * 1024 * 1024 ||
+        createHash('sha256').update(bytes).digest('hex') !== playback.sha256)
+      throw new Error('La previsualización de reproducción cambió o está dañada.');
+    return { success: true, dataUrl: 'data:video/mp4;base64,' + bytes.toString('base64') };
+  } catch (error: any) { return { success: false, error: error.message }; }
+});
+
+ipcMain.handle('resolve-stock-review', async (event, params) => {
+  let release: (() => Promise<void>) | undefined;
+  try {
+    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    release = await claimProject(params.projectPath);
+    const plan = await loadPlan(params.projectPath);
+    if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
+      throw new Error('El plan cambió. Vuelve a revisar los candidatos del plan activo.');
+    const scene = plan.scenes.find(item => item.id === params.sceneId);
+    const review = scene?.stockVisualReview;
+    const candidate = review?.candidates.find(item => item.id === params.candidateId);
+    const interval = candidate?.intervals.find(item => item.id === params.intervalId);
+    const crop = candidate?.cropOptions.find(item => item.id === params.cropId);
+    if (!scene || scene.category !== 'stock' || !review || review.status !== 'pending' || !candidate || !interval || !crop)
+      throw new Error('El candidato, intervalo o encuadre no está disponible en esta revisión.');
+    const sourceRelativePath = candidate.sourceRelativePath || candidate.previewRelativePath;
+    const source = resolveStockEvidencePath(params.projectPath, sourceRelativePath,
+      sourceRelativePath.startsWith('build/stock-cache/') ? 'build/stock-cache/' : 'build/stock-preview-cache/', '.mp4');
+    const fileBytes = await fs.promises.readFile(source);
+    const expectedSourceHash = candidate.sourceSha256 || candidate.previewSha256;
+    if (createHash('sha256').update(fileBytes).digest('hex') !== expectedSourceHash)
+      throw new Error('El archivo fuente de la vista previa cambió. Reformula la búsqueda antes de aprobar.');
+    review.status = 'approved'; review.method = 'manual'; review.decision = 'choose';
+    review.chosenCandidateId = candidate.id; review.chosenIntervalId = interval.id; review.chosenCropId = crop.id;
+    review.reason = 'Aprobado manualmente tras revisar las muestras; el vídeo completo debe comprobarse al reproducir el montaje.';
+    review.endedAt = new Date().toISOString();
+    scene.stockReviewStatus = undefined; scene.status = 'pending'; delete scene.error;
+    await savePlan(plan);
+    return { success: true, summary: await buildRunner.inspect(params.projectPath) };
+  } catch (error: any) { return { success: false, error: error.message }; }
+  finally { await release?.(); }
+});
+
+ipcMain.handle('reformulate-stock-search', async (event, params) => {
+  let release: (() => Promise<void>) | undefined;
+  try {
+    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    release = await claimProject(params.projectPath);
+    const plan = await loadPlan(params.projectPath);
+    if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
+      throw new Error('El plan cambió. Actualiza antes de reformular.');
+    const scene = plan.scenes.find(item => item.id === params.sceneId);
+    if (!scene || scene.category !== 'stock' || scene.status === 'complete' || scene.stockReviewStatus !== 'pending')
+      throw new Error('Solo se pueden reformular escenas Stock pendientes.');
+    if ((scene.stockReviewRound || 1) >= 2)
+      throw new Error('Esta escena ya agotó su ronda adicional de búsqueda. Usa la revisión manual.');
+    const queries = Array.isArray(params.queries) ? params.queries.map((value: unknown) =>
+      typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '') : [];
+    const validationError = stockSearchReformulationError(scene, queries);
+    if (validationError) throw new Error(validationError);
+    scene.stockVisualReviewHistory ||= [];
+    if (scene.stockVisualReview) scene.stockVisualReviewHistory.push(scene.stockVisualReview);
+    scene.stockVisualReview = undefined; scene.stockReviewStatus = undefined;
+    scene.stockReviewRound = (scene.stockReviewRound || 1) + 1;
+    scene.searchQueries = queries; scene.keyword = queries[0]; scene.status = 'pending'; delete scene.error;
+    await savePlan(plan);
+    return { success: true, summary: await buildRunner.inspect(params.projectPath) };
+  } catch (error: any) { return { success: false, error: error.message }; }
+  finally { await release?.(); }
+});
 function requireCipherWindow(event: Electron.IpcMainInvokeEvent) {
   if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame)
     throw new Error('La solicitud no procede de la ventana principal de Cipher.');
@@ -2708,10 +2821,17 @@ ipcMain.handle('generate-timeline-assets', async (event, params) => {
       audioPath: params.audioPath, audioDuration: params.audioDuration, videoPath: params.videoPath || '',
       weights: params.weights, aspectRatio: params.aspectRatio,
       segments: params.newAudioSegments, originalAudio: params.originalAudio },
-      params.mode === 'continue' ? 'continue' : params.mode === 'plan-only' ? 'plan-only' : 'new', params.expectedPlanId || null, progress => {
+       params.mode === 'continue' ? 'continue' : params.mode === 'plan-only' ? 'plan-only' :
+         params.mode === 'scene-only' ? 'scene-only' : 'new', params.expectedPlanId || null, progress => {
         if (!event.sender.isDestroyed() && activeProjectPath === params.projectPath)
           event.sender.send('generation-progress', { ...progress, requestId: params.requestId });
-      }, selectedDirector, { providerId, requestedModelId: modelId });
+      }, selectedDirector, { providerId, requestedModelId: modelId,
+        visualProviderId: providerId === 'chatgpt' ? 'chatgpt' : 'manual',
+        visualModelId: modelId,
+        evaluateVisual: providerId === 'chatgpt'
+          ? (visualInput, signal) => siwc.reviewStockVisual(params.director!.profileId!, modelId!, visualInput, signal)
+           : undefined },
+       { expectedRevision: params.expectedPlanRevision, targetSceneId: params.targetSceneId });
   } catch (e: any) { return { success: false, code: e?.code || 'BUILD_ERROR', error: e.message }; }
 });
 

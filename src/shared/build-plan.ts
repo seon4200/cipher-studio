@@ -4,6 +4,16 @@ export const MIN_CLIP_FRAMES = 2 * BUILD_FPS;
 export const MAX_CLIP_FRAMES = 3 * BUILD_FPS;
 export type SourceKind = 'original' | 'stock';
 export type SceneStatus = 'pending' | 'running' | 'complete' | 'failed' | 'blocked';
+export type CanonicalAspectRatio = '9:16' | '16:9' | '1:1';
+export interface OutputFormat { aspectRatio: CanonicalAspectRatio; width: number; height: number }
+export function resolveOutputFormat(value: string): OutputFormat | null {
+  const aspectRatio: CanonicalAspectRatio | null = value === '9:16' || value === 'vertical' ? '9:16' :
+    value === '16:9' || value === 'horizontal' ? '16:9' : value === '1:1' || value === 'square' ? '1:1' : null;
+  if (!aspectRatio) return null;
+  const width = aspectRatio === '9:16' ? 1080 : 1920;
+  const height = aspectRatio === '16:9' ? 1080 : aspectRatio === '9:16' ? 1920 : 1080;
+  return { aspectRatio, width, height };
+}
 export interface BuildInput {
   projectPath: string;
   scriptText: string;
@@ -36,11 +46,12 @@ export interface PlanDirectionAttempt {
 export interface SceneAttempt {
   stage: 'direction' | 'media'; startedAt: string; endedAt?: string;
   directionAttemptId?: string;
+  stockReviewRound?: number;
   error?: BuildIssue; candidate?: string;
 }
 export interface SceneResult {
   path: string; sha256: string; frames: number; duration: number;
-  sourcePath: string; sourceStart: number; provider: string; candidate?: string;
+  sourcePath: string; sourceStart: number; provider: string; candidate?: string; cropId?: string;
 }
 export type StockCandidateDecision = 'not-evaluated' | 'metadata-supported' | 'pending-review' | 'rejected' | 'duplicate';
 export interface StockCandidateEvidence {
@@ -52,19 +63,80 @@ export interface StockCandidateEvidence {
 export interface StockSearchRecord {
   providerId: string; query: string; encodedQuery: string; requestedAt: string; completedAt: string;
   status: 'completed' | 'empty' | 'failed'; cacheHit: boolean; totalHits?: number;
-  parameters?: Record<string, string | number | boolean>;
+  parameters?: Record<string, string | number | boolean>; durationMs?: number; responseBytes?: number; round?: number;
   candidatesReceived: number; candidates: StockCandidateEvidence[]; selectedCandidateId?: string; errorCode?: string;
+}
+export interface StockVisualSampleEvidence {
+  id: string; candidateId: string; intervalId: string; cropId: string; timeSeconds: number;
+  relativePath: string; sha256: string; bytes: number; width: number; height: number;
+}
+export interface StockVisualPlaybackEvidence { relativePath: string; sha256: string; bytes: number; durationSeconds: number; }
+export interface StockVisualCandidateEvidence {
+  id: string; providerId: string; title?: string; tags?: string[]; pageUrl?: string;
+  width: number; height: number; sourceDurationSeconds: number;
+  previewRelativePath: string; previewSha256: string; previewBytes: number; previewMs: number; previewCacheHit: boolean;
+  sourceRelativePath?: string; sourceSha256?: string; sourceBytes?: number; sourceMs?: number; sourceCacheHit?: boolean;
+  downloadBytes: number; downloadMs: number; sourceDownloaded: boolean;
+  intervals: { id: string; startSeconds: number; durationSeconds: number }[];
+  cropOptions: { id: string; label: string }[];
+}
+export interface StockVisualReview {
+  planId: string; planRevision: number; sceneId: string;
+  searchQuery?: string;
+  status: 'preparing' | 'evaluating' | 'pending' | 'approved' | 'rejected';
+  method: 'siwc-vision' | 'manual';
+  providerId: string; requestedModelId: string; actualModelId?: string;
+  providerRequestId?: string; providerResponseId?: string;
+  /** Missing on historical triptych evidence; new reviews use exact individual crop images. */
+  sampleLayout?: 'single-crop';
+  startedAt: string; endedAt?: string; durationMs?: number;
+  inputTokens?: number; outputTokens?: number; totalTokens?: number;
+  decision?: 'choose' | 'reject' | 'pending';
+  chosenCandidateId?: string; chosenIntervalId?: string; chosenCropId?: string;
+  playbackPreview?: StockVisualPlaybackEvidence;
+  reason: string; candidates: StockVisualCandidateEvidence[]; samples: StockVisualSampleEvidence[];
 }
 export interface BuildScene {
   id: string; phraseIndex: number; text: string;
   startFrame: number; frames: number; category: SourceKind;
-  visualIntent?: string; searchQueries?: string[]; stockSearches?: StockSearchRecord[];
+  visualIntent?: string; visualProposal?: import('./director').VisualProposal; searchQueries?: string[]; stockSearches?: StockSearchRecord[]; stockVisualReview?: StockVisualReview; stockVisualReviewHistory?: StockVisualReview[]; stockReviewRound?: number;
   stockReviewStatus?: 'pending'; keyword?: string; sourceStart: number;
   status: SceneStatus; attempts: SceneAttempt[]; rejectedCandidates: string[];
   error?: BuildIssue; result?: SceneResult;
 }
+export const MAX_STOCK_SEARCH_QUERIES_PER_SCENE = 2;
+export function normalizeStockSearchQuery(query: string): string {
+  return query.trim().replace(/\s+/g, ' ').toLocaleLowerCase('en-US');
+}
+export function hasUnsearchedStockQueries(scene: Pick<BuildScene, 'searchQueries' | 'stockSearches'>): boolean {
+  const used = new Set((scene.stockSearches || []).map(search => normalizeStockSearchQuery(search.query)));
+  return (scene.searchQueries || []).some(query => !!normalizeStockSearchQuery(query) &&
+    !used.has(normalizeStockSearchQuery(query)));
+}
+export function remainingStockSearchBudget(scene: Pick<BuildScene, 'stockSearches'>): number {
+  const used = new Set((scene.stockSearches || []).map(search => normalizeStockSearchQuery(search.query)));
+  return Math.max(0, MAX_STOCK_SEARCH_QUERIES_PER_SCENE - used.size);
+}
+export function stockSearchReformulationError(
+  scene: Pick<BuildScene, 'stockSearches'>, queries: readonly string[],
+): string | undefined {
+  if (!queries.length || queries.length > MAX_STOCK_SEARCH_QUERIES_PER_SCENE ||
+      queries.some(query => !query.trim() || query.trim().length > 100))
+    return 'Escribe una o dos búsquedas distintas, de hasta 100 caracteres cada una.';
+  const normalized = queries.map(normalizeStockSearchQuery);
+  if (new Set(normalized).size !== normalized.length)
+    return 'Las consultas nuevas deben ser distintas entre sí.';
+  const used = new Set((scene.stockSearches || []).map(search => normalizeStockSearchQuery(search.query)));
+  if (normalized.some(query => used.has(query)))
+    return 'Esa consulta ya se envió para esta escena. Cambia el texto para conservar el presupuesto restante.';
+  const remaining = Math.max(0, MAX_STOCK_SEARCH_QUERIES_PER_SCENE - used.size);
+  if (normalized.length > remaining)
+    return 'Solo quedan ' + remaining + ' consulta(s) para esta escena.';
+  return undefined;
+}
 export interface BuildPlan {
-  schemaVersion: 1 | 2; id: string; revision: number; projectPath: string;
+  schemaVersion: 1 | 2 | 3; id: string; revision: number; projectPath: string;
+  outputFormat?: OutputFormat;
   inputHash: string; input: BuildInput; fps: number; totalFrames: number;
   stockFrames: number; createdAt: string; updatedAt: string;
   allocationMessage?: string;
@@ -75,13 +147,17 @@ export interface BuildPlan {
   directionAttempts?: PlanDirectionAttempt[];
 }
 export interface BuildSummary {
-  id: string; projectPath: string; status: BuildPlan['status']; total: number;
+  id: string; projectPath: string; revision: number; status: BuildPlan['status']; total: number; outputFormat?: OutputFormat;
   completed: number; stockSeconds: number; originalSeconds: number;
   requestedStockPercent: number; obtainedStockSeconds: number;
   allocationMessage?: string;
   directionOriginStatus: DirectionOriginStatus;
   directionAttempts: PlanDirectionAttempt[];
-  pending: { id: string; category: SourceKind; error?: BuildIssue; stockReviewRequired?: boolean;
+  visualReviews: { id: string; reviewNumber: number; historical: boolean; category: SourceKind; text: string;
+    visualProposal?: import('./director').VisualProposal; searches: StockSearchRecord[];
+    review: StockVisualReview; result?: SceneResult }[];
+  pending: { id: string; category: SourceKind; text: string; visualIntent?: string; visualProposal?: import('./director').VisualProposal;
+    searchQueries?: string[]; stockSearches?: StockSearchRecord[]; error?: BuildIssue; stockReviewRequired?: boolean; stockVisualReview?: StockVisualReview; stockReviewRound?: number;
     stockReviewCandidates?: string[] }[];
 }
 
@@ -227,8 +303,8 @@ export function createPlan(input: BuildInput, id: string, inputHash: string, rev
     cursor += frames;
   }
   const now = new Date().toISOString();
-  const plan: BuildPlan = { schemaVersion: 2, id, revision, projectPath: input.projectPath,
-    inputHash, input, fps: BUILD_FPS, totalFrames, stockFrames: allocation.stockFrames,
+  const plan: BuildPlan = { schemaVersion: 3, id, revision, projectPath: input.projectPath,
+    outputFormat: resolveOutputFormat(input.aspectRatio)!, inputHash, input, fps: BUILD_FPS, totalFrames, stockFrames: allocation.stockFrames,
     allocationMessage: allocation.adjustmentMessage,
     createdAt: now, updatedAt: now, status: 'ready', scenes,
     directionOriginStatus: 'pending', directionAttempts: [] };
@@ -240,18 +316,24 @@ export function validatePlan(plan: BuildPlan) {
   validateInput(plan.input);
   if (!/^[a-zA-Z0-9-]+$/.test(plan.id) || plan.projectPath !== plan.input.projectPath)
     throw new Error('La identidad del plan o del proyecto es inválida.');
-  const allocation = plan.schemaVersion === 2
+  const allocatedSchema = plan.schemaVersion === 2 || plan.schemaVersion === 3;
+  const allocation = allocatedSchema
     ? previewAllocation(plan.totalFrames / BUILD_FPS, plan.input.weights) : null;
-  if (![1, 2].includes(plan.schemaVersion) || plan.fps !== BUILD_FPS || !Number.isInteger(plan.totalFrames) ||
+  const expectedFormat = resolveOutputFormat(plan.input.aspectRatio);
+  if (![1, 2, 3].includes(plan.schemaVersion) || plan.fps !== BUILD_FPS || !Number.isInteger(plan.totalFrames) ||
       plan.totalFrames !== Math.round(plan.input.audioDuration * BUILD_FPS) ||
       (plan.schemaVersion === 1 && plan.stockFrames !== Math.round(plan.totalFrames * plan.input.weights[1] / 100)) ||
-      (plan.schemaVersion === 2 && (!allocation?.feasible || plan.stockFrames !== allocation.stockFrames ||
+      (allocatedSchema && (!allocation?.feasible || plan.stockFrames !== allocation.stockFrames ||
         plan.scenes.length !== allocation.clipCount)))
     throw new Error('Versión o reloj del plan inválidos.');
+  if (plan.schemaVersion === 3 && (!expectedFormat || !plan.outputFormat ||
+      plan.outputFormat.aspectRatio !== expectedFormat.aspectRatio || plan.outputFormat.width !== expectedFormat.width ||
+      plan.outputFormat.height !== expectedFormat.height))
+    throw new Error('El formato de salida guardado no coincide con el formato del plan.');
   const ids = new Set<string>(); let end = 0, stock = 0;
   for (const scene of plan.scenes) {
     if (!scene.id.startsWith(`${plan.id}-s`) || !/^[a-zA-Z0-9-]+$/.test(scene.id) || ids.has(scene.id) || !Number.isInteger(scene.frames) ||
-        scene.frames < (plan.schemaVersion === 2 ? MIN_CLIP_FRAMES : 1) ||
+        scene.frames < (plan.schemaVersion >= 2 ? MIN_CLIP_FRAMES : 1) ||
         scene.frames > MAX_CLIP_FRAMES || scene.startFrame !== end ||
         !['stock', 'original'].includes(scene.category) ||
         !Number.isInteger(scene.phraseIndex) || !plan.input.segments[scene.phraseIndex] ||
@@ -262,6 +344,75 @@ export function validatePlan(plan: BuildPlan) {
     if (scene.status === 'complete' && (!scene.result || scene.result.frames !== scene.frames ||
         Math.abs(scene.result.duration - scene.frames / plan.fps) > 0.001))
       throw new Error('Un resultado completo no coincide con el plan.');
+    const review = scene.stockVisualReview;
+    if (review) {
+      const relativeSafe = (value: string, prefix: string, suffix: string) => {
+        const normalized = value.replace(/\\/g, '/');
+        return normalized.startsWith(prefix) && normalized.endsWith(suffix) &&
+          !normalized.split('/').some(part => part === '..' || part === '');
+      };
+      const candidateIds = new Set(review.candidates.map(candidate => candidate.id));
+      const sampleKeys = new Set<string>();
+      const hasInvalidSample = review.samples.some(sample => {
+        const candidate = review.candidates.find(item => item.id === sample.candidateId);
+        const interval = candidate?.intervals.find(item => item.id === sample.intervalId);
+        const crop = candidate?.cropOptions.find(item => item.id === sample.cropId);
+        const key = [sample.candidateId, sample.intervalId, sample.cropId, sample.timeSeconds].join('\u0000');
+        if (!interval || !crop || sampleKeys.has(key) ||
+            (review.sampleLayout === 'single-crop' && (sample.timeSeconds < interval.startSeconds ||
+              sample.timeSeconds > interval.startSeconds + interval.durationSeconds + 0.000001))) return true;
+        sampleKeys.add(key);
+        return false;
+      });
+      const incompleteCropEvidence = review.sampleLayout === 'single-crop' && review.candidates.some(candidate =>
+        candidate.intervals.some(interval => candidate.cropOptions.some(crop =>
+          new Set(review.samples.filter(sample => sample.candidateId === candidate.id &&
+            sample.intervalId === interval.id && sample.cropId === crop.id).map(sample => sample.timeSeconds)).size < 2)));
+      if (review.planId !== plan.id || review.planRevision !== plan.revision || review.sceneId !== scene.id ||
+          !['preparing', 'evaluating', 'pending', 'approved', 'rejected'].includes(review.status) ||
+          !['siwc-vision', 'manual'].includes(review.method) || !review.providerId || !review.requestedModelId ||
+          (review.sampleLayout !== undefined && review.sampleLayout !== 'single-crop') ||
+          !Number.isFinite(Date.parse(review.startedAt)) ||
+          (review.endedAt !== undefined && !Number.isFinite(Date.parse(review.endedAt))) ||
+          review.candidates.length > 6 || new Set(review.candidates.map(candidate => candidate.providerId + ':' + candidate.id)).size !== review.candidates.length ||
+          review.candidates.some(candidate => !candidate.id || !candidate.providerId ||
+            !relativeSafe(candidate.previewRelativePath, 'build/stock-preview-cache/', '.mp4') ||
+            !/^[a-f0-9]{64}$/i.test(candidate.previewSha256) ||
+            (candidate.sourceRelativePath !== undefined && !relativeSafe(candidate.sourceRelativePath, 'build/stock-cache/', '.mp4')) ||
+            (candidate.sourceSha256 !== undefined && !/^[a-f0-9]{64}$/i.test(candidate.sourceSha256)) ||
+            !Number.isFinite(candidate.sourceDurationSeconds) || candidate.sourceDurationSeconds < 2 ||
+            !Number.isInteger(candidate.previewBytes) || candidate.previewBytes < 1 ||
+            !Number.isFinite(candidate.previewMs) || candidate.previewMs < 0 ||
+            (candidate.sourceBytes !== undefined && (!Number.isInteger(candidate.sourceBytes) || candidate.sourceBytes < 0)) ||
+            (candidate.sourceMs !== undefined && (!Number.isFinite(candidate.sourceMs) || candidate.sourceMs < 0)) ||
+            typeof candidate.sourceDownloaded !== 'boolean' ||
+            (candidate.sourceDownloaded && (!candidate.sourceRelativePath || !candidate.sourceSha256 ||
+              candidate.sourceBytes === undefined || candidate.sourceMs === undefined)) ||
+            !Number.isFinite(candidate.downloadBytes) || candidate.downloadBytes < 0 ||
+            !Number.isFinite(candidate.downloadMs) || candidate.downloadMs < 0 ||
+            new Set(candidate.intervals.map(interval => interval.id)).size !== candidate.intervals.length ||
+            new Set(candidate.cropOptions.map(crop => crop.id)).size !== candidate.cropOptions.length) ||
+          review.samples.some(sample => !relativeSafe(sample.relativePath, 'build/stock-previews/', '.jpg') ||
+            !candidateIds.has(sample.candidateId) || !Number.isFinite(sample.timeSeconds) ||
+            !Number.isInteger(sample.bytes) || sample.bytes < 1 || !/^[a-f0-9]{64}$/i.test(sample.sha256)) ||
+          hasInvalidSample || incompleteCropEvidence)
+        throw new Error('La evidencia visual guardada no corresponde al proyecto, plan o archivos permitidos.');
+      if (review.playbackPreview && (!relativeSafe(review.playbackPreview.relativePath, 'build/stock-previews/', '.mp4') ||
+          !/^[a-f0-9]{64}$/i.test(review.playbackPreview.sha256) || !Number.isInteger(review.playbackPreview.bytes) ||
+          review.playbackPreview.bytes < 1 || !Number.isFinite(review.playbackPreview.durationSeconds) ||
+          review.playbackPreview.durationSeconds < 2 || review.playbackPreview.durationSeconds > 3))
+        throw new Error('La previsualización de reproducción no está validada.');
+      if (review.status === 'approved' && (review.decision !== 'choose' ||
+          !review.chosenCandidateId || !candidateIds.has(review.chosenCandidateId) ||
+          !review.chosenIntervalId || !review.chosenCropId ||
+          !review.candidates.some(candidate => candidate.id === review.chosenCandidateId &&
+            candidate.intervals.some(interval => interval.id === review.chosenIntervalId) &&
+            candidate.cropOptions.some(crop => crop.id === review.chosenCropId)) ||
+          (review.sampleLayout === 'single-crop' && new Set(review.samples.filter(sample =>
+            sample.candidateId === review.chosenCandidateId && sample.intervalId === review.chosenIntervalId &&
+            sample.cropId === review.chosenCropId).map(sample => sample.timeSeconds)).size < 2)))
+        throw new Error('La selección visual aprobada no coincide con sus candidatos, intervalos o recortes.');
+    }
   }
   if (plan.directionOriginStatus !== undefined &&
       !['unrecorded', 'pending', 'partial', 'recorded', 'not-required'].includes(plan.directionOriginStatus))
@@ -294,18 +445,35 @@ export function validatePlan(plan: BuildPlan) {
 }
 
 export function summarize(plan: BuildPlan): BuildSummary {
-  return { id: plan.id, projectPath: plan.projectPath, status: plan.status,
+  return { id: plan.id, projectPath: plan.projectPath, revision: plan.revision, status: plan.status,
     total: plan.scenes.length, completed: plan.scenes.filter(s => s.status === 'complete').length,
     stockSeconds: plan.stockFrames / plan.fps,
     originalSeconds: (plan.totalFrames - plan.stockFrames) / plan.fps,
+    outputFormat: plan.outputFormat || resolveOutputFormat(plan.input.aspectRatio) || undefined,
     requestedStockPercent: plan.input.weights[1],
     obtainedStockSeconds: plan.scenes.filter(s => s.category === 'stock' && s.status === 'complete')
       .reduce((sum, s) => sum + s.frames / plan.fps, 0),
     allocationMessage: plan.allocationMessage,
     directionOriginStatus: plan.directionOriginStatus || 'unrecorded',
     directionAttempts: plan.directionAttempts || [],
+    visualReviews: plan.scenes.flatMap(scene => {
+      const history = scene.stockVisualReviewHistory || [];
+      const reviews = [...history, ...(scene.stockVisualReview ? [scene.stockVisualReview] : [])];
+      return reviews.map((review, index) => {
+        const candidateIds = new Set(review.candidates.map(candidate => candidate.id));
+        const searches = (scene.stockSearches || []).filter(search => !candidateIds.size ||
+          search.candidates.some(candidate => candidateIds.has(candidate.providerId + ':' + candidate.id)));
+        return {
+          id: scene.id, reviewNumber: index + 1, historical: index < history.length,
+          category: scene.category, text: scene.text, visualProposal: scene.visualProposal,
+          searches, review, result: scene.result,
+        };
+      });
+    }),
     pending: plan.scenes.filter(s => s.status !== 'complete').map(s => ({
-      id: s.id, category: s.category, error: s.error, stockReviewRequired: s.stockReviewStatus === 'pending',
+      id: s.id, category: s.category, text: s.text, visualIntent: s.visualIntent, visualProposal: s.visualProposal,
+      searchQueries: s.searchQueries, stockSearches: s.stockSearches, error: s.error, stockReviewRequired: s.stockReviewStatus === 'pending',
+      stockVisualReview: s.stockVisualReview, stockReviewRound: s.stockReviewRound || 1,
       stockReviewCandidates: s.stockReviewStatus === 'pending' ? [...new Set((s.stockSearches || [])
         .flatMap(search => search.candidates.filter(candidate => candidate.decision === 'pending-review')
           .map(candidate => `${candidate.providerId}:${candidate.id}`)))] : undefined,

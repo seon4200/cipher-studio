@@ -48,6 +48,17 @@ export async function readJson<T>(file: string): Promise<T> {
   }
 }
 
+const RENAME_RETRY_DELAYS_MS = [100, 200, 400, 800, 1200] as const;
+async function renameWithTransientRetry(source: string, destination: string) {
+  for (let attempt = 0; ; attempt++) {
+    try { await fs.rename(source, destination); return; }
+    catch (error: any) {
+      if (!['EPERM', 'EBUSY'].includes(error?.code) || attempt >= RENAME_RETRY_DELAYS_MS.length) throw error;
+      await new Promise(resolve => setTimeout(resolve, RENAME_RETRY_DELAYS_MS[attempt]));
+    }
+  }
+}
+
 export async function atomicJson(file: string, value: unknown): Promise<void> {
   const body = JSON.stringify(value, null, 2); // capture before waiting for other writes
   const previous = writes.get(file) || Promise.resolve();
@@ -58,17 +69,17 @@ export async function atomicJson(file: string, value: unknown): Promise<void> {
     try { await handle.writeFile(body, 'utf8'); await handle.sync(); }
     finally { await handle.close(); }
     try {
-      try {
-        JSON.parse(await fs.readFile(file, 'utf8'));
-        // Keep both the original pre-change state and the latest valid state.
-        await fs.copyFile(file, `${file}.before-1b`, fs.constants.COPYFILE_EXCL)
-          .catch(e => { if (e.code !== 'EEXIST') throw e; });
-        const backupTemp = `${temporary}.bak`;
-        await fs.copyFile(file, backupTemp);
-        await fs.rename(backupTemp, `${file}.bak`);
-      } catch (e: any) { if (e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e; }
-      await fs.rename(temporary, file);
-    } finally { await fs.rm(temporary, { force: true }); }
+      JSON.parse(await fs.readFile(file, 'utf8'));
+      // Keep both the original pre-change state and the latest valid state.
+      await fs.copyFile(file, `${file}.before-1b`, fs.constants.COPYFILE_EXCL)
+        .catch(e => { if (e.code !== 'EEXIST') throw e; });
+      const backupTemp = `${temporary}.bak`;
+      await fs.copyFile(file, backupTemp);
+      await renameWithTransientRetry(backupTemp, `${file}.bak`);
+    } catch (e: any) { if (e.code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e; }
+    // Windows sync/indexing tools can briefly deny replacement. Keep the
+    // completed temp if replacement still fails so recovery can inspect it.
+    await renameWithTransientRetry(temporary, file);
   });
   writes.set(file, next);
   try { await next; } finally { if (writes.get(file) === next) writes.delete(file); }
@@ -101,8 +112,17 @@ export async function loadPlan(project: string, archivedId?: string): Promise<Bu
     if (pathComparisonKey(savedProjectPath) !== pathComparisonKey(requestedProjectPath))
       throw new Error('El plan pertenece a otra carpeta de proyecto.');
     for (const scene of plan.scenes) {
-      if (scene.result && pathComparisonKey(scene.result.path) !==
-          pathComparisonKey(path.resolve(plan.projectPath, 'materiales', 'builds', plan.id, `${scene.id}.mp4`)))
+      if (!scene.result) continue;
+      const resultPath = path.resolve(scene.result.path);
+      const canonical = path.resolve(plan.projectPath, 'materiales', 'builds', plan.id, `${scene.id}.mp4`);
+      const reviewRoot = path.resolve(plan.projectPath, 'materiales', 'builds', plan.id,
+        'stock-review-comparisons', scene.id);
+      const reviewRelative = path.relative(reviewRoot, resultPath);
+      const isContainedReview = !!reviewRelative && !path.isAbsolute(reviewRelative) &&
+        !reviewRelative.startsWith(`..${path.sep}`) && !reviewRelative.includes(path.sep) &&
+        /^review-[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.mp4$/i.test(reviewRelative);
+      if (pathComparisonKey(resultPath) !== pathComparisonKey(canonical) &&
+          !(isContainedReview && pathComparisonKey(path.dirname(resultPath)) === pathComparisonKey(reviewRoot)))
         throw new Error('Un resultado apunta fuera de su carpeta de ejecución.');
     }
     return plan;

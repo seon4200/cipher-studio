@@ -229,6 +229,7 @@ function App() {
   const [isMuted, setIsMuted] = useState(false)
   const [playbackRate, setPlaybackRate] = useState(1)
   const [aspectRatio, setAspectRatio] = useState<'horizontal' | 'vertical' | 'square'>('horizontal')
+  const [formatSelectionConfirmed, setFormatSelectionConfirmed] = useState(false)
   const [showFormatDropdown, setShowFormatDropdown] = useState(false)
 
   // Timeline interactive states
@@ -1422,7 +1423,15 @@ function App() {
     if (!activeProjectPath) return;
     window.electronAPI.getBuildState({ projectPath: activeProjectPath }).then(res => {
       if (request !== buildRequestRef.current) return;
-      if (res.success) { setBuildSummary(res.summary || null); setBuildStateReady(true); }
+      if (res.success) {
+        setBuildSummary(res.summary || null);
+        if (res.summary?.outputFormat) {
+          const format = res.summary.outputFormat.aspectRatio === '9:16' ? 'vertical' :
+            res.summary.outputFormat.aspectRatio === '1:1' ? 'square' : 'horizontal';
+          setAspectRatio(format); setFormatSelectionConfirmed(true);
+        }
+        setBuildStateReady(true);
+      }
       else setGenerationError(res.error || 'No se pudo leer el plan guardado.');
     }).catch(e => { if (request === buildRequestRef.current) setGenerationError(e.message); });
   }, [activeProjectPath]);
@@ -1720,7 +1729,7 @@ function App() {
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, graphicsPercent, directorProviderId, directorModelId, aspectRatio, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, graphicsPercent, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -1747,6 +1756,7 @@ function App() {
     // dijera. Ademas entra en generate-timeline-assets y generate-perfect-sync, donde los
     // clips se cortan y escalan al formato equivocado, y eso SI queda escrito en disco.
     aspectRatio,
+    formatSelectionConfirmed,
     exportResolution, exportFormat, exportQuality,
     assignedTransitions, transitionDuration,
     // El pan se guarda como FRACCION, no en pixeles: en crudo significaria otra cosa con la
@@ -1769,7 +1779,7 @@ function App() {
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, directorProviderId, directorModelId, aspectRatio, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -1876,6 +1886,8 @@ function App() {
         // Solo se restaura lo que VENGA: un proyecto guardado antes de esto no trae estos
         // campos, y machacar con undefined lo dejaria peor que con el valor por defecto.
         if (loadedData.aspectRatio) setAspectRatio(loadedData.aspectRatio);
+        const loadedFormatKnown = ['horizontal', 'vertical', 'square'].includes(loadedData.aspectRatio);
+        setFormatSelectionConfirmed(loadedData.formatSelectionConfirmed === undefined ? loadedFormatKnown : !!loadedData.formatSelectionConfirmed);
         if (loadedData.exportResolution) setExportResolution(loadedData.exportResolution);
         if (loadedData.exportFormat) setExportFormat(loadedData.exportFormat);
         if (loadedData.exportQuality) setExportQuality(loadedData.exportQuality);
@@ -1958,6 +1970,7 @@ function App() {
         setNewAudioSegments([]);
         setGraphicsPercent(0);
         setDirectorProviderId(DEFAULT_DIRECTOR_PROVIDER); setDirectorModelId(DEFAULT_DIRECTOR_MODEL);
+        setAspectRatio('horizontal'); setFormatSelectionConfirmed(false);
 
         setActiveProjectPath(res.projectPath || null);
         setActiveProjectId(loadedData.id || null);
@@ -2011,6 +2024,7 @@ function App() {
       }
       hasLoaded.current = false;
       setActiveProjectPath(null);
+      setFormatSelectionConfirmed(false);
       setActiveProjectId(null);
       setActiveProjectName(null);
       setClips([]);
@@ -2159,6 +2173,8 @@ function App() {
         // Solo se restaura lo que VENGA: un proyecto guardado antes de esto no trae estos
         // campos, y machacar con undefined lo dejaria peor que con el valor por defecto.
         if (loadedData.aspectRatio) setAspectRatio(loadedData.aspectRatio);
+        const loadedFormatKnown = ['horizontal', 'vertical', 'square'].includes(loadedData.aspectRatio);
+        setFormatSelectionConfirmed(loadedData.formatSelectionConfirmed === undefined ? loadedFormatKnown : !!loadedData.formatSelectionConfirmed);
         if (loadedData.exportResolution) setExportResolution(loadedData.exportResolution);
         if (loadedData.exportFormat) setExportFormat(loadedData.exportFormat);
         if (loadedData.exportQuality) setExportQuality(loadedData.exportQuality);
@@ -2426,6 +2442,8 @@ function App() {
   buildInputRef.current = JSON.stringify(buildInput);
   const buildDisabledReason = !activeProjectPath ? 'Abre un proyecto.' :
     !buildStateReady ? (generationError ? 'No se pudo leer el plan guardado; resuelve el error antes de continuar.' : 'Leyendo el plan guardado.') : isGeneratingAssets ? 'Hay una ejecución activa.' :
+    !formatSelectionConfirmed ? 'Elige el formato del proyecto antes de crear el plan.' :
+    buildSummary && !buildSummary.outputFormat ? 'El plan antiguo no tiene un formato verificable. Elige uno para crear una nueva versión.' :
     !aiScript.trim() ? 'Selecciona el guion.' : !buildAudio?.path ? 'Añade el audio principal.' :
     buildAudio.startSeconds !== 0 ? 'Coloca el audio principal al inicio del montaje.' :
     !buildSegments.length ? 'Transcribe el audio principal.' :
@@ -2438,14 +2456,21 @@ function App() {
     const res = await window.electronAPI.cancelBuild({ projectPath: activeProjectPath });
     if (!res.success) setGenerationError(res.error || 'No se pudo cancelar.');
   };
-  const handleBuildIATimeline = async (mode: 'new' | 'continue' | 'plan-only' = 'new') => {
-    if (!canBuild || buildBusyRef.current) return;
+  const handleBuildIATimeline = async (mode: 'new' | 'continue' | 'plan-only' | 'scene-only' = 'new', formatOverride?: 'horizontal' | 'vertical' | 'square', targetSceneId?: string) => {
+    const mayVersionFormat = mode === 'plan-only' && !!formatOverride && !!buildSummary &&
+      ['Elige el formato del proyecto antes de crear el plan.',
+        'El plan antiguo no tiene un formato verificable. Elige uno para crear una nueva versión.'].includes(buildDisabledReason);
+    const singleSceneReview = mode === 'scene-only';
+    if ((!canBuild && !mayVersionFormat) || buildBusyRef.current ||
+        (singleSceneReview && (!buildSummary || !targetSceneId || buildSummary.status === 'complete'))) return;
     // Se captura al EMPEZAR y por el REF: esta funcion tarda MINUTOS —cortar clips, DeepSeek,
     // descargar stock, generar IA— y toda esa ventana es tiempo en el que el usuario puede
     // abrir otro proyecto. Leerlo de la clausura daria el valor de cuando arranco y la
     // comparacion nunca se cumpliria.
     const proyectoAlEmpezar = activeProjectPathRef.current;
-    const inputAtStart = buildInputRef.current;
+    const buildFormat = formatOverride || aspectRatio;
+    const inputAtStart = JSON.stringify({ ...buildInput, aspectRatio: buildFormat });
+    buildInputRef.current = inputAtStart;
     const directorAtStart = { providerId: directorProviderId, modelId: directorModelId, profileId: directorProfileId };
 
     const voiceClip = timelineVideoClips.find(c => c.type === 'audio');
@@ -2500,18 +2525,21 @@ function App() {
 
     try {
       const firstVideoInLibrary = clips.find(c => c.type === 'video');
-      const checkpoint = await window.electronAPI.saveProjectState(construirEstadoAGuardar());
+      const checkpoint = await window.electronAPI.saveProjectState({ ...construirEstadoAGuardar(),
+        aspectRatio: buildFormat, formatSelectionConfirmed: true });
       if (!checkpoint.success) throw new Error(checkpoint.error || 'No se pudieron guardar los ajustes antes de construir.');
       if (requestId !== buildRequestRef.current || inputAtStart !== buildInputRef.current) return;
       console.log('[handleBuildIATimeline] Iniciando generación de assets de Timeline IA...');
       const audioDuration = voiceClip.durationSeconds;
       const res = await window.electronAPI.generateTimelineAssets({ 
         projectPath: proyectoAlEmpezar!, requestId, mode, expectedPlanId: buildSummary?.id || null,
+        expectedPlanRevision: singleSceneReview ? buildSummary?.revision : undefined,
+        targetSceneId: singleSceneReview ? targetSceneId : undefined,
         audioPath: voiceClip.path!, originalAudio: isUsingOriginalAudio,
         audioStartSeconds: voiceClip.startSeconds,
         scriptText: aiScript, 
         weights: timelineWeights, 
-        aspectRatio, 
+        aspectRatio: buildFormat,
         audioDuration,
         transcriptSegments,
         videoPath: firstVideoInLibrary?.path,
@@ -2528,6 +2556,10 @@ function App() {
         return;
       }
       if (res?.planOnly) {
+        setGenerationError(res.error || '');
+        return;
+      }
+      if (res?.sceneOnly) {
         setGenerationError(res.error || '');
         return;
       }
@@ -2711,6 +2743,58 @@ function App() {
         setDirectorRefreshVersion(version => version + 1);
       }
     }
+  };
+
+  const handleChooseOutputFormat = (next: 'horizontal' | 'vertical' | 'square') => {
+    setShowFormatDropdown(false);
+    if (buildSummary && !buildSummary.outputFormat) {
+      if (!window.confirm('El formato del plan antiguo no puede determinarse con seguridad. Su plan y medios se conservarán. Crearás una versión nueva en ' +
+          (next === 'vertical' ? '9:16' : next === 'horizontal' ? '16:9' : '1:1') + '. ¿Continuar?')) return;
+      setAspectRatio(next); setFormatSelectionConfirmed(true);
+      window.setTimeout(() => { void handleBuildIATimeline('plan-only', next); }, 0);
+      return;
+    }
+    if (next === aspectRatio && formatSelectionConfirmed) return;
+    if (buildSummary && buildSummary.outputFormat && next !== aspectRatio) {
+      if (!window.confirm('El formato queda fijado en cada plan. Crear una nueva versión conservará el plan anterior y sus medios. ¿Crear ahora una versión en ' +
+          (next === 'vertical' ? '9:16' : next === 'horizontal' ? '16:9' : '1:1') + '?')) return;
+      setAspectRatio(next); setFormatSelectionConfirmed(true);
+      window.setTimeout(() => { void handleBuildIATimeline('plan-only', next); }, 0);
+      return;
+    }
+    setAspectRatio(next); setFormatSelectionConfirmed(true);
+  };
+
+  const handleStockPreview = async (params: { projectPath: string; planId: string; revision: number; sceneId: string; sampleId: string }) => {
+    const result = await window.electronAPI.getStockReviewPreview(params);
+    if (!result.success) { setGenerationError(result.error || 'No se pudo abrir la muestra visual.'); return null; }
+    return result.dataUrl || null;
+  };
+  const handleStockPlaybackPreview = async (params: { projectPath: string; planId: string; revision: number; sceneId: string }) => {
+    const result = await window.electronAPI.getStockReviewPlaybackPreview(params);
+    if (!result.success) { setGenerationError(result.error || 'No se pudo abrir la reproducción del fragmento.'); return null; }
+    return result.dataUrl || null;
+  };
+  const handleResolveStockReview = async (params: { projectPath: string; planId: string; revision: number; sceneId: string;
+    candidateId: string; intervalId: string; cropId: string }) => {
+    const result = await window.electronAPI.resolveStockReview(params);
+    if (!result.success) { setGenerationError(result.error || 'No se pudo guardar la revisión.'); return; }
+    if (result.summary) setBuildSummary(result.summary);
+    setGenerationError('');
+  };
+  const handleReformulateStockSearch = async (params: { projectPath: string; planId: string; revision: number; sceneId: string; queries: string[] }) => {
+    const result = await window.electronAPI.reformulateStockSearch(params);
+    if (!result.success) { setGenerationError(result.error || 'No se pudo reformular la consulta.'); return; }
+    if (result.summary) setBuildSummary(result.summary);
+    setGenerationError('');
+  };
+  const handleReviewStockScene = async (params: { projectPath: string; planId: string; revision: number; sceneId: string }) => {
+    if (params.projectPath !== activeProjectPathRef.current || params.planId !== buildSummary?.id ||
+        params.revision !== buildSummary?.revision) {
+      setGenerationError('El plan activo cambió. Actualiza antes de evaluar una escena.');
+      return;
+    }
+    await handleBuildIATimeline('scene-only', undefined, params.sceneId);
   };
 
   const handleClearGraphics = () => {
@@ -3882,7 +3966,9 @@ function App() {
             <BuildStatus summary={buildSummary} busy={isGeneratingAssets} canContinue={canBuild}
               reason={buildDisabledReason} error={generationError}
               onContinue={() => handleBuildIATimeline('continue')} onPlanOnly={() => handleBuildIATimeline('plan-only')}
-              onCancel={handleCancelBuild} />
+              onCancel={handleCancelBuild} onPreview={handleStockPreview} onPlaybackPreview={handleStockPlaybackPreview}
+              onResolveStockReview={handleResolveStockReview} onReformulateSearch={handleReformulateStockSearch}
+              onReviewStockScene={handleReviewStockScene} />
             {/* Botón Construir Timeline IA */}
             {isGeneratingAssets ? (
               <div className="w-full mt-3 p-3 bg-[#1C1C1E]/60 border border-[#3a3a3c] rounded-xl space-y-2 select-none">
@@ -5302,6 +5388,7 @@ function App() {
                 {/* Fullscreen / Aspect Ratio Dropdown */}
                 <div className="relative">
                   <button 
+                    disabled={isGeneratingAssets}
                     onClick={() => setShowFormatDropdown(!showFormatDropdown)}
                     className={`p-1.5 rounded-lg transition-all flex items-center space-x-1 cursor-pointer ${
                       showFormatDropdown ? 'bg-indigo-600/25 text-indigo-400 border border-indigo-500/30' : 'hover:bg-[#3a3a3c] text-slate-400 hover:text-slate-200 border border-transparent'
@@ -5323,12 +5410,12 @@ function App() {
                       />
                       <div className="absolute right-0 bottom-full mb-2 w-48 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl shadow-2xl p-1.5 z-50 flex flex-col space-y-1 animate-in fade-in slide-in-from-bottom-2 duration-150">
                         <div className="px-2.5 py-1 text-[9px] font-bold text-slate-500 uppercase tracking-wider select-none">
-                          Formato de Preview
+                          Formato del proyecto
                         </div>
                         <button
+                          disabled={isGeneratingAssets}
                           onClick={() => {
-                            setAspectRatio('horizontal');
-                            setShowFormatDropdown(false);
+                            handleChooseOutputFormat('horizontal');
                           }}
                           className={`flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg font-medium transition-colors text-left ${
                             aspectRatio === 'horizontal' 
@@ -5340,9 +5427,9 @@ function App() {
                           <span className="text-[9px] opacity-70">Largo</span>
                         </button>
                         <button
+                          disabled={isGeneratingAssets}
                           onClick={() => {
-                            setAspectRatio('vertical');
-                            setShowFormatDropdown(false);
+                            handleChooseOutputFormat('vertical');
                           }}
                           className={`flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg font-medium transition-colors text-left ${
                             aspectRatio === 'vertical' 
@@ -5354,9 +5441,9 @@ function App() {
                           <span className="text-[9px] opacity-70">Shorts / Reels</span>
                         </button>
                         <button
+                          disabled={isGeneratingAssets}
                           onClick={() => {
-                            setAspectRatio('square');
-                            setShowFormatDropdown(false);
+                            handleChooseOutputFormat('square');
                           }}
                           className={`flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg font-medium transition-colors text-left ${
                             aspectRatio === 'square' 
@@ -6097,7 +6184,9 @@ function App() {
                       <BuildStatus summary={buildSummary} busy={isGeneratingAssets} canContinue={canBuild}
               reason={buildDisabledReason} error={generationError}
               onContinue={() => handleBuildIATimeline('continue')} onPlanOnly={() => handleBuildIATimeline('plan-only')}
-              onCancel={handleCancelBuild} />
+              onCancel={handleCancelBuild} onPreview={handleStockPreview} onPlaybackPreview={handleStockPlaybackPreview}
+              onResolveStockReview={handleResolveStockReview} onReformulateSearch={handleReformulateStockSearch}
+              onReviewStockScene={handleReviewStockScene} />
                       {/* Build Timeline IA Button */}
                       {isGeneratingAssets ? (
                         <div className="flex flex-col items-center justify-center text-center p-6 space-y-4 bg-[#1C1C1E]/90 border border-[#3a3a3c] rounded-xl shadow-xl select-none">

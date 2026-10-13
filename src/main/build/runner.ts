@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import type { BuildInput, BuildIssue, BuildPlan, PlanDirectionAttempt, SceneResult } from '../../shared/build-plan';
-import { createPlan, MIN_CLIP_FRAMES, summarize, validateInput, validatePlan } from '../../shared/build-plan';
+import type { BuildInput, BuildIssue, BuildPlan, PlanDirectionAttempt, SceneResult, StockVisualReview } from '../../shared/build-plan';
+import { createPlan, hasUnsearchedStockQueries, MIN_CLIP_FRAMES, resolveOutputFormat, summarize, validateInput, validatePlan } from '../../shared/build-plan';
+import type { VisualReviewInput, VisualReviewResult } from '../../shared/director';
 import { atomicJson, loadPlan, savePlan, claimProject, projectBusy } from './storage';
 import { BuildFailure, command, sha256, validateMedia, withTimeout, probe } from './media';
 import { prepareScene } from './providers';
@@ -17,7 +18,8 @@ type Dependencies = {
   validate: typeof validateMedia;
   fingerprint: (input: BuildInput, signal?: AbortSignal) => Promise<string>;
 };
-type DirectionContext = { providerId: string; requestedModelId: string };
+type DirectionContext = { providerId: string; requestedModelId: string; visualProviderId?: string; visualModelId?: string;
+  evaluateVisual?: (input: VisualReviewInput, signal: AbortSignal) => Promise<VisualReviewResult> };
 
 const safeProviderValue = (value: unknown) => typeof value === 'string' && value.length <= 200 &&
   /^[A-Za-z0-9_.:-]+$/.test(value) ? value : undefined;
@@ -78,10 +80,11 @@ export class BuildRunner {
     return summarize(plan);
   }
 
-  async run(input: BuildInput, mode: 'new' | 'continue' | 'plan-only', expectedPlanId: string | null,
+  async run(input: BuildInput, mode: 'new' | 'continue' | 'plan-only' | 'scene-only', expectedPlanId: string | null,
     onProgress: (value: ReturnType<typeof summarize> & { runId: string; paragraph: string; type: string; index: number }) => void,
     selectedDirect: typeof directScenes = this.deps.direct,
-    directionContext: DirectionContext = { providerId: 'unknown', requestedModelId: 'unknown' }) {
+    directionContext: DirectionContext = { providerId: 'unknown', requestedModelId: 'unknown' },
+    options: { expectedRevision?: number; targetSceneId?: string } = {}) {
     validateInput(input);
     const project = path.resolve(input.projectPath);
     if (activeRuns.has(project)) throw new BuildFailure('BUSY', 'Este proyecto ya tiene una construcción activa.');
@@ -105,9 +108,12 @@ export class BuildRunner {
       plan = await loadPlan(project); check();
       if ((plan?.id || null) !== expectedPlanId)
         throw new BuildFailure('STALE_PLAN', 'El plan cambió. Actualiza el estado antes de construir.');
+      if (mode === 'scene-only' && (!plan || !options.targetSceneId ||
+          !Number.isInteger(options.expectedRevision) || plan.revision !== options.expectedRevision))
+        throw new BuildFailure('STALE_PLAN', 'El plan o su revisión cambió. Actualiza el proyecto antes de revisar la escena.');
       const inputHash = await this.deps.fingerprint(input, signal); check();
       const sourceDuration = input.weights[0] > 0 ? (await probe(input.videoPath, signal)).duration : 0;
-      if (mode === 'continue') {
+      if (mode === 'continue' || mode === 'scene-only') {
         if (!plan) throw new BuildFailure('NO_PLAN', 'No hay un plan guardado para continuar.');
         if (plan.inputHash !== inputHash)
           throw new BuildFailure('INPUT_CHANGED', 'Cambió el guion, audio, fuente, formato o mezcla. Recupera esos ajustes o pulsa Nuevo plan.');
@@ -119,7 +125,16 @@ export class BuildRunner {
         plan = createPlan(input, randomUUID(), inputHash, revision);
       }
       const current = plan!;
-      for (const scene of current.scenes.filter(s => s.category === 'original')) {
+      const targetScene = mode === 'scene-only' ? current.scenes.find(scene => scene.id === options.targetSceneId) : undefined;
+      if (mode === 'scene-only') {
+        if (!targetScene || targetScene.category !== 'stock' || targetScene.status === 'complete' || !targetScene.keyword ||
+            !targetScene.visualProposal || current.schemaVersion !== 3 || !current.outputFormat)
+          throw new BuildFailure('SCENE_REVIEW_UNAVAILABLE', 'La escena no es Stock pendiente o el plan no contiene dirección y formato verificables.');
+        const priorMediaAttempts = targetScene.attempts.filter(attempt => attempt.stage === 'media');
+        if (targetScene.stockVisualReview || priorMediaAttempts.some(attempt => !attempt.endedAt))
+          throw new BuildFailure('SCENE_REVIEW_EXISTS', 'Esta escena ya tiene una revisión o un intento activo. Revisa el resultado guardado antes de continuar.');
+      }
+      for (const scene of current.scenes.filter(s => s.category === 'original' && mode !== 'scene-only')) {
         if (scene.frames / current.fps > sourceDuration + 0.000001)
           throw new BuildFailure('SOURCE_INTERVAL', 'El original es más corto que un fragmento solicitado. Usa otra fuente.');
         scene.sourceStart = Math.min(scene.sourceStart, Math.max(0, sourceDuration - scene.frames / current.fps));
@@ -128,7 +143,7 @@ export class BuildRunner {
       await persist(); check();
 
       // Reopening trusts neither status flags nor file existence alone.
-      for (const scene of current.scenes) {
+      for (const scene of current.scenes.filter(item => mode !== 'scene-only' || item.id === options.targetSceneId)) {
         check();
         if (scene.status === 'complete' && scene.result) {
           try { await this.deps.validate(scene.result.path, scene.frames, signal, scene.result.sha256,
@@ -143,7 +158,7 @@ export class BuildRunner {
       await persist();
       if (current.schemaVersion === 1 && current.scenes.some(scene => scene.status !== 'complete'))
         throw new BuildFailure('LEGACY_DURATION_RULE', 'El plan anterior tiene medios pendientes o inválidos. Se conservaron los archivos; crea un plan nuevo de 2–3 s.');
-      const needsDirection = current.scenes.filter(s => s.status !== 'complete' &&
+      const needsDirection = mode === 'scene-only' ? [] : current.scenes.filter(s => s.status !== 'complete' &&
         (s.category === 'stock' || !input.originalAudio) && !s.keyword);
       if (!needsDirection.length && current.directionOriginStatus === 'pending')
         current.directionOriginStatus = 'not-required';
@@ -183,6 +198,9 @@ export class BuildRunner {
             for (const decision of decisions) {
               const scene = batch.find(s => s.id === decision.id);
               if (!scene) throw new BuildFailure('PLAN_RESPONSE', 'El director devolvió un ID ajeno al plan.');
+              scene.visualIntent = decision.visualIntent;
+              scene.visualProposal = decision.visualProposal;
+              scene.searchQueries = [...decision.searchQueries];
               scene.keyword = decision.keyword;
               if (!input.originalAudio && scene.category === 'original')
                 scene.sourceStart = Math.min(decision.sourceStart, Math.max(0, sourceDuration - scene.frames / current.fps));
@@ -233,10 +251,10 @@ export class BuildRunner {
       // optimization; this preserves deterministic checkpoints and avoids nested retries.
       const usedStockCandidates = new Set(current.scenes.filter(scene => scene.status === 'complete' && scene.category === 'stock')
         .map(scene => scene.result?.candidate).filter((candidate): candidate is string => !!candidate));
-      for (const scene of current.scenes) {
+      for (const scene of current.scenes.filter(item => mode !== 'scene-only' || item.id === options.targetSceneId)) {
         check();
         if (scene.status === 'complete') continue;
-        if (scene.stockReviewStatus === 'pending') continue;
+        if (scene.stockReviewStatus === 'pending' && !hasUnsearchedStockQueries(scene)) continue;
         if ((scene.category === 'stock' || !input.originalAudio) && !scene.keyword) {
           scene.status = 'blocked'; scene.error ||= { code: 'DIRECTION_LIMIT', message: 'No se pudo completar la dirección. Revisa la conexión o crea otro plan.', retryable: false };
           await persist(); continue;
@@ -247,9 +265,12 @@ export class BuildRunner {
           await persist(); continue;
         }
         scene.status = 'running'; delete scene.error;
-        scene.attempts.push({ stage: 'media', startedAt: new Date().toISOString() });
+        scene.attempts.push({ stage: 'media', stockReviewRound: scene.stockReviewRound || 1,
+          startedAt: new Date().toISOString() });
         await persist(); check(); report(`Preparando ${scene.category}: ${scene.text}`, 'Medios');
-        const output = path.join(project, 'materiales', 'builds', current.id, `${scene.id}.mp4`);
+          const output = mode === 'scene-only'
+            ? path.join(project, 'materiales', 'builds', current.id, 'stock-review-comparisons', scene.id, `review-${randomUUID()}.mp4`)
+          : path.join(project, 'materiales', 'builds', current.id, `${scene.id}.mp4`);
         const sceneSignal = withTimeout(signal, 180_000);
         try {
           const result: SceneResult = await this.deps.prepare(scene, input, output, sceneSignal, async (id, reason) => {
@@ -265,7 +286,15 @@ export class BuildRunner {
               byRequest.set(`${record.providerId}\u0000${record.query}\u0000${record.requestedAt}`, record);
             scene.stockSearches = [...byRequest.values()];
             await persist();
-          }, usedStockCandidates);
+          }, usedStockCandidates, {
+            planId: current.id, planRevision: current.revision,
+            providerId: directionContext.visualProviderId || directionContext.providerId,
+            requestedModelId: directionContext.visualModelId || directionContext.requestedModelId,
+            evaluate: directionContext.evaluateVisual,
+            onReview: async (review: StockVisualReview) => {
+              check(); scene.stockVisualReview = review; await persist();
+            },
+          });
           check();
           const verified = await this.deps.validate(result.path, scene.frames, signal, result.sha256); check();
           scene.result = { ...result, ...verified }; scene.status = 'complete';
@@ -285,8 +314,13 @@ export class BuildRunner {
       current.status = current.scenes.every(s => s.status === 'complete') ? 'complete' : 'incomplete';
       delete current.runId;
       await persist();
-      return { success: current.status === 'complete', summary: summarize(current),
-        clips: this.clips(current), error: current.status === 'complete' ? undefined : 'Hay escenas pendientes. El avance está guardado; puedes continuar.' };
+      const reviewedScene = mode === 'scene-only' ? current.scenes.find(scene => scene.id === options.targetSceneId) : undefined;
+      return { success: mode === 'scene-only' ? reviewedScene?.status === 'complete' : current.status === 'complete',
+        sceneOnly: mode === 'scene-only', summary: summarize(current),
+        clips: mode === 'scene-only' ? [] : this.clips(current),
+        error: mode === 'scene-only'
+          ? reviewedScene?.error?.message
+          : current.status === 'complete' ? undefined : 'Hay escenas pendientes. El avance está guardado; puedes continuar.' };
     } catch (error) {
       // A stale request must not rewrite the newer plan it failed to acquire.
       if (plan?.runId === run.id) {
@@ -298,7 +332,8 @@ export class BuildRunner {
           if (attempt) { attempt.endedAt = new Date().toISOString(); attempt.error = issue(error); }
         }
         await persist();
-        return { success: false, summary: summarize(plan), clips: this.clips(plan), error: (error as Error).message };
+        return { success: false, sceneOnly: mode === 'scene-only', summary: summarize(plan),
+          clips: mode === 'scene-only' ? [] : this.clips(plan), error: (error as Error).message };
       }
       throw error;
     } finally {
@@ -317,7 +352,7 @@ export class BuildRunner {
 
   async validateExport(project: string, clips: any[]) {
     const generated = clips.filter(c => c.buildPlanId);
-    if (!generated.length) return;
+    if (!generated.length) return null;
     if (new Set(generated.map(c => c.buildPlanId)).size !== 1 ||
         clips.some(c => c.type !== 'audio' && c.type !== 'graphic' && !c.buildPlanId))
       throw new Error('El montaje mezcla planes o contiene vídeos fuera del plan validado.');
@@ -345,5 +380,6 @@ export class BuildRunner {
       await this.deps.validate(scene.result!.path, scene.frames, undefined, scene.result!.sha256,
         plan.schemaVersion === 1 ? 1 : MIN_CLIP_FRAMES);
     }
+    return plan.outputFormat || resolveOutputFormat(plan.input.aspectRatio);
   }
 }
