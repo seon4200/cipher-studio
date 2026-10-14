@@ -44,12 +44,15 @@ export function BuildStatus({ summary, busy, canContinue, reason, error, onConti
     if (dataUrl) setPlaybackPreviews(previous => ({ ...previous, [params.sceneId]: dataUrl }));
   };
   return <div className="mt-3 rounded-xl border border-slate-700 p-3 text-xs text-slate-300 space-y-2" aria-live="polite">
-    <p>Mezcla por tiempo de pantalla · clips de 2–3 s · IA en 0 % durante esta entrega.</p>
+    <p>Original, Stock e IA se reparten por tiempo · clips de 2–3 s. La generación automática de vídeo IA desde Construir está desactivada; los planes y medios IA ya guardados se conservan. Visuales con Canvas sigue pendiente y no se puede asignar; Gráficos es una capa superpuesta.</p>
     {summary && <>
       <p>{summary.completed}/{summary.total} clips guardados · {
         { ready: 'Plan listo; medios pendientes', running: 'En ejecución', paused: 'Pausado', incomplete: 'Pendiente', complete: 'Montaje completo' }[summary.status]}</p>
-      <p>Plan: Stock {summary.stockSeconds.toFixed(2)} s / Original {summary.originalSeconds.toFixed(2)} s.
-        Stock obtenido: {summary.obtainedStockSeconds.toFixed(2)} s.</p>
+      <p>Mezcla solicitada: Original {Math.max(0, 100 - summary.requestedStockPercent - summary.requestedAiPercent)} % /
+        Stock {summary.requestedStockPercent} % / IA {summary.requestedAiPercent} %.
+        Plan: Original {summary.originalSeconds.toFixed(2)} s / Stock {summary.stockSeconds.toFixed(2)} s /
+        IA {summary.aiSeconds.toFixed(2)} s. Obtenido: Stock {summary.obtainedStockSeconds.toFixed(2)} s /
+        IA {summary.obtainedAiSeconds.toFixed(2)} s.</p>
       {summary.outputFormat
         ? <p>Formato fijado por este plan: {summary.outputFormat.aspectRatio} · {summary.outputFormat.width}×{summary.outputFormat.height}{outputFormatLocked ? ' · bloqueado; cambia creando una nueva versión' : ''}</p>
         : <p className="text-amber-300">Este plan antiguo no contiene un formato verificable. Elige un formato y crea una nueva versión antes de construir.</p>}

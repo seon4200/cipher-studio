@@ -1015,3 +1015,51 @@ test('abrupt process exit recovers persisted progress and releases a dead-proces
   const resumed=await runner.run(spec,'continue',status.id,noop);
   assert.equal(resumed.success,true);
 });
+
+test('new plans cannot request AI video, while a saved plan keeps completed AI media and blocks pending scenes', async () => {
+  let directionCalls = 0, mediaCalls = 0;
+  const noRemoteWork = async () => { directionCalls++; throw new Error('must not call the director'); };
+  const runner = new BuildRunner({
+    direct: noRemoteWork,
+    fingerprint: async () => 'legacy-ai-plan-hash',
+    prepare: async () => { mediaCalls++; throw new Error('must not start a media provider'); },
+    validate: async (file, frames, _signal, hash) => ({ path: file, sha256: hash || 'existing-hash', frames, duration: frames / 30 }),
+  });
+
+  for (const mode of ['new', 'plan-only']) {
+    const spec = await input(`ai-disabled-${mode}`, [0, 0, 100]);
+    await assert.rejects(runner.run(spec, mode, null, noop), error => error.code === 'AI_MEDIA_UNAVAILABLE');
+    assert.equal(await storage.loadPlan(spec.projectPath), null, `${mode} must reject before saving a plan`);
+  }
+
+  const spec = await input('legacy-ai-plan', [100, 0, 0]);
+  const plan = model.createPlan(spec, 'legacy-ai-plan', 'legacy-ai-plan-hash', 1);
+  plan.input.weights = [0, 0, 100];
+  plan.stockFrames = 0;
+  plan.aiFrames = plan.totalFrames;
+  plan.schemaVersion = 4;
+  for (const scene of plan.scenes) scene.category = 'ia';
+  model.validatePlan(plan);
+  const completed = plan.scenes[0];
+  completed.status = 'complete';
+  const completedPath = path.join(spec.projectPath, 'materiales', 'builds', plan.id, `${completed.id}.mp4`);
+  completed.result = { path: completedPath, sha256: 'existing-hash', frames: completed.frames,
+    duration: completed.frames / plan.fps, sourcePath: source, sourceStart: 0, provider: 'vibes' };
+  completed.vibesExecution = { state: 'complete', planId: plan.id, planRevision: plan.revision,
+    sceneId: completed.id, relativeJobRoot: `materiales/ia/vibes/builds/${plan.id}/${completed.id}`,
+    relativePlanPath: `materiales/ia/vibes/builds/${plan.id}/${completed.id}/plan.json`,
+    imagePromptHash: 'a'.repeat(64), startedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  plan.status = 'paused';
+  await storage.savePlan(plan);
+
+  const resumed = await runner.run(spec, 'continue', plan.id, noop);
+  assert.equal(directionCalls, 0);
+  assert.equal(mediaCalls, 0);
+  assert.equal(resumed.summary.completed, 1);
+  const saved = await storage.loadPlan(spec.projectPath);
+  assert.equal(saved.scenes[0].status, 'complete');
+  assert.deepEqual(saved.scenes[0].result, completed.result);
+  assert.deepEqual(saved.scenes[0].vibesExecution, completed.vibesExecution);
+  assert.ok(saved.scenes.slice(1).every(scene => scene.status === 'blocked' &&
+    scene.error?.code === 'AI_MEDIA_UNAVAILABLE'));
+});

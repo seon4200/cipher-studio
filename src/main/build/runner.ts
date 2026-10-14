@@ -85,7 +85,9 @@ export class BuildRunner {
     selectedDirect: typeof directScenes = this.deps.direct,
     directionContext: DirectionContext = { providerId: 'unknown', requestedModelId: 'unknown' },
     options: { expectedRevision?: number; targetSceneId?: string } = {}) {
-    validateInput(input);
+    if ((mode === 'new' || mode === 'plan-only') && Number(input.weights?.[2] || 0) > 0)
+      throw new BuildFailure('AI_MEDIA_UNAVAILABLE', 'La categoría de vídeo IA no está disponible en esta versión. Los planes y medios IA ya guardados se conservan; usa 0 % de IA para crear un plan nuevo.');
+    validateInput(input, mode === 'continue' || mode === 'scene-only');
     const project = path.resolve(input.projectPath);
     if (activeRuns.has(project)) throw new BuildFailure('BUSY', 'Este proyecto ya tiene una construcción activa.');
     const run: Run = { id: randomUUID(), controller: new AbortController() };
@@ -254,6 +256,12 @@ export class BuildRunner {
       for (const scene of current.scenes.filter(item => mode !== 'scene-only' || item.id === options.targetSceneId)) {
         check();
         if (scene.status === 'complete') continue;
+        if (scene.category === 'ia') {
+          scene.status = 'blocked';
+          scene.error = { code: 'AI_MEDIA_UNAVAILABLE', message: 'Este plan conserva una escena IA pendiente, pero el proveedor de vídeo IA ya no está disponible. No se sustituirá por Original o Stock; el plan y los medios existentes se conservan.', retryable: false };
+          await persist();
+          continue;
+        }
         if (scene.stockReviewStatus === 'pending' && !hasUnsearchedStockQueries(scene)) continue;
         if ((scene.category === 'stock' || !input.originalAudio) && !scene.keyword) {
           scene.status = 'blocked'; scene.error ||= { code: 'DIRECTION_LIMIT', message: 'No se pudo completar la dirección. Revisa la conexión o crea otro plan.', retryable: false };
