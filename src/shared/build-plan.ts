@@ -33,6 +33,7 @@ export interface PlanDirectionAttempt {
   planId: string;
   planRevision: number;
   sceneIds: string[];
+  requestScenes?: { id: string; text: string; category: SourceKind; startFrame: number; frames: number; contextBefore: string[]; contextAfter: string[] }[]
   providerId: string;
   requestedModelId: string;
   actualModelId?: string;

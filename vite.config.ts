@@ -4,8 +4,15 @@ import electron from 'vite-plugin-electron'
 import renderer from 'vite-plugin-electron-renderer'
 import path from 'path'
 
+// Allows a completely isolated verification build without cleaning or replacing
+// the protected dist/ artifacts in the working copy.
+const outputRoot = process.env.CIPHER_BUILD_ROOT ? path.resolve(process.env.CIPHER_BUILD_ROOT) : __dirname
+
 export default defineConfig({
   root: path.join(__dirname, 'src/renderer'),
+  // Electron loads the compiled renderer with file://, so assets must resolve
+  // relative to dist/ rather than from the filesystem root.
+  base: './',
   publicDir: path.join(__dirname, 'public'),
   server: {
     watch: {
@@ -22,7 +29,7 @@ export default defineConfig({
         },
         vite: {
           build: {
-            outDir: path.join(__dirname, 'dist-electron/main'),
+            outDir: path.join(outputRoot, 'dist-electron/main'),
             minify: false,
             sourcemap: true,
           },
@@ -35,7 +42,7 @@ export default defineConfig({
         },
         vite: {
           build: {
-            outDir: path.join(__dirname, 'dist-electron/preload'),
+            outDir: path.join(outputRoot, 'dist-electron/preload'),
             minify: false,
             sourcemap: true,
           },
@@ -50,7 +57,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: path.join(__dirname, 'dist'),
+    outDir: path.join(outputRoot, 'dist'),
     emptyOutDir: true,
     rollupOptions: {
       // Al declarar input explicito Vite deja de detectar index.html solo: hay que

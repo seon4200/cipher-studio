@@ -173,7 +173,10 @@ export class BuildRunner {
           check();
           const directionAttempt: PlanDirectionAttempt = {
             id: randomUUID(), planId: current.id, planRevision: current.revision,
-            sceneIds: batch.map(scene => scene.id), providerId: directionContext.providerId,
+            sceneIds: batch.map(scene => scene.id),
+            requestScenes: batch.map(scene => ({ id: scene.id, text: scene.text, category: scene.category, startFrame: scene.startFrame, frames: scene.frames,
+              contextBefore: input.segments.slice(Math.max(0, scene.phraseIndex - 2), scene.phraseIndex).map(segment => segment.text),
+              contextAfter: input.segments.slice(scene.phraseIndex + 1, scene.phraseIndex + 3).map(segment => segment.text) })), providerId: directionContext.providerId,
             requestedModelId: directionContext.requestedModelId, startedAt: new Date().toISOString(), result: 'running',
           };
           current.directionAttempts ||= [];
