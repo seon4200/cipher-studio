@@ -1,0 +1,365 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { randomUUID, createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import type { VisualsDemoResult, VisualsDemoScene, VisualsProgress } from '../../shared/visuals';
+
+type JsonRecord = Record<string, any>;
+type Progress = (progress: VisualsProgress) => void;
+type Asset = { assetId: string; code: string; imagePath: string; category: string; integrity?: JsonRecord };
+
+const readJson = async (file: string): Promise<JsonRecord> => JSON.parse(await fs.readFile(file, 'utf8'));
+const writeJson = async (file: string, value: unknown) => {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(temp, JSON.stringify(value, null, 2), 'utf8');
+  await fs.rename(temp, file);
+};
+const inside = (root: string, candidate: string) => {
+  const relative = path.relative(root, candidate);
+  return !!relative && !relative.startsWith('..') && !path.isAbsolute(relative);
+};
+const hashFile = async (file: string) => createHash('sha256').update(await fs.readFile(file)).digest('hex');
+const safeVersion = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(value);
+
+function runCommand(binary: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeoutMs = 180_000) {
+  const started = performance.now();
+  return new Promise<{ durationMs: number; stdout: string; stderr: string }>((resolve, reject) => {
+    const child = spawn(binary, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.stdout.setEncoding('utf8').on('data', value => { stdout = (stdout + value).slice(-64_000); });
+    child.stderr.setEncoding('utf8').on('data', value => { stderr = (stderr + value).slice(-64_000); });
+    child.once('error', error => { clearTimeout(timer); reject(error); });
+    child.once('close', code => {
+      clearTimeout(timer);
+      const durationMs = Math.round(performance.now() - started);
+      if (code === 0) resolve({ durationMs, stdout, stderr });
+      else reject(new Error(`${path.basename(binary)} terminó con código ${String(code)}: ${stderr.trim().slice(-1400) || stdout.trim().slice(-1400)}`));
+    });
+  });
+}
+
+async function resolveLibrary(userDataPath: string) {
+  const libraryRoot = path.join(userDataPath, 'visuals-library');
+  const pointer = await readJson(path.join(libraryRoot, 'active-resources.json'));
+  if (!safeVersion(pointer.resourcesVersion) || !safeVersion(pointer.templateVersion))
+    throw Object.assign(new Error('La biblioteca de Visuales aún no tiene una versión de plantillas activada.'), { code: 'LIBRARY_NOT_READY' });
+  const resourceRelative = String(pointer.resourcesPath || '');
+  const templateRelative = String(pointer.templatePath || '');
+  const resourceRoot = path.resolve(libraryRoot, resourceRelative);
+  const templateRoot = path.resolve(libraryRoot, templateRelative);
+  if (!inside(libraryRoot, resourceRoot) || path.normalize(resourceRelative) !== path.join('versions', `resources-${pointer.resourcesVersion}`) ||
+      !inside(libraryRoot, templateRoot) || path.normalize(templateRelative) !== path.join('versions', `templates-${pointer.templateVersion}`))
+    throw Object.assign(new Error('El puntero de la biblioteca de Visuales no es seguro.'), { code: 'LIBRARY_POINTER_INVALID' });
+  const [resourceIndex, templateIndex, installReport] = await Promise.all([
+    readJson(path.join(resourceRoot, 'metadata', 'resource-index.json')),
+    readJson(path.join(templateRoot, 'metadata', 'indice-plantillas.json')),
+    readJson(path.join(templateRoot, 'install-report.json')),
+  ]);
+  const assets = new Map<string, Asset>();
+  for (const asset of (resourceIndex.assets || []) as Asset[]) {
+    if (typeof asset.assetId === 'string') assets.set(asset.assetId, asset);
+    if (typeof asset.code === 'string') assets.set(asset.code, asset);
+  }
+  const ffmpegPath = String(installReport.ffmpegPath || '');
+  if (!ffmpegPath || !(await fs.stat(ffmpegPath).catch(() => null))?.isFile())
+    throw Object.assign(new Error('FFmpeg no está disponible en la biblioteca activa.'), { code: 'FFMPEG_MISSING' });
+  const canvasRuntime = await readJson(path.join(templateRoot, 'node_modules', '@napi-rs', 'canvas', 'package.json')).catch(() => null);
+  if (canvasRuntime?.version !== '0.1.100')
+    throw Object.assign(new Error('Falta @napi-rs/canvas@0.1.100 en la biblioteca activa.'), { code: 'CANVAS_DEPENDENCY_MISSING' });
+  return { libraryRoot, resourceRoot, templateRoot, pointer, assets, templates: templateIndex.templates as JsonRecord[], ffmpegPath };
+}
+
+async function resourcePathForCode(library: Awaited<ReturnType<typeof resolveLibrary>>, code: string, packageRoot: string) {
+  const asset = library.assets.get(code);
+  if (!asset || !['hero-core', 'support'].includes(asset.category)) throw new Error(`El recurso local ${code} no existe en el catálogo activo.`);
+  const file = path.resolve(library.resourceRoot, asset.imagePath);
+  if (!inside(library.resourceRoot, file)) throw new Error(`Ruta de recurso insegura: ${code}`);
+  const actual = await hashFile(file);
+  const expected = asset.integrity?.catalogRuntimeExpectedSha256;
+  if (typeof expected !== 'string' || actual !== expected.toLowerCase()) throw new Error(`El recurso ${code} no coincide con su hash de catálogo.`);
+  return { asset, relativePath: path.relative(packageRoot, file).replace(/\\/g, '/') };
+}
+
+function splitTitle(value: string): [string, string] {
+  const normalized = value.trim().replace(/\s+/g, ' ');
+  if (!normalized || normalized.length > 120) throw new Error('El texto de escena debe tener entre 1 y 120 caracteres.');
+  const words = normalized.split(' ');
+  let first = '';
+  let rest = '';
+  for (const word of words) {
+    if (!first || `${first} ${word}`.length <= Math.ceil(normalized.length / 2)) first = `${first} ${word}`.trim();
+    else rest = `${rest} ${word}`.trim();
+  }
+  return [first, rest || first];
+}
+
+async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
+  configPath: string, resourceCodes: string[]) {
+  const template = library.templates.find(item => item.id === templateId);
+  if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el índice activo.`);
+  const implementation = template.implementation;
+  const packageRoot = path.resolve(library.templateRoot, implementation.package);
+  if (!inside(library.templateRoot, packageRoot)) throw new Error(`Paquete de plantilla inseguro: ${templateId}`);
+  const presetPath = path.resolve(library.templateRoot, implementation.preset);
+  const preset = await readJson(presetPath);
+  let config: JsonRecord;
+  if (String(implementation.engine).includes('r01-r28')) {
+    const base = await readJson(path.join(packageRoot, 'config-marca-blanca.json'));
+    const scene = structuredClone(preset.scenes?.[0]);
+    if (!scene) throw new Error(`El preset ${templateId} no contiene escena.`);
+    config = { ...base, scenes: [scene] };
+    const code = resourceCodes[0];
+    if (code && scene.images && Object.keys(scene.images).length) {
+      const imageKey = Object.keys(scene.images)[0];
+      const resolved = await resourcePathForCode(library, code, packageRoot);
+      scene.images[imageKey] = resolved.relativePath;
+    }
+  } else {
+    config = structuredClone(preset);
+    config.scenes = (preset.scenes || []).slice(0, 1).map((scene: JsonRecord) => ({ ...scene, start: 0, end: 3 }));
+    delete config.audio;
+    if (!config.scenes.length) throw new Error(`El preset ${templateId} no contiene escena.`);
+    const scene = config.scenes[0];
+    const referencedCodes = [...new Set([...(scene.images || []), ...(scene.supports || [])].filter((value: unknown): value is string => typeof value === 'string'))];
+    for (const code of resourceCodes) {
+      if (!referencedCodes.includes(code) || !config.assets?.[code]) continue;
+      const resolved = await resourcePathForCode(library, code, packageRoot);
+      config.assets[code] = resolved.relativePath;
+    }
+  }
+  config.fps = 30;
+  const scene = config.scenes[0];
+  scene.title = Array.isArray(scene.title) && scene.title.length === 2 ? scene.title : splitTitle(String(scene.name || template.name));
+  const sourceCodes = resourceCodes.filter(code => library.assets.has(code));
+  const usedAssets: Asset[] = [];
+  for (const code of sourceCodes) {
+    const asset = library.assets.get(code)!;
+    const inScene = (scene.images || []).includes?.(code) || Object.values(scene.images || {}).some(value => value === code);
+    const inSupport = (scene.supports || []).includes?.(code);
+    const inPackageMap = config.assets?.[code] && String(config.assets[code]).includes('resources-');
+    if (inScene || inSupport || inPackageMap || String(implementation.engine).includes('r01-r28') && usedAssets.length === 0)
+      usedAssets.push(asset);
+  }
+  await writeJson(configPath, config);
+  return { template, implementation, packageRoot, configPath, config, usedAssets };
+}
+
+async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
+  outputPath: string, previewPath: string, progress?: (message: string) => void) {
+  const { renderer } = configInfo.implementation;
+  const rendererPath = path.resolve(library.templateRoot, renderer);
+  if (!inside(library.templateRoot, rendererPath)) throw new Error('La ruta del renderer sale de la biblioteca.');
+  const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1',
+    PATH: `${path.dirname(library.ffmpegPath)}${path.delimiter}${process.env.PATH || ''}` };
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
+  progress?.('Canvas prepara la escena');
+  const render = await runCommand(process.execPath, [rendererPath, configInfo.configPath, 'video', outputPath], configInfo.packageRoot, env);
+  const outputStat = await fs.stat(outputPath);
+  if (outputStat.size < 1024) throw new Error(`El motor ${configInfo.template.id} produjo un archivo vacío.`);
+  progress?.('Canvas valida el video');
+  const validationStarted = performance.now();
+  await runCommand(library.ffmpegPath, ['-v', 'error', '-i', outputPath, '-f', 'null', '-'], configInfo.packageRoot, env);
+  const validationMs = Math.round(performance.now() - validationStarted);
+  const previewStarted = performance.now();
+  await runCommand(library.ffmpegPath, ['-v', 'error', '-y', '-ss', '2.35', '-i', outputPath,
+    '-frames:v', '1', '-q:v', '2', previewPath], configInfo.packageRoot, env);
+  const previewMs = Math.round(performance.now() - previewStarted);
+  return { renderMs: render.durationMs, validationMs, previewMs, outputHash: await hashFile(outputPath) };
+}
+
+async function buildSequence(library: Awaited<ReturnType<typeof resolveLibrary>>, clipPaths: string[], output: string) {
+  if (clipPaths.length !== 3) throw new Error('La secuencia de prueba debe tener tres clips.');
+  const args = ['-v', 'error', '-y'];
+  for (const file of clipPaths) args.push('-i', file);
+  args.push('-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]', '-an',
+    '-c:v', 'libx264', '-threads', '4', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart', output);
+  const env = { ...process.env, PATH: `${path.dirname(library.ffmpegPath)}${path.delimiter}${process.env.PATH || ''}` };
+  const result = await runCommand(library.ffmpegPath, args, path.dirname(output), env);
+  const validationStarted = performance.now();
+  await runCommand(library.ffmpegPath, ['-v', 'error', '-i', output, '-f', 'null', '-'], path.dirname(output), env);
+  return { durationMs: result.durationMs, validationMs: Math.round(performance.now() - validationStarted) };
+}
+
+function demoFixtures() {
+  return [
+    { id: 'clip-01', narration: 'Para crecer, todo se conecta.', templateId: 'P01', resourceCodes: ['H061', 'H066', 'S036', 'H070'] },
+    { id: 'clip-02', narration: 'El blanco de la crítica a la inteligencia artificial.', templateId: 'P17', resourceCodes: [] },
+    { id: 'clip-03', narration: 'Tu idea principal, explicada visualmente.', templateId: 'R01', resourceCodes: ['H002'] },
+  ];
+}
+
+export async function runVisualsDemo(userDataPath: string, onProgress?: Progress): Promise<VisualsDemoResult> {
+  const totalStarted = performance.now();
+  const stages: Record<string, number | null> = { selectionMs: 0, modelMs: null, searchMs: null, downloadMs: null,
+    preparationMs: 0, previewMs: 0, renderMs: 0, validationMs: 0, saveMs: 0, cacheRepeatMs: null };
+  let projectPath = '';
+  try {
+    const selectionStarted = performance.now();
+    const library = await resolveLibrary(userDataPath);
+    const fixtures = demoFixtures();
+    stages.selectionMs = Math.round(performance.now() - selectionStarted);
+    const projectId = `ensayo-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
+    projectPath = path.join(library.libraryRoot, 'test-projects', projectId);
+    const clipsDir = path.join(projectPath, 'clips');
+    const scenesDir = path.join(projectPath, 'scenes');
+    const previewsDir = path.join(projectPath, 'previews');
+    await Promise.all([fs.mkdir(clipsDir, { recursive: true }), fs.mkdir(scenesDir, { recursive: true }), fs.mkdir(previewsDir, { recursive: true })]);
+    const scenes: VisualsDemoScene[] = [];
+    const clipData: JsonRecord[] = [];
+    for (let index = 0; index < fixtures.length; index++) {
+      const fixture = fixtures[index];
+      const preparationStarted = performance.now();
+      const configPath = path.join(scenesDir, `${fixture.id}.json`);
+      const configInfo = await createTestConfig(library, fixture.templateId, configPath, fixture.resourceCodes);
+      stages.preparationMs = (stages.preparationMs || 0) + Math.round(performance.now() - preparationStarted);
+      const clipPath = path.join(clipsDir, `${fixture.id}.mp4`);
+      const previewPath = path.join(previewsDir, `${fixture.id}.jpg`);
+      onProgress?.({ stage: 'render', message: `Render Canvas ${index + 1}/3 · ${fixture.templateId}`, current: index, total: fixtures.length });
+      const run = await renderOne(library, configInfo, clipPath, previewPath,
+        message => onProgress?.({ stage: 'render', message: `${fixture.templateId}: ${message}`, current: index + 0.5, total: fixtures.length }));
+      stages.renderMs = (stages.renderMs || 0) + run.renderMs;
+      stages.previewMs = (stages.previewMs || 0) + run.previewMs;
+      stages.validationMs = (stages.validationMs || 0) + run.validationMs;
+      const resourceIds = configInfo.usedAssets.map(asset => asset.assetId);
+      const scene: VisualsDemoScene = { id: fixture.id, narration: fixture.narration, templateId: fixture.templateId,
+        resourceIds, title: configInfo.config.scenes[0].title, clipPath, previewPath,
+        durationSeconds: 3, renderMs: run.renderMs };
+      scenes.push(scene);
+      clipData.push({ ...scene, configPath, packageRoot: configInfo.packageRoot, renderer: configInfo.implementation.renderer,
+        selectionOrigin: 'simulated-fixture', resourceCodes: fixture.resourceCodes, outputHash: run.outputHash,
+        sceneConfig: configInfo.config });
+    }
+    const sequencePath = path.join(projectPath, 'sequence-3-clips.mp4');
+    onProgress?.({ stage: 'sequence', message: 'Validando y uniendo la secuencia de tres clips.', current: 0, total: 1 });
+    const sequence = await buildSequence(library, scenes.map(scene => scene.clipPath), sequencePath);
+    const sequenceMs = sequence.durationMs;
+    stages.validationMs = (stages.validationMs || 0) + sequence.validationMs;
+    const repeatStarted = performance.now();
+    const first = clipData[0];
+    const repeatInfo = await createTestConfig(library, first.templateId, first.configPath, first.resourceCodes);
+    await renderOne(library, repeatInfo, first.clipPath, first.previewPath);
+    stages.cacheRepeatMs = Math.round(performance.now() - repeatStarted);
+    const beforeHashes = new Map<string, string>();
+    for (const scene of scenes.filter(item => item.id !== 'clip-02')) beforeHashes.set(scene.id, await hashFile(scene.clipPath));
+    const editable = clipData.find(item => item.id === 'clip-02')!;
+    const editedTitle = ['El foco', 'de la crítica.'];
+    const editedConfig = await readJson(editable.configPath);
+    editedConfig.scenes[0].title = editedTitle;
+    await writeJson(editable.configPath, editedConfig);
+    const editStarted = performance.now();
+    const editInfo = await createTestConfig(library, editable.templateId, editable.configPath, editable.resourceCodes);
+    editInfo.config.scenes[0].title = editedTitle;
+    await writeJson(editable.configPath, editInfo.config);
+    await renderOne(library, editInfo, editable.clipPath, editable.previewPath);
+    const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) =>
+      (await hashFile(scenes.find(scene => scene.id === id)!.clipPath)) === hash)).then(values => values.every(Boolean));
+    if (!otherClipsUnchanged) throw new Error('La edición localizada alteró otro clip.');
+    const finalScenes = scenes.map(scene => scene.id === 'clip-02' ? { ...scene, title: editedTitle,
+      renderMs: Math.round(performance.now() - editStarted) } : scene);
+    const sequenceSceneIds = ['clip-01', 'clip-02', 'clip-03'];
+    const updatedSequence = await buildSequence(library, finalScenes.filter(scene => sequenceSceneIds.includes(scene.id)).map(scene => scene.clipPath), sequencePath);
+    const manifest = { schemaVersion: 1, projectId, createdAt: new Date().toISOString(), testType: 'simulated-provider-real-canvas',
+      source: { script: fixtures.map(item => item.narration).join(' '), segments: fixtures.map((item, index) => ({
+        id: item.id, text: item.narration, start: index * 3, end: (index + 1) * 3, duration: 3,
+        format: '9:16', contextBefore: index ? [fixtures[index - 1].narration] : [],
+        contextAfter: index < fixtures.length - 1 ? [fixtures[index + 1].narration] : [],
+      })) }, scenes: clipData.map(item => ({ id: item.id, narration: item.narration, templateId: item.templateId,
+        resourceIds: item.resourceIds, resourceCodes: item.resourceCodes, title: item.id === 'clip-02' ? editedTitle : item.title,
+        configPath: item.configPath, clipPath: item.clipPath, previewPath: item.previewPath,
+        renderer: item.renderer, selectionOrigin: item.selectionOrigin, durationSeconds: 3 })),
+      sequencePath, sequenceSceneIds, metrics: { ...stages, sequenceMs: sequenceMs + updatedSequence.durationMs,
+        validationMs: (stages.validationMs || 0) + updatedSequence.validationMs, totalMs: Math.round(performance.now() - totalStarted), otherClipsUnchanged,
+        providerCalls: 0, externalSearches: 0, downloads: 0, cacheNote: 'Repetición local de motor y assets; no representa caché de búsqueda externa.' } };
+    const saveStarted = performance.now();
+    await writeJson(path.join(projectPath, 'visuals-project.json'), manifest);
+    await writeJson(path.join(library.libraryRoot, 'test-projects', 'latest-test.json'), { projectId, relativePath: path.relative(library.libraryRoot, projectPath).replace(/\\/g, '/') });
+    stages.saveMs = Math.round(performance.now() - saveStarted);
+    manifest.metrics = { ...manifest.metrics, ...stages, totalMs: Math.round(performance.now() - totalStarted) };
+    await writeJson(path.join(projectPath, 'visuals-project.json'), manifest);
+    const reopened = await getVisualsDemoState(userDataPath);
+    if (!reopened?.scenes?.length || reopened.scenes.length !== 3) throw new Error('No se pudo reabrir el ensayo guardado.');
+    onProgress?.({ stage: 'complete', message: 'Ensayo guardado y reabierto desde la biblioteca persistente.', current: 3, total: 3 });
+    return { success: true, simulated: true, projectPath, sequencePath, scenes: finalScenes,
+      stages: { ...stages, sequenceMs, editMs: manifest.metrics.totalMs, totalMs: Math.round(performance.now() - totalStarted) },
+      totalMs: Math.round(performance.now() - totalStarted) };
+  } catch (error: any) {
+    return { success: false, simulated: true, projectPath: projectPath || undefined,
+      error: String(error?.message || error), code: typeof error?.code === 'string' ? error.code : 'VISUALS_DEMO_FAILED' };
+  }
+}
+
+export async function getVisualsDemoState(userDataPath: string): Promise<JsonRecord | null> {
+  const libraryRoot = path.join(userDataPath, 'visuals-library');
+  const pointer = await readJson(path.join(libraryRoot, 'test-projects', 'latest-test.json')).catch(() => null);
+  if (typeof pointer?.relativePath !== 'string') return null;
+  const projectPath = path.resolve(libraryRoot, pointer.relativePath);
+  if (!inside(path.join(libraryRoot, 'test-projects'), projectPath)) throw new Error('El ensayo guardado tiene una ruta insegura.');
+  const manifest = await readJson(path.join(projectPath, 'visuals-project.json')).catch(() => null);
+  if (!manifest || !Array.isArray(manifest.scenes)) return null;
+  const legacyProjectPath = path.join(path.dirname(userDataPath), 'Electron', 'visuals-library', 'test-projects', path.basename(projectPath));
+  const resolveProjectFile = (value: unknown): string | null => {
+    if (typeof value !== 'string' || !value) return null;
+    const current = path.isAbsolute(value) ? path.resolve(value) : path.resolve(projectPath, value);
+    if (inside(projectPath, current)) return current;
+    const legacy = path.resolve(value);
+    if (!inside(legacyProjectPath, legacy)) return null;
+    const migrated = path.resolve(projectPath, path.relative(legacyProjectPath, legacy));
+    return inside(projectPath, migrated) ? migrated : null;
+  };
+  const sequencePath = manifest.sequencePath ? resolveProjectFile(manifest.sequencePath) : null;
+  if (manifest.sequencePath && (!sequencePath || !(await fs.stat(sequencePath).catch(() => null))?.isFile())) return null;
+  const scenes = [];
+  for (const scene of manifest.scenes) {
+    const clipPath = resolveProjectFile(scene.clipPath);
+    const configPath = resolveProjectFile(scene.configPath);
+    const previewPath = resolveProjectFile(scene.previewPath);
+    if (!clipPath || !configPath || !previewPath ||
+        !(await fs.stat(clipPath).catch(() => null))?.isFile() ||
+        !(await fs.stat(configPath).catch(() => null))?.isFile() ||
+        !(await fs.stat(previewPath).catch(() => null))?.isFile()) return null;
+    scenes.push({ ...scene, clipPath, configPath, previewPath });
+  }
+  return { ...manifest, projectPath, sequencePath: sequencePath || manifest.sequencePath || null, scenes };
+}
+
+export async function editVisualsDemoText(userDataPath: string, sceneId: string, text: string): Promise<JsonRecord> {
+  const current = await getVisualsDemoState(userDataPath);
+  if (!current) throw Object.assign(new Error('No hay un ensayo guardado para editar.'), { code: 'VISUALS_DEMO_NOT_FOUND' });
+  const scene = current.scenes.find((item: JsonRecord) => item.id === sceneId);
+  if (!scene) throw new Error('No se encontró el clip seleccionado en el ensayo.');
+  const beforeHashes = new Map<string, string>();
+  for (const other of current.scenes.filter((item: JsonRecord) => item.id !== sceneId)) beforeHashes.set(other.id, await hashFile(other.clipPath));
+  const config = await readJson(scene.configPath);
+  const title = splitTitle(text);
+  config.scenes[0].title = title;
+  await writeJson(scene.configPath, config);
+  const library = await resolveLibrary(userDataPath);
+  const template = library.templates.find(item => item.id === scene.templateId);
+  if (!template?.implementation) throw new Error('La plantilla guardada ya no está en la biblioteca activa.');
+  const packageRoot = path.resolve(library.templateRoot, template.implementation.package);
+  const configInfo = { template, implementation: template.implementation, packageRoot, configPath: scene.configPath, config,
+    usedAssets: [] as Asset[] };
+  const edited = await renderOne(library, configInfo, scene.clipPath, scene.previewPath);
+  const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) => {
+    const other = current.scenes.find((item: JsonRecord) => item.id === id);
+    return !!other && (await hashFile(other.clipPath)) === hash;
+  })).then(values => values.every(Boolean));
+  if (!otherClipsUnchanged) throw new Error('La edición localizada modificó clips intactos.');
+  const manifest = await readJson(path.join(current.projectPath, 'visuals-project.json'));
+  manifest.scenes = manifest.scenes.map((item: JsonRecord) => item.id === sceneId ? { ...item, title, outputHash: edited.outputHash } : item);
+  const sequence = Array.isArray(manifest.sequenceSceneIds) && manifest.sequenceSceneIds.includes(sceneId)
+    ? await buildSequence(library, manifest.scenes.filter((item: JsonRecord) => manifest.sequenceSceneIds.includes(item.id)).map((item: JsonRecord) => item.clipPath), manifest.sequencePath)
+    : null;
+  manifest.lastLocalizedEdit = { sceneId, title, editedAt: new Date().toISOString(), renderMs: edited.renderMs,
+    sequenceMs: sequence?.durationMs ?? null, sequenceValidationMs: sequence?.validationMs ?? null, otherClipsUnchanged };
+  if (sequence) {
+    manifest.metrics.sequenceMs = (Number(manifest.metrics.sequenceMs) || 0) + sequence.durationMs;
+    manifest.metrics.validationMs = (Number(manifest.metrics.validationMs) || 0) + sequence.validationMs;
+  }
+  await writeJson(path.join(current.projectPath, 'visuals-project.json'), manifest);
+  return { success: true, sceneId, title, clipPath: scene.clipPath, renderMs: edited.renderMs, otherClipsUnchanged };
+}

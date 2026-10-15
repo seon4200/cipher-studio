@@ -1,5 +1,6 @@
 import type { BuildSummary } from '../shared/build-plan';
-import type { DirectorAuthState, DirectorModelOption } from '../shared/director-provider';
+import type { DirectorAuthState, DirectorModelOption, DirectorProviderId } from '../shared/director-provider';
+import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../shared/visuals';
 export interface IElectronAPI {
   rutaDeFichero: (f: File) => string;
   onMainMessage: (callback: (message: string) => void) => () => void;
@@ -17,6 +18,12 @@ export interface IElectronAPI {
   resolveStockReview: (params: { projectPath: string; planId: string; revision: number; sceneId: string; candidateId: string; intervalId: string; cropId: string }) => Promise<{ success: boolean; summary?: BuildSummary; error?: string }>;
   reformulateStockSearch: (params: { projectPath: string; planId: string; revision: number; sceneId: string; queries: string[] }) => Promise<{ success: boolean; summary?: BuildSummary; error?: string }>;
   getDirectorState: () => Promise<{ success: boolean; state?: DirectorAuthState; deepseekConfigured?: boolean; error?: string }>;
+  getVisualsReadiness: () => Promise<{ success: boolean; readiness?: VisualsReadiness; error?: string }>;
+  runVisualsDemo: () => Promise<VisualsDemoResult>;
+  getVisualsDemoState: () => Promise<{ success: boolean; data?: any; error?: string }>;
+  editVisualsDemoText: (params: { sceneId: string; text: string }) => Promise<{ success: boolean; sceneId?: string; title?: string[]; clipPath?: string; renderMs?: number; otherClipsUnchanged?: boolean; error?: string; code?: string }>;
+  runVisualsAutomatic: (params: { providerId: DirectorProviderId; modelId: string }) => Promise<VisualsAutomaticResult>;
+  onVisualsProgress: (callback: (progress: VisualsProgress) => void) => () => void;
   connectDirectorAccount: (profileId?: string) => Promise<{ success: boolean; state?: DirectorAuthState; code?: string; error?: string }>;
   cancelDirectorLogin: () => Promise<{ success: boolean; error?: string }>;
   selectDirectorAccount: (profileId: string) => Promise<{ success: boolean; state?: DirectorAuthState; error?: string }>;

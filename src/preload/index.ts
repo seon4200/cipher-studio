@@ -36,6 +36,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   resolveStockReview: (params: any) => ipcRenderer.invoke('resolve-stock-review', params),
   reformulateStockSearch: (params: any) => ipcRenderer.invoke('reformulate-stock-search', params),
   getDirectorState: () => ipcRenderer.invoke('director-state'),
+  getVisualsReadiness: () => ipcRenderer.invoke('get-visuals-readiness'),
+  runVisualsDemo: () => ipcRenderer.invoke('visuals-run-demo'),
+  getVisualsDemoState: () => ipcRenderer.invoke('visuals-demo-state'),
+  editVisualsDemoText: (params: { sceneId: string; text: string }) => ipcRenderer.invoke('visuals-demo-edit-text', params),
+  runVisualsAutomatic: (params: { providerId: string; modelId: string }) => ipcRenderer.invoke('visuals-run-automatic', params),
+  onVisualsProgress: (callback: (progress: any) => void) => {
+    const listener = (_event: any, value: any) => callback(value)
+    ipcRenderer.on('visuals-progress', listener)
+    return () => ipcRenderer.removeListener('visuals-progress', listener)
+  },
   connectDirectorAccount: (profileId?: string) => ipcRenderer.invoke('director-connect', profileId),
   cancelDirectorLogin: () => ipcRenderer.invoke('director-cancel-login'),
   selectDirectorAccount: (profileId: string) => ipcRenderer.invoke('director-select-account', profileId),

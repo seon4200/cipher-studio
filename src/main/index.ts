@@ -16,8 +16,15 @@ import { DEFAULT_DIRECTOR_MODEL } from '../shared/director-provider'
 import { atomicJson, readJson, projectBusy, claimProject, loadPlan, savePlan } from './build/storage'
 import { stockSearchReformulationError } from '../shared/build-plan'
 import { ProjectLocationStore } from './project-location'
+import { getVisualsReadiness } from './visuals/readiness'
+import { editVisualsDemoText, getVisualsDemoState, runVisualsDemo } from './visuals/demo'
+import { directVisualsFromProject } from './visuals/orchestrator'
 import { cutMedia, probe } from './build/media'
 import { randomUUID } from 'crypto'
+// Keep persistent projects, SIWC profiles, and the Visuales library under the
+// same userData folder in dev and packaged launches.
+app.setName('cipher-studio')
+app.setPath('userData', path.join(app.getPath('appData'), 'cipher-studio'))
 const buildRunner = new BuildRunner()
 const siwc = new SiwcRuntime({ userDataPath: app.getPath('userData'), safeStorage, openExternal: value => shell.openExternal(value) })
 const projectLocations = new ProjectLocationStore(app.getPath('userData'))
@@ -2789,6 +2796,54 @@ ipcMain.handle('director-select-account', async (event, profileId: string) => {
 ipcMain.handle('director-models', async (event, profileId?: string) => {
   try { requireCipherWindow(event); return { success: true, models: await siwc.listModels(profileId) }; }
   catch (error: any) { return siwcErrorResult(error); }
+});
+ipcMain.handle('get-visuals-readiness', async (event) => {
+  try {
+    requireCipherWindow(event);
+    const directorState = await siwc.getState();
+    return { success: true, readiness: await getVisualsReadiness({
+      userDataPath: app.getPath('userData'),
+      directorState,
+    }) };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('visuals-run-demo', async event => {
+  try {
+    requireCipherWindow(event);
+    return await runVisualsDemo(app.getPath('userData'), progress => {
+      if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', progress);
+    });
+  } catch (error: any) {
+    return { success: false, simulated: true, code: 'VISUALS_DEMO_FAILED', error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('visuals-demo-state', async event => {
+  try { requireCipherWindow(event); return { success: true, data: await getVisualsDemoState(app.getPath('userData')) }; }
+  catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('visuals-demo-edit-text', async (event, params: { sceneId?: string; text?: string }) => {
+  try {
+    requireCipherWindow(event);
+    if (typeof params?.sceneId !== 'string' || params.sceneId.length > 100 ||
+        typeof params?.text !== 'string' || params.text.length > 120)
+      throw new Error('El cambio debe incluir el ID de clip y un texto de hasta 120 caracteres.');
+    return { ...await editVisualsDemoText(app.getPath('userData'), params.sceneId, params.text) };
+  } catch (error: any) { return { success: false, code: error?.code || 'VISUALS_EDIT_FAILED', error: String(error?.message || error) }; }
+});
+ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: string; modelId?: string }) => {
+  try {
+    requireCipherWindow(event);
+    const providerId = params?.providerId === 'chatgpt' ? 'chatgpt' : 'deepseek';
+    return await directVisualsFromProject({
+      userDataPath: app.getPath('userData'), sourceProjectPath: activeProjectPath,
+      providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc,
+      onProgress: progress => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', progress); },
+    });
+  } catch (error: any) {
+    return { success: false, simulated: false, code: 'VISUALS_DIRECTOR_FAILED', error: String(error?.message || error) };
+  }
 });
 ipcMain.handle('director-disconnect', async (event, profileId?: string) => {
   try { requireCipherWindow(event); return { success: true, ...(await siwc.disconnect(profileId)) }; }

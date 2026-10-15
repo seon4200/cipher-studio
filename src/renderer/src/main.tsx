@@ -14,6 +14,9 @@ import { previewAllocation, validateInput } from '../../shared/build-plan'
 import { BuildStatus } from './components/BuildStatus'
 import { DirectorSettingsPanel, type DirectorAvailability } from './components/DirectorSettingsPanel'
 import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPreference, type DirectorProviderId } from '../../shared/director-provider'
+import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
+import { VisualsStatusPanel } from './components/VisualsStatusPanel'
+import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 
 /* ------------------------------------------------------------------
    App component (ya existente)
@@ -108,9 +111,34 @@ function App() {
   const [activeProjectName, setActiveProjectName] = useState<string | null>(null)
   const [projectsList, setProjectsList] = useState<any[]>([])
   const [showNewProjectModal, setShowNewProjectModal] = useState(false)
+  const [showVisualsStatus, setShowVisualsStatus] = useState(false)
+  const [showVisualsStudio, setShowVisualsStudio] = useState(false)
+  const [visualsReadiness, setVisualsReadiness] = useState<VisualsReadiness | null>(null)
+  const [visualsReadinessLoading, setVisualsReadinessLoading] = useState(false)
+  const [visualsReadinessError, setVisualsReadinessError] = useState<string | null>(null)
+  const [visualsDemoState, setVisualsDemoState] = useState<any>(null)
+  const [visualsDemoResult, setVisualsDemoResult] = useState<VisualsDemoResult | null>(null)
+  const [visualsAutomaticResult, setVisualsAutomaticResult] = useState<VisualsAutomaticResult | null>(null)
+  const [visualsProgress, setVisualsProgress] = useState<VisualsProgress | null>(null)
+  const [visualsBusy, setVisualsBusy] = useState(false)
+  const [visualsAccountBusy, setVisualsAccountBusy] = useState(false)
+  const [visualsStudioError, setVisualsStudioError] = useState<string | null>(null)
   const [newProjectName, setNewProjectName] = useState('')
   const [mainProcessTime, setMainProcessTime] = useState<string>('Esperando...')
   const [selectedTool, setSelectedTool] = useState<string | null>(null)
+  const refreshVisualsReadiness = useCallback(async () => {
+    setVisualsReadinessLoading(true)
+    setVisualsReadinessError(null)
+    try {
+      const result = await window.electronAPI.getVisualsReadiness()
+      if (!result.success || !result.readiness) throw new Error(result.error || 'No se pudo leer el estado de Visuales.')
+      setVisualsReadiness(result.readiness)
+    } catch (error: any) {
+      setVisualsReadinessError(String(error?.message || error))
+    } finally {
+      setVisualsReadinessLoading(false)
+    }
+  }, [])
   
   // State for imported files/clips
   const [clips, setClips] = useState<Clip[]>([])
@@ -1558,6 +1586,56 @@ function App() {
   const reportDirectorAvailability = useCallback((value: DirectorAvailability) => {
     setDirectorAvailability(previous => previous.ready === value.ready && previous.reason === value.reason ? previous : value)
   }, [])
+  const reloadVisualsDemo = useCallback(async () => {
+    try {
+      const result = await window.electronAPI.getVisualsDemoState()
+      if (!result.success) throw new Error(result.error || 'No se pudo reabrir el ensayo de Visuales.')
+      setVisualsDemoState(result.data || null)
+    } catch (error: any) { setVisualsStudioError(String(error?.message || error)) }
+  }, [])
+  const handleRunVisualsDemo = async () => {
+    setVisualsBusy(true); setVisualsStudioError(null); setVisualsProgress(null); setVisualsAutomaticResult(null)
+    try {
+      const result = await window.electronAPI.runVisualsDemo()
+      setVisualsDemoResult(result)
+      if (!result.success) throw new Error(result.error || 'No se pudo renderizar el ensayo Canvas.')
+      await reloadVisualsDemo()
+    } catch (error: any) { setVisualsStudioError(String(error?.message || error)) }
+    finally { setVisualsBusy(false); setVisualsProgress(null) }
+  }
+  const handleRunVisualsAutomatic = async () => {
+    setVisualsBusy(true); setVisualsStudioError(null); setVisualsProgress(null); setVisualsDemoResult(null)
+    try {
+      const result = await window.electronAPI.runVisualsAutomatic({ providerId: directorProviderId, modelId: directorModelId })
+      setVisualsAutomaticResult(result)
+      if (!result.success) setVisualsStudioError(result.error || 'El flujo automático quedó pendiente.')
+      await refreshVisualsReadiness()
+    } catch (error: any) { setVisualsStudioError(String(error?.message || error)) }
+    finally { setVisualsBusy(false); setVisualsProgress(null) }
+  }
+  const handleConnectVisualsChatGPT = async () => {
+    setVisualsAccountBusy(true); setVisualsStudioError(null)
+    try {
+      const result = await window.electronAPI.connectDirectorAccount()
+      if (!result.success) throw new Error(result.error || 'No se pudo conectar la cuenta ChatGPT.')
+      setDirectorRefreshVersion(value => value + 1)
+      await refreshVisualsReadiness()
+    } catch (error: any) { setVisualsStudioError(String(error?.message || error)) }
+    finally { setVisualsAccountBusy(false) }
+  }
+  const handleEditVisualsDemoText = async (sceneId: string, text: string) => {
+    setVisualsBusy(true); setVisualsStudioError(null)
+    try {
+      const result = await window.electronAPI.editVisualsDemoText({ sceneId, text })
+      if (!result.success) throw new Error(result.error || 'No se pudo editar el clip.')
+      await reloadVisualsDemo()
+      return { success: true, otherClipsUnchanged: result.otherClipsUnchanged }
+    } catch (error: any) {
+      const message = String(error?.message || error); setVisualsStudioError(message)
+      return { success: false, error: message }
+    } finally { setVisualsBusy(false) }
+  }
+  useEffect(() => window.electronAPI.onVisualsProgress(progress => setVisualsProgress(progress)), [])
   const [iaStyle, setIaStyle] = useState<'cartoon' | 'bw' | 'normal'>('normal')
 
   // Hub de IA — estados
@@ -3614,7 +3692,7 @@ function App() {
             {isFileMenuOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setIsFileMenuOpen(false)} />
-                <div className="absolute left-0 mt-1 w-40 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl shadow-2xl p-1.5 z-50 flex flex-col space-y-0.5 backdrop-blur-md">
+                <div className="absolute left-0 mt-1 w-52 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl shadow-2xl p-1.5 z-50 flex flex-col space-y-0.5 backdrop-blur-md">
                   <button 
                     onClick={() => {
                       setIsFileMenuOpen(false);
@@ -3632,6 +3710,16 @@ function App() {
                     className="w-full text-left text-[11px] text-slate-300 hover:text-white hover:bg-indigo-600 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
                   >
                     Abrir proyecto
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsFileMenuOpen(false);
+                      setShowVisualsStatus(true);
+                      void refreshVisualsReadiness();
+                    }}
+                    className="w-full text-left text-[11px] text-slate-300 hover:text-white hover:bg-indigo-600 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                  >
+                    Estado de Visuales
                   </button>
                   <button 
                     onClick={() => {
@@ -3706,7 +3794,7 @@ function App() {
           className="bg-[#1C1C1E]/50 border-r border-[#3a3a3c]/80 flex flex-col flex-shrink-0 min-h-0 overflow-hidden"
         >
           <div className="p-2 border-b border-[#3a3a3c]/80">
-            <div className="grid grid-cols-4 gap-1">
+            <div className="grid grid-cols-5 gap-1">
               <button
                 onClick={() => setShowTrendsPanel(true)}
                 className={`py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
@@ -3746,6 +3834,15 @@ function App() {
                 }`}
               >
                 📥 Importar
+              </button>
+              <button
+                onClick={() => {
+                  setShowVisualsStudio(true); setShowTransitionsPanel(false); setShowImportPanel(false); setShowTrendsPanel(false)
+                  void refreshVisualsReadiness(); void reloadVisualsDemo()
+                }}
+                className="py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 bg-[#242426] border border-indigo-500/30 text-indigo-200 hover:border-indigo-400 hover:bg-indigo-600/15"
+              >
+                ✦ <span>Visuales</span>
               </button>
             </div>
           </div>
@@ -7212,6 +7309,43 @@ function App() {
       )}
 
       <TrendsPanel isOpen={showTrendsPanel} onClose={() => setShowTrendsPanel(false)} />
+      {showVisualsStatus && (
+        <VisualsStatusPanel
+          readiness={visualsReadiness}
+          loading={visualsReadinessLoading}
+          error={visualsReadinessError}
+          onRefresh={() => void refreshVisualsReadiness()}
+          onClose={() => setShowVisualsStatus(false)}
+        />
+      )}
+      {showVisualsStudio && (
+        <VisualsStudioPanel
+          readiness={visualsReadiness}
+          readinessLoading={visualsReadinessLoading}
+          readinessError={visualsReadinessError}
+          sourceProjectName={activeProjectName}
+          hasSourceProject={!!activeProjectPath}
+          segmentCount={(newAudioSegments?.length || transcriptSegments.length)}
+          aspectRatio={aspectRatio}
+          providerId={directorProviderId}
+          modelId={directorModelId}
+          demoState={visualsDemoState}
+          demoResult={visualsDemoResult}
+          automaticResult={visualsAutomaticResult}
+          progress={visualsProgress}
+          busy={visualsBusy}
+          accountBusy={visualsAccountBusy}
+          error={visualsStudioError}
+          toFileUrl={rutaAUrl}
+          onRefresh={() => void refreshVisualsReadiness()}
+          onRunAutomatic={() => void handleRunVisualsAutomatic()}
+          onRunDemo={() => void handleRunVisualsDemo()}
+          onReloadDemo={() => void reloadVisualsDemo()}
+          onConnectChatGPT={() => void handleConnectVisualsChatGPT()}
+          onEditText={handleEditVisualsDemoText}
+          onClose={() => setShowVisualsStudio(false)}
+        />
+      )}
     </div>
   )
 }

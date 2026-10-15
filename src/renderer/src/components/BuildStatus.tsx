@@ -44,7 +44,7 @@ export function BuildStatus({ summary, busy, canContinue, reason, error, onConti
     if (dataUrl) setPlaybackPreviews(previous => ({ ...previous, [params.sceneId]: dataUrl }));
   };
   return <div className="mt-3 rounded-xl border border-slate-700 p-3 text-xs text-slate-300 space-y-2" aria-live="polite">
-    <p>Original, Stock e IA se reparten por tiempo · clips de 2–3 s. La generación automática de vídeo IA desde Construir está desactivada; los planes y medios IA ya guardados se conservan. Visuales con Canvas sigue pendiente y no se puede asignar; Gráficos es una capa superpuesta.</p>
+    <p>Original, Stock e IA se reparten por tiempo · clips de 2–3 s. La generación automática de vídeo IA desde Construir está desactivada; los planes y medios IA ya guardados se conservan. Visuales ofrece un ensayo Canvas independiente de Construir; Gráficos sigue siendo una capa superpuesta.</p>
     {summary && <>
       <p>{summary.completed}/{summary.total} clips guardados · {
         { ready: 'Plan listo; medios pendientes', running: 'En ejecución', paused: 'Pausado', incomplete: 'Pendiente', complete: 'Montaje completo' }[summary.status]}</p>
