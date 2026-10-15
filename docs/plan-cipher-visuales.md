@@ -62,3 +62,21 @@ Base aislada: C:\graphify\_worktrees\cipher-visuales-20261014.
 Rama nueva: codex/visuales-20261014, desde c0fa142, con los diez archivos locales conservados y verificados.
 Confirmado en código: SourceKind solo incluye original, stock e ia; BuildStatus declara Visuales pendiente; la interfaz exige tres pesos y mantiene IA deshabilitada. Puntos iniciales: src/shared/build-plan.ts, src/main/build/runner.ts, src/renderer/src/main.tsx, src/renderer/src/components/BuildStatus.tsx y persistencia en src/main/index.ts.
 No se han modificado fuentes funcionales, ejecutado renders ni gastado créditos Jev en esta fase. Fase 1 pendiente.
+
+## Flujo de direccion aprobado para Visuales - 2026-10-15
+
+Esta aclaracion fija quien dirige, quien consulta los catalogos y quien ejecuta la busqueda externa. Se aplica a las fases 1 y 2; no cambia las reglas historicas de fuentes ni adelanta la integracion de porcentajes y montaje.
+
+1. **Cipher entrega el contexto existente.** Envia la transcripcion ya segmentada y temporizada: ID de clip, narracion, inicio, duracion, formato y contexto cercano. No vuelve a segmentar el guion ni pide al usuario que elija escenas.
+2. **ChatGPT es el director y orquestador creativo.** Para cada clip define que debe mostrarse y que recursos necesita; coordina las consultas a Jev, la busqueda externa cuando falten recursos y la composicion final.
+3. **Jev consulta y selecciona desde los catalogos locales.** Escoge la plantilla mas pertinente entre las opciones disponibles y busca imagenes adecuadas en el catalogo seleccionado. Devuelve por clip los IDs elegidos y los requisitos que no pudo cubrir. Si no encuentra una imagen pertinente, informa el clip y el elemento faltante; no lo reemplaza con uno irrelevante.
+4. **ChatGPT dirige la busqueda externa solo para faltantes.** Cipher expone las herramientas necesarias para buscar y descargar. ChatGPT evalua los resultados y dirige la seleccion; Cipher verifica que el archivo exista y sea compatible, registra procedencia y condiciones disponibles y lo guarda en el proyecto de prueba con cache. Jev no se considera capaz de navegar o descargar de Internet a menos que se compruebe esa capacidad.
+5. **Canvas renderiza la escena dirigida.** ChatGPT coordina el uso de la plantilla seleccionada y los recursos locales o descargados. Canvas produce el clip; Cipher conserva la escena editable, parametros y versiones exactas de los recursos.
+
+No habra un paso de seleccion manual de escena, plantilla o imagen por parte del usuario. La interfaz puede mostrar progreso, resultados y errores para revision. Si Jev, el modelo director o una herramienta necesaria no tienen conexion real, se documenta el bloqueo y no se simula su funcionamiento.
+
+**Fase 1:** biblioteca persistente, seleccion automatica por clip desde catalogos locales (ChatGPT dirige; Jev elige/recomienda plantilla e imagenes) y render Canvas real. La prueba inicial no recurre a Internet para ocultar faltantes.
+
+**Fase 2:** Jev comunica faltantes con el clip y el recurso requerido; ChatGPT dirige la busqueda externa y, mediante las herramientas de Cipher, selecciona, descarga, valida y reutiliza el archivo en cache; Canvas crea el clip final.
+
+La asignacion de cuotas entre Original, Stock y Visuales, y el montaje completo, siguen reservados para la fase 3.
