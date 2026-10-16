@@ -6,6 +6,8 @@ import type { DirectorInput } from '../../shared/director';
 import type { DirectorProviderId } from '../../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsProgress } from '../../shared/visuals';
 import type { SiwcRuntime } from '../siwc/runtime';
+import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.ts';
+import type { JevClient } from './jev';
 
 type JsonRecord = Record<string, any>;
 type Progress = (progress: VisualsProgress) => void;
@@ -19,8 +21,9 @@ const writeJson = async (file: string, value: unknown) => {
 const safeProjectState = (value: JsonRecord) => value && typeof value === 'object' && !Array.isArray(value);
 
 function normalizeSegments(state: JsonRecord) {
-  const source = Array.isArray(state.newAudioSegments) && state.newAudioSegments.length
-    ? state.newAudioSegments : state.transcriptSegments;
+  const source = Array.isArray(state.localMixScenes) && state.localMixScenes.length ? state.localMixScenes
+    : Array.isArray(state.newAudioSegments) && state.newAudioSegments.length
+      ? state.newAudioSegments : state.transcriptSegments;
   if (!Array.isArray(source) || !source.length) throw Object.assign(new Error('El proyecto activo no tiene segmentos temporizados para Visuales.'), { code: 'SEGMENTS_MISSING' });
   const seen = new Set<string>();
   const segments = source.map((item: JsonRecord, index: number) => {
@@ -43,6 +46,7 @@ export async function directVisualsFromProject(options: {
   providerId: DirectorProviderId;
   modelId: string;
   siwc: SiwcRuntime;
+  jev?: JevClient;
   onProgress?: Progress;
 }): Promise<VisualsAutomaticResult> {
   const totalStarted = performance.now();
@@ -110,14 +114,45 @@ export async function directVisualsFromProject(options: {
       requestId: metadata.providerRequestId || null, responseId: metadata.providerResponseId || null,
       durationMs: record.metrics.modelInferenceMs };
     record.decisions = decisions;
-    record.status = 'blocked-jev';
-    record.blocker = 'Jev no está identificado ni conectado; no existe adaptador para consultar los índices y seleccionar plantilla e imágenes.';
-    options.onProgress?.({ stage: 'jev', message: 'Dirección ChatGPT validada; selección Jev bloqueada por falta de proveedor y adaptador.' });
+    const selectionStarted = performance.now();
+    const catalogs = new Map<string, Awaited<ReturnType<typeof loadLocalCandidates>>>();
+    record.structuredScenes = [];
+    for (const scene of input.scenes) {
+      const decision = decisions.find(item => item.id === scene.id)!;
+      const format = state.aspectRatio || '9:16';
+      const catalogKey = format + ':' + scene.frames;
+      if (!catalogs.has(catalogKey)) catalogs.set(catalogKey,
+        await loadLocalCandidates(options.userDataPath, format, scene.frames));
+      const candidates = shortlistLocalCandidates(catalogs.get(catalogKey)!,
+        decision.visualIntent + ' ' + (decision.visualProposal?.essentialElements || []).join(' '));
+      record.structuredScenes.push({
+        id: scene.id, startFrame: scene.startFrame, endFrame: scene.startFrame + scene.frames,
+        frames: scene.frames, fps, start: scene.startFrame / fps,
+        end: (scene.startFrame + scene.frames) / fps, duration: scene.frames / fps,
+        visualIntent: decision.visualIntent, requirements: decision.visualProposal?.essentialElements || [],
+        candidates, selection: null, pendingReason: candidates.length ? 'JEV_UNAVAILABLE' : 'NO_LOCAL_MATCH',
+      });
+    }
+    record.metrics.selectionMs = Math.round(performance.now() - selectionStarted);
+    if (!options.jev) throw Object.assign(new Error('No se inicializó el adaptador TypeSafe Jev.'), { code: 'JEV_UNAVAILABLE' });
+    const jevModels = await options.jev.models();
+    if (!jevModels.includes('jev-latest')) throw Object.assign(new Error('La cuenta TypeSafe no ofrece jev-latest; revisa su catálogo antes de elegir otro modelo.'), { code: 'JEV_MODEL_UNAVAILABLE' });
+    for (const scene of record.structuredScenes) {
+      if (!scene.candidates.length) continue;
+      options.onProgress?.({ stage: 'jev', message: 'Jev evalúa candidatos locales de ' + scene.id });
+      scene.selection = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent,
+        requirements: scene.requirements }, scene.candidates, 'jev-latest');
+      scene.pendingReason = scene.selection.candidate ? 'RENDER_INTEGRATION_PENDING' : 'NONE_ADEQUATE';
+      await save();
+    }
+    record.status = 'selected-local-render-pending';
+    record.blocker = 'Decisiones reales de Jev registradas por escena. Falta completar su preparación y render automático antes del montaje.';
+    options.onProgress?.({ stage: 'jev', message: record.blocker });
     await save();
     return { success: false, simulated: false, projectPath, directedClips: decisions.length,
       modelRequest: { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
         durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId, responseId: metadata.providerResponseId },
-      code: 'JEV_UNAVAILABLE', error: record.blocker };
+      code: 'VISUALS_RENDER_PENDING', error: record.blocker };
   } catch (error: any) {
     record.status = 'blocked';
     record.blocker = String(error?.message || error);

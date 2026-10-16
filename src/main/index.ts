@@ -19,6 +19,9 @@ import { ProjectLocationStore } from './project-location'
 import { getVisualsReadiness } from './visuals/readiness'
 import { editVisualsDemoText, getVisualsDemoState, runVisualsDemo } from './visuals/demo'
 import { directVisualsFromProject } from './visuals/orchestrator'
+import { buildLocalMix, validateLocalMixExport } from './visuals/mix-project'
+import { JevClient } from './visuals/jev'
+import { JevKeyStore } from './visuals/jev-key-store'
 import { cutMedia, probe } from './build/media'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
@@ -28,6 +31,8 @@ app.setPath('userData', path.join(app.getPath('appData'), 'cipher-studio'))
 const buildRunner = new BuildRunner()
 const siwc = new SiwcRuntime({ userDataPath: app.getPath('userData'), safeStorage, openExternal: value => shell.openExternal(value) })
 const projectLocations = new ProjectLocationStore(app.getPath('userData'))
+const jevKeyStore = new JevKeyStore(app.getPath('userData'), safeStorage)
+const jev = new JevClient(() => jevKeyStore.readForRequest())
 
 // Construir "file:///" concatenando la ruta FALLA con espacios, acentos y '#'. Medido en un
 // Chromium real con webSecurity:false, cargando un video desde
@@ -2046,6 +2051,7 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
     if (projectPath) requireBuildProject(projectPath);
     let aspectRatio = requestedAspectRatio;
     if (activeProjectPath) {
+      await validateLocalMixExport(activeProjectPath, clips);
       const planFormat = await buildRunner.validateExport(activeProjectPath, clips);
       if (planFormat) aspectRatio = planFormat.aspectRatio;
     }
@@ -2809,6 +2815,13 @@ ipcMain.handle('get-visuals-readiness', async (event) => {
     return { success: false, error: String(error?.message || error) };
   }
 });
+ipcMain.handle('local-mix-build', async (event, params) => {
+  try {
+    requireCipherWindow(event);
+    requireBuildProject(params.projectPath);
+    return await buildLocalMix(params.projectPath, params.mix);
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
 ipcMain.handle('visuals-run-demo', async event => {
   try {
     requireCipherWindow(event);
@@ -2838,7 +2851,7 @@ ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: str
     const providerId = params?.providerId === 'chatgpt' ? 'chatgpt' : 'deepseek';
     return await directVisualsFromProject({
       userDataPath: app.getPath('userData'), sourceProjectPath: activeProjectPath,
-      providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc,
+      providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc, jev,
       onProgress: progress => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', progress); },
     });
   } catch (error: any) {

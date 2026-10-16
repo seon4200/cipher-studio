@@ -72,8 +72,6 @@ export async function getVisualsReadiness(options: {
     ? await readJson(path.join(templateRoot, 'install-report.json')) : null;
   const templateIndex = templatePointerIsSafe
     ? await readJson(path.join(templateRoot, 'metadata', 'indice-plantillas.json')) : null;
-  const jevIndex = templatePointerIsSafe
-    ? await readJson(path.join(templateRoot, 'metadata', 'indice-jev.json')) : null;
   const templates: JsonRecord[] = Array.isArray(templateIndex?.templates) ? templateIndex.templates : [];
   const missingFilesSet = new Set<string>();
   const missingPackagesSet = new Set<string>();
@@ -178,8 +176,7 @@ export async function getVisualsReadiness(options: {
       profile.connected && profile.planUsageEnabled);
   const environment = options.environment || process.env;
   const blockers: string[] = [];
-  const jevIndexIdentifiesProvider = typeof jevIndex?.provider === 'string' &&
-    !!jevIndex.provider.trim() && typeof jevIndex?.model === 'string' && !!jevIndex.model.trim();
+  const jevKeyStored = !!(await fs.stat(path.join(options.userDataPath, 'jev', 'key.bin')).catch(() => null))?.isFile();
   if (!assets.length || missingFiles || verifiedFiles !== assets.length)
     blockers.push('La biblioteca persistente no tiene todos los recursos instalados y validados.');
   if (!templates.length || referencesVerifiedCount !== templates.length)
@@ -190,12 +187,9 @@ export async function getVisualsReadiness(options: {
   if (!requiredContractsPassed) blockers.push('Faltan renders de prueba correctos para uno o más contratos de motor Canvas.');
   if (renderReadyCount !== templates.length)
     blockers.push(`Las plantillas no están listas para render (${renderReadyCount}/${templates.length || 40}); se requieren referencias, dependencias y los tres renders de contrato.`);
-  blockers.push(jevIndexIdentifiesProvider
-    ? 'Cipher no tiene un adaptador Jev verificado y conectado.'
-    : 'indice-jev.json no identifica el proveedor ni el modelo de Jev; tampoco hay adaptador Jev conectado.');
-  blockers.push('Cipher todavía no tiene un adaptador de búsqueda y descarga de imágenes externas; Pexels está integrado solo para video.');
-  if (!environment.PEXELS_API_KEY)
-    blockers.push('Falta PEXELS_API_KEY si se elige Pexels como proveedor para el adaptador de imágenes pendiente.');
+  if (!jevKeyStored) blockers.push('TypeSafe Jev requiere una clave guardada con el mecanismo seguro.');
+  blockers.push('Falta validar la llamada real de Jev y completar la integración de sus selecciones con el render.');
+  // Phases 2 and 3 use local resources only. External image search belongs to phase 4.
   if (!chatgptConnected)
     blockers.push('No hay una cuenta ChatGPT conectada y activa en Cipher para la direccion creativa.');
 
@@ -233,7 +227,7 @@ export async function getVisualsReadiness(options: {
     providers: {
       chatgpt: { connected: chatgptConnected, connectedProfileCount },
       deepseek: { configured: !!environment.DEEPSEEK_API_KEY, model: 'deepseek-chat' },
-      jev: { identified: false, provider: null, model: null },
+      jev: { identified: true, provider: 'TypeSafe', model: 'jev-latest', keyStored: jevKeyStored },
       externalImageSearch: { available: false, configuredProviders },
     },
     blockers,

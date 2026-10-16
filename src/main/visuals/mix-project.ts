@@ -1,0 +1,124 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
+import { planLocalMix, type SourceMix, type MixSource } from '../../shared/local-mix'
+import { atomicJson, claimProject } from '../build/storage'
+import { probe, sha256, cutMedia } from '../build/media'
+
+/** Uses only saved, scene-associated local media. Never invokes a network stock provider. */
+export async function buildLocalMix(projectPath: string, mix: SourceMix) {
+  const release = await claimProject(projectPath)
+  try {
+    const state = JSON.parse(await fs.readFile(path.join(projectPath, 'project-state.json'), 'utf8'))
+    const segments = state.localMixScenes?.length ? state.localMixScenes
+      : state.newAudioSegments?.length ? state.newAudioSegments : state.transcriptSegments
+    if (!Array.isArray(segments) || !segments.length) throw new Error('Faltan escenas temporizadas.')
+    const scenes = segments.map((s: any, i: number) => ({
+      id: s.id || 'local-scene-' + (i + 1), startFrame: Math.round(s.start * 30),
+      frames: Math.round(s.end * 30) - Math.round(s.start * 30),
+    }))
+    const id = randomUUID()
+    const folder = path.join(projectPath, 'build', 'local-mix', id)
+    const media = new Map<string, { file: string; offset: number; capacity: number }>()
+    const rejected: { sceneId: string; source: string; reason: string }[] = []
+    const plan = await planLocalMix(scenes, mix, async (scene, source) => {
+      const candidates: any[] = []
+      // Original corresponds to its own transcript times; it is not a fallback for rewritten scripts.
+      if (source === 'original' && !state.aiScript?.trim()) {
+        const original = state.clips?.find((c: any) => c.type === 'video' && c.path)
+        if (original) candidates.push({ id: 'original:' + scene.id, path: original.path,
+          sourceStart: scene.startFrame / 30, availableFrames: scene.frames })
+      }
+      // Existing Stock is eligible only at the matching scene time; no global cache guessing.
+      if (source === 'stock') {
+        for (const clip of state.timelineVideoClips || []) {
+          if (clip.category === 'stock' && clip.path && Math.round(clip.startSeconds * 30) === scene.startFrame)
+            candidates.push({ id: clip.id, path: clip.path, sourceStart: 0,
+              availableFrames: Math.round(clip.durationSeconds * 30) })
+        }
+      }
+      // Phase 2 must attach a real, validated Jev selection and rendered artifact.
+      if (source === 'visuals') {
+        for (const selection of state.visualsSelections || []) {
+          if (selection.sceneId === scene.id && selection.selectionOrigin === 'jev-real' &&
+              selection.jevRequestId && selection.chatgptResponseId && selection.renderPath && selection.sha256)
+            candidates.push({ id: selection.resourceId, path: selection.renderPath, sourceStart: 0,
+              sha256: selection.sha256, availableFrames: selection.frames })
+        }
+      }
+      const accepted = []
+      for (const candidate of candidates) {
+        try {
+          const meta = await probe(candidate.path)
+          const durationFrames = Math.floor(meta.duration * 30 + 0.001)
+          const capacityFrames = Math.max(0, Math.min(durationFrames - Math.round((candidate.sourceStart || 0) * 30), candidate.availableFrames ?? durationFrames))
+          if (candidate.sha256 && await sha256(candidate.path) !== candidate.sha256) throw new Error('El hash del recurso cambió.')
+          const ratio = state.aspectRatio === '16:9' ? 16 / 9 : state.aspectRatio === '1:1' ? 1 : 9 / 16
+          if (Math.abs(meta.width / meta.height - ratio) / ratio > 0.01)
+            throw new Error('Encuadre incompatible; necesita una decisión de recorte antes del montaje.')
+          const resourceId = String(candidate.id)
+          media.set(source + ':' + resourceId, { file: candidate.path, offset: candidate.sourceStart || 0, capacity: capacityFrames })
+          accepted.push({ id: resourceId, validated: true, compatible: true, capacityFrames })
+        } catch (error: any) { rejected.push({ sceneId: scene.id, source, reason: String(error.message) }) }
+      }
+      return accepted
+    })
+    await fs.mkdir(folder, { recursive: true })
+    const record: any = { ...plan, id, projectPath, createdAt: new Date().toISOString(),
+      status: plan.pendingFrames ? 'pending' : 'rendering', rejected, clips: [] }
+    const manifestPath = path.join(folder, 'plan.json')
+    await atomicJson(manifestPath, record)
+    if (plan.pendingFrames) return { success: false, plan: record, manifestPath,
+      error: 'Faltan ' + (plan.pendingFrames / 30).toFixed(3) + ' segundos de recursos compatibles. No se modificó el timeline.' }
+    const consumed = new Map<string, number>()
+    for (const scene of plan.scenes) {
+      for (const placement of scene.placements) {
+        const key = placement.source + ':' + placement.resourceId
+        const source = media.get(key)!
+        let remaining = placement.frames
+        let timelineFrame = placement.startFrame
+        let used = consumed.get(key) || 0
+        while (remaining > 0) {
+          const frames = Math.min(90, remaining)
+          if (used + frames > source.capacity) throw new Error('La fuente no cubre su intervalo asignado.')
+          const clipId = id + '-' + record.clips.length
+          const output = path.join(folder, clipId + '.mp4')
+          const rendered = await cutMedia(source.file, output, source.offset + used / 30, frames,
+            state.aspectRatio || '9:16', undefined, undefined, 1, 'fit')
+          record.clips.push({ id: clipId, localMixPlanId: id, name: placement.source + ' · ' + scene.id,
+            type: 'video', category: placement.source as MixSource, path: output, url: pathToFileURL(output).href,
+            startSeconds: timelineFrame / 30, durationSeconds: frames / 30,
+            sceneId: scene.id, resourceId: placement.resourceId, sha256: rendered.sha256 })
+          used += frames; remaining -= frames; timelineFrame += frames
+        }
+        consumed.set(key, used)
+      }
+    }
+    record.status = 'complete'
+    await atomicJson(manifestPath, record)
+    return { success: true, plan: record, manifestPath, clips: record.clips }
+  } finally { await release() }
+}
+
+export async function validateLocalMixExport(projectPath: string, clips: any[]) {
+  const generated = clips.filter(c => c.localMixPlanId)
+  if (!generated.length) return
+  const id = generated[0].localMixPlanId
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('Plan local inválido.')
+  const record = JSON.parse(await fs.readFile(path.join(projectPath, 'build', 'local-mix', id, 'plan.json'), 'utf8'))
+  if (record.status !== 'complete' || record.pendingFrames) throw new Error('El montaje local tiene cobertura pendiente.')
+  const video = clips.filter(c => c.type !== 'audio')
+  if (video.length !== record.clips.length) throw new Error('El timeline no coincide con el plan local.')
+  for (let i = 0; i < record.clips.length; i++) {
+    const expected = record.clips[i]
+    const actual = video[i]
+    if (actual.id !== expected.id || actual.localMixPlanId !== id || actual.path !== expected.path ||
+        actual.startSeconds !== expected.startSeconds || actual.durationSeconds !== expected.durationSeconds ||
+        actual.category !== expected.category || record.mix[actual.category] <= 0)
+      throw new Error('Los tiempos o las fuentes del montaje local cambiaron; vuelve a planificar.')
+    if (await sha256(expected.path) !== expected.sha256) throw new Error('Un clip local cambió desde el montaje.')
+    const meta = await probe(expected.path)
+    if (Math.abs(meta.duration - expected.durationSeconds) > 0.001) throw new Error('La duración del clip local cambió.')
+  }
+}

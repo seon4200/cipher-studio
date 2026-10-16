@@ -96,8 +96,8 @@ export function VisualsStudioPanel(props: Props) {
             </div>
             <div className="rounded-xl border border-slate-800 bg-black/20 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Jev · selector local</p>
-              <p className="mt-1 text-sm font-semibold text-amber-200">Proveedor y modelo sin identificar</p>
-              <p className="mt-1 text-[10px] text-slate-400">El índice contiene reglas; Cipher aún no puede llamar a Jev.</p>
+              <p className="mt-1 text-sm font-semibold text-amber-200">TypeSafe · Jev</p>
+              <p className="mt-1 text-[10px] text-slate-400">{props.readiness?.providers.jev.keyStored ? 'Clave guardada; validación real y montaje pendientes.' : 'Falta ingresar una clave mediante el mecanismo seguro.'}</p>
             </div>
             <div className="rounded-xl border border-slate-800 bg-black/20 p-3">
               <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Catálogo y Canvas</p>
@@ -122,8 +122,8 @@ export function VisualsStudioPanel(props: Props) {
               : null}
             <div className="mt-3 flex flex-wrap gap-2 text-[10px]">
               <Status ready={!!props.readiness?.providers.chatgpt.connected}>ChatGPT: {props.readiness?.providers.chatgpt.connected ? props.modelId || 'conectado' : 'requiere cuenta'}</Status>
-              <Status ready={false}>Jev: sin adaptador</Status>
-              <Status ready={false}>Búsqueda de imagen: sin adaptador (Pexels actual busca video)</Status>
+              <Status ready={false}>Jev: adaptador TypeSafe · validación pendiente</Status>
+              <span className="text-slate-400">Recursos locales · búsqueda externa reservada para fase 4</span>
               <Status ready={templatesReady}>Canvas: {templatesReady ? 'motores probados' : 'pendiente'}</Status>
             </div>
             {props.automaticResult && <div role="status" className="mt-3 rounded-lg border border-slate-700 bg-black/20 p-3 text-xs text-slate-300">

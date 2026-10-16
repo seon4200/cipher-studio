@@ -19,6 +19,7 @@ export interface IElectronAPI {
   reformulateStockSearch: (params: { projectPath: string; planId: string; revision: number; sceneId: string; queries: string[] }) => Promise<{ success: boolean; summary?: BuildSummary; error?: string }>;
   getDirectorState: () => Promise<{ success: boolean; state?: DirectorAuthState; deepseekConfigured?: boolean; error?: string }>;
   getVisualsReadiness: () => Promise<{ success: boolean; readiness?: VisualsReadiness; error?: string }>;
+  buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   runVisualsDemo: () => Promise<VisualsDemoResult>;
   getVisualsDemoState: () => Promise<{ success: boolean; data?: any; error?: string }>;
   editVisualsDemoText: (params: { sceneId: string; text: string }) => Promise<{ success: boolean; sceneId?: string; title?: string[]; clipPath?: string; renderMs?: number; otherClipsUnchanged?: boolean; error?: string; code?: string }>;

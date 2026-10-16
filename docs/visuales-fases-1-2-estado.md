@@ -1,3 +1,147 @@
+## Revision vigente solicitada por el usuario
+
+Ver docs/revision-recuperacion-visuales-20261015.md. La entrega sigue incompleta: se recomienda recuperar selectivamente la interfaz anterior, conservando conexiones, cifrado y componentes probados. Se comprobo que la instancia abierta usa el build anterior a TypeSafe y que falta el productor de selecciones/render para el montaje. Se creo respaldo verificado; no se aplico reset ni cambio de rama.
+
+## Comprobación real de la clave y de Jev
+
+La clave ingresada por el usuario se leyó desde el almacén cifrado. GET /v1/models y cinco solicitudes reales POST /v1/systemone terminaron correctamente. No se imprimió ni se copió la credencial.
+
+Modelo solicitado: jev-latest. Modelo devuelto: jev-1.13.0. Se reutilizaron los requisitos y candidatos del intento real ChatGPT resp_05ecb10f67373813016ad195f3eaa487d29579f3d34e0b22cf.
+
+Resultado: 1 recurso elegido y validado por ID/archivo/hash (escena 2, editorial-hero-h025-v1; confianza 0.56). En las otras cuatro escenas Jev respondió ninguno adecuado. Se conservaron las probabilidades y los IDs locales; el proveedor no entregó x-request-id.
+
+Evidencia: docs/evidence/visuales-20261015/jev-real-result.json. Esta comprobación ejecutó el adaptador real dentro de Electron; no fue una interacción de UI ni una nueva ejecución del montaje.
+
+El bloqueo de credenciales queda resuelto. No se declara montaje completo: sigue pendiente el tramo selección → configuración/render → timeline y la cobertura de las escenas sin candidato adecuado. El proyecto existente sigue con su plan anterior pendiente; no se sustituyó por un video simulado. Fases 2 y 3 no se cierran con esta prueba aislada.
+
+---
+## Correccion verificada del ingreso de clave
+
+El fallo comunicado por el usuario se reprodujo: stdin llegaba vacio a Electron. Se sustituyo por un canal local de Windows restringido al usuario actual. La autoprueba completa paso sin tocar el almacen real. Evidencia: docs/evidence/visuales-20261015/secure-cli-fix.md. El comando de ingreso sigue siendo powershell -NoProfile -File .\scripts\set-jev-key.ps1.
+
+## Actualización: Jev identificado como TypeSafe
+
+El usuario identificó el servicio mediante https://console.typesafe.ai/keys. Se revisó la especificación oficial https://api.typesafe.ai/openapi.json y https://api.typesafe.ai/redoc. Esta actualización sustituye el bloqueo anterior de proveedor sin identificar.
+
+- API: https://api.typesafe.ai ; GET /v1/models y POST /v1/systemone. Autenticación Bearer. Pregunta choice con criterios definidos por Cipher y opción explícita de ninguno adecuado.
+- Nuevo adaptador: src/main/visuals/jev.ts. Consulta modelos, valida decisión/ID/confianza/probabilidades/uso, vuelve a comprobar el hash del archivo y conserva ID local de solicitud separado del ID del proveedor. No registra claves ni cuerpos de errores.
+- Conectado al orquestador y al almacén seguro desde src/main/index.ts. Las decisiones se asociarán a cada escena en el registro del intento; la preparación y render automático posterior todavía están pendientes.
+- Readiness y el panel ya identifican TypeSafe y distinguen clave guardada de conexión validada.
+- Pruebas de contratos: tests/jev.cjs, 6/6 correctas; conjunto combinado 24/24 correcto. Son respuestas simuladas, no llamadas reales a TypeSafe.
+- Compilación preparada en .tmp-visuals-audit/app-typesafe. La instancia ya abierta corresponde al build previo; falta abrir este build para la prueba autenticada.
+- La credencial enviada al chat NO se usó, NO se copió a archivos ni comandos y NO se validó. Debe revocarse en la consola TypeSafe y reemplazarse mediante entrada oculta.
+- Siguiente paso manual en el checkout actual: powershell -NoProfile -File .\scripts\set-jev-key.ps1. Ingresar solo la nueva clave en el prompt oculto. No compartirla en el chat.
+- Fases 2 y 3 siguen pendientes. Sin llamada real Jev, sin video final nuevo.
+
+---
+
+# Cipher Visuales: estado vigente de fases 1–4
+
+Actualizado: 15 de octubre de 2026, America/Bogota. Esta sección sustituye las conclusiones del registro histórico conservado al final.
+
+## Estado y criterios de cierre
+
+| Fase | Estado real |
+|---|---|
+| 1 | Validación parcial. 309 imágenes verificadas por hash, 40 referencias de plantillas verificadas y tres contratos con renders históricos correctos. No se revisaron visualmente las 40 plantillas ni se hicieron nuevos renders de todos sus presets. |
+| 2 — selección local real | **Pendiente.** ChatGPT respondió realmente dos veces. Desde la aplicación dirigió cinco escenas y Cipher preparó candidatos locales. Falta identificar y conectar el proveedor/modelo/API de Jev; no hubo llamada real a Jev ni elección aceptada. |
+| 3 — mezcla y montaje | **En progreso.** Cálculo por cuadros, controles, persistencia, IPC, consumo de medios locales, conexión al timeline y validación previa de exportación implementados. Probados el planificador y la UI con cobertura pendiente. El montaje completo, conservación real de audio, exportación y revisión del video siguen pendientes. |
+| 4 | No iniciada. No se implementaron proveedores de búsqueda ni descarga externa. |
+
+No hay un video final nuevo. La prueba de 15 segundos dejó **450 cuadros pendientes**, no 15 segundos completados. No se presenta el ensayo histórico simulado de 9 segundos como resultado nuevo.
+
+## Checkout y conservación
+
+- PC: DESKTOP-AC5AAK0.
+- Checkout: `C:\graphify\_worktrees\cipher-visuales-20261014`.
+- Rama: `checkpoint/cipher-visuales-start-20261015`.
+- HEAD inspeccionado: `816ee68a4e8688bad38bcb53d631ccdaf36c136a`.
+- Se leyeron CLAUDE.md, informes, código, configuración y pruebas. No se encontraron AGENTS.md en las rutas inspeccionadas.
+- Al comenzar existían modificaciones de `project-state.json` y copias `.bak` / `.before-1b`. No se descartaron ni sobrescribieron deliberadamente. No hubo cambio de rama, reinstalación ni commit.
+- La aplicación abierta se compiló desde este checkout en `.tmp-visuals-audit/app`; no es una instalación anterior.
+
+## Cambios implementados
+
+- `src/shared/local-mix.ts`: porcentajes explícitos y suma 100, cuotas globales/por escena en cuadros, Stock primero, exclusión absoluta de fuentes a 0 %, redistribución del faltante Stock según pesos y capacidad, consumo de metraje finito entre escenas, referencias y razones. La falta de cobertura permanece pendiente.
+- `src/main/visuals/mix-project.ts`: lee escenas guardadas; valida medios locales mediante ffprobe, encuadre y hash cuando existe; genera plan persistente; recorta clips únicamente si hay cobertura completa; no monta parcialmente sobre el timeline existente. Los clips de salida se conectan al timeline conservando los objetos de audio. Incluye validación de referencias y tiempos antes de exportar.
+- `LocalMixPanel.tsx`, `main.tsx`, main/preload: modo explícito “Usar mezcla de fuentes locales”, controles Original/Stock/Visuales sin reajustes silenciosos, guion local opcional de una escena de 3 segundos por línea, planificación real por IPC, persistencia y reapertura. El modo antiguo mantiene su configuración independiente.
+- `local-catalog.ts` y `orchestrator.ts`: estructura por escena con ID, inicio, fin, duración, intención y requisitos; candidatos con IDs, descripción, etiquetas, tipo, disponibilidad y compatibilidad; validación posterior de ID/confianza/hash. El filtrado textual local es conservador y puede dejar cero candidatos. Las plantillas se ofrecen solo para el formato y contrato de 3 segundos comprobados; “contrato probado” no significa revisión individual de cada preset.
+- `readiness.ts` y VisualsStudioPanel: la falta de búsqueda externa dejó de bloquear el recorrido local.
+- `jev-key-store.ts`, `scripts/jev-key-cli.ts`, `scripts/set-jev-key.ps1`: almacenamiento con Electron safeStorage (protección de Windows), sin alternativa en texto plano; entrada oculta de terminal y transferencia por stdin, no por argumentos.
+
+Limitación de integración pendiente: el montaje Visuales espera selecciones reales por escena y sus artefactos renderizados. Todavía falta el adaptador Jev y completar el tramo selección → configuración/render de plantilla → asociación automática de esos artefactos. El almacenamiento seguro no identifica un proveedor ni convierte una clave en una conexión funcional.
+
+## Pruebas realizadas
+
+- TypeScript y `npm run build`: correctos, incluido el build con los últimos mensajes de bloqueo.
+- `node --test tests/local-mix.cjs tests/local-catalog.cjs tests/visuals-readiness.test.mjs tests/visuals-orchestrator.test.mjs`: **18/18** correctas. Incluyen suma menor/mayor que 100, fuentes excluidas, Stock suficiente/insuficiente, alternativa única, capacidades agotadas, pendientes, redondeo, metraje no reutilizado, persistencia JSON, IDs inválidos y archivos cambiados. Son pruebas de contratos/datos; no acreditan llamadas Jev reales ni montaje audiovisual completo.
+- Caso obligatorio: 3000 cuadros, Stock 40 %, Original 0 %, Visuales 60 %, Stock disponible 900 → Stock usado 900, Visuales 2100, Original 0, pendiente 0.
+- Cifrado real del sistema: un valor aleatorio de prueba se guardó cifrado en carpeta temporal, se recuperó correctamente y no estaba contenido como texto en el archivo. La carpeta se eliminó. El almacén de producción no tenía clave Jev. Se comprobó sintaxis PowerShell; no se solicitó ni introdujo una clave real.
+- Se corrigió un fallo de resolución de imports de las pruebas Node y se ajustó una expectativa histórica que exigía búsqueda externa.
+- Interfaz real Electron, sin mock: creación del proyecto, selección de ChatGPT/modelo, configuración 0/0/100, guion de cinco escenas, error al introducir suma 110 %, solicitud real, cálculo de pendientes, guardado y reapertura por botones normales. También se recargó el renderer recién compilado y se reabrió el ensayo.
+
+## Conexiones reales
+
+ChatGPT: cuenta existente autorizada; no se pidió API key ni reconexión.
+- Auditoría inicial: `gpt-6.1-sol`, respuesta `resp_0a8f3042cb0b8bc7016ad185ac315087d1b9f80e256eb07390`.
+- Proyecto desde UI: `gpt-6.1-sol`, respuesta `resp_05ecb10f67373813016ad195f3eaa487d29579f3d34e0b22cf`, 32934 ms, cinco escenas de 90 cuadros.
+- Listas locales preparadas: 8, 8, 2, 4 y 8 candidatos respectivamente. Ninguno fue atribuido falsamente a una decisión Jev.
+
+Jev: el índice contiene reglas, pero no identifica servicio, endpoint ni modelo. No se encontró un adaptador existente. El nuevo almacén seguro está vacío. **Antes de solicitar la clave se necesita el nombre exacto del servicio y su documentación/API oficial, además del modelo que debe utilizarse.**
+
+## Proyecto y evidencias
+
+Proyecto creado desde la aplicación:
+
+`C:\Users\John Benites\AppData\Roaming\cipher-studio\projects\cipher-visuales-15s-auditoria-20261015-1792120257867`
+
+Plan:
+
+`build\local-mix\6078dcf3-cecd-4721-8d3d-d57e831448ee\plan.json` dentro de ese proyecto.
+
+Solicitud y candidatos:
+
+`C:\Users\John Benites\AppData\Roaming\cipher-studio\visuals-library\test-projects\direccion-1792120306278-4995f982\visuals-attempt.json`
+
+Evidencias copiadas en este repositorio:
+- `docs/evidence/visuales-20261015/chatgpt-local-attempt.json`.
+- `docs/evidence/visuales-20261015/mix-plan.json`.
+- `docs/evidence/visuales-20261015/ui-reopen-result.json`.
+- `docs/evidence/visuales-20261015/mix-panel.png` (captura parcial del panel visible).
+- `docs/evidence/visuales-20261015/secure-result.json`.
+
+El plan guardado acredita Original 0 %, Stock 0 %, Visuales 100 %, 450 cuadros solicitados, cero usados y 450 pendientes. No hay pista de audio: este ensayo no demuestra conservación de audio. No hay video producido para revisar duración, encuadre, continuidad o cuadros negros.
+
+## Comandos y siguiente paso
+
+Abrir el build verificado desde el checkout actual, en PowerShell:
+
+```powershell
+Set-Location -LiteralPath 'C:\graphify\_worktrees\cipher-visuales-20261014'
+& '.\node_modules\electron\dist\electron.exe' '.tmp-visuals-audit\app'
+```
+
+Recompilar sin reemplazar dist/ previo:
+
+```powershell
+$env:CIPHER_BUILD_ROOT=Join-Path (Get-Location) '.tmp-visuals-audit\app'
+npm run build
+```
+
+Cuando el proveedor Jev esté identificado, su contrato implementado y llegue el momento de la llamada real, el mecanismo preparado para ingresar la clave es:
+
+```powershell
+powershell -NoProfile -File .\scripts\set-jev-key.ps1
+```
+
+No ejecutarlo todavía como prueba de conexión: guarda una credencial, pero el adaptador Jev aún falta. Nunca pegar la clave en el chat.
+
+Pendiente: identificar Jev, implementar/verificar su contrato, ingresar la clave de manera oculta cuando sea necesaria, ejecutar selección real, completar la asociación/render automático, probar montaje completo y exportación desde Cipher, revisar el video y probar conservación de audio con una pista real. Solo después cerrar fases 2 y 3.
+
+---
+
+# Registro histórico anterior — conclusiones superadas por la actualización de arriba
+
 # Visuales: estado real de las fases 1 y 2
 
 Comprobación: 15 de octubre de 2026.

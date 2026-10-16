@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   reformulateStockSearch: (params: any) => ipcRenderer.invoke('reformulate-stock-search', params),
   getDirectorState: () => ipcRenderer.invoke('director-state'),
   getVisualsReadiness: () => ipcRenderer.invoke('get-visuals-readiness'),
+  buildLocalMix: (params: any) => ipcRenderer.invoke('local-mix-build', params),
   runVisualsDemo: () => ipcRenderer.invoke('visuals-run-demo'),
   getVisualsDemoState: () => ipcRenderer.invoke('visuals-demo-state'),
   editVisualsDemoText: (params: { sceneId: string; text: string }) => ipcRenderer.invoke('visuals-demo-edit-text', params),

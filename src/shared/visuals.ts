@@ -31,7 +31,7 @@ export interface VisualsReadiness {
   readonly providers: {
     readonly chatgpt: { readonly connected: boolean; readonly connectedProfileCount: number };
     readonly deepseek: { readonly configured: boolean; readonly model: string };
-    readonly jev: { readonly identified: false; readonly provider: null; readonly model: null };
+    readonly jev: { readonly identified: boolean; readonly provider: string | null; readonly model: string | null; readonly keyStored?: boolean };
     readonly externalImageSearch: { readonly available: boolean; readonly configuredProviders: readonly string[] };
   };
   readonly blockers: readonly string[];

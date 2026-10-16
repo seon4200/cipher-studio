@@ -17,6 +17,7 @@ import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPre
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
+import { LocalMixPanel, emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 
 /* ------------------------------------------------------------------
    App component (ya existente)
@@ -1579,6 +1580,7 @@ function App() {
 
   // Timeline IA weights: [Original, Stock, IA]
   const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0])
+  const [localMixState, setLocalMixState] = useState<LocalMixState>(emptyLocalMix)
   const [directorProviderId, setDirectorProviderId] = useState<DirectorProviderId>(DEFAULT_DIRECTOR_PROVIDER)
   const [directorModelId, setDirectorModelId] = useState(DEFAULT_DIRECTOR_MODEL)
   const [directorProfileId, setDirectorProfileId] = useState<string | null>(null)
@@ -1807,7 +1809,7 @@ function App() {
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, graphicsPercent, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -1826,6 +1828,8 @@ function App() {
     aiScript, originalTranscriptText,
     libraryWidth, toolsWidth, timelineHeight,
     voiceModel, voiceSpeaker, voiceSpeed, voiceStability,
+    localMixState, sourceMix: localMixState.enabled ? localMixState.mix : undefined,
+    localMixScenes: localMixState.enabled ? localMixState.scenes : [],
     generatedVoices, graphicsPercent, timelineWeights, transitionsPercent, directorProviderId, directorModelId,
 
     // ─── Lo que decide COMO sale el video exportado ───
@@ -1857,7 +1861,7 @@ function App() {
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -1958,6 +1962,7 @@ function App() {
         if (loadedData.voiceSpeed !== undefined) setVoiceSpeed(loadedData.voiceSpeed);
         if (loadedData.voiceStability !== undefined) setVoiceStability(loadedData.voiceStability);
         setGeneratedVoices(loadedData.generatedVoices || []);
+        setLocalMixState(loadedData.localMixState || emptyLocalMix());
         if (loadedData.timelineWeights !== undefined) setTimelineWeights(loadedData.timelineWeights);
 
         // ─── Lo que decide COMO sale el video exportado ───
@@ -2044,6 +2049,7 @@ function App() {
         setOriginalTranscriptText('');
         setGeneratedVoices([]);
         setTimelineWeights([30, 70, 0]);
+        setLocalMixState(emptyLocalMix());
         setTransitionsPercent(0);
         setNewAudioSegments([]);
         setGraphicsPercent(0);
@@ -2245,6 +2251,7 @@ function App() {
         if (loadedData.voiceSpeed !== undefined) setVoiceSpeed(loadedData.voiceSpeed);
         if (loadedData.voiceStability !== undefined) setVoiceStability(loadedData.voiceStability);
         setGeneratedVoices(loadedData.generatedVoices || []);
+        setLocalMixState(loadedData.localMixState || emptyLocalMix());
         if (loadedData.timelineWeights !== undefined) setTimelineWeights(loadedData.timelineWeights);
 
         // ─── Lo que decide COMO sale el video exportado ───
@@ -2406,6 +2413,43 @@ function App() {
     } finally {
       setIsExporting(false);
     }
+  };
+
+  const handleLocalMixBuild = async () => {
+    const project = activeProjectPathRef.current;
+    if (!project || isGeneratingAssets) return;
+    setIsGeneratingAssets(true);
+    setGenerationError('');
+    try {
+      if (!await handleSaveProjectDirectly()) throw new Error('No se pudo guardar el proyecto antes del montaje.');
+      let directionError = '';
+      if (localMixState.mix.visuals > 0) {
+        const direction = await window.electronAPI.runVisualsAutomatic({ providerId: directorProviderId, modelId: directorModelId });
+        if (activeProjectPathRef.current !== project) return;
+        if (!direction.success) directionError = direction.error || 'Selección Visuales pendiente.';
+      }
+      const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: localMixState.mix });
+      if (activeProjectPathRef.current !== project) return;
+      const next = { ...localMixState, plan: result.plan, manifestPath: result.manifestPath };
+      setLocalMixState(next);
+      const nextTimeline = result.success && result.clips
+        ? [...result.clips, ...timelineVideoClips.filter(c => c.type === 'audio')]
+        : timelineVideoClips;
+      let versions = timelineVersions;
+      let versionId = activeVersionId;
+      if (result.success && result.clips) {
+        versionId = 'local-mix-' + result.plan.id;
+        versions = [...timelineVersions, { id: versionId, name: 'Mezcla local', timestamp: Date.now(), timelineVideoClips: nextTimeline }];
+        setTimelineVersions(versions);
+        setActiveVersionId(versionId);
+        setTimelineVideoClips(nextTimeline);
+      }
+      const saved = await window.electronAPI.saveProjectState({ ...construirEstadoAGuardar(),
+        localMixState: next, timelineVideoClips: nextTimeline, timelineVersions: versions, activeVersionId: versionId });
+      if (!saved.success) throw new Error(saved.error || 'No se pudo guardar el plan.');
+      setGenerationError([directionError, result.error].filter(Boolean).join(' '));
+    } catch (error: any) { setGenerationError(error.message); }
+    finally { setIsGeneratingAssets(false); }
   };
 
   const handleWeightChange = (index: number, newValue: number) => {
@@ -3975,8 +4019,10 @@ function App() {
             onAccountChange={setDirectorProfileId} onAvailabilityChange={reportDirectorAvailability} />
 
 
+          {!perfectSyncMode && <LocalMixPanel value={localMixState} onChange={setLocalMixState}
+            onRun={() => void handleLocalMixBuild()} busy={isGeneratingAssets} message={generationError} />}
           {/* Mix del montaje Section */}
-          {!perfectSyncMode && (
+          {!perfectSyncMode && !localMixState.enabled && (
           <div className="p-3 border-b border-[#3a3a3c]/80 bg-[#0D0D0F]/20 space-y-3 flex-shrink-0">
             <div className="flex items-center space-x-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
               <Sliders className="h-3.5 w-3.5 text-indigo-400" />

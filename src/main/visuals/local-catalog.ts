@@ -1,0 +1,86 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { getVisualsReadiness } from './readiness.ts'
+
+export interface LocalCandidate {
+  id: string
+  kind: 'image' | 'template'
+  description: string
+  tags: string[]
+  available: true
+  compatible: true
+  renderStatus: 'image-hash-verified' | 'engine-contract-tested'
+  file: string
+  sha256: string
+  requiredSlots?: number
+}
+const hash = (data: Buffer) => createHash('sha256').update(data).digest('hex')
+const read = async (file: string) => JSON.parse(await fs.readFile(file, 'utf8'))
+const insideFile = (root: string, relative: string) => {
+  if (typeof relative !== 'string' || path.isAbsolute(relative)) throw new Error('Ruta de catálogo inválida.')
+  const file = path.resolve(root, relative)
+  const rel = path.relative(root, file)
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('Ruta de catálogo fuera de la biblioteca.')
+  return file
+}
+/** Catalog evidence is explicit: engine-contract-tested is NOT an individual render review. */
+export async function loadLocalCandidates(userDataPath: string, aspectRatio: string, frames: number): Promise<LocalCandidate[]> {
+  const readiness = await getVisualsReadiness({ userDataPath })
+  const result: LocalCandidate[] = []
+  if (readiness.library.path) {
+    const index = await read(path.join(readiness.library.path, 'metadata', 'resource-index.json'))
+    for (const asset of index.assets || []) {
+      try {
+        const file = insideFile(readiness.library.path, asset.imagePath)
+        const bytes = await fs.readFile(file)
+        const digest = hash(bytes)
+        if (digest !== asset.integrity?.catalogRuntimeExpectedSha256 ||
+            bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') continue
+        result.push({ id: asset.assetId, kind: 'image', description: String(asset.description || ''),
+          tags: Array.isArray(asset.tags) ? asset.tags.filter((t: unknown) => typeof t === 'string') : [],
+          available: true, compatible: true, renderStatus: 'image-hash-verified', file, sha256: digest })
+      } catch { /* Missing or changed assets are excluded, never guessed. */ }
+    }
+  }
+  // Current engines have verified 3-second contracts only. Other durations stay pending.
+  if (readiness.templates.path && frames === 90 && readiness.templates.renderReadyCount === readiness.templates.metadataCount) {
+    const index = await read(path.join(readiness.templates.path, 'metadata', 'indice-plantillas.json'))
+    for (const template of index.templates || []) {
+      if (!template.enabled || !template.selectionEligible || template.format?.aspectRatio !== aspectRatio ||
+          template.format?.fps !== 30) continue
+      try {
+        const file = insideFile(readiness.templates.path, template.implementation.preset)
+        const bytes = await fs.readFile(file)
+        result.push({ id: template.id, kind: 'template', description: String(template.description || ''),
+          tags: Array.isArray(template.tags) ? template.tags : [], available: true, compatible: true,
+          renderStatus: 'engine-contract-tested', file, sha256: hash(bytes),
+          requiredSlots: (template.imageSlots || []).filter((slot: any) => slot.required).length })
+      } catch { /* Exclude unavailable presets. */ }
+    }
+  }
+  return result
+}
+const tokens = (value: string) => new Set(value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 3))
+export function shortlistLocalCandidates(catalog: LocalCandidate[], intent: string): LocalCandidate[] {
+  const query = tokens(intent)
+  const scored = catalog.map(candidate => {
+    const words = tokens(candidate.description + ' ' + candidate.tags.join(' '))
+    return { candidate, score: [...query].filter(word => words.has(word)).length }
+  }).filter(item => item.score > 0).sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id))
+  return [...scored.filter(x => x.candidate.kind === 'image').slice(0, 8),
+    ...scored.filter(x => x.candidate.kind === 'template').slice(0, 3)].map(x => x.candidate)
+}
+export async function validateLocalChoice(
+  candidates: LocalCandidate[], response: { candidateId: string | null; confidence?: number },
+): Promise<LocalCandidate | null> {
+  if (response.confidence !== undefined && (!Number.isFinite(response.confidence) || response.confidence < 0 || response.confidence > 1))
+    throw new Error('La confianza de Jev debe estar entre 0 y 1.')
+  if (response.candidateId === null) return null
+  const selected = candidates.find(candidate => candidate.id === response.candidateId)
+  if (!selected || !selected.available || !selected.compatible) throw new Error('Jev devolvió un ID fuera de los candidatos válidos.')
+  const bytes = await fs.readFile(selected.file)
+  if (hash(bytes) !== selected.sha256) throw new Error('El recurso elegido cambió desde la consulta del catálogo.')
+  return selected
+}

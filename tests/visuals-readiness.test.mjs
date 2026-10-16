@@ -101,11 +101,12 @@ test('reports persisted resources and exact blockers without claiming Jev or mis
     assert.deepEqual(result.templates.missingPackages, ['missing.zip', 'packages/missing']);
     assert.equal(result.providers.chatgpt.connected, true);
     assert.equal(result.providers.deepseek.configured, true);
-    assert.equal(result.providers.jev.identified, false);
-    assert.equal(result.providers.jev.provider, null);
+    assert.equal(result.providers.jev.identified, true);
+    assert.equal(result.providers.jev.provider, 'TypeSafe');
+    assert.equal(result.providers.jev.keyStored, false);
     assert.equal(result.providers.externalImageSearch.available, false);
     assert.ok(result.providers.externalImageSearch.configuredProviders.includes('Pexels (integrado solo para video)'));
-    assert.ok(result.blockers.some(message => message.includes('adaptador de búsqueda y descarga de imágenes')));
+    assert.equal(result.blockers.some(message => message.includes('búsqueda y descarga de imágenes') || message.includes('PEXELS_API_KEY')), false);
     assert.equal(result.readyForAutomaticRender, false);
     assert.ok(result.blockers.some(message => message.includes('Jev')));
     assert.ok(result.templates.missingFiles.includes('packages/missing/scene.js'));

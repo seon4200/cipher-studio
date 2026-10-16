@@ -1,4 +1,5 @@
 {
+  "projectPath": null,
   "id": null,
   "name": null,
   "clips": [],
@@ -10,21 +11,47 @@
   "newAudioSegments": [],
   "aiScript": "",
   "originalTranscriptText": "",
-  "libraryWidth": 320,
+  "libraryWidth": 360,
   "toolsWidth": 320,
   "timelineHeight": 256,
   "voiceModel": "Eleven Multilingual v2",
   "voiceSpeaker": "Clon de mi Voz (Voz del Video)",
   "voiceSpeed": 1,
   "voiceStability": 50,
+  "localMixState": {
+    "enabled": false,
+    "mix": {
+      "original": 0,
+      "stock": 0,
+      "visuals": 100
+    },
+    "scenes": []
+  },
+  "localMixScenes": [],
   "generatedVoices": [],
-  "graphicsPercent": 50,
-  "activeProjectId": null,
-  "activeProjectName": null,
+  "graphicsPercent": 0,
   "timelineWeights": [
-    39,
-    61,
+    30,
+    70,
     0
   ],
-  "date": 1782961986450
+  "transitionsPercent": 0,
+  "directorProviderId": "deepseek",
+  "directorModelId": "deepseek-chat",
+  "aspectRatio": "horizontal",
+  "formatSelectionConfirmed": false,
+  "exportResolution": "1080p",
+  "exportFormat": "mp4",
+  "exportQuality": "medium",
+  "assignedTransitions": {},
+  "transitionDuration": 0.5,
+  "ajustesVideo": {
+    "crop": null,
+    "zoom": 1,
+    "panXFrac": 0,
+    "panYFrac": 0,
+    "isMirrored": false,
+    "background": "black"
+  },
+  "date": 1792126688717
 }
