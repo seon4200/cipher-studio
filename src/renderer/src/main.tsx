@@ -17,7 +17,9 @@ import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPre
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
-import { LocalMixPanel, emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
+// LocalMixPanel YA NO SE PINTA: duplicaba los porcentajes del panel canonico y, al activarse,
+// lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
+import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 
 /* ------------------------------------------------------------------
    App component (ya existente)
@@ -1594,7 +1596,18 @@ function App() {
   // como si siempre hubieran sido Visuales, y eso es falsear proyectos ya guardados.
   // Visuales arranca en 0 para que un proyecto existente se comporte exactamente igual.
   const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0, 0])
+  // `localMixState` ya NO guarda porcentajes propios: conserva el plan y el manifiesto que
+  // devuelve el montaje. Los porcentajes viven en UN solo sitio, `timelineWeights`.
   const [localMixState, setLocalMixState] = useState<LocalMixState>(emptyLocalMix)
+  // LA MEZCLA, DERIVADA. Antes habia dos estados con los mismos numeros y la sincronizacion
+  // iba en un solo sentido: el panel de abajo escribia `localMixState.mix` y NO
+  // `timelineWeights`, que es lo que se guarda y lo que recibe el planificador. Escribir en el
+  // sitio equivocado desfasaba el proyecto sin avisar. Derivar lo hace imposible.
+  const mezclaDeFuentes = useMemo(() => ({
+    original: timelineWeights[ORIGINAL] ?? 0,
+    stock: timelineWeights[STOCK] ?? 0,
+    visuals: timelineWeights[VISUALES] ?? 0,
+  }), [timelineWeights])
   const [directorProviderId, setDirectorProviderId] = useState<DirectorProviderId>(DEFAULT_DIRECTOR_PROVIDER)
   const [directorModelId, setDirectorModelId] = useState(DEFAULT_DIRECTOR_MODEL)
   const [directorProfileId, setDirectorProfileId] = useState<string | null>(null)
@@ -1842,8 +1855,11 @@ function App() {
     aiScript, originalTranscriptText,
     libraryWidth, toolsWidth, timelineHeight,
     voiceModel, voiceSpeaker, voiceSpeed, voiceStability,
-    localMixState, sourceMix: localMixState.enabled ? localMixState.mix : undefined,
-    localMixScenes: localMixState.enabled ? localMixState.scenes : [],
+    // SIN LA PUERTA DE `enabled`. Esa casilla era del panel duplicado: con ella sin marcar,
+    // `sourceMix` viajaba undefined y los porcentajes NO gobernaban nada. Ahora la mezcla se
+    // envia siempre, derivada de los deslizadores que el usuario ve.
+    localMixState, sourceMix: mezclaDeFuentes,
+    localMixScenes: localMixState.scenes || [],
     generatedVoices, graphicsPercent, timelineWeights, transitionsPercent, directorProviderId, directorModelId,
 
     // ─── Lo que decide COMO sale el video exportado ───
@@ -2441,12 +2457,12 @@ function App() {
     try {
       if (!await handleSaveProjectDirectly()) throw new Error('No se pudo guardar el proyecto antes del montaje.');
       let directionError = '';
-      if (localMixState.mix.visuals > 0) {
+      if (mezclaDeFuentes.visuals > 0) {
         const direction = await window.electronAPI.runVisualsAutomatic({ providerId: directorProviderId, modelId: directorModelId });
         if (activeProjectPathRef.current !== project) return;
         if (!direction.success) directionError = direction.error || 'Selección Visuales pendiente.';
       }
-      const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: localMixState.mix });
+      const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: mezclaDeFuentes });
       if (activeProjectPathRef.current !== project) return;
       const next = { ...localMixState, plan: result.plan, manifestPath: result.manifestPath };
       setLocalMixState(next);
@@ -2495,12 +2511,10 @@ function App() {
       siguiente[otras[0]] = Math.ceil(resto / 2);
       siguiente[otras[1]] = Math.floor(resto / 2);
     }
+    // Y YA ESTA: `mezclaDeFuentes` se deriva de aqui, asi que el motor de cuotas
+    // -- tests/local-mix.cjs, 11 casos, incluido 100 s -> 30 Stock / 70 Visuales / 0 Original --
+    // recibe estos mismos numeros sin que nadie tenga que copiarlos a otro estado.
     setTimelineWeights(siguiente);
-    // Y LOS MISMOS NUMEROS AL MOTOR DE CUOTAS, que ya esta probado (tests/local-mix.cjs, 11
-    // casos, incluido 100 s -> 30 Stock / 70 Visuales / 0 Original). Sin esto el deslizador
-    // seria una etiqueta sin comportamiento, que es justo lo que no se quiere.
-    setLocalMixState(previo => ({ ...previo,
-      mix: { original: siguiente[ORIGINAL], stock: siguiente[STOCK], visuals: siguiente[VISUALES] } }));
   };
 
   const handleSyncWeightChange = (index: number, newValue: number) => {
@@ -4063,10 +4077,8 @@ function App() {
             onAccountChange={setDirectorProfileId} onAvailabilityChange={reportDirectorAvailability} />
 
 
-          {!perfectSyncMode && <LocalMixPanel value={localMixState} onChange={setLocalMixState}
-            onRun={() => void handleLocalMixBuild()} busy={isGeneratingAssets} message={generationError} />}
           {/* Mix del montaje Section */}
-          {!perfectSyncMode && !localMixState.enabled && (
+          {!perfectSyncMode && (
           <div className="p-3 border-b border-[#3a3a3c]/80 bg-[#0D0D0F]/20 space-y-3 flex-shrink-0">
             <div className="flex items-center space-x-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
               <Sliders className="h-3.5 w-3.5 text-indigo-400" />
@@ -4168,6 +4180,20 @@ function App() {
               <div style={{ width: `${timelineWeights[2]}%` }} className="h-full bg-amber-500 transition-all duration-300" title={`MiniMax: ${timelineWeights[2]}%`} />
               <div style={{ width: `${timelineWeights[VISUALES] ?? 0}%` }} className="h-full bg-slate-300 transition-all duration-300" title={`Visuales: ${timelineWeights[VISUALES] ?? 0}%`} />
             </div>
+
+            {/* MONTAR CON ESTAS FUENTES. El boton vivia en el panel duplicado; al retirarlo se
+                trae aqui, que es donde estan los numeros que usa. Usa los segmentos temporizados
+                del proyecto -- el guion paralelo de tres segundos por linea se retiro con el
+                panel: no sustituia al guion real y competia con el. */}
+            <button
+              onClick={() => void handleLocalMixBuild()}
+              disabled={isGeneratingAssets || mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100}
+              className="mt-2 w-full px-3 py-2 rounded-xl border text-xs font-bold transition-all
+                bg-[#1C1C1E]/60 border-[#3a3a3c] text-slate-300 hover:text-white hover:border-slate-500
+                disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              Planificar y montar fuentes locales
+            </button>
 
             {/* Selector de Estilo IA */}
             <div className="mt-3 flex items-center justify-between space-x-2">
