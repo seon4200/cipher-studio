@@ -8,6 +8,8 @@ import type { DirectorProviderId } from '../../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsProgress } from '../../shared/visuals';
 import type { SiwcRuntime } from '../siwc/runtime';
 import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.ts';
+import { resolveLibrary, createTestConfig, renderOne } from './demo';
+import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
 
 type JsonRecord = Record<string, any>;
@@ -116,20 +118,17 @@ export async function directVisualsFromProject(options: {
       durationMs: record.metrics.modelInferenceMs };
     record.decisions = decisions;
     const selectionStarted = performance.now();
+    // EL FORMATO CANONICO, UNA VEZ. El proyecto dice 'vertical' y el indice de plantillas
+    // '9:16'; `resolveOutputFormat` traduce y es la que usa el planificador.
+    const formatoCanonico = resolveOutputFormat(state.aspectRatio || '9:16')?.aspectRatio ?? '9:16';
+    const claveCatalogo = (frames: number) => formatoCanonico + ':' + frames;
     const catalogs = new Map<string, Awaited<ReturnType<typeof loadLocalCandidates>>>();
     record.structuredScenes = [];
     for (const scene of input.scenes) {
       const decision = decisions.find(item => item.id === scene.id)!;
-      // EL PROYECTO DICE 'vertical'; EL INDICE DE PLANTILLAS DICE '9:16'. Pasar el valor crudo
-      // descartaba las 40 plantillas EN SILENCIO -- `local-catalog.ts:50` compara
-      // `template.format.aspectRatio !== aspectRatio`, y "9:16" nunca es "vertical". Las
-      // imagenes no se filtran por aspecto, asi que seguian llegando: la firma era 8 imagenes
-      // y 0 plantillas en TODAS las escenas, y parecia que Jev no encontraba nada adecuado.
-      // `resolveOutputFormat` ya traduce los dos vocabularios y es la que usa el planificador.
-      const format = resolveOutputFormat(state.aspectRatio || '9:16')?.aspectRatio ?? '9:16';
-      const catalogKey = format + ':' + scene.frames;
+      const catalogKey = claveCatalogo(scene.frames);
       if (!catalogs.has(catalogKey)) catalogs.set(catalogKey,
-        await loadLocalCandidates(options.userDataPath, format, scene.frames));
+        await loadLocalCandidates(options.userDataPath, formatoCanonico, scene.frames));
       const candidates = shortlistLocalCandidates(catalogs.get(catalogKey)!,
         decision.visualIntent + ' ' + (decision.visualProposal?.essentialElements || []).join(' '));
       record.structuredScenes.push({
@@ -144,18 +143,107 @@ export async function directVisualsFromProject(options: {
     if (!options.jev) throw Object.assign(new Error('No se inicializó el adaptador TypeSafe Jev.'), { code: 'JEV_UNAVAILABLE' });
     const jevModels = await options.jev.models();
     if (!jevModels.includes('jev-latest')) throw Object.assign(new Error('La cuenta TypeSafe no ofrece jev-latest; revisa su catálogo antes de elegir otro modelo.'), { code: 'JEV_MODEL_UNAVAILABLE' });
+    // ═══ SELECCION, RENDER Y PERSISTENCIA ═══════════════════════════════════════════════
+    //
+    // Los tres van JUNTOS y no por gusto: `mix-project.ts:43-49` solo acepta una seleccion que
+    // traiga sceneId, selectionOrigin 'jev-real', jevRequestId, chatgptResponseId, renderPath y
+    // sha256. Es decir, EXIGE EL ARTEFACTO RENDERIZADO. Una seleccion sin clip no entra al
+    // montaje, y hace bien: asi no se puede fingir una fase 2 cerrada sin pixeles detras.
+    const library = await resolveLibrary(options.userDataPath);
+    const clipsDir = path.join(projectPath, 'clips');
+    const scenesDir = path.join(projectPath, 'scenes');
+    const prevDir = path.join(projectPath, 'previews');
+    await Promise.all([fs.mkdir(clipsDir, { recursive: true }), fs.mkdir(scenesDir, { recursive: true }),
+      fs.mkdir(prevDir, { recursive: true })]);
+    const selecciones: JsonRecord[] = [];
+    let renderMs = 0;
     for (const scene of record.structuredScenes) {
       if (!scene.candidates.length) continue;
       options.onProgress?.({ stage: 'jev', message: 'Jev evalúa candidatos locales de ' + scene.id });
       scene.selection = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent,
         requirements: scene.requirements }, scene.candidates, 'jev-latest');
-      scene.pendingReason = scene.selection.candidate ? 'RENDER_INTEGRATION_PENDING' : 'NONE_ADEQUATE';
+      const elegido = scene.selection?.candidate;
+      if (!elegido) { scene.pendingReason = 'NONE_ADEQUATE'; await save(); continue; }
+
+      // UNA PLANTILLA ES UNA ESCENA; UNA IMAGEN SUELTA NO. Si Jev eligio una imagen, no hay
+      // motor que la convierta en clip por si sola, asi que se declara y se sigue. No se
+      // inventa una plantilla para envolverla: seria una decision editorial que nadie tomo.
+      if (elegido.kind !== 'template') {
+        scene.pendingReason = 'SELECTION_NOT_RENDERABLE';
+        scene.pendingDetail = 'Jev eligió un recurso de tipo ' + elegido.kind + ', que no es una escena renderizable por sí mismo.';
+        await save(); continue;
+      }
+
+      // Las imagenes de los huecos salen del MISMO filtro que ya se uso para los candidatos.
+      const imagenes = shortlistLocalCandidates(
+        (catalogs.get(claveCatalogo(scene.frames)) || []).filter(c => c.kind === 'image'),
+        scene.visualIntent + ' ' + (scene.requirements || []).join(' ')).map(c => c.id);
+
+      try {
+        options.onProgress?.({ stage: 'render', message: 'Canvas renderiza ' + scene.id + ' con ' + elegido.id });
+        const info = await createTestConfig(library, elegido.id,
+          path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes);
+        const clipPath = path.join(clipsDir, scene.id + '.mp4');
+        const r = await renderOne(library, info, clipPath, path.join(prevDir, scene.id + '.jpg'));
+        renderMs += r.renderMs;
+        const huella = await sha256(clipPath);
+        scene.pendingReason = null;
+        scene.render = { clipPath, sha256: huella, renderMs: r.renderMs,
+          colocadas: info.colocadas, huecos: info.huecos };
+        selecciones.push({
+          sceneId: scene.id,
+          selectionOrigin: 'jev-real',
+          jevRequestId: scene.selection.providerRequestId || scene.selection.localRequestId,
+          chatgptResponseId: metadata.providerResponseId || record.modelRequest?.responseId || null,
+          resourceId: elegido.id,
+          renderPath: clipPath,
+          sha256: huella,
+          frames: scene.frames,
+          confidence: scene.selection.confidence,
+          startFrame: scene.startFrame,
+          visualIntent: scene.visualIntent,
+          imagesPlaced: info.colocadas,
+        });
+      } catch (e: any) {
+        // UN FALLO DE RENDER NO TUMBA LA PASADA NI SE DISFRAZA: la escena queda pendiente con
+        // su motivo y las demas siguen.
+        scene.pendingReason = 'RENDER_FAILED';
+        scene.pendingDetail = String(e?.message || e);
+      }
       await save();
     }
-    record.status = 'selected-local-render-pending';
-    record.blocker = 'Decisiones reales de Jev registradas por escena. Falta completar su preparación y render automático antes del montaje.';
-    options.onProgress?.({ stage: 'jev', message: record.blocker });
+    record.metrics.renderMs = renderMs || null;
+
+    // ── LO QUE CIERRA EL PUNTO 4 DE LA FASE 2: la seleccion se escribe EN EL PROYECTO ──────
+    //
+    // Hasta aqui todo vivia en el acta del intento, que la app no lee. `visualsSelections`
+    // aparecia UNA sola vez en todo src/ y era una LECTURA: nadie la escribia. Esto es el
+    // productor que faltaba.
+    if (selecciones.length) {
+      const estado = await readJson(statePath);
+      const previas = Array.isArray(estado.visualsSelections) ? estado.visualsSelections : [];
+      // Se reemplazan las de las mismas escenas y se conservan las demas: redirigir una escena
+      // no puede borrar el trabajo de las otras.
+      const tocadas = new Set(selecciones.map(x => x.sceneId));
+      estado.visualsSelections = [...previas.filter((x: JsonRecord) => !tocadas.has(x.sceneId)), ...selecciones];
+      await writeJson(statePath, estado);
+      record.persistedTo = statePath;
+    }
+
+    const completas = selecciones.length;
+    const total = record.structuredScenes.length;
+    record.status = completas === total ? 'complete' : completas ? 'partial' : 'selected-none';
+    record.blocker = completas === total ? null
+      : completas + ' de ' + total + ' escenas con Visual renderizado; el resto queda pendiente con su motivo.';
     await save();
+    if (completas) {
+      return { success: true, simulated: false, projectPath, directedClips: decisions.length,
+        visualsRendered: completas, visualsTotal: total, persistedTo: statePath,
+        modelRequest: { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
+          durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId,
+          responseId: metadata.providerResponseId },
+        code: completas === total ? 'VISUALS_READY' : 'VISUALS_PARTIAL', error: record.blocker } as any;
+    }
     return { success: false, simulated: false, projectPath, directedClips: decisions.length,
       modelRequest: { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
         durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId, responseId: metadata.providerResponseId },
