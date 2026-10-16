@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { resolveOutputFormat } from '../../shared/build-plan';
 import type { DirectorInput } from '../../shared/director';
 import type { DirectorProviderId } from '../../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsProgress } from '../../shared/visuals';
@@ -119,7 +120,13 @@ export async function directVisualsFromProject(options: {
     record.structuredScenes = [];
     for (const scene of input.scenes) {
       const decision = decisions.find(item => item.id === scene.id)!;
-      const format = state.aspectRatio || '9:16';
+      // EL PROYECTO DICE 'vertical'; EL INDICE DE PLANTILLAS DICE '9:16'. Pasar el valor crudo
+      // descartaba las 40 plantillas EN SILENCIO -- `local-catalog.ts:50` compara
+      // `template.format.aspectRatio !== aspectRatio`, y "9:16" nunca es "vertical". Las
+      // imagenes no se filtran por aspecto, asi que seguian llegando: la firma era 8 imagenes
+      // y 0 plantillas en TODAS las escenas, y parecia que Jev no encontraba nada adecuado.
+      // `resolveOutputFormat` ya traduce los dos vocabularios y es la que usa el planificador.
+      const format = resolveOutputFormat(state.aspectRatio || '9:16')?.aspectRatio ?? '9:16';
       const catalogKey = format + ':' + scene.frames;
       if (!catalogs.has(catalogKey)) catalogs.set(catalogKey,
         await loadLocalCandidates(options.userDataPath, format, scene.frames));
