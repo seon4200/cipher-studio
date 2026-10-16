@@ -96,8 +96,61 @@ export function splitTitle(value: string): [string, string] {
   return [first, rest || first];
 }
 
+/**
+ * ESCRIBE UN RECURSO EN UN HUECO DECLARADO por `imageSlots`.
+ *
+ * Las rutas vienen del indice y son de dos formas, porque las dos familias de motor guardan
+ * las imagenes distinto:
+ *   P (p01-p10, p17-p35)  "images[0]", "supports[2]"   -> scene.images es un ARRAY de CODIGOS
+ *   R (r01-r28)           "images.salida"              -> scene.images es un OBJETO de RUTAS
+ *
+ * SOLO ESCRIBE DONDE YA HAY ALGO. Ni crea indices nuevos ni claves nuevas: el preset define lo
+ * que el motor sabe dibujar, y añadir un hueco que el motor no espera no pinta nada y ademas
+ * no da error -- justo el tipo de fallo mudo que este proyecto persigue.
+ */
+function fijarEnHueco(escena: JsonRecord, ruta: string, valor: string): boolean {
+  const m = /^([A-Za-z_][\w]*)(?:\[(\d+)\]|\.([A-Za-z_][\w-]*))$/.exec(ruta);
+  if (!m) return false;
+  const [, contenedor, indice, clave] = m;
+  const destino = escena[contenedor];
+  if (indice !== undefined) {
+    if (!Array.isArray(destino) || Number(indice) >= destino.length) return false;
+    destino[Number(indice)] = valor;
+    return true;
+  }
+  if (!destino || typeof destino !== 'object' || Array.isArray(destino)) return false;
+  if (!Object.prototype.hasOwnProperty.call(destino, clave!)) return false;
+  (destino as JsonRecord)[clave!] = valor;
+  return true;
+}
+
+/**
+ * UNA ETIQUETA CORTA PARA UNA IMAGEN, sacada de sus propios metadatos.
+ *
+ * Hace falta porque colocar la imagen sin tocar su rotulo deja la escena MINTIENDO: medido, al
+ * enlazar los huecos de P01 salio un libro rotulado "AGUA" y un abaco rotulado "LUZ", porque
+ * `scene.labels` seguia siendo el del preset. La imagen y su rotulo son el mismo hueco a
+ * efectos de sentido, aunque el indice los declare por separado.
+ */
+function etiquetaDe(asset: JsonRecord, maxChars = 14): string {
+  const tags = Array.isArray(asset.tags)
+    ? asset.tags.filter((t: unknown): t is string => typeof t === 'string' && !!t.trim())
+      .map((t: string) => t.trim().replace(/\s+/g, ' ')) : [];
+  // SE PREFIERE UNA ETIQUETA QUE QUEPA ENTERA. Recortar la primera dejaba restos como
+  // "IDEAS Y" -- visto al mirar el render de P01 -- que se leen como un error de la app.
+  const cabe = tags.find((t: string) => t.length <= maxChars);
+  if (cabe) return cabe.toUpperCase();
+  const crudo = tags[0] || String(asset.description || '').trim().replace(/\s+/g, ' ');
+  if (!crudo) return '';
+  // Si no cabe ninguna, se recorta por palabra y se tiran los conectores que queden sueltos
+  // al final: "IDEAS Y" no es una etiqueta, "IDEAS" si.
+  let corto = crudo.length <= maxChars ? crudo : crudo.slice(0, maxChars).replace(/\s+\S*$/, '');
+  corto = corto.replace(/\s+(y|e|o|u|de|del|la|el|los|las|en|con|para|a|al)$/i, '').trim();
+  return corto.toUpperCase();
+}
+
 export async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
-  configPath: string, resourceCodes: string[], tituloNarrado?: string) {
+  configPath: string, resourceCodes: string[], tituloNarrado?: string, imagenesElegidas?: string[]) {
   const template = library.templates.find(item => item.id === templateId);
   if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el índice activo.`);
   const implementation = template.implementation;
@@ -138,7 +191,42 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   scene.title = tituloNarrado ? splitTitle(tituloNarrado)
     : Array.isArray(scene.title) && scene.title.length === 2 ? scene.title
     : splitTitle(String(scene.name || template.name));
-  const sourceCodes = resourceCodes.filter(code => library.assets.has(code));
+  // ── LOS HUECOS DECLARADOS ──────────────────────────────────────────────────────────────
+  //
+  // `imageSlots` existe en el indice desde la instalacion -- 34 de 40 plantillas, 59 huecos --
+  // y hasta ahora NADIE lo usaba: `createTestConfig` solo sustituia codigos que el preset ya
+  // mencionaba, asi que la imagen elegida para la escena no entraba y quedaba la del preset.
+  // Medido: una narracion sobre examenes salia ilustrada con AGUA/LUZ/SUELO sobre una plantula.
+  const huecos: JsonRecord[] = Array.isArray((template as JsonRecord).imageSlots)
+    ? (template as JsonRecord).imageSlots as JsonRecord[] : [];
+  const colocadas: { slot: string; code: string }[] = [];
+  const campos: JsonRecord[] = Array.isArray((template as JsonRecord).editableFields)
+    ? (template as JsonRecord).editableFields as JsonRecord[] : [];
+  const esR = String(implementation.engine).includes('r01-r28');
+  for (let i = 0; i < huecos.length && i < (imagenesElegidas?.length ?? 0); i++) {
+    const ruta = typeof huecos[i].path === 'string' ? String(huecos[i].path) : '';
+    const code = imagenesElegidas![i];
+    if (!ruta || !library.assets.has(code)) continue;
+    const resuelto = await resourcePathForCode(library, code, packageRoot);
+    // P guarda CODIGOS en la escena y la ruta en `config.assets`; R guarda la RUTA directa.
+    const valor = esR ? resuelto.relativePath : code;
+    if (!esR) config.assets = { ...(config.assets || {}), [code]: resuelto.relativePath };
+    if (!fijarEnHueco(scene, ruta, valor)) continue;
+    colocadas.push({ slot: ruta, code });
+    // Y SU ROTULO, si la plantilla declara `labels` como editable. El indice los separa en
+    // `imageSlots` y `editableFields`, pero para quien mira el video son la misma cosa: la
+    // imagen i va rotulada por labels[i]. Solo se escribe donde ya habia rotulo.
+    const campoLabels = campos.find(c => c.path === 'labels' && c.type === 'string[]');
+    if (campoLabels && Array.isArray(scene.labels) && i < scene.labels.length) {
+      const tope = Number.isFinite(Number(campoLabels.maxCharsPerItem))
+        ? Number(campoLabels.maxCharsPerItem) : 14;
+      const texto = etiquetaDe(library.assets.get(code) as unknown as JsonRecord, tope);
+      if (texto) scene.labels[i] = texto;
+    }
+  }
+
+  const sourceCodes = [...new Set([...resourceCodes, ...colocadas.map(c => c.code)])]
+    .filter(code => library.assets.has(code));
   const usedAssets: Asset[] = [];
   for (const code of sourceCodes) {
     const asset = library.assets.get(code)!;
@@ -149,7 +237,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
       usedAssets.push(asset);
   }
   await writeJson(configPath, config);
-  return { template, implementation, packageRoot, configPath, config, usedAssets };
+  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, huecos: huecos.length };
 }
 
 export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
@@ -361,8 +449,10 @@ export async function editVisualsDemoText(userDataPath: string, sceneId: string,
   const template = library.templates.find(item => item.id === scene.templateId);
   if (!template?.implementation) throw new Error('La plantilla guardada ya no está en la biblioteca activa.');
   const packageRoot = path.resolve(library.templateRoot, template.implementation.package);
+  // Reedicion de texto: la escena ya tiene sus imagenes colocadas en el config guardado, asi
+  // que aqui no se vuelve a enlazar nada. `colocadas` va vacio porque esta pasada no coloca.
   const configInfo = { template, implementation: template.implementation, packageRoot, configPath: scene.configPath, config,
-    usedAssets: [] as Asset[] };
+    usedAssets: [] as Asset[], colocadas: [] as { slot: string; code: string }[], huecos: 0 };
   const edited = await renderOne(library, configInfo, scene.clipPath, scene.previewPath);
   const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) => {
     const other = current.scenes.find((item: JsonRecord) => item.id === id);
