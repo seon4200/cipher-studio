@@ -41,7 +41,7 @@ function runCommand(binary: string, args: string[], cwd: string, env: NodeJS.Pro
   });
 }
 
-async function resolveLibrary(userDataPath: string) {
+export async function resolveLibrary(userDataPath: string) {
   const libraryRoot = path.join(userDataPath, 'visuals-library');
   const pointer = await readJson(path.join(libraryRoot, 'active-resources.json'));
   if (!safeVersion(pointer.resourcesVersion) || !safeVersion(pointer.templateVersion))
@@ -83,7 +83,7 @@ async function resourcePathForCode(library: Awaited<ReturnType<typeof resolveLib
   return { asset, relativePath: path.relative(packageRoot, file).replace(/\\/g, '/') };
 }
 
-function splitTitle(value: string): [string, string] {
+export function splitTitle(value: string): [string, string] {
   const normalized = value.trim().replace(/\s+/g, ' ');
   if (!normalized || normalized.length > 120) throw new Error('El texto de escena debe tener entre 1 y 120 caracteres.');
   const words = normalized.split(' ');
@@ -96,8 +96,8 @@ function splitTitle(value: string): [string, string] {
   return [first, rest || first];
 }
 
-async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
-  configPath: string, resourceCodes: string[]) {
+export async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
+  configPath: string, resourceCodes: string[], tituloNarrado?: string) {
   const template = library.templates.find(item => item.id === templateId);
   if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el índice activo.`);
   const implementation = template.implementation;
@@ -132,7 +132,12 @@ async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrar
   }
   config.fps = 30;
   const scene = config.scenes[0];
-  scene.title = Array.isArray(scene.title) && scene.title.length === 2 ? scene.title : splitTitle(String(scene.name || template.name));
+  // EL TITULO SALE DE LA NARRACION CUANDO SE PASA. Sin esto, el preset impone el suyo y el clip
+  // dice algo que no tiene que ver con lo que se oye -- que es justo lo que pasaba en el ensayo
+  // de tres clips. El orden importa: la narracion gana al preset, y el preset al nombre.
+  scene.title = tituloNarrado ? splitTitle(tituloNarrado)
+    : Array.isArray(scene.title) && scene.title.length === 2 ? scene.title
+    : splitTitle(String(scene.name || template.name));
   const sourceCodes = resourceCodes.filter(code => library.assets.has(code));
   const usedAssets: Asset[] = [];
   for (const code of sourceCodes) {
@@ -147,7 +152,7 @@ async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrar
   return { template, implementation, packageRoot, configPath, config, usedAssets };
 }
 
-async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
+export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
   outputPath: string, previewPath: string, progress?: (message: string) => void) {
   const { renderer } = configInfo.implementation;
   const rendererPath = path.resolve(library.templateRoot, renderer);
@@ -170,12 +175,27 @@ async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, co
   return { renderMs: render.durationMs, validationMs, previewMs, outputHash: await hashFile(outputPath) };
 }
 
-async function buildSequence(library: Awaited<ReturnType<typeof resolveLibrary>>, clipPaths: string[], output: string) {
-  if (clipPaths.length !== 3) throw new Error('La secuencia de prueba debe tener tres clips.');
+export async function buildSequence(library: Awaited<ReturnType<typeof resolveLibrary>>, clipPaths: string[],
+  output: string, audio?: { file: string; seconds: number }) {
+  // ANTES EXIGIA EXACTAMENTE TRES. Era el tope del ensayo fijo, no una propiedad del montaje:
+  // el filtro `concat` acepta cualquier n, asi que el 3 solo impedia montar peliculas de otra
+  // longitud. Ahora el numero sale de los clips que lleguen.
+  if (clipPaths.length < 1) throw new Error('La secuencia necesita al menos un clip.');
   const args = ['-v', 'error', '-y'];
   for (const file of clipPaths) args.push('-i', file);
-  args.push('-filter_complex', '[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]', '-map', '[v]', '-an',
-    '-c:v', 'libx264', '-threads', '4', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+  if (audio) args.push('-i', audio.file);
+  const cadena = clipPaths.map((_, i) => `[${i}:v]`).join('');
+  args.push('-filter_complex', `${cadena}concat=n=${clipPaths.length}:v=1:a=0[v]`, '-map', '[v]');
+  // EL AUDIO ENTRA COMO PISTA APARTE, no por el concat: los clips del motor NO tienen audio, y
+  // meterlos en un concat con a=1 obligaria a fabricar silencio por clip. La narracion es una
+  // sola pista continua que se mapea sobre el video ya concatenado.
+  if (audio) {
+    args.push('-map', `${clipPaths.length}:a`, '-c:a', 'aac', '-b:a', '192k',
+      // `-t` y no `-shortest`: la duracion la mandan los clips, no el audio. Si la narracion es
+      // mas larga, se corta; si es mas corta, el video no se acorta por ella.
+      '-t', String(audio.seconds));
+  } else args.push('-an');
+  args.push('-c:v', 'libx264', '-threads', '4', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart', output);
   const env = { ...process.env, PATH: `${path.dirname(library.ffmpegPath)}${path.delimiter}${process.env.PATH || ''}` };
   const result = await runCommand(library.ffmpegPath, args, path.dirname(output), env);
