@@ -1579,7 +1579,21 @@ function App() {
   const [exportProgress, setExportProgress] = useState<{ step: string; current: number; total: number; message: string } | null>(null);
 
   // Timeline IA weights: [Original, Stock, IA]
-  const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0])
+  // Las ranuras por nombre: `timelineWeights[3]` no dice nada y `VISUALES` si. El indice suelto
+  // ya costo una vez -- el manejador tenia un `index === 2` a pelo para clavar IA.
+  const ORIGINAL = 0, STOCK = 1, IA = 2, VISUALES = 3;
+  const VIVAS = [ORIGINAL, STOCK, VISUALES];
+  const conVisuales = (pesos: unknown): number[] => {
+    const base = Array.isArray(pesos) ? pesos.map(x => (Number.isFinite(Number(x)) ? Number(x) : 0)) : [];
+    while (base.length < 4) base.push(0);
+    return base.slice(0, 4);
+  };
+
+  // CUATRO RANURAS: [Original, Stock, IA, Visuales]. Visuales entra al FINAL y no ocupando la
+  // de IA: renombrar el tercer porcentaje habria reinterpretado los planes historicos de IA
+  // como si siempre hubieran sido Visuales, y eso es falsear proyectos ya guardados.
+  // Visuales arranca en 0 para que un proyecto existente se comporte exactamente igual.
+  const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0, 0])
   const [localMixState, setLocalMixState] = useState<LocalMixState>(emptyLocalMix)
   const [directorProviderId, setDirectorProviderId] = useState<DirectorProviderId>(DEFAULT_DIRECTOR_PROVIDER)
   const [directorModelId, setDirectorModelId] = useState(DEFAULT_DIRECTOR_MODEL)
@@ -1963,7 +1977,9 @@ function App() {
         if (loadedData.voiceStability !== undefined) setVoiceStability(loadedData.voiceStability);
         setGeneratedVoices(loadedData.generatedVoices || []);
         setLocalMixState(loadedData.localMixState || emptyLocalMix());
-        if (loadedData.timelineWeights !== undefined) setTimelineWeights(loadedData.timelineWeights);
+        // Los proyectos guardados antes de Visuales traen TRES pesos. Se completa con 0, que
+        // es "Visuales apagado": el proyecto se reabre comportandose igual que cuando se guardo.
+        if (loadedData.timelineWeights !== undefined) setTimelineWeights(conVisuales(loadedData.timelineWeights));
 
         // ─── Lo que decide COMO sale el video exportado ───
         // Solo se restaura lo que VENGA: un proyecto guardado antes de esto no trae estos
@@ -2252,7 +2268,9 @@ function App() {
         if (loadedData.voiceStability !== undefined) setVoiceStability(loadedData.voiceStability);
         setGeneratedVoices(loadedData.generatedVoices || []);
         setLocalMixState(loadedData.localMixState || emptyLocalMix());
-        if (loadedData.timelineWeights !== undefined) setTimelineWeights(loadedData.timelineWeights);
+        // Los proyectos guardados antes de Visuales traen TRES pesos. Se completa con 0, que
+        // es "Visuales apagado": el proyecto se reabre comportandose igual que cuando se guardo.
+        if (loadedData.timelineWeights !== undefined) setTimelineWeights(conVisuales(loadedData.timelineWeights));
 
         // ─── Lo que decide COMO sale el video exportado ───
         // Solo se restaura lo que VENGA: un proyecto guardado antes de esto no trae estos
@@ -2454,9 +2472,35 @@ function App() {
 
   const handleWeightChange = (index: number, newValue: number) => {
     if (isGeneratingAssets) return;
-    if (index === 2) { setTimelineWeights([timelineWeights[0], 100 - timelineWeights[0], 0]); return; }
+    // IA NO SE TOCA. Ya estaba clavada a 0 antes de Visuales y sigue igual: su camino historico
+    // se conserva para poder leer proyectos viejos, pero no se habilita desde aqui.
+    if (index === IA) return;
     const value = Math.max(0, Math.min(100, newValue));
-    setTimelineWeights(index === 0 ? [value, 100 - value, 0] : [100 - value, value, 0]);
+    const otras = VIVAS.filter(i => i !== index);
+    const resto = 100 - value;
+    const sumaOtras = otras.reduce((t, i) => t + (timelineWeights[i] || 0), 0);
+    const siguiente = [0, 0, 0, 0];
+    siguiente[index] = value;
+    // EL RESTO SE REPARTE EN PROPORCION a lo que ya tenian, igual que `handleSyncWeightChange`
+    // unas lineas mas abajo. Con las dos a cero, se reparte a partes iguales en vez de dejar
+    // el total por debajo de 100 -- un total que no suma 100 es el error que el panel existe
+    // para impedir.
+    if (sumaOtras > 0) {
+      let quedan = resto;
+      otras.forEach((i, k) => {
+        const parte = k === otras.length - 1 ? quedan : Math.round((timelineWeights[i] / sumaOtras) * resto);
+        siguiente[i] = parte; quedan -= parte;
+      });
+    } else {
+      siguiente[otras[0]] = Math.ceil(resto / 2);
+      siguiente[otras[1]] = Math.floor(resto / 2);
+    }
+    setTimelineWeights(siguiente);
+    // Y LOS MISMOS NUMEROS AL MOTOR DE CUOTAS, que ya esta probado (tests/local-mix.cjs, 11
+    // casos, incluido 100 s -> 30 Stock / 70 Visuales / 0 Original). Sin esto el deslizador
+    // seria una etiqueta sin comportamiento, que es justo lo que no se quiere.
+    setLocalMixState(previo => ({ ...previo,
+      mix: { original: siguiente[ORIGINAL], stock: siguiente[STOCK], visuals: siguiente[VISUALES] } }));
   };
 
   const handleSyncWeightChange = (index: number, newValue: number) => {
@@ -4083,6 +4127,38 @@ function App() {
                 />
                 <span className="font-mono text-[10px] text-amber-400 font-bold w-8 text-right select-none">{timelineWeights[2]}%</span>
               </div>
+
+              {/* Slider 4: Visuales. Va DESPUES de IA y no en su sitio: la ranura de IA
+                  conserva los planes historicos y no se reinterpreta. */}
+              <div className="flex items-center space-x-2.5">
+                <span className="w-2 h-2 rounded-full bg-fuchsia-500 flex-shrink-0" />
+                <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">Visuales</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={timelineWeights[VISUALES] ?? 0} disabled={isGeneratingAssets}
+                  onChange={(e) => handleWeightChange(VISUALES, parseInt(e.target.value))}
+                  className="flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer accent-fuchsia-500 transition-all outline-none"
+                  style={{
+                    background: `linear-gradient(to right, rgb(217, 70, 239) ${timelineWeights[VISUALES] ?? 0}%, rgb(30, 41, 59) 0%)`
+                  }}
+                />
+                <span className="font-mono text-[10px] text-fuchsia-400 font-bold w-8 text-right select-none">{timelineWeights[VISUALES] ?? 0}%</span>
+              </div>
+
+              {/* EL TOTAL, A LA VISTA. Un reparto que no suma 100 es el fallo que este panel
+                  existe para impedir, y hasta ahora no se mostraba en ninguna parte. */}
+              <div className="flex items-center justify-between pt-0.5">
+                <span className="text-[9px] text-slate-500 select-none">
+                  IA queda en 0: se conserva para leer proyectos antiguos.
+                </span>
+                <span className={'font-mono text-[10px] font-bold select-none ' +
+                  (VIVAS.reduce((t, i) => t + (timelineWeights[i] || 0), 0) === 100
+                    ? 'text-slate-400' : 'text-rose-400')}>
+                  total {VIVAS.reduce((t, i) => t + (timelineWeights[i] || 0), 0)}%
+                </span>
+              </div>
             </div>
 
             {/* Proportional Color Bar */}
@@ -4090,6 +4166,7 @@ function App() {
               <div style={{ width: `${timelineWeights[0]}%` }} className="h-full bg-emerald-500 transition-all duration-300" title={`Original: ${timelineWeights[0]}%`} />
               <div style={{ width: `${timelineWeights[1]}%` }} className="h-full bg-sky-500 transition-all duration-300" title={`Stock: ${timelineWeights[1]}%`} />
               <div style={{ width: `${timelineWeights[2]}%` }} className="h-full bg-amber-500 transition-all duration-300" title={`MiniMax: ${timelineWeights[2]}%`} />
+              <div style={{ width: `${timelineWeights[VISUALES] ?? 0}%` }} className="h-full bg-fuchsia-500 transition-all duration-300" title={`Visuales: ${timelineWeights[VISUALES] ?? 0}%`} />
             </div>
 
             {/* Selector de Estilo IA */}
