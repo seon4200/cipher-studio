@@ -159,22 +159,30 @@ export async function directVisualsFromProject(options: {
     let renderMs = 0;
     for (const scene of record.structuredScenes) {
       if (!scene.candidates.length) continue;
-      options.onProgress?.({ stage: 'jev', message: 'Jev evalúa candidatos locales de ' + scene.id });
-      scene.selection = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent,
-        requirements: scene.requirements }, scene.candidates, 'jev-latest');
-      const elegido = scene.selection?.candidate;
-      if (!elegido) { scene.pendingReason = 'NONE_ADEQUATE'; await save(); continue; }
-
-      // UNA PLANTILLA ES UNA ESCENA; UNA IMAGEN SUELTA NO. Si Jev eligio una imagen, no hay
-      // motor que la convierta en clip por si sola, asi que se declara y se sigue. No se
-      // inventa una plantilla para envolverla: seria una decision editorial que nadie tomo.
-      if (elegido.kind !== 'template') {
-        scene.pendingReason = 'SELECTION_NOT_RENDERABLE';
-        scene.pendingDetail = 'Jev eligió un recurso de tipo ' + elegido.kind + ', que no es una escena renderizable por sí mismo.';
+      // ── PREGUNTA 1: LA ESTRUCTURA. Obligatoria, sin escapatoria ────────────────────────
+      //
+      // Mezclar imagenes y plantillas en una sola pregunta le daba a Jev por donde escaparse:
+      // medido sobre las mismas 27 intenciones, 17 plantillas elegidas mezclando contra 26
+      // preguntando solo por plantillas. Una estructura imperfecta es mejor que ninguna; una
+      // imagen equivocada no.
+      const plantillas = scene.candidates.filter((c: JsonRecord) => c.kind === 'template');
+      if (!plantillas.length) {
+        scene.pendingReason = 'NO_TEMPLATE_AVAILABLE';
+        scene.pendingDetail = 'No hay ninguna plantilla disponible para ' + scene.frames + ' cuadros.';
         await save(); continue;
       }
+      options.onProgress?.({ stage: 'jev', message: 'Jev elige estructura para ' + scene.id });
+      scene.selection = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent,
+        requirements: scene.requirements }, plantillas, 'jev-latest', { exigirEleccion: true });
+      const elegido = scene.selection?.candidate;
+      if (!elegido) { scene.pendingReason = 'NONE_ADEQUATE'; await save(); continue; }
+      // SE DECLARA CUANDO LA ELECCION FUE POR OBLIGACION. Antes el sistema prefería callar; al
+      // exigir una estructura siempre, hay que poder distinguir "encaja" de "era la menos mala".
+      scene.estructuraPorObligacion = (scene.selection.confidence ?? 0) < 0.25;
 
-      // Las imagenes de los huecos salen del MISMO filtro que ya se uso para los candidatos.
+      // ── PREGUNTA 2: LAS IMAGENES. Opcionales, y "ninguna" es una respuesta valida ───────
+      //
+      // Aqui el filtro lexico SI sirve: las imagenes se describen por lo que MUESTRAN.
       const imagenes = shortlistLocalCandidates(
         (catalogs.get(claveCatalogo(scene.frames)) || []).filter(c => c.kind === 'image'),
         scene.visualIntent + ' ' + (scene.requirements || []).join(' ')).map(c => c.id);
@@ -190,6 +198,17 @@ export async function directVisualsFromProject(options: {
         scene.pendingReason = null;
         scene.render = { clipPath, sha256: huella, renderMs: r.renderMs,
           colocadas: info.colocadas, huecos: info.huecos };
+        // ── EL PARTE DE FALTANTES DE ESTE CLIP ──────────────────────────────────────────
+        //
+        // Lo que la busqueda externa tiene que salir a cubrir, hueco por hueco, con su PAPEL y
+        // su TIPO: el papel dice QUE buscar ("factor de apoyo 1", "estado inicial") y el tipo
+        // dice QUE FORMA sirve -- un hueco `cutout` necesita transparencia y una foto de stock
+        // no vale. Sin estos dos datos, buscar fuera seria adivinar.
+        scene.faltantes = (info.vacios || []).map((h: JsonRecord) => ({
+          slot: h.slot, role: h.role, kind: h.kind, required: h.required, fitModes: h.fitModes,
+          consulta: [scene.visualIntent, h.role].filter(Boolean).join(' · '),
+        }));
+        scene.rechazadasPorTipo = info.rechazadas || [];
         selecciones.push({
           sceneId: scene.id,
           selectionOrigin: 'jev-real',

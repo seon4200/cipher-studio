@@ -80,7 +80,7 @@ async function resourcePathForCode(library: Awaited<ReturnType<typeof resolveLib
   const actual = await hashFile(file);
   const expected = asset.integrity?.catalogRuntimeExpectedSha256;
   if (typeof expected !== 'string' || actual !== expected.toLowerCase()) throw new Error(`El recurso ${code} no coincide con su hash de catálogo.`);
-  return { asset, relativePath: path.relative(packageRoot, file).replace(/\\/g, '/') };
+  return { asset, file, relativePath: path.relative(packageRoot, file).replace(/\\/g, '/') };
 }
 
 export function splitTitle(value: string): [string, string] {
@@ -122,6 +122,41 @@ function fijarEnHueco(escena: JsonRecord, ruta: string, valor: string): boolean 
   if (!Object.prototype.hasOwnProperty.call(destino, clave!)) return false;
   (destino as JsonRecord)[clave!] = valor;
   return true;
+}
+
+/**
+ * ¿SIRVE ESTE RECURSO PARA ESTE HUECO?
+ *
+ * Los huecos declaran `kind` y no es decorativo: de los 59, 23 piden `photo`, 11 piden `cutout`
+ * y 25 dicen `image`. Y los 309 recursos del catalogo son PNG RGBA -- recortes con
+ * transparencia --, por eso los objetos flotan sobre las tarjetas.
+ *
+ * Mientras todo venga del catalogo da igual, porque todo es recorte. En cuanto entre una foto
+ * descargada -- un rectangulo con fondo -- meterla en un hueco `cutout` se vera como un fallo
+ * del motor. Esta puerta existe para que eso no pueda pasar, y se pone ANTES de que haya fotos,
+ * no despues.
+ */
+function sirveParaElHueco(hueco: JsonRecord, esRecorte: boolean): boolean {
+  const kind = String(hueco.kind || 'image');
+  if (kind === 'cutout') return esRecorte;   // exige transparencia
+  return true;                                // `photo` e `image` aceptan cualquiera
+}
+
+/**
+ * ¿Es un PNG con canal alfa? Se lee la cabecera IHDR, que es barato y no miente: el byte 25 es
+ * el tipo de color y 6 es RGBA, 4 es gris+alfa. El indice NO trae campo de transparencia --
+ * se propuso y no se implemento -- asi que se mira el fichero.
+ */
+async function esRecorteConAlfa(file: string): Promise<boolean> {
+  try {
+    const fh = await fs.open(file, 'r');
+    try {
+      const buf = Buffer.alloc(26);
+      await fh.read(buf, 0, 26, 0);
+      if (buf.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return false;
+      return buf[25] === 6 || buf[25] === 4;
+    } finally { await fh.close(); }
+  } catch { return false; }
 }
 
 /**
@@ -200,6 +235,10 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   const huecos: JsonRecord[] = Array.isArray((template as JsonRecord).imageSlots)
     ? (template as JsonRecord).imageSlots as JsonRecord[] : [];
   const colocadas: { slot: string; code: string }[] = [];
+  const rechazadas: { slot: string; code: string; motivo: string }[] = [];
+  // LOS HUECOS QUE SE QUEDAN VACIOS son el parte de faltantes: es lo que la busqueda externa
+  // tiene que salir a cubrir, y lo que hay que contarle al director.
+  const vacios: JsonRecord[] = [];
   const campos: JsonRecord[] = Array.isArray((template as JsonRecord).editableFields)
     ? (template as JsonRecord).editableFields as JsonRecord[] : [];
   const esR = String(implementation.engine).includes('r01-r28');
@@ -208,6 +247,11 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     const code = imagenesElegidas![i];
     if (!ruta || !library.assets.has(code)) continue;
     const resuelto = await resourcePathForCode(library, code, packageRoot);
+    // LA PUERTA DEL `kind`. Un hueco `cutout` con una foto rectangular se ve como un error.
+    if (!sirveParaElHueco(huecos[i], await esRecorteConAlfa(resuelto.file))) {
+      rechazadas.push({ slot: ruta, code, motivo: 'el hueco pide ' + String(huecos[i].kind) + ' y el recurso no lo es' });
+      continue;
+    }
     // P guarda CODIGOS en la escena y la ruta en `config.assets`; R guarda la RUTA directa.
     const valor = esR ? resuelto.relativePath : code;
     if (!esR) config.assets = { ...(config.assets || {}), [code]: resuelto.relativePath };
@@ -225,6 +269,14 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     }
   }
 
+  for (let i = 0; i < huecos.length; i++) {
+    const ruta = typeof huecos[i].path === 'string' ? String(huecos[i].path) : '';
+    if (!colocadas.some(c => c.slot === ruta)) {
+      vacios.push({ slot: ruta, role: huecos[i].role, kind: huecos[i].kind,
+        required: !!huecos[i].required, fitModes: huecos[i].fitModes || null });
+    }
+  }
+
   const sourceCodes = [...new Set([...resourceCodes, ...colocadas.map(c => c.code)])]
     .filter(code => library.assets.has(code));
   const usedAssets: Asset[] = [];
@@ -237,7 +289,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
       usedAssets.push(asset);
   }
   await writeJson(configPath, config);
-  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, huecos: huecos.length };
+  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, vacios, huecos: huecos.length };
 }
 
 export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
@@ -452,7 +504,9 @@ export async function editVisualsDemoText(userDataPath: string, sceneId: string,
   // Reedicion de texto: la escena ya tiene sus imagenes colocadas en el config guardado, asi
   // que aqui no se vuelve a enlazar nada. `colocadas` va vacio porque esta pasada no coloca.
   const configInfo = { template, implementation: template.implementation, packageRoot, configPath: scene.configPath, config,
-    usedAssets: [] as Asset[], colocadas: [] as { slot: string; code: string }[], huecos: 0 };
+    usedAssets: [] as Asset[], colocadas: [] as { slot: string; code: string }[],
+    rechazadas: [] as { slot: string; code: string; motivo: string }[],
+    vacios: [] as JsonRecord[], huecos: 0 };
   const edited = await renderOne(library, configInfo, scene.clipPath, scene.previewPath);
   const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) => {
     const other = current.scenes.find((item: JsonRecord) => item.id === id);
