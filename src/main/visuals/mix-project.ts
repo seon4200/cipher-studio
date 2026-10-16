@@ -43,7 +43,14 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
         for (const selection of state.visualsSelections || []) {
           if (selection.sceneId === scene.id && selection.selectionOrigin === 'jev-real' &&
               selection.jevRequestId && selection.chatgptResponseId && selection.renderPath && selection.sha256)
-            candidates.push({ id: selection.resourceId, path: selection.renderPath, sourceStart: 0,
+            // EL ID LLEVA LA ESCENA, y no es cosmetica: `media` se indexa por `source:id`, asi
+            // que dos renders de la MISMA plantilla -- distinto texto y distintas imagenes --
+            // colapsaban en una entrada. Una pisaba a la otra y la capacidad se contaba como si
+            // fueran un solo fichero: medido, R15 se eligio en 5 escenas y solo 1 se coloco; las
+            // otras 4 salieron con availableFrames 0 y la escena quedo pendiente con su clip ya
+            // renderizado en disco. Cada render es un artefacto distinto y necesita clave propia.
+            candidates.push({ id: selection.resourceId + '@' + selection.sceneId,
+              path: selection.renderPath, sourceStart: 0,
               sha256: selection.sha256, availableFrames: selection.frames })
         }
       }

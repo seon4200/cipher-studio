@@ -63,14 +63,40 @@ export async function loadLocalCandidates(userDataPath: string, aspectRatio: str
 }
 const tokens = (value: string) => new Set(value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().split(/[^a-z0-9]+/).filter(word => word.length > 3))
+/**
+ * La lista breve que se le pasa a Jev.
+ *
+ * IMAGENES Y PLANTILLAS SE TRATAN DISTINTO, Y ESTA MEDIDO POR QUE.
+ *
+ * Las imagenes se describen por lo que MUESTRAN -- 1725 tokens distintos en las 309, cosas como
+ * `laboratorio`, `energia`, `madera` -- asi que la coincidencia lexica contra una intencion
+ * tematica FUNCIONA, y filtrar reduce ruido.
+ *
+ * Las plantillas se describen por lo que HACEN -- 212 tokens en las 40: `explicar`,
+ * `protagonista`, `comparar` --. Una intencion editorial casi nunca comparte palabra con eso,
+ * asi que el mismo filtro las dejaba fuera y Jev se quedaba sin nada que elegir.
+ *
+ * MEDIDO con A/B sobre las MISMAS 27 intenciones ya dirigidas por ChatGPT, cambiando solo el
+ * tamaño de la lista:
+ *     filtradas y cortadas a 3   ->   2 plantillas elegidas de 27   (7%)
+ *     las 40 completas           ->  26 plantillas elegidas de 27   (96%)
+ * Seis de esas escenas tenian CERO plantillas tras el filtro; con las 40, Jev eligio en las
+ * seis con confianzas de 0,44 a 0,86. El filtro no estaba afinando: estaba matando de hambre.
+ *
+ * Por eso las plantillas van TODAS, ordenadas por coincidencia -- las pertinentes primero, pero
+ * ninguna descartada -- y las imagenes siguen filtradas. Caben de sobra: Jev acepta 254
+ * candidatos y aqui son 40 mas 8.
+ */
 export function shortlistLocalCandidates(catalog: LocalCandidate[], intent: string): LocalCandidate[] {
   const query = tokens(intent)
-  const scored = catalog.map(candidate => {
+  const puntuar = (candidate: LocalCandidate) => {
     const words = tokens(candidate.description + ' ' + candidate.tags.join(' '))
-    return { candidate, score: [...query].filter(word => words.has(word)).length }
-  }).filter(item => item.score > 0).sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id))
-  return [...scored.filter(x => x.candidate.kind === 'image').slice(0, 8),
-    ...scored.filter(x => x.candidate.kind === 'template').slice(0, 3)].map(x => x.candidate)
+    return [...query].filter(word => words.has(word)).length
+  }
+  const scored = catalog.map(candidate => ({ candidate, score: puntuar(candidate) }))
+    .sort((a, b) => b.score - a.score || a.candidate.id.localeCompare(b.candidate.id))
+  return [...scored.filter(x => x.candidate.kind === 'image' && x.score > 0).slice(0, 8),
+    ...scored.filter(x => x.candidate.kind === 'template')].map(x => x.candidate)
 }
 export async function validateLocalChoice(
   candidates: LocalCandidate[], response: { candidateId: string | null; confidence?: number },
