@@ -231,8 +231,11 @@ export async function directVisualsFromProject(options: {
 
       try {
         options.onProgress?.({ stage: 'render', message: 'Canvas renderiza ' + scene.id + ' con ' + elegido.id });
+        // LA DURACION DE LA ESCENA VIAJA HASTA EL RENDER. Sin este argumento se renderizaban
+        // 3 segundos fijos aunque la frase durase 1,33, y el clip no cuadraba con lo que se oye.
         let info = await createTestConfig(library, elegido.id,
-          path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes);
+          path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes,
+          undefined, Number(scene.duration));
 
         // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
         //
@@ -257,7 +260,7 @@ export async function directVisualsFromProject(options: {
             // parchearla: asi el render usa un unico config coherente y no dos mitades.
             info = await createTestConfig(library, elegido.id,
               path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes,
-              fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })));
+              fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration));
             scene.imagenesExternas = fuera.cubiertos.map(c => ({ slot: c.slot, proveedor: c.proveedor,
               idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
               pagina: c.pagina, sha256: c.sha256 }));

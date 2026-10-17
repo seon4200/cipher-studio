@@ -43,8 +43,17 @@ export async function loadLocalCandidates(userDataPath: string, aspectRatio: str
       } catch { /* Missing or changed assets are excluded, never guessed. */ }
     }
   }
-  // Current engines have verified 3-second contracts only. Other durations stay pending.
-  if (readiness.templates.path && frames === 90 && readiness.templates.renderReadyCount === readiness.templates.metadataCount) {
+  // ANTES SE EXIGIA `frames === 90`, es decir 3,00 segundos exactos, con el motivo "los motores
+  // solo tienen contrato verificado de 3 segundos". Era cierto cuando se escribio y dejo de
+  // serlo sin que nadie lo revisara: las escenas salen de las FRASES de la transcripcion y duran
+  // 1,33s, 2,4s, 2,73s. Medido en una tirada real contra ChatGPT: 22 de 32 escenas morian aqui
+  // con NO_TEMPLATE_AVAILABLE y el proyecto entero renderizaba CERO clips.
+  //
+  // Ahora esta verificado: las dos familias respetan la duracion pedida a 1,33 / 2,4 / 2,73 / 3
+  // y 6 segundos, las cinco exactas, cada una por su campo (`end` en P, `duration` en R). Ver
+  // la cabecera de `createTestConfig`.
+  if (readiness.templates.path && frames >= 30 && frames <= 450 &&
+      readiness.templates.renderReadyCount === readiness.templates.metadataCount) {
     const index = await read(path.join(readiness.templates.path, 'metadata', 'indice-plantillas.json'))
     for (const template of index.templates || []) {
       if (!template.enabled || !template.selectionEligible || template.format?.aspectRatio !== aspectRatio ||

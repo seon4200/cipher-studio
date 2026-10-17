@@ -184,11 +184,35 @@ function etiquetaDe(asset: JsonRecord, maxChars = 14): string {
   return corto.toUpperCase();
 }
 
+/**
+ * LA DURACION NO ES SIEMPRE 3 SEGUNDOS, Y CREERLO TENIA PARADO EL CANAL ENTERO.
+ *
+ * Las escenas salen de los segmentos de la transcripcion (`orchestrator.ts:108`), o sea de las
+ * FRASES HABLADAS: duran 1,33s, 2,4s, 2,73s... casi nunca 3 exactos. Y mientras esto fijaba
+ * `end: 3` a mano, `local-catalog.ts` solo ofrecia plantillas si la escena media 90 cuadros
+ * justos. Resultado medido en una tirada real: 22 de 32 escenas con NO_TEMPLATE_AVAILABLE y
+ * CERO clips renderizados.
+ *
+ * LAS DOS FAMILIAS SOPORTAN CUALQUIER DURACION -- medido a 1,33 / 2,4 / 2,73 / 3 / 6 segundos,
+ * las cinco exactas -- pero LEEN CAMPOS DISTINTOS:
+ *
+ *     familia P (12 plantillas)   `scenes[0].end`
+ *     familia R (28 plantillas)   `scenes[0].duration`
+ *
+ * El motor de R ademas normaliza el tiempo (`u = local * originalDuration / q.duration`), asi
+ * que escala la animacion para que quepa entera. Por eso su indice declara
+ * `supportedByFillerSeconds: [1, 15]`: era cierto.
+ */
 export async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
   configPath: string, resourceCodes: string[], tituloNarrado?: string,
   imagenesElegidas?: (string | null)[],
   /** Fase 4: ficheros traidos de fuera, ya descargados y validados, por ruta de hueco. */
-  imagenesExternas?: { slot: string; file: string }[]) {
+  imagenesExternas?: { slot: string; file: string }[],
+  /** Duracion real de la escena en segundos. Sin esto se renderizan 3s fijos. */
+  duracionSegundos?: number) {
+  // Se acota a lo que el indice dice soportar. Fuera de ahi no esta medido, asi que no se pide.
+  const segundos = Number.isFinite(Number(duracionSegundos)) && Number(duracionSegundos) > 0
+    ? Math.min(15, Math.max(1, Number(duracionSegundos))) : 3;
   const template = library.templates.find(item => item.id === templateId);
   if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el índice activo.`);
   const implementation = template.implementation;
@@ -201,6 +225,9 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     const base = await readJson(path.join(packageRoot, 'config-marca-blanca.json'));
     const scene = structuredClone(preset.scenes?.[0]);
     if (!scene) throw new Error(`El preset ${templateId} no contiene escena.`);
+    // R lee `duration`, no `end`. Su renderer lo valida (`!Number.isFinite(q.duration)` lanza)
+    // y lo usa para normalizar la animacion.
+    scene.duration = segundos;
     config = { ...base, scenes: [scene] };
     const code = resourceCodes[0];
     if (code && scene.images && Object.keys(scene.images).length) {
@@ -210,7 +237,11 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     }
   } else {
     config = structuredClone(preset);
-    config.scenes = (preset.scenes || []).slice(0, 1).map((scene: JsonRecord) => ({ ...scene, start: 0, end: 3 }));
+    // P lee `end`. Se escribe tambien `duration` por si el preset lo trae, para que no queden
+    // dos fuentes de verdad contradiciendose dentro del mismo fichero.
+    config.scenes = (preset.scenes || []).slice(0, 1).map((scene: JsonRecord) => ({
+      ...scene, start: 0, end: segundos,
+      ...(scene.duration === undefined ? {} : { duration: segundos }) }));
     delete config.audio;
     if (!config.scenes.length) throw new Error(`El preset ${templateId} no contiene escena.`);
     const scene = config.scenes[0];
@@ -341,7 +372,19 @@ export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrar
   await runCommand(library.ffmpegPath, ['-v', 'error', '-i', outputPath, '-f', 'null', '-'], configInfo.packageRoot, env);
   const validationMs = Math.round(performance.now() - validationStarted);
   const previewStarted = performance.now();
-  await runCommand(library.ffmpegPath, ['-v', 'error', '-y', '-ss', '2.35', '-i', outputPath,
+  // EL INSTANTE DE LA MINIATURA ERA FIJO -- `-ss 2.35` -- Y TUMBABA LAS ESCENAS CORTAS.
+  //
+  // Medido en una tirada real: 11 de 32 escenas quedaron como RENDER_FAILED con
+  // "Non full-range YUV / ff_frame_thread_encoder_init failed". El video estaba BIEN; lo que
+  // fallaba era buscar el segundo 2,35 en un clip de 1,33s, donde no hay fotograma. Y el fallo
+  // de la miniatura tumbaba la escena entera.
+  //
+  // Es la misma suposicion de "todo dura 3 segundos" que tenia parado el canal, escondida en
+  // otro sitio. Ahora se busca una fraccion de la duracion REAL.
+  const segundosClip = Number(configInfo.config?.scenes?.[0]?.duration)
+    || Number(configInfo.config?.scenes?.[0]?.end) || 3;
+  const instante = Math.max(0.1, Math.min(segundosClip - 0.1, segundosClip * 0.78));
+  await runCommand(library.ffmpegPath, ['-v', 'error', '-y', '-ss', instante.toFixed(2), '-i', outputPath,
     '-frames:v', '1', '-q:v', '2', previewPath], configInfo.packageRoot, env);
   const previewMs = Math.round(performance.now() - previewStarted);
   return { renderMs: render.durationMs, validationMs, previewMs, outputHash: await hashFile(outputPath) };
