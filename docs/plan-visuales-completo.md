@@ -798,6 +798,7 @@ estimación.
 | bloque | estado | medido |
 |---|---|---|
 | 0.1 sonda Jev | **CERRADO** | acepta lotes; tope 64K tokens = **21 preguntas x 40 candidatos**; fijo 5.023 + 2.815/pregunta; trozos de 20 dan **-57% tokens y 18x menos peticiones**; TypeSafe no publica cuota |
+| 0.3 velocidad del render | **CERRADO 2026-10-17** | **11 s/clip en serie** (no los 2,7 que yo arrastraba de otro repo). Pero `renderOne` lanza un proceso por clip, así que **sí paraleliza**: con 12 a la vez son **1,72 s/clip, x5,33**. 60 vídeos de 5 min = 6.000 clips = **2,9 h/día**. El render NO es el cuello; el serial sí lo era |
 | 0.2 proveedores en la app | **CERRADO** | claves OK, proveedores responden. Pero al mirar: genérico SÍ, **sujeto nombrado NO, actualidad NO** — y las dos malas pasaron la puerta. Pruebas en `docs/evidence/sonda-0.2/` |
 | 0.3 commit de base | pendiente aprobación | — |
 | 1 las llamadas | pendiente | — |
