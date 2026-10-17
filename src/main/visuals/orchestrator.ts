@@ -190,6 +190,8 @@ export async function directVisualsFromProject(options: {
     // ANTI-REPETICION ENTRE ESCENAS: un clip generico repetido cinco veces se nota. El conjunto
     // viaja por toda la pasada, no por escena.
     const externasUsadas = new Set<string>();
+    // Los recursos del catalogo ya colocados en ESTE video. Ver el descarte por repeticion.
+    const recursosUsados = new Set<string>();
     // Temas del guion como ultimo peldaño de busqueda, para escenas abstractas cuyas consultas
     // propias no devuelven nada pertinente.
     const temasRespaldo = [...new Set((decisions as JsonRecord[])
@@ -247,11 +249,46 @@ export async function directVisualsFromProject(options: {
         const rh = await options.jev.select(
           { id: scene.id + '#' + String(hueco.path), visualIntent: scene.visualIntent + ' — ' + papel,
             requirements: [papel] }, cortos, 'jev-latest');
-        imagenes.push(rh?.candidate ? rh.candidate.id : null);
+
+        // ── EL CATALOGO NO GANA POR SER EL CATALOGO ──────────────────────────────────────
+        //
+        // La regla era "el catalogo tiene preferencia siempre", y eso convertia una eleccion
+        // floja en un veto contra una foto correcta de internet. Medido sobre un video real de
+        // 69 escenas: de 121 huecos, Jev dijo "ninguna" en 71 -- o sea que SABE cuando no
+        // encaja -- y de las 50 que eligio, el 38% iba por debajo de 0,50 de confianza y el 12%
+        // por debajo de 0,30, con un minimo de 0,10.
+        //
+        // Lo que se veia en pantalla: un guion sobre disciplina ilustrado con una URNA
+        // ELECTORAL ("Urna translucida con papeleta en blanco", etiquetas Democracia) y una
+        // HUCHA ("Alcancia ceramica con ranura", etiquetas Ahorro). El catalogo son 309
+        // imagenes editoriales de otros temas; cuando el guion no va de eso, lo honesto es
+        // declarar el hueco vacio y dejar que la busqueda externa traiga lo que corresponde.
+        const UMBRAL_LOCAL = 0.5;
+        let elegidaId = rh?.candidate ? rh.candidate.id : null;
+        let motivoDescarte: string | null = null;
+        if (elegidaId && (rh?.confidence ?? 0) < UMBRAL_LOCAL) {
+          motivoDescarte = 'CONFIANZA_BAJA';
+          elegidaId = null;
+        }
+
+        // ── Y NO SE REPITE EL MISMO RECURSO EN EL MISMO VIDEO ────────────────────────────
+        //
+        // Medido en el mismo video: 50 huecos cubiertos con solo 24 recursos distintos. La
+        // hucha salio OCHO veces y la urna SEIS. Repetir la imagen equivocada la vuelve mas
+        // visible, no menos, y quien lo mira lo lee como un fallo de la aplicacion.
+        if (elegidaId && recursosUsados.has(elegidaId)) {
+          motivoDescarte = 'YA_USADA_EN_ESTE_VIDEO';
+          elegidaId = null;
+        }
+        if (elegidaId) recursosUsados.add(elegidaId);
+        imagenes.push(elegidaId);
         decisionesHueco.push({ slot: hueco.path, role: papel,
-          elegida: rh?.candidate ? rh.candidate.id : null,
+          // `elegida` es lo que ENTRA de verdad. Lo que Jev propuso y se descarto queda
+          // aparte, para que el parte diga por que un hueco salio vacio teniendo candidato.
+          elegida: elegidaId,
+          propuesta: rh?.candidate ? rh.candidate.id : null,
           confianza: rh?.confidence ?? null,
-          motivo: rh?.candidate ? null : 'NINGUNA_ADECUADA',
+          motivo: motivoDescarte || (rh?.candidate ? null : 'NINGUNA_ADECUADA'),
           candidatos: cortos.length });
       }
       scene.decisionesHueco = decisionesHueco;
