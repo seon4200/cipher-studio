@@ -20,6 +20,7 @@ import { getVisualsReadiness } from './visuals/readiness'
 import { editVisualsDemoText, getVisualsDemoState, runVisualsDemo } from './visuals/demo'
 import { directVisualsFromProject } from './visuals/orchestrator'
 import { buildLocalMix, validateLocalMixExport } from './visuals/mix-project'
+import { prepararStockParaMezcla } from './visuals/preparar-stock'
 import { JevClient } from './visuals/jev'
 import { JevKeyStore } from './visuals/jev-key-store'
 import { cutMedia, probe } from './build/media'
@@ -2819,6 +2820,19 @@ ipcMain.handle('local-mix-build', async (event, params) => {
   try {
     requireCipherWindow(event);
     requireBuildProject(params.projectPath);
+    loadEnv();
+    // EL STOCK SE TRAE ANTES DE MEZCLAR. `buildLocalMix` solo reutiliza lo que ya este en el
+    // timeline en el segundo exacto -- "Never invokes a network stock provider", y eso no se
+    // toca --, asi que sin este pase la cuota de stock se quedaba vacia en un proyecto recien
+    // dirigido. Si falla, la mezcla sigue adelante con lo que haya: es un complemento.
+    try {
+      const prep = await prepararStockParaMezcla(params.projectPath, params.mix, (mensaje: string) => {
+        if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje });
+      });
+      if (prep.omitido) console.log('[local-mix-build] stock omitido: ' + prep.omitido);
+    } catch (error: any) {
+      console.warn('[local-mix-build] el pase de stock fallo, se mezcla sin el: ' + String(error?.message || error));
+    }
     return await buildLocalMix(params.projectPath, params.mix);
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });

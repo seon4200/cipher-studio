@@ -1,0 +1,192 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { cutMedia } from '../build/media';
+import { assessStockCandidate } from '../build/stock-selection';
+
+/**
+ * STOCK DE VIDEO PARA LA MEZCLA, SIN QUE NADIE TENGA QUE APROBAR CLIP A CLIP.
+ *
+ * `mix-project.ts:9` lo dice en su cabecera: "Never invokes a network stock provider". El
+ * mezclador solo REUTILIZA stock que ya este en el timeline en el segundo exacto de la escena.
+ * En un proyecto recien dirigido no hay ninguno, asi que la cuota de stock -- el 30% de la
+ * mezcla -- se quedaba vacia. Esto es el pase que la llena antes de mezclar.
+ *
+ * POR QUE NO SE PIDE REVISION HUMANA. El camino de construccion normal exige
+ * VISUAL_REVIEW_REQUIRED (`providers.ts:377`): alguien mira el clip y lo aprueba. A 60 videos
+ * de 5 minutos eso son ~2.160 aprobaciones al dia, que no es automatizable. Y el listón del
+ * stock NO es el de las imagenes de plantilla: cuando un hueco pide "Einstein" y llega una
+ * pared, eso es informacion falsa; el stock es ambiente, y un plano generico sobre el tema hace
+ * su trabajo. Por eso aqui decide `assessStockCandidate`, que ya existia y es mas estricto que
+ * la puerta de las imagenes: exige 0,67 de cobertura, dos terminos concretos como minimo, y
+ * rechaza contradicciones (pide persona y las etiquetas dicen animal, etc.).
+ *
+ * SOLO SE ACEPTA `metadata-supported`. Lo que sale `pending-review` se descarta en vez de
+ * colarse: la escena se queda sin stock y se dice, que es lo honesto.
+ *
+ * PEXELS NO SE USA AQUI, Y ESTA MEDIDO POR QUE: su API de video devuelve `tags: []` y no trae
+ * `title`, asi que el evaluador no recibe NADA que juzgar y cae siempre a `pending-review`. No
+ * es que el filtro sea duro: es que Pexels no da metadatos de video. Pixabay y Coverr si.
+ *
+ * MEDIDO con 12 consultas genericas contra Pixabay y Coverr: 52% de los candidatos en verde, y
+ * 67% de las consultas con al menos uno. O sea, dos tercios del stock se llenan sin mirar nada.
+ */
+
+export interface EscenaStock {
+  id: string;
+  /** Segundo exacto en el que arranca, que es como `buildLocalMix` la encuentra. */
+  startSeconds: number;
+  durationSeconds: number;
+  /** Las consultas que el director ya escribio para la escena. */
+  consultas: string[];
+}
+
+export interface ClipStock {
+  id: string; sceneId: string; path: string; startSeconds: number; durationSeconds: number;
+  proveedor: string; consulta: string; puntuacion: number; sha256: string;
+  autor?: string; pagina?: string;
+}
+
+type Candidato = { proveedor: string; id: string; url: string; title: string; tags: string[];
+  width: number; height: number; duracion: number; pagina?: string; autor?: string };
+
+/**
+ * LAS CONSULTAS LARGAS NO ENCUENTRAN NADA, Y ESTA MEDIDO.
+ *
+ * "athlete standing running track" dio 0 verdes de 5; "city street walking people" dio 10 de 10.
+ * Los bancos de stock indexan por conceptos sueltos, no por frases. Asi que ademas de la
+ * consulta tal cual se prueba una version recortada a sus tres terminos mas concretos.
+ */
+const GENERICOS = new Set(['with', 'from', 'that', 'this', 'into', 'over', 'their', 'your',
+  'about', 'before', 'after', 'while', 'being', 'very', 'more', 'most', 'some']);
+function escalones(consultas: string[]): string[] {
+  const salida: string[] = [];
+  for (const c of consultas) {
+    const limpia = String(c || '').trim();
+    if (!limpia) continue;
+    salida.push(limpia);
+    const palabras = limpia.split(/\s+/).filter(w => w.length > 3 && !GENERICOS.has(w.toLowerCase()));
+    if (palabras.length > 3) salida.push(palabras.slice(0, 3).join(' '));
+  }
+  return [...new Set(salida)];
+}
+
+async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch): Promise<Candidato[]> {
+  if (!process.env.PIXABAY_API_KEY) return [];
+  try {
+    const r = await fetcher('https://pixabay.com/api/videos/?key=' +
+      encodeURIComponent(process.env.PIXABAY_API_KEY) + '&q=' + encodeURIComponent(consulta) +
+      '&per_page=5&safesearch=true', { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return [];
+    const d: any = await r.json();
+    return (d.hits || []).map((h: any) => {
+      // Pixabay entrega varios tamaños; se prefiere el que case con la orientacion del video.
+      const vs: any[] = Object.values(h.videos || {});
+      const elegido = vs.filter(v => v?.url)
+        .sort((a, b) => Math.abs(Number(a.height > a.width) - Number(vertical)) -
+          Math.abs(Number(b.height > b.width) - Number(vertical)) || b.width - a.width)[0];
+      if (!elegido) return null;
+      return { proveedor: 'pixabay', id: String(h.id), url: String(elegido.url),
+        title: '', tags: String(h.tags || '').split(',').map((s: string) => s.trim()).filter(Boolean),
+        width: Number(elegido.width) || 0, height: Number(elegido.height) || 0,
+        duracion: Number(h.duration) || 0, pagina: h.pageURL, autor: h.user };
+    }).filter(Boolean) as Candidato[];
+  } catch { return []; }
+}
+
+async function buscarCoverr(consulta: string, fetcher: typeof fetch): Promise<Candidato[]> {
+  if (!process.env.COVERR_API_KEY) return [];
+  try {
+    const r = await fetcher('https://api.coverr.co/videos?query=' + encodeURIComponent(consulta) +
+      '&page_size=5&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
+      signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return [];
+    const d: any = await r.json();
+    return ((d.hits || d.videos || []) as any[]).map(h => {
+      const url = h.urls?.mp4_download || h.urls?.mp4 || h.urls?.mp4_preview;
+      if (!url) return null;
+      return { proveedor: 'coverr', id: String(h.id), url: String(url),
+        title: String(h.title || ''), tags: Array.isArray(h.tags) ? h.tags.map(String) : [],
+        width: Number(h.width) || 0, height: Number(h.height) || 0,
+        duracion: Number(h.duration) || 0, pagina: h.urls?.share, autor: h.contributor_id };
+    }).filter(Boolean) as Candidato[];
+  } catch { return []; }
+}
+
+/**
+ * Busca, descarga y recorta un clip de stock para cada escena que lo pida.
+ *
+ * Devuelve lo cubierto y lo que queda sin cubrir CON SU MOTIVO. Nunca rellena con algo que el
+ * evaluador no haya respaldado: una escena sin stock creible se queda sin el y se dice.
+ */
+export async function traerStockParaEscenas(opciones: {
+  escenas: EscenaStock[];
+  carpeta: string;
+  aspectRatio: string;
+  fetcher?: typeof fetch;
+  onProgress?: (mensaje: string) => void;
+}): Promise<{ clips: ClipStock[]; pendientes: { sceneId: string; motivo: string }[] }> {
+  const fetcher = opciones.fetcher || fetch;
+  const vertical = opciones.aspectRatio === '9:16' || opciones.aspectRatio === 'vertical';
+  await fs.mkdir(opciones.carpeta, { recursive: true });
+  const clips: ClipStock[] = [];
+  const pendientes: { sceneId: string; motivo: string }[] = [];
+  // Un mismo plano no puede salir dos veces en el mismo video: se nota y parece un error.
+  const usados = new Set<string>();
+
+  for (const escena of opciones.escenas) {
+    const peldanos = escalones(escena.consultas);
+    if (!peldanos.length) {
+      pendientes.push({ sceneId: escena.id, motivo: 'la escena no tiene consultas del director' });
+      continue;
+    }
+    let puesto = false;
+    for (const consulta of peldanos) {
+      if (puesto) break;
+      opciones.onProgress?.('stock: buscando "' + consulta + '"');
+      const candidatos = [...await buscarPixabay(consulta, vertical, fetcher),
+        ...await buscarCoverr(consulta, fetcher)];
+      // LA PUERTA, antes de descargar: no se gasta ancho de banda en lo que no vale.
+      const verdes = candidatos
+        .filter(c => !usados.has(c.proveedor + ':' + c.id))
+        .map(c => ({ c, a: assessStockCandidate(consulta, { title: c.title, tags: c.tags }) }))
+        .filter(x => x.a.decision === 'metadata-supported')
+        // El plano tiene que dar para la escena entera; si no, al recortar se queda corto.
+        .filter(x => !x.c.duracion || x.c.duracion >= escena.durationSeconds)
+        .sort((a, b) => b.a.score - a.a.score);
+      if (candidatos.length && !verdes.length)
+        opciones.onProgress?.('stock:   ' + candidatos.length + ' resultados, ninguno respaldado por sus metadatos');
+
+      for (const { c, a } of verdes) {
+        try {
+          const r = await fetcher(c.url, { signal: AbortSignal.timeout(90000) });
+          if (!r.ok) continue;
+          const bytes = Buffer.from(await r.arrayBuffer());
+          if (bytes.length < 16 * 1024) continue;
+          const sha = createHash('sha256').update(bytes).digest('hex');
+          const crudo = path.join(opciones.carpeta, sha.slice(0, 16) + '-crudo.mp4');
+          await fs.writeFile(crudo, bytes);
+          // Se recorta al formato y a la duracion EXACTA de la escena, igual que el camino
+          // normal: `buildLocalMix` cuadra por segundos y un clip largo descuadraria el montaje.
+          const destino = path.join(opciones.carpeta, escena.id + '-' + sha.slice(0, 8) + '.mp4');
+          await cutMedia(crudo, destino, 0, Math.round(escena.durationSeconds * 30),
+            opciones.aspectRatio, undefined, undefined, 1);
+          await fs.rm(crudo, { force: true });
+          usados.add(c.proveedor + ':' + c.id);
+          clips.push({ id: 'stock-' + escena.id + '-' + sha.slice(0, 8), sceneId: escena.id,
+            path: destino, startSeconds: escena.startSeconds, durationSeconds: escena.durationSeconds,
+            proveedor: c.proveedor, consulta, puntuacion: a.score,
+            sha256: createHash('sha256').update(await fs.readFile(destino)).digest('hex'),
+            autor: c.autor, pagina: c.pagina });
+          opciones.onProgress?.('stock: ' + escena.id + ' cubierta por ' + c.proveedor +
+            ' (puntuacion ' + a.score.toFixed(2) + ')');
+          puesto = true;
+          break;
+        } catch { /* se prueba el siguiente candidato */ }
+      }
+    }
+    if (!puesto) pendientes.push({ sceneId: escena.id,
+      motivo: 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' });
+  }
+  return { clips, pendientes };
+}

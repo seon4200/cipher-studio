@@ -297,6 +297,11 @@ export async function directVisualsFromProject(options: {
           confidence: scene.selection.confidence,
           startFrame: scene.startFrame,
           visualIntent: scene.visualIntent,
+          // LAS CONSULTAS DEL DIRECTOR VIAJAN HASTA EL PROYECTO. Vivian solo en el acta de la
+          // tirada, asi que el pase de stock -- que corre despues y desde otro sitio -- no tenia
+          // con que buscar y se quedaba mirando `visualIntent`, que esta en español y describe la
+          // intencion, no lo que se ve. Estas estan en ingles y las escribio quien dirigio.
+          searchQueries: (decisions.find(d => d.id === scene.id)?.searchQueries || []) as string[],
           imagesPlaced: info.colocadas,
         });
       } catch (e: any) {
