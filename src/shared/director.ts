@@ -34,6 +34,22 @@ export interface DirectorDecision {
   readonly id: string;
   /** Editorial meaning of the scene, separate from provider search terms. */
   readonly visualIntent: string;
+  /**
+   * EL TITULO QUE SE VE EN PANTALLA, escrito para quien mira.
+   *
+   * No es `visualIntent`. `visualIntent` es una INSTRUCCION al sistema -- "Abrir con una accion
+   * dificil", "Mostrar que el entusiasmo no sostiene la accion" -- y se estaba renderizando tal
+   * cual sobre el video, asi que el espectador leia una acotacion de guion en vez de contenido.
+   */
+  readonly onScreenTitle: string;
+  /**
+   * Los rotulos cortos de la plantilla, de cero a cuatro.
+   *
+   * Sin esto sobrevivian los del preset: una escena sobre ciclismo britanico salia rotulada
+   * FIJO / MOVIL / SMARTPHONE porque la plantilla venia de un ejemplo sobre la evolucion del
+   * telefono. Van en mayusculas y cortos; la plantilla declara su propio tope por campo.
+   */
+  readonly onScreenLabels: readonly string[];
   readonly visualProposal: VisualProposal;
   /** One or two short English alternatives that preserve the scene's meaning. */
   readonly searchQueries: readonly string[];

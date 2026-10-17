@@ -297,9 +297,16 @@ export async function directVisualsFromProject(options: {
         options.onProgress?.({ stage: 'render', message: 'Canvas renderiza ' + scene.id + ' con ' + elegido.id });
         // LA DURACION DE LA ESCENA VIAJA HASTA EL RENDER. Sin este argumento se renderizaban
         // 3 segundos fijos aunque la frase durase 1,33, y el clip no cuadraba con lo que se oye.
+        // EL TITULO QUE SE VE ES EL QUE ESCRIBIO EL DIRECTOR, no su instruccion interna.
+        // `visualIntent` dice "Abrir con una accion dificil..." -- una acotacion de guion -- y
+        // se estaba renderizando tal cual sobre el video. Si el director no mando titulo de
+        // pantalla, se cae a lo de antes en vez de dejar el clip sin nada.
+        const copia = decisions.find(d => d.id === scene.id);
+        const tituloPantalla = String(copia?.onScreenTitle || scene.visualIntent);
+        const rotulosPantalla = (copia?.onScreenLabels || []) as string[];
         let info = await createTestConfig(library, elegido.id,
-          path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes,
-          undefined, Number(scene.duration));
+          path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
+          undefined, Number(scene.duration), rotulosPantalla);
 
         // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
         //
@@ -323,8 +330,9 @@ export async function directVisualsFromProject(options: {
             // SEGUNDO ARMADO con lo traido. Se rehace la configuracion entera en vez de
             // parchearla: asi el render usa un unico config coherente y no dos mitades.
             info = await createTestConfig(library, elegido.id,
-              path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes,
-              fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration));
+              path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
+              fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration),
+              rotulosPantalla);
             scene.imagenesExternas = fuera.cubiertos.map(c => ({ slot: c.slot, proveedor: c.proveedor,
               idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
               pagina: c.pagina, sha256: c.sha256 }));

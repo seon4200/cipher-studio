@@ -86,13 +86,29 @@ async function resourcePathForCode(library: Awaited<ReturnType<typeof resolveLib
 export function splitTitle(value: string): [string, string] {
   const normalized = value.trim().replace(/\s+/g, ' ');
   if (!normalized || normalized.length > 120) throw new Error('El texto de escena debe tener entre 1 y 120 caracteres.');
+  // EL CORTE ES UN PUNTO, NO UN FILTRO PALABRA A PALABRA.
+  //
+  // Antes se evaluaba CADA palabra por separado contra la mitad: la que no cabia se iba a la
+  // segunda linea, pero la siguiente volvia a probarse contra la primera y, si era corta, se
+  // colaba delante. El titulo salia con las palabras DESORDENADAS, que es peor que mal cortado
+  // porque se lee como otra frase.
+  //
+  // Visto en un video real: "Abrir con una accion dificil realizada pese a la resistencia
+  // inicial" se renderizo como "Abrir con una accion dificil pese a" / "realizada la
+  // resistencia inicial" -- "realizada" se quedo atras y "pese a" se adelanto.
+  //
+  // Ahora se busca el punto de corte y a partir de ahi TODO va a la segunda linea.
   const words = normalized.split(' ');
-  let first = '';
-  let rest = '';
-  for (const word of words) {
-    if (!first || `${first} ${word}`.length <= Math.ceil(normalized.length / 2)) first = `${first} ${word}`.trim();
-    else rest = `${rest} ${word}`.trim();
+  const mitad = Math.ceil(normalized.length / 2);
+  let corte = 1;
+  let largo = words[0].length;
+  for (let i = 1; i < words.length; i++) {
+    if (largo + 1 + words[i].length > mitad) break;
+    largo += 1 + words[i].length;
+    corte = i + 1;
   }
+  const first = words.slice(0, corte).join(' ');
+  const rest = words.slice(corte).join(' ');
   return [first, rest || first];
 }
 
@@ -209,7 +225,16 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   /** Fase 4: ficheros traidos de fuera, ya descargados y validados, por ruta de hueco. */
   imagenesExternas?: { slot: string; file: string }[],
   /** Duracion real de la escena en segundos. Sin esto se renderizan 3s fijos. */
-  duracionSegundos?: number) {
+  duracionSegundos?: number,
+  /**
+   * Los rotulos que escribio el director para ESTA escena.
+   *
+   * Sin ellos sobrevivian los del preset, y eso se veia: una escena sobre ciclismo britanico
+   * salia rotulada FIJO / MOVIL / SMARTPHONE porque la plantilla venia de un ejemplo sobre la
+   * evolucion del telefono. Los del catalogo (`etiquetaDe`) solo cubren los huecos que se
+   * llenan con una imagen local; el resto se quedaba con el texto de otro tema.
+   */
+  rotulos?: string[]) {
   // Se acota a lo que el indice dice soportar. Fuera de ahi no esta medido, asi que no se pide.
   const segundos = Number.isFinite(Number(duracionSegundos)) && Number(duracionSegundos) > 0
     ? Math.min(15, Math.max(1, Number(duracionSegundos))) : 3;
@@ -260,6 +285,47 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   scene.title = tituloNarrado ? splitTitle(tituloNarrado)
     : Array.isArray(scene.title) && scene.title.length === 2 ? scene.title
     : splitTitle(String(scene.name || template.name));
+
+  // ── LOS ROTULOS Y TEXTOS DE LA PLANTILLA, ESCRITOS PARA ESTA ESCENA ────────────────────
+  //
+  // Lo que se veia antes, en un video real:
+  //
+  //   texts: { 'EMPEZAR': 'ETIQUETA 1' }                      el marcador del preset, intacto
+  //   labels: ['FIJO','MOVIL','SMARTPHONE','Hablar desde casa']   en una escena sobre CICLISMO
+  //
+  // El segundo caso es el peor: la plantilla P06 venia de un ejemplo sobre la evolucion del
+  // telefono y conservaba sus rotulos, asi que el espectador leia palabras de otro tema encima
+  // del video. `etiquetaDe` solo escribe los rotulos de los huecos que se llenan con una
+  // imagen del catalogo; todo lo demas sobrevivia del preset.
+  //
+  // Los rotulos del director se colocan PRIMERO y por posicion; despues, el enlazador de
+  // imagenes puede afinar el de su hueco. Los que sobran del preset se vacian en vez de
+  // dejarlos: un rotulo en blanco no dice nada, pero uno equivocado dice algo falso.
+  const rotulosDirector = (rotulos || []).filter(t => typeof t === 'string' && t.trim());
+  const campoLabelsBase = (Array.isArray((template as JsonRecord).editableFields)
+    ? (template as JsonRecord).editableFields as JsonRecord[] : [])
+    .find(c => c.path === 'labels');
+  if (Array.isArray(scene.labels) && scene.labels.length) {
+    const tope = Number.isFinite(Number(campoLabelsBase?.maxCharsPerItem))
+      ? Number(campoLabelsBase!.maxCharsPerItem) : 14;
+    scene.labels = (scene.labels as unknown[]).map((previo, i) => {
+      const puesto = rotulosDirector[i];
+      if (puesto) return puesto.length > tope ? puesto.slice(0, tope).replace(/\s+\S*$/, '').trim() : puesto;
+      // Sin rotulo del director se vacia, salvo que el enlazador vaya a escribirlo luego.
+      return typeof previo === 'string' ? '' : previo;
+    });
+  }
+  // `texts` es un diccionario con el texto del preset como valor -- 'ETIQUETA 1', 'ETIQUETA 2' --
+  // y la clave es el rotulo fijo de la plantilla. Se escribe por orden de clave.
+  if (scene.texts && typeof scene.texts === 'object' && !Array.isArray(scene.texts)) {
+    const claves = Object.keys(scene.texts as JsonRecord);
+    for (let i = 0; i < claves.length; i++) {
+      const puesto = rotulosDirector[i];
+      if (puesto) (scene.texts as JsonRecord)[claves[i]] = puesto;
+      else if (/^ETIQUETA\s*\d+$/i.test(String((scene.texts as JsonRecord)[claves[i]])))
+        (scene.texts as JsonRecord)[claves[i]] = '';   // fuera el marcador del preset
+    }
+  }
   // ── LOS HUECOS DECLARADOS ──────────────────────────────────────────────────────────────
   //
   // `imageSlots` existe en el indice desde la instalacion -- 34 de 40 plantillas, 59 huecos --

@@ -45,9 +45,25 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
         !visualProposal.visibleTarget || visualProposal.visibleTarget.length > 180 ||
         !visualProposal.rationale || visualProposal.rationale.length > 240)
       throw new BuildFailure('PLAN_RESPONSE', 'Falta una propuesta visual válida con elementos esenciales y detalles opcionales.', true);
+    // ── LO QUE SE VE EN PANTALLA, ESCRITO POR QUIEN DIRIGE ──────────────────────────────
+    //
+    // Hasta ahora el titulo del clip era `visualIntent`, que es una INSTRUCCION ("Abrir con una
+    // accion dificil...") y se renderizaba tal cual, y los rotulos eran los del preset: una
+    // escena sobre ciclismo britanico salia rotulada FIJO / MOVIL / SMARTPHONE porque la
+    // plantilla venia de un ejemplo sobre telefonos.
+    //
+    // Son OPCIONALES a proposito: un plan guardado antes de este campo debe seguir cargando, y
+    // si el director no los manda se cae a lo de antes en vez de romper el video entero.
+    const tituloCrudo = typeof item.onScreenTitle === 'string' ? item.onScreenTitle.trim() : '';
+    const onScreenTitle = tituloCrudo && tituloCrudo.length <= 90 ? tituloCrudo : '';
+    const rotulosCrudos = Array.isArray(item.onScreenLabels) ? item.onScreenLabels : [];
+    const onScreenLabels = rotulosCrudos
+      .filter((t: unknown): t is string => typeof t === 'string' && !!t.trim() && t.trim().length <= 24)
+      .map((t: string) => t.trim())
+      .slice(0, 4);
     // Whitelist fields: provider-supplied timing, category, paths, etc. cannot alter the plan.
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
-      keyword: queries[0], sourceStart: item.sourceStart });
+      keyword: queries[0], sourceStart: item.sourceStart, onScreenTitle, onScreenLabels });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);
 }
