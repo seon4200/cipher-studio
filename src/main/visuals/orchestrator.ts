@@ -303,7 +303,18 @@ export async function directVisualsFromProject(options: {
         // pantalla, se cae a lo de antes en vez de dejar el clip sin nada.
         const copia = decisions.find(d => d.id === scene.id);
         const tituloPantalla = String(copia?.onScreenTitle || scene.visualIntent);
-        const rotulosPantalla = (copia?.onScreenLabels || []) as string[];
+        // SI EL DIRECTOR NO MANDA ROTULOS, SE CAE A `essentialElements`, NO A BLANCO.
+        //
+        // Medido en la primera tirada con rotulos propios: el director los manda a veces
+        // -- R24 salio con {'APRENDER': 'TRABAJO', 'HACER': 'CONTENIDO'} -- y a veces no, y
+        // entonces la plantilla quedaba con SEIS rotulos vacios, que se ve tan roto como los
+        // heredados del preset.
+        //
+        // `essentialElements` ya existe en el contrato y es exactamente esto: de uno a tres
+        // elementos visuales "realmente necesarios para comprender la idea", escritos por quien
+        // dirigio la escena. Sirven de rotulo sin costar una llamada mas.
+        const rotulosPantalla = ((copia?.onScreenLabels?.length ? copia.onScreenLabels
+          : copia?.visualProposal?.essentialElements) || []) as string[];
         let info = await createTestConfig(library, elegido.id,
           path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
           undefined, Number(scene.duration), rotulosPantalla);

@@ -98,14 +98,23 @@ export function splitTitle(value: string): [string, string] {
   // resistencia inicial" -- "realizada" se quedo atras y "pese a" se adelanto.
   //
   // Ahora se busca el punto de corte y a partir de ahi TODO va a la segunda linea.
+  // SE ELIGE EL CORTE MAS EQUILIBRADO, no el ultimo que quepa en la mitad.
+  //
+  // Llenar la primera linea hasta la mitad y cortar ahi deja titulos ridiculos cuando la
+  // segunda palabra es larga: "La motivacion se acaba" mide 22, la mitad es 11, y "motivacion"
+  // no cabe, asi que salia ["La", "motivacion se acaba"] -- una palabra sola arriba.
+  //
+  // Se prueban todos los puntos de corte y gana el que deja las dos lineas mas parecidas. A
+  // igualdad, se prefiere el que carga un poco mas la primera, que es como se maquetan los
+  // titulares a dos lineas.
   const words = normalized.split(' ');
-  const mitad = Math.ceil(normalized.length / 2);
   let corte = 1;
-  let largo = words[0].length;
+  let mejor = Infinity;
   for (let i = 1; i < words.length; i++) {
-    if (largo + 1 + words[i].length > mitad) break;
-    largo += 1 + words[i].length;
-    corte = i + 1;
+    const a = words.slice(0, i).join(' ').length;
+    const b = words.slice(i).join(' ').length;
+    const desequilibrio = Math.abs(a - b);
+    if (desequilibrio < mejor) { mejor = desequilibrio; corte = i; }
   }
   const first = words.slice(0, corte).join(' ');
   const rest = words.slice(corte).join(' ');
