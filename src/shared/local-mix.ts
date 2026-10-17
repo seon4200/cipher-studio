@@ -145,3 +145,28 @@ export async function planLocalMix(
     pendingFrames: output.reduce((n, s) => n + s.pendingFrames, 0), scenes: output,
   }
 }
+
+/**
+ * EL IDENTIFICADOR DE UNA ESCENA, CALCULADO IGUAL EN TODAS PARTES.
+ *
+ * Habia dos reglas distintas sobre el mismo dato y no se cruzaban nunca, asi que el fallo solo
+ * aparecia con segun que proyecto:
+ *
+ *   orchestrator.ts  exigia `typeof item.id === 'string'` y, si no, inventaba `clip-<ms>-<n>`
+ *   mix-project.ts   tomaba `s.id` tal cual, fuera del tipo que fuera
+ *
+ * En un proyecto cuyos segmentos traian IDs de texto ("w-1") coincidian y todo funcionaba. En
+ * uno cuyos segmentos traian IDs NUMERICOS -- 31, 26, 15, que es lo que entrega la
+ * transcripcion -- el orquestador los descartaba y fabricaba "clip-73280-19", mientras el
+ * mezclador buscaba "31". Medido: 0 de 69 escenas emparejadas, el video entero sin montar, y
+ * los 69 clips ya renderizados y correctos en disco.
+ *
+ * Un numero es un identificador perfectamente valido. Lo unico que no se puede es leerlo de dos
+ * formas, asi que esta es la unica.
+ */
+export function sceneIdFrom(item: { id?: unknown }, index: number): string {
+  const raw = item?.id
+  if (typeof raw === 'string' && raw.trim()) return raw.trim()
+  if (typeof raw === 'number' && Number.isFinite(raw)) return String(raw)
+  return 'local-scene-' + (index + 1)
+}

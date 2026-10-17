@@ -466,7 +466,18 @@ export class SiwcRuntime {
       signal.throwIfAborted();
       if (!model || model.length > 200) throw new SiwcError('MODEL_UNAVAILABLE', 'Selecciona un modelo disponible.');
       const { token } = await this.accessToken(profileId);
-      const timeout = AbortSignal.timeout(120_000);
+      // EL LIMITE ESCALA CON EL GUION. Eran 120 segundos fijos, y era una constante pensada
+      // para videos cortos: el director devuelve una escena por frase, asi que lo que tarda
+      // depende del numero de escenas, no del reloj.
+      //
+      // MEDIDO: un video de 81s con 32 escenas tardo 150s de etapa y cupo; uno de 4,9 minutos
+      // con 69 escenas murio en TIMEOUT a los 120,8s con `directedClips: 0`. Se perdia la
+      // llamada entera -- y su coste -- por un limite que no sabia cuanto se habia pedido.
+      //
+      // Dos minutos de base mas tres segundos por escena, con tope de quince minutos para que
+      // una respuesta colgada no bloquee la aplicacion indefinidamente.
+      const presupuestoMs = Math.min(900_000, 120_000 + input.scenes.length * 3_000);
+      const timeout = AbortSignal.timeout(presupuestoMs);
       const combined = AbortSignal.any([signal, timeout]);
       let response: Response;
       try {

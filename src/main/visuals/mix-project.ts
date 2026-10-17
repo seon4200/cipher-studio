@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { planLocalMix, type SourceMix, type MixSource } from '../../shared/local-mix'
+import { planLocalMix, sceneIdFrom, type SourceMix, type MixSource } from '../../shared/local-mix'
 import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
 
@@ -14,10 +14,27 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     const segments = state.localMixScenes?.length ? state.localMixScenes
       : state.newAudioSegments?.length ? state.newAudioSegments : state.transcriptSegments
     if (!Array.isArray(segments) || !segments.length) throw new Error('Faltan escenas temporizadas.')
-    const scenes = segments.map((s: any, i: number) => ({
-      id: s.id || 'local-scene-' + (i + 1), startFrame: Math.round(s.start * 30),
-      frames: Math.round(s.end * 30) - Math.round(s.start * 30),
-    }))
+    // LAS FRASES DE WHISPER NO SON CONTIGUAS Y EL MONTAJE EXIGE QUE LO SEAN.
+    //
+    // `planLocalMix` rechaza con "Las escenas deben tener IDs únicos y tiempos contiguos en
+    // cuadros", y tiene razon: un video no puede tener agujeros. Pero Whisper entrega FRASES, y
+    // entre frase y frase hay silencios. Medido en un proyecto real de 4,9 minutos: 69
+    // segmentos con 2 discontinuidades, una de 0,04s -- puro redondeo -- y otra de 5,68s, que
+    // es una pausa de verdad en la narracion.
+    //
+    // Hasta ahora esto solo funcionaba si el proyecto ya traia `localMixScenes`, que las
+    // construye la interfaz. Por el camino automatico no habia ningun paso que lo hiciera, asi
+    // que un proyecto recien transcrito no podia montarse.
+    //
+    // Cada escena se estira hasta donde empieza la siguiente, que es lo que haria un montador:
+    // durante el silencio se queda en pantalla lo que ya estaba. La ultima conserva su final.
+    const scenes = segments.map((s: any, i: number) => {
+      const inicio = Math.round(s.start * 30)
+      const siguiente = segments[i + 1]
+      const fin = siguiente ? Math.round(siguiente.start * 30) : Math.round(s.end * 30)
+      return { id: sceneIdFrom(s, i), startFrame: inicio,
+        frames: Math.max(1, fin - inicio) }
+    })
     const id = randomUUID()
     const folder = path.join(projectPath, 'build', 'local-mix', id)
     const media = new Map<string, { file: string; offset: number; capacity: number }>()

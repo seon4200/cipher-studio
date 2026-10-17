@@ -7,7 +7,8 @@ import type { DirectorInput } from '../../shared/director';
 import type { DirectorProviderId } from '../../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsProgress } from '../../shared/visuals';
 import type { SiwcRuntime } from '../siwc/runtime';
-import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.ts';
+import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.ts'
+import { sceneIdFrom } from '../../shared/local-mix';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
 import { cubrirHuecosFuera } from './buscar-externo';
 import { sha256 } from '../build/media';
@@ -32,11 +33,25 @@ function normalizeSegments(state: JsonRecord) {
   const seen = new Set<string>();
   const segments = source.map((item: JsonRecord, index: number) => {
     const start = Number(item.start ?? item.startSeconds);
-    const end = Number(item.end ?? item.endSeconds ?? (start + Number(item.durationSeconds || item.duration)));
+    const propio = Number(item.end ?? item.endSeconds ?? (start + Number(item.durationSeconds || item.duration)));
+    // LA ESCENA LLEGA HASTA DONDE EMPIEZA LA SIGUIENTE, igual que en el mezclador.
+    //
+    // Whisper entrega FRASES y entre frase y frase hay silencio, pero un video no puede tener
+    // agujeros. Si aqui se renderiza la duracion de la frase y alli se monta la duracion
+    // estirada, el clip sale mas corto que su hueco. Medido en un proyecto de 4,9 minutos: 22
+    // escenas sin cubrir -- 21 cortas por uno a tres cuadros de puro redondeo, y una corta por
+    // 171 de 201, que era una pausa de 5,68s en la narracion.
+    //
+    // Durante el silencio se queda en pantalla lo que ya estaba, que es lo que haria cualquier
+    // montador. La ultima escena conserva su propio final.
+    const siguiente = source[index + 1] as JsonRecord | undefined;
+    const inicioSiguiente = siguiente ? Number(siguiente.start ?? siguiente.startSeconds) : NaN;
+    const end = Number.isFinite(inicioSiguiente) && inicioSiguiente > start ? inicioSiguiente : propio;
     const text = typeof item.text === 'string' ? item.text.trim() : typeof item.narration === 'string' ? item.narration.trim() : '';
     if (!Number.isFinite(start) || start < 0 || !Number.isFinite(end) || end <= start || !text)
       throw Object.assign(new Error(`El segmento ${index + 1} no tiene narración, inicio y fin válidos.`), { code: 'SEGMENT_INVALID' });
-    let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `clip-${Math.round(start * 1000)}-${index + 1}`;
+    // UNA SOLA REGLA, COMPARTIDA CON EL MEZCLADOR. Ver `sceneIdFrom` en shared/local-mix.
+    const id = sceneIdFrom(item, index);
     if (seen.has(id)) throw Object.assign(new Error(`El segmento repite el ID ${id}.`), { code: 'SEGMENT_ID_DUPLICATE' });
     seen.add(id);
     return { id, text, start, end, duration: end - start, format: item.format || state.aspectRatio || '9:16' };

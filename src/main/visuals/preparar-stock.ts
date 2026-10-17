@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { traerStockParaEscenas, type EscenaStock } from './stock-para-mezcla';
+import { sceneIdFrom } from '../../shared/local-mix';
 import type { SourceMix } from '../../shared/local-mix';
 
 /**
@@ -44,12 +45,17 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
     .filter(c => c.category === 'stock' && c.path)
     .map(c => Math.round(Number(c.startSeconds) * 30)));
 
-  const candidatas: EscenaStock[] = segmentos.map((s: Record<string, unknown>, i: number) => ({
-    id: String(s.id || 'local-scene-' + (i + 1)),
-    startSeconds: Number(s.start) || 0,
-    durationSeconds: Math.max(0.5, (Number(s.end) || 0) - (Number(s.start) || 0)),
-    consultas: porEscena.get(String(s.id || 'local-scene-' + (i + 1))) || [],
-  })).filter((e: EscenaStock) => e.consultas.length && !yaHay.has(Math.round(e.startSeconds * 30)));
+  // MISMA REGLA QUE EL MEZCLADOR: la escena llega hasta donde empieza la siguiente. Si aqui se
+  // usara la duracion de la frase y alli la estirada, el clip de stock saldria mas corto que su
+  // hueco y el montaje quedaria con un salto en negro justo en el silencio.
+  const candidatas: EscenaStock[] = segmentos.map((s: Record<string, unknown>, i: number) => {
+    const inicio = Number(s.start) || 0;
+    const siguiente = segmentos[i + 1] as Record<string, unknown> | undefined;
+    const fin = siguiente ? Number(siguiente.start) || 0 : Number(s.end) || 0;
+    const id = sceneIdFrom(s, i);
+    return { id, startSeconds: inicio, durationSeconds: Math.max(0.5, fin - inicio),
+      consultas: porEscena.get(id) || [] };
+  }).filter((e: EscenaStock) => e.consultas.length && !yaHay.has(Math.round(e.startSeconds * 30)));
 
   // Primero las que no tienen Visual; luego el resto, hasta el objetivo.
   const sinVisual = candidatas.filter(e => !conVisual.has(e.id));
