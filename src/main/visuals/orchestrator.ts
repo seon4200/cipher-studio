@@ -120,7 +120,19 @@ export async function directVisualsFromProject(options: {
         id: segment.id, phraseIndex: index, text: segment.text,
         // This private direction request does not enter the source quota planner.
         category: 'original', startFrame: Math.round(segment.start * fps),
-        frames: Math.max(1, Math.round(segment.duration * fps)),
+        // SE REDONDEAN LOS BORDES, NO LA DURACION, porque es lo que hace el mezclador y los
+        // dos tienen que dar el mismo numero.
+        //
+        // `planLocalMix` calcula `round(fin*30) - round(inicio*30)`; aqui se calculaba
+        // `round((fin-inicio)*30)`. Con inicio 1,02 y fin 4,38 uno da 101 cuadros y el otro
+        // 100, asi que el clip renderizado salia UN CUADRO mas corto que su hueco y la escena
+        // quedaba pendiente. Medido sobre un video real de 69 escenas: 23 escenas cortas por
+        // uno o dos cuadros, 29 cuadros en total -- menos de un segundo en cinco minutos, y
+        // suficiente para que el montaje entero se negara a cerrar.
+        //
+        // Los bordes mandan: si dos escenas vecinas no comparten frontera exacta, no hay
+        // contiguidad posible por mucho que cada duracion parezca correcta.
+        frames: Math.max(1, Math.round(segment.end * fps) - Math.round(segment.start * fps)),
         contextBefore: segments.slice(Math.max(0, index - 2), index).map((item: any) => item.text),
         contextAfter: segments.slice(index + 1, index + 3).map((item: any) => item.text),
       })),
