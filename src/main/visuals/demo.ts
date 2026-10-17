@@ -185,7 +185,10 @@ function etiquetaDe(asset: JsonRecord, maxChars = 14): string {
 }
 
 export async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
-  configPath: string, resourceCodes: string[], tituloNarrado?: string, imagenesElegidas?: string[]) {
+  configPath: string, resourceCodes: string[], tituloNarrado?: string,
+  imagenesElegidas?: (string | null)[],
+  /** Fase 4: ficheros traidos de fuera, ya descargados y validados, por ruta de hueco. */
+  imagenesExternas?: { slot: string; file: string }[]) {
   const template = library.templates.find(item => item.id === templateId);
   if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el índice activo.`);
   const implementation = template.implementation;
@@ -236,6 +239,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     ? (template as JsonRecord).imageSlots as JsonRecord[] : [];
   const colocadas: { slot: string; code: string }[] = [];
   const rechazadas: { slot: string; code: string; motivo: string }[] = [];
+  const externas: { slot: string; file: string }[] = [];
   // LOS HUECOS QUE SE QUEDAN VACIOS son el parte de faltantes: es lo que la busqueda externa
   // tiene que salir a cubrir, y lo que hay que contarle al director.
   const vacios: JsonRecord[] = [];
@@ -245,7 +249,9 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   for (let i = 0; i < huecos.length && i < (imagenesElegidas?.length ?? 0); i++) {
     const ruta = typeof huecos[i].path === 'string' ? String(huecos[i].path) : '';
     const code = imagenesElegidas![i];
-    if (!ruta || !library.assets.has(code)) continue;
+    // `null` = Jev dijo que ninguna imagen encaja con ESTE hueco. Se deja vacio a proposito:
+    // es lo que lo convierte en un faltante con nombre para la busqueda externa.
+    if (!code || !ruta || !library.assets.has(code)) continue;
     const resuelto = await resourcePathForCode(library, code, packageRoot);
     // LA PUERTA DEL `kind`. Un hueco `cutout` con una foto rectangular se ve como un error.
     if (!sirveParaElHueco(huecos[i], await esRecorteConAlfa(resuelto.file))) {
@@ -269,6 +275,32 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     }
   }
 
+  // ── FASE 4: LO QUE VINO DE FUERA ─────────────────────────────────────────────────────────
+  //
+  // Va DESPUES de las locales y solo a huecos que siguen vacios: el catalogo tiene preferencia
+  // siempre. Estas imagenes no estan en `library.assets` -- no son del catalogo -- asi que se
+  // colocan por RUTA, copiadas dentro del paquete para que el motor las encuentre.
+  for (const externa of imagenesExternas || []) {
+    const h = huecos.find(x => String(x.path) === externa.slot);
+    if (!h || colocadas.some(c => c.slot === externa.slot)) continue;
+    if (String(h.kind) === 'cutout' && !(await esRecorteConAlfa(externa.file))) {
+      rechazadas.push({ slot: externa.slot, code: path.basename(externa.file),
+        motivo: 'el hueco pide cutout y la imagen externa no tiene transparencia' });
+      continue;
+    }
+    const destino = path.join(packageRoot, 'externas', path.basename(externa.file));
+    await fs.mkdir(path.dirname(destino), { recursive: true });
+    await fs.copyFile(externa.file, destino);
+    const rel = path.relative(packageRoot, destino).split(path.sep).join('/');
+    const codigoExterno = 'ext-' + path.basename(externa.file, path.extname(externa.file)).slice(0, 12);
+    const valorExterno = esR ? rel : codigoExterno;
+    if (!esR) config.assets = { ...(config.assets || {}), [codigoExterno]: rel };
+    if (fijarEnHueco(scene, externa.slot, valorExterno)) {
+      colocadas.push({ slot: externa.slot, code: codigoExterno });
+      externas.push({ slot: externa.slot, file: destino });
+    }
+  }
+
   for (let i = 0; i < huecos.length; i++) {
     const ruta = typeof huecos[i].path === 'string' ? String(huecos[i].path) : '';
     if (!colocadas.some(c => c.slot === ruta)) {
@@ -289,7 +321,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
       usedAssets.push(asset);
   }
   await writeJson(configPath, config);
-  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, vacios, huecos: huecos.length };
+  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, externas, vacios, huecos: huecos.length };
 }
 
 export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
@@ -506,6 +538,7 @@ export async function editVisualsDemoText(userDataPath: string, sceneId: string,
   const configInfo = { template, implementation: template.implementation, packageRoot, configPath: scene.configPath, config,
     usedAssets: [] as Asset[], colocadas: [] as { slot: string; code: string }[],
     rechazadas: [] as { slot: string; code: string; motivo: string }[],
+    externas: [] as { slot: string; file: string }[],
     vacios: [] as JsonRecord[], huecos: 0 };
   const edited = await renderOne(library, configInfo, scene.clipPath, scene.previewPath);
   const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) => {

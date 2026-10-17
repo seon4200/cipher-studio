@@ -9,6 +9,7 @@ import type { VisualsAutomaticResult, VisualsProgress } from '../../shared/visua
 import type { SiwcRuntime } from '../siwc/runtime';
 import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.ts';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
+import { cubrirHuecosFuera } from './buscar-externo';
 import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
 
@@ -50,6 +51,8 @@ export async function directVisualsFromProject(options: {
   modelId: string;
   siwc: SiwcRuntime;
   jev?: JevClient;
+  /** Fase 4. Por defecto activa; se apaga para medir solo con catalogo local. */
+  buscarFuera?: boolean;
   onProgress?: Progress;
 }): Promise<VisualsAutomaticResult> {
   const totalStarted = performance.now();
@@ -157,6 +160,13 @@ export async function directVisualsFromProject(options: {
       fs.mkdir(prevDir, { recursive: true })]);
     const selecciones: JsonRecord[] = [];
     let renderMs = 0;
+    // ANTI-REPETICION ENTRE ESCENAS: un clip generico repetido cinco veces se nota. El conjunto
+    // viaja por toda la pasada, no por escena.
+    const externasUsadas = new Set<string>();
+    // Temas del guion como ultimo peldaño de busqueda, para escenas abstractas cuyas consultas
+    // propias no devuelven nada pertinente.
+    const temasRespaldo = [...new Set((decisions as JsonRecord[])
+      .flatMap(d => (d.searchQueries || []) as string[]).filter(Boolean))].slice(0, 3);
     for (const scene of record.structuredScenes) {
       if (!scene.candidates.length) continue;
       // ── PREGUNTA 1: LA ESTRUCTURA. Obligatoria, sin escapatoria ────────────────────────
@@ -180,17 +190,80 @@ export async function directVisualsFromProject(options: {
       // exigir una estructura siempre, hay que poder distinguir "encaja" de "era la menos mala".
       scene.estructuraPorObligacion = (scene.selection.confidence ?? 0) < 0.25;
 
-      // ── PREGUNTA 2: LAS IMAGENES. Opcionales, y "ninguna" es una respuesta valida ───────
+      // ── PREGUNTA 2: LAS IMAGENES, UNA POR HUECO Y POR SU PAPEL ─────────────────────────
       //
-      // Aqui el filtro lexico SI sirve: las imagenes se describen por lo que MUESTRAN.
-      const imagenes = shortlistLocalCandidates(
-        (catalogs.get(claveCatalogo(scene.frames)) || []).filter(c => c.kind === 'image'),
-        scene.visualIntent + ' ' + (scene.requirements || []).join(' ')).map(c => c.id);
+      // ANTES SE RELLENABA POR POSICION -- imagenes[0] al primer hueco, imagenes[1] al segundo --
+      // con el filtro lexico de la escena entera. Eso llenaba SIEMPRE todos los huecos, asi que
+      // el parte de faltantes salia vacio y la busqueda externa no tenia nada que cubrir. Era un
+      // falso negativo: los huecos estaban llenos, no bien llenos.
+      //
+      // Cada hueco declara su PAPEL -- "protagonista o resultado", "factor de apoyo 1",
+      // "estado inicial", 43 distintos -- y ese papel es la pregunta. Aqui "ninguna" SI es una
+      // respuesta valida, y es la que convierte un hueco en un faltante con nombre.
+      const plantillaIdx = (library.templates as JsonRecord[]).find(t => t.id === elegido.id);
+      const huecosPlantilla: JsonRecord[] = Array.isArray(plantillaIdx?.imageSlots)
+        ? plantillaIdx!.imageSlots as JsonRecord[] : [];
+      const catalogoImagenes = (catalogs.get(claveCatalogo(scene.frames)) || [])
+        .filter(c => c.kind === 'image');
+      const imagenes: (string | null)[] = [];
+      const decisionesHueco: JsonRecord[] = [];
+      for (const hueco of huecosPlantilla) {
+        const papel = String(hueco.role || '');
+        const cortos = shortlistLocalCandidates(catalogoImagenes,
+          scene.visualIntent + ' ' + papel + ' ' + (scene.requirements || []).join(' '));
+        if (!cortos.length) {
+          imagenes.push(null);
+          decisionesHueco.push({ slot: hueco.path, role: papel, elegida: null, motivo: 'SIN_CANDIDATOS' });
+          continue;
+        }
+        options.onProgress?.({ stage: 'jev', message: 'Jev busca imagen para ' + scene.id + ' · ' + papel });
+        const rh = await options.jev.select(
+          { id: scene.id + '#' + String(hueco.path), visualIntent: scene.visualIntent + ' — ' + papel,
+            requirements: [papel] }, cortos, 'jev-latest');
+        imagenes.push(rh?.candidate ? rh.candidate.id : null);
+        decisionesHueco.push({ slot: hueco.path, role: papel,
+          elegida: rh?.candidate ? rh.candidate.id : null,
+          confianza: rh?.confidence ?? null,
+          motivo: rh?.candidate ? null : 'NINGUNA_ADECUADA',
+          candidatos: cortos.length });
+      }
+      scene.decisionesHueco = decisionesHueco;
 
       try {
         options.onProgress?.({ stage: 'render', message: 'Canvas renderiza ' + scene.id + ' con ' + elegido.id });
-        const info = await createTestConfig(library, elegido.id,
+        let info = await createTestConfig(library, elegido.id,
           path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes);
+
+        // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
+        //
+        // Se activa unicamente si quedan huecos declarados sin imagen local. El catalogo tiene
+        // preferencia siempre: esto completa, no sustituye.
+        if ((info.vacios || []).length && options.buscarFuera !== false) {
+          const consultas = (decisions.find(d => d.id === scene.id)?.searchQueries || []).filter(Boolean);
+          const fuera = await cubrirHuecosFuera({
+            faltantes: (info.vacios as JsonRecord[]).map(h => ({
+              slot: String(h.slot), role: String(h.role || ''), kind: String(h.kind || 'image'),
+              consultas: consultas as string[],
+            })),
+            carpeta: path.join(projectPath, 'externas'),
+            vertical: formatoCanonico === '9:16',
+            temasDeRespaldo: temasRespaldo,
+            yaUsadas: externasUsadas,
+            onProgress: m => options.onProgress?.({ stage: 'search', message: scene.id + ': ' + m }),
+          });
+          scene.busquedaExterna = { cubiertos: fuera.cubiertos.length, pendientes: fuera.pendientes };
+          if (fuera.cubiertos.length) {
+            // SEGUNDO ARMADO con lo traido. Se rehace la configuracion entera en vez de
+            // parchearla: asi el render usa un unico config coherente y no dos mitades.
+            info = await createTestConfig(library, elegido.id,
+              path.join(scenesDir, scene.id + '.json'), [], scene.visualIntent, imagenes,
+              fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })));
+            scene.imagenesExternas = fuera.cubiertos.map(c => ({ slot: c.slot, proveedor: c.proveedor,
+              idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
+              pagina: c.pagina, sha256: c.sha256 }));
+          }
+        }
+
         const clipPath = path.join(clipsDir, scene.id + '.mp4');
         const r = await renderOne(library, info, clipPath, path.join(prevDir, scene.id + '.jpg'));
         renderMs += r.renderMs;
