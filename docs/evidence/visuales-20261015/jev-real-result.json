@@ -1,0 +1,138 @@
+{
+  "at": "2026-10-16T03:49:27.757Z",
+  "simulated": false,
+  "requests": [
+    {
+      "sceneId": "local-scene-1",
+      "candidate": null,
+      "confidence": 0.7,
+      "probabilities": {
+        "__none_adequate__": 0.73,
+        "editorial-hero-h001-v1": 0.21,
+        "editorial-hero-h002-v1": 0.02,
+        "editorial-hero-h003-v1": 0,
+        "editorial-hero-h004-v1": 0,
+        "editorial-hero-h005-v1": 0,
+        "editorial-hero-h006-v1": 0.04,
+        "editorial-hero-h007-v1": 0,
+        "editorial-hero-h008-v1": 0
+      },
+      "requestedModel": "jev-latest",
+      "actualModel": "jev-1.13.0",
+      "localRequestId": "a1da6b22-80a0-4acc-8227-0cf4171b5fb3",
+      "providerRequestId": null,
+      "usage": {
+        "input_tokens": 1664,
+        "output_tokens": 173
+      }
+    },
+    {
+      "sceneId": "local-scene-2",
+      "candidate": {
+        "id": "editorial-hero-h025-v1",
+        "kind": "image",
+        "description": "Conmutador físico con tres puertos y cables cortos integrados",
+        "tags": [
+          "Computación y automatización",
+          "network",
+          "Red",
+          "red de nodos"
+        ],
+        "available": true,
+        "compatible": true,
+        "renderStatus": "image-hash-verified",
+        "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H025.png",
+        "sha256": "63451af18087e58ed5a0948eccc4ad1bae62f34119d274905a00426285aac03c"
+      },
+      "confidence": 0.56,
+      "probabilities": {
+        "__none_adequate__": 0.39,
+        "editorial-hero-buque-investigacion-marina-001": 0,
+        "editorial-hero-cromatografo-liquido-001": 0,
+        "editorial-hero-espectrofotometro-visible-001": 0,
+        "editorial-hero-faro-lente-fresnel-001": 0,
+        "editorial-hero-h008-v1": 0,
+        "editorial-hero-h025-v1": 0.61,
+        "editorial-hero-h033-v1": 0,
+        "editorial-hero-h074-v1": 0
+      },
+      "requestedModel": "jev-latest",
+      "actualModel": "jev-1.13.0",
+      "localRequestId": "aa822156-0a58-47c7-9e08-97f2a27c3881",
+      "providerRequestId": null,
+      "usage": {
+        "input_tokens": 2036,
+        "output_tokens": 200
+      }
+    },
+    {
+      "sceneId": "local-scene-3",
+      "candidate": null,
+      "confidence": 0.73,
+      "probabilities": {
+        "__none_adequate__": 0.82,
+        "editorial-hero-h007-v1": 0.13,
+        "editorial-support-s015-v1": 0.05
+      },
+      "requestedModel": "jev-latest",
+      "actualModel": "jev-1.13.0",
+      "localRequestId": "690b5711-340d-40a7-a54d-6b0ba89683e5",
+      "providerRequestId": null,
+      "usage": {
+        "input_tokens": 731,
+        "output_tokens": 70
+      }
+    },
+    {
+      "sceneId": "local-scene-4",
+      "candidate": null,
+      "confidence": 0.55,
+      "probabilities": {
+        "__none_adequate__": 0.64,
+        "editorial-hero-pan-masa-madre-hogaza-001": 0,
+        "editorial-support-lame-panadero-001": 0,
+        "editorial-support-s015-v1": 0,
+        "editorial-support-sismograma-001": 0.36
+      },
+      "requestedModel": "jev-latest",
+      "actualModel": "jev-1.13.0",
+      "localRequestId": "83f98396-fec1-4a6f-bbae-871b65e96eed",
+      "providerRequestId": null,
+      "usage": {
+        "input_tokens": 1243,
+        "output_tokens": 113
+      }
+    },
+    {
+      "sceneId": "local-scene-5",
+      "candidate": null,
+      "confidence": 0.53,
+      "probabilities": {
+        "__none_adequate__": 0.58,
+        "editorial-hero-arrecife-coral-001": 0,
+        "editorial-hero-h001-v1": 0.01,
+        "editorial-hero-h002-v1": 0.37,
+        "editorial-hero-h003-v1": 0.01,
+        "editorial-hero-h004-v1": 0,
+        "editorial-hero-h005-v1": 0,
+        "editorial-hero-h006-v1": 0.01,
+        "editorial-hero-h007-v1": 0.02
+      },
+      "requestedModel": "jev-latest",
+      "actualModel": "jev-1.13.0",
+      "localRequestId": "1bf29e28-f2b1-4300-a24a-e68dd28b36f6",
+      "providerRequestId": null,
+      "usage": {
+        "input_tokens": 1797,
+        "output_tokens": 176
+      }
+    }
+  ],
+  "keyStored": true,
+  "models": [
+    "jev-latest",
+    "jev-preview"
+  ],
+  "chatgptResponseId": "resp_05ecb10f67373813016ad195f3eaa487d29579f3d34e0b22cf",
+  "success": true
+}

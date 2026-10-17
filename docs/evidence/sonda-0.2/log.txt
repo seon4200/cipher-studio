@@ -1,0 +1,21 @@
+  .env cargado: si
+   PEXELS_API_KEY    presente (56 caracteres)
+   PIXABAY_API_KEY   presente (34 caracteres)
+
+  HUECOS DEL INDICE: 59   de ellos cutout: 11
+
+  CASO                   hueco                       resultado
+  --------------------------------------------------------------------------------------
+  concepto generico     images[0]                   pixabay  853x1280  Pixabay Content License  con fondo
+        consulta que acerto: "person waiting patiently"   fichero: 24e2a9e0c71c0cf6b9dbb33539d15d5bd4ea4bbdde66bce8fcbbac531d56abb4.jpg
+  sujeto nombrado       images[0]                   pexels  868x1300  Pexels License  con fondo
+        consulta que acerto: "albert einstein portrait"   fichero: 429051c10c008dfadd2c709ae9679846d10aa2f710796eebaf86c56401ee9098.jpg
+  actualidad            images[0]                   pexels  867x1300  Pexels License  con fondo
+        consulta que acerto: "wildfire smoke over ocean"   fichero: 4dea6f3f384d484611a6962dc8e5db058abb08197cd626d157f4556c1b3a0fbc.jpg
+  consulta inventada    images[0]                   VACIO: ningún resultado de 1 consulta(s) habla de l
+
+  VETO DE CUTOUT  R04 images.megumi  ->  rechazado: el hueco exige un recorte con transparencia y el stock entrega fotos con fondo
+
+  ════ CONCLUSION ════
+  casos cubiertos: 3 de 4
+  la consulta inventada fue RECHAZADA (correcto)

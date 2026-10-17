@@ -1,0 +1,9 @@
+{
+  "test": "real-windows-encryption-with-random-test-value",
+  "realJevCall": false,
+  "initiallyAbsent": true,
+  "ciphertextDoesNotContainValue": true,
+  "roundTrip": true,
+  "productionKeyConfigured": false,
+  "passed": true
+}

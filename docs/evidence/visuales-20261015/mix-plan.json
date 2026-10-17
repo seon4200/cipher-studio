@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 1,
+  "fps": 30,
+  "mix": {
+    "original": 0,
+    "stock": 0,
+    "visuals": 100
+  },
+  "totalFrames": 450,
+  "pendingFrames": 450,
+  "scenes": [
+    {
+      "id": "local-scene-1",
+      "startFrame": 0,
+      "frames": 90,
+      "trace": {
+        "stock": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "original": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "visuals": {
+          "configuredPercent": 100,
+          "initialFrames": 90,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        }
+      },
+      "placements": [],
+      "pendingFrames": 90,
+      "reasons": [
+        "Cobertura pendiente: 90 cuadros; no se usan fuentes excluidas."
+      ]
+    },
+    {
+      "id": "local-scene-2",
+      "startFrame": 90,
+      "frames": 90,
+      "trace": {
+        "stock": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "original": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "visuals": {
+          "configuredPercent": 100,
+          "initialFrames": 90,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        }
+      },
+      "placements": [],
+      "pendingFrames": 90,
+      "reasons": [
+        "Cobertura pendiente: 90 cuadros; no se usan fuentes excluidas."
+      ]
+    },
+    {
+      "id": "local-scene-3",
+      "startFrame": 180,
+      "frames": 90,
+      "trace": {
+        "stock": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "original": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "visuals": {
+          "configuredPercent": 100,
+          "initialFrames": 90,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        }
+      },
+      "placements": [],
+      "pendingFrames": 90,
+      "reasons": [
+        "Cobertura pendiente: 90 cuadros; no se usan fuentes excluidas."
+      ]
+    },
+    {
+      "id": "local-scene-4",
+      "startFrame": 270,
+      "frames": 90,
+      "trace": {
+        "stock": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "original": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "visuals": {
+          "configuredPercent": 100,
+          "initialFrames": 90,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        }
+      },
+      "placements": [],
+      "pendingFrames": 90,
+      "reasons": [
+        "Cobertura pendiente: 90 cuadros; no se usan fuentes excluidas."
+      ]
+    },
+    {
+      "id": "local-scene-5",
+      "startFrame": 360,
+      "frames": 90,
+      "trace": {
+        "stock": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "original": {
+          "configuredPercent": 0,
+          "initialFrames": 0,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        },
+        "visuals": {
+          "configuredPercent": 100,
+          "initialFrames": 90,
+          "availableFrames": 0,
+          "usedFrames": 0,
+          "redistributedFrames": 0,
+          "resourceIds": []
+        }
+      },
+      "placements": [],
+      "pendingFrames": 90,
+      "reasons": [
+        "Cobertura pendiente: 90 cuadros; no se usan fuentes excluidas."
+      ]
+    }
+  ],
+  "id": "6078dcf3-cecd-4721-8d3d-d57e831448ee",
+  "projectPath": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\projects\\cipher-visuales-15s-auditoria-20261015-1792120257867",
+  "createdAt": "2026-10-16T03:12:21.806Z",
+  "status": "pending",
+  "rejected": [],
+  "clips": []
+}

@@ -1,0 +1,760 @@
+{
+  "schemaVersion": 1,
+  "attemptId": "direccion-1792120306278-4995f982",
+  "createdAt": "2026-10-16T03:11:46.278Z",
+  "status": "blocked-jev",
+  "simulated": false,
+  "inputSource": {
+    "projectName": "cipher-visuales-15s-auditoria-20261015-1792120257867",
+    "segmentCount": 5,
+    "format": "vertical",
+    "audioPathUsed": false
+  },
+  "segments": [
+    {
+      "id": "local-scene-1",
+      "text": "Una idea inicia el aprendizaje.",
+      "start": 0,
+      "end": 3,
+      "duration": 3,
+      "format": "vertical"
+    },
+    {
+      "id": "local-scene-2",
+      "text": "Las causas se conectan con el resultado.",
+      "start": 3,
+      "end": 6,
+      "duration": 3,
+      "format": "vertical"
+    },
+    {
+      "id": "local-scene-3",
+      "text": "El enfoque ayuda a entender la crítica.",
+      "start": 6,
+      "end": 9,
+      "duration": 3,
+      "format": "vertical"
+    },
+    {
+      "id": "local-scene-4",
+      "text": "Los factores explican el crecimiento.",
+      "start": 9,
+      "end": 12,
+      "duration": 3,
+      "format": "vertical"
+    },
+    {
+      "id": "local-scene-5",
+      "text": "Una idea principal resume lo aprendido.",
+      "start": 12,
+      "end": 15,
+      "duration": 3,
+      "format": "vertical"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "local-scene-1",
+      "visualIntent": "Mostrar una idea como punto de partida de una actividad de aprendizaje.",
+      "visualProposal": {
+        "idea": "Una persona escribe una pregunta inicial en un cuaderno y comienza a desarrollar sus primeras notas.",
+        "visibleTarget": "Primer plano de una mano escribiendo una pregunta en un cuaderno de estudio.",
+        "relation": "literal",
+        "rationale": "La pregunta hace visible la idea inicial y el acto de tomar notas muestra el comienzo del aprendizaje.",
+        "essentialElements": [
+          "Cuaderno de estudio",
+          "Mano escribiendo una pregunta inicial"
+        ],
+        "optionalDetails": [
+          "Libro abierto junto al cuaderno"
+        ]
+      },
+      "searchQueries": [
+        "student writing question notebook",
+        "hand writing study notes"
+      ],
+      "keyword": "student writing question notebook",
+      "sourceStart": 0
+    },
+    {
+      "id": "local-scene-2",
+      "visualIntent": "Hacer visible la relación entre varias causas y un resultado.",
+      "visualProposal": {
+        "idea": "Una mano completa un diagrama trazando flechas desde varias causas hacia un único resultado.",
+        "visibleTarget": "Diagrama de causa y efecto dibujado a mano sobre papel.",
+        "relation": "literal",
+        "rationale": "Las flechas representan explícitamente la conexión que describe la narración, manteniendo la continuidad con las notas de estudio.",
+        "essentialElements": [
+          "Nodos de causas y resultado",
+          "Flechas que conectan las causas con el resultado"
+        ],
+        "optionalDetails": [
+          "Rotuladores de distintos colores"
+        ]
+      },
+      "searchQueries": [
+        "drawing cause effect diagram",
+        "hand drawn causal diagram"
+      ],
+      "keyword": "drawing cause effect diagram",
+      "sourceStart": 3
+    },
+    {
+      "id": "local-scene-3",
+      "visualIntent": "Mostrar una lectura atenta que permite comprender una observación crítica.",
+      "visualProposal": {
+        "idea": "Una persona sigue con el lápiz un comentario de revisión y subraya su argumento central.",
+        "visibleTarget": "Manos revisando un documento con comentarios y subrayando una observación.",
+        "relation": "literal",
+        "rationale": "Concentrarse en un comentario concreto traduce el enfoque en una acción observable y vincula la crítica con su comprensión.",
+        "essentialElements": [
+          "Documento con comentarios de revisión",
+          "Lápiz que señala o subraya un comentario"
+        ],
+        "optionalDetails": [
+          "Encuadre cerrado sobre el párrafo revisado"
+        ]
+      },
+      "searchQueries": [
+        "student reviewing teacher feedback",
+        "highlighting document review comments"
+      ],
+      "keyword": "student reviewing teacher feedback",
+      "sourceStart": 6
+    },
+    {
+      "id": "local-scene-4",
+      "visualIntent": "Relacionar una tendencia de crecimiento con los factores que la explican.",
+      "visualProposal": {
+        "idea": "Sobre una gráfica ascendente, una mano añade anotaciones que identifican factores asociados a distintos tramos del crecimiento.",
+        "visibleTarget": "Gráfica de crecimiento en papel con anotaciones explicativas.",
+        "relation": "literal",
+        "rationale": "La gráfica hace observable el crecimiento y las anotaciones muestran el análisis de sus factores, sin atribuirlo a un caso real específico.",
+        "essentialElements": [
+          "Gráfica con tendencia ascendente",
+          "Anotaciones vinculadas a la curva"
+        ],
+        "optionalDetails": [
+          "Continuidad del cuaderno de estudio"
+        ]
+      },
+      "searchQueries": [
+        "annotating growth chart paper",
+        "hand explaining growth graph"
+      ],
+      "keyword": "annotating growth chart paper",
+      "sourceStart": 9
+    },
+    {
+      "id": "local-scene-5",
+      "visualIntent": "Cerrar el proceso de aprendizaje con una síntesis clara.",
+      "visualProposal": {
+        "idea": "La persona escribe una conclusión breve debajo de sus apuntes y la encierra en un recuadro.",
+        "visibleTarget": "Mano enmarcando una frase de resumen al final de una página de apuntes.",
+        "relation": "literal",
+        "rationale": "Una única conclusión destacada reúne visualmente lo aprendido y cierra la secuencia iniciada con la pregunta.",
+        "essentialElements": [
+          "Página con apuntes",
+          "Frase de conclusión destacada en un recuadro"
+        ],
+        "optionalDetails": [
+          "Lápiz apoyado al terminar"
+        ]
+      },
+      "searchQueries": [
+        "writing summary study notes",
+        "boxing conclusion in notebook"
+      ],
+      "keyword": "writing summary study notes",
+      "sourceStart": 12
+    }
+  ],
+  "metrics": {
+    "modelCatalogMs": 1266,
+    "modelInferenceMs": 32934,
+    "selectionMs": 1306,
+    "searchMs": null,
+    "downloadMs": null,
+    "preparationMs": null,
+    "renderMs": null,
+    "totalMs": 35509
+  },
+  "modelRequest": {
+    "provider": "chatgpt",
+    "requestedModel": "gpt-6.1-sol",
+    "actualModel": "gpt-6.1-sol",
+    "requestId": null,
+    "responseId": "resp_05ecb10f67373813016ad195f3eaa487d29579f3d34e0b22cf",
+    "durationMs": 32934
+  },
+  "structuredScenes": [
+    {
+      "id": "local-scene-1",
+      "startFrame": 0,
+      "endFrame": 90,
+      "frames": 90,
+      "fps": 30,
+      "start": 0,
+      "end": 3,
+      "duration": 3,
+      "visualIntent": "Mostrar una idea como punto de partida de una actividad de aprendizaje.",
+      "requirements": [
+        "Cuaderno de estudio",
+        "Mano escribiendo una pregunta inicial"
+      ],
+      "candidates": [
+        {
+          "id": "editorial-hero-h001-v1",
+          "kind": "image",
+          "description": "Busto clásico de mármol abierto con bombilla incandescente integrada; luz ámbar localizada",
+          "tags": [
+            "Idea",
+            "Ideas y aprendizaje",
+            "inspiración"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H001.png",
+          "sha256": "10b63d12dbd163fd6e948f24d811dafc4d5345a9cbf3d400adbdf390738905c6"
+        },
+        {
+          "id": "editorial-hero-h002-v1",
+          "kind": "image",
+          "description": "Libro antiguo abierto, páginas gruesas y encuadernación gastada",
+          "tags": [
+            "Conocimiento",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H002.png",
+          "sha256": "69544dc26455eaf95a5cbafedb44a5aa61740447d84b2b17feb1daf04de2f6b6"
+        },
+        {
+          "id": "editorial-hero-h003-v1",
+          "kind": "image",
+          "description": "Ábaco de madera con cuentas pétreas distinguibles",
+          "tags": [
+            "aprender",
+            "Aprendizaje",
+            "Ideas y aprendizaje",
+            "learning"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H003.png",
+          "sha256": "d1c54e82c7a5ded77a6a148c7ad1e0050a9ad7618f38eae64237b53417d8d1b7"
+        },
+        {
+          "id": "editorial-hero-h004-v1",
+          "kind": "image",
+          "description": "Archivador metálico pequeño con cajón entreabierto y fichas sin escritura",
+          "tags": [
+            "Ideas y aprendizaje",
+            "Memoria",
+            "memory",
+            "recuerdo"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H004.png",
+          "sha256": "409cc45d2ecc26744b613fdfccf666f3d879d9c07e5238772ff74cfe25815338"
+        },
+        {
+          "id": "editorial-hero-h005-v1",
+          "kind": "image",
+          "description": "Lupa de latón en soporte articulado, lente protagonista",
+          "tags": [
+            "Curiosidad",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H005.png",
+          "sha256": "0fdcf5bf2f4847b85544cf5808860ba1ebfb1116c24e4e4fca89e348a4284db2"
+        },
+        {
+          "id": "editorial-hero-h006-v1",
+          "kind": "image",
+          "description": "Máquina de escribir mecánica compacta con teclas sin caracteres legibles",
+          "tags": [
+            "Escritura",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H006.png",
+          "sha256": "88f3e54ccbb7607591cc1b2fdcd833b40f0ac541cfd693368fd446adcf8d1a91"
+        },
+        {
+          "id": "editorial-hero-h007-v1",
+          "kind": "image",
+          "description": "Atril de madera con volumen abierto, composición vertical distinta del libro aislado",
+          "tags": [
+            "Ideas y aprendizaje",
+            "Lectura"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H007.png",
+          "sha256": "dda89d78ac25f7cbbbeeb4d2230be3e244647fe3f58c0f8fe310af78571706a4"
+        },
+        {
+          "id": "editorial-hero-h008-v1",
+          "kind": "image",
+          "description": "Caja de rompecabezas de madera con una sección desplazada y mecanismo oculto visible",
+          "tags": [
+            "Enigma",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H008.png",
+          "sha256": "49551c228455256bdb33411f8b4ab37b2bbe55b2f8b130060ae5e205efb7ec85"
+        }
+      ],
+      "selection": null,
+      "pendingReason": "JEV_UNAVAILABLE"
+    },
+    {
+      "id": "local-scene-2",
+      "startFrame": 90,
+      "endFrame": 180,
+      "frames": 90,
+      "fps": 30,
+      "start": 3,
+      "end": 6,
+      "duration": 3,
+      "visualIntent": "Hacer visible la relación entre varias causas y un resultado.",
+      "requirements": [
+        "Nodos de causas y resultado",
+        "Flechas que conectan las causas con el resultado"
+      ],
+      "candidates": [
+        {
+          "id": "editorial-hero-buque-investigacion-marina-001",
+          "kind": "image",
+          "description": "Buque científico moderno completo con cubierta de prospección, mástil y transductor sonar visible.",
+          "tags": [
+            "barco de investigación marina",
+            "buque de investigación marina",
+            "buque oceanográfico",
+            "marine research ship",
+            "marine-research-vessel",
+            "oceanographic research vessel"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\NH29.png",
+          "sha256": "bf87b3ffccaac659db8cd3b6b7dd701263cf8244f0a0dbf6404223107ffc2a20"
+        },
+        {
+          "id": "editorial-hero-cromatografo-liquido-001",
+          "kind": "image",
+          "description": "Equipo HPLC compacto e integrado con bomba, autosampler y una columna visible, sin tubería suelta.",
+          "tags": [
+            "chemical-separation",
+            "cromatografía líquida",
+            "cromatógrafo HPLC",
+            "cromatógrafo líquido",
+            "HPLC system",
+            "liquid chromatograph"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\NH62.png",
+          "sha256": "d0b22c933060061c452dd1bdd58e1d93978001aae2d4d4b89cb7afbdf3d02d69"
+        },
+        {
+          "id": "editorial-hero-espectrofotometro-visible-001",
+          "kind": "image",
+          "description": "Espectrofotómetro de sobremesa con compartimento de cubeta y dial sin marcas legibles.",
+          "tags": [
+            "espectrofotómetro",
+            "espectrofotómetro visible",
+            "espectrómetro óptico",
+            "optical-analysis",
+            "spectrophotometer",
+            "visible spectrophotometer"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\NH60.png",
+          "sha256": "254f3366efe88a7f69a331e03ce27add2e2436b91245c15448bc2ab0a883cc40"
+        },
+        {
+          "id": "editorial-hero-faro-lente-fresnel-001",
+          "kind": "image",
+          "description": "Torre cónica de mampostería con galería y lente Fresnel visible dentro de la linterna.",
+          "tags": [
+            "coastal lighthouse",
+            "coastal-navigation-structure",
+            "faro costero",
+            "faro marítimo",
+            "lighthouse tower",
+            "torre de faro"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\NH22.png",
+          "sha256": "50d664c2cff87d7a762841f0554b63019396ce03fdc4fc5fbf30c4716884e38a"
+        },
+        {
+          "id": "editorial-hero-h008-v1",
+          "kind": "image",
+          "description": "Caja de rompecabezas de madera con una sección desplazada y mecanismo oculto visible",
+          "tags": [
+            "Enigma",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H008.png",
+          "sha256": "49551c228455256bdb33411f8b4ab37b2bbe55b2f8b130060ae5e205efb7ec85"
+        },
+        {
+          "id": "editorial-hero-h025-v1",
+          "kind": "image",
+          "description": "Conmutador físico con tres puertos y cables cortos integrados",
+          "tags": [
+            "Computación y automatización",
+            "network",
+            "Red",
+            "red de nodos"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H025.png",
+          "sha256": "63451af18087e58ed5a0948eccc4ad1bae62f34119d274905a00426285aac03c"
+        },
+        {
+          "id": "editorial-hero-h033-v1",
+          "kind": "image",
+          "description": "Metrónomo mecánico de madera con péndulo visible",
+          "tags": [
+            "Ritmo",
+            "Tiempo y orientación"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H033.png",
+          "sha256": "2750aeacd0cc06a5ea902168f22428d74a6aaf3a6f1d2a7a8e529a53907b02b8"
+        },
+        {
+          "id": "editorial-hero-h074-v1",
+          "kind": "image",
+          "description": "Rotor de tres palas con góndola y soporte corto, todo visible",
+          "tags": [
+            "Energía eólica",
+            "Energía y física"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H074.png",
+          "sha256": "1001a6fc519f2e98ffaab93ad6d97ccf08a717844011b0b6324ece161aea34ab"
+        }
+      ],
+      "selection": null,
+      "pendingReason": "JEV_UNAVAILABLE"
+    },
+    {
+      "id": "local-scene-3",
+      "startFrame": 180,
+      "endFrame": 270,
+      "frames": 90,
+      "fps": 30,
+      "start": 6,
+      "end": 9,
+      "duration": 3,
+      "visualIntent": "Mostrar una lectura atenta que permite comprender una observación crítica.",
+      "requirements": [
+        "Documento con comentarios de revisión",
+        "Lápiz que señala o subraya un comentario"
+      ],
+      "candidates": [
+        {
+          "id": "editorial-hero-h007-v1",
+          "kind": "image",
+          "description": "Atril de madera con volumen abierto, composición vertical distinta del libro aislado",
+          "tags": [
+            "Ideas y aprendizaje",
+            "Lectura"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H007.png",
+          "sha256": "dda89d78ac25f7cbbbeeb4d2230be3e244647fe3f58c0f8fe310af78571706a4"
+        },
+        {
+          "id": "editorial-support-s015-v1",
+          "kind": "image",
+          "description": "Punta de lápiz y pequeña chispa gráfica",
+          "tags": [
+            "crear",
+            "Creatividad",
+            "creativity",
+            "support-symbols"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\support\\S015.png",
+          "sha256": "0fbc397f29a16d67d11a44620fda45c861145936d9764617c076155c8edb2785"
+        }
+      ],
+      "selection": null,
+      "pendingReason": "JEV_UNAVAILABLE"
+    },
+    {
+      "id": "local-scene-4",
+      "startFrame": 270,
+      "endFrame": 360,
+      "frames": 90,
+      "fps": 30,
+      "start": 9,
+      "end": 12,
+      "duration": 3,
+      "visualIntent": "Relacionar una tendencia de crecimiento con los factores que la explican.",
+      "requirements": [
+        "Gráfica con tendencia ascendente",
+        "Anotaciones vinculadas a la curva"
+      ],
+      "candidates": [
+        {
+          "id": "editorial-hero-pan-masa-madre-hogaza-001",
+          "kind": "image",
+          "description": "Hogaza redonda tostada con harina y greña curva abierta.",
+          "tags": [
+            "artisan sourdough loaf",
+            "artisan-sourdough",
+            "hogaza de masa madre",
+            "hogaza rústica",
+            "pan de masa madre",
+            "sourdough boule"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\NH31.png",
+          "sha256": "f9c764cf4f3b5287b6f6c171754a9dd4518665fec12d434a5aacce45a4d7262c"
+        },
+        {
+          "id": "editorial-support-lame-panadero-001",
+          "kind": "image",
+          "description": "Hoja curva pequeña montada en mango corto, herramienta de greñado.",
+          "tags": [
+            "baker’s lame",
+            "bread scoring lame",
+            "bread-scoring-tools",
+            "cuchilla de greñar (lame)",
+            "cuchilla para greñar pan",
+            "lame de panadero"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\support\\NS31.png",
+          "sha256": "36832bd258c45b0bf19cc20eff3a26e9fd03be85181c943acc18841871ec49fa"
+        },
+        {
+          "id": "editorial-support-s015-v1",
+          "kind": "image",
+          "description": "Punta de lápiz y pequeña chispa gráfica",
+          "tags": [
+            "crear",
+            "Creatividad",
+            "creativity",
+            "support-symbols"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\support\\S015.png",
+          "sha256": "0fbc397f29a16d67d11a44620fda45c861145936d9764617c076155c8edb2785"
+        },
+        {
+          "id": "editorial-support-sismograma-001",
+          "kind": "image",
+          "description": "Tira corta con un único trazado sísmico de amplitud ascendente y descendente.",
+          "tags": [
+            "earth-measurement",
+            "registro sísmico",
+            "seismic trace",
+            "seismogram",
+            "sismograma",
+            "trazado sísmico"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\support\\NS15.png",
+          "sha256": "ce58bcb65f915d03b44b33f69262a786f12d362bb8e44f069fb3883abde82baf"
+        }
+      ],
+      "selection": null,
+      "pendingReason": "JEV_UNAVAILABLE"
+    },
+    {
+      "id": "local-scene-5",
+      "startFrame": 360,
+      "endFrame": 450,
+      "frames": 90,
+      "fps": 30,
+      "start": 12,
+      "end": 15,
+      "duration": 3,
+      "visualIntent": "Cerrar el proceso de aprendizaje con una síntesis clara.",
+      "requirements": [
+        "Página con apuntes",
+        "Frase de conclusión destacada en un recuadro"
+      ],
+      "candidates": [
+        {
+          "id": "editorial-hero-arrecife-coral-001",
+          "kind": "image",
+          "description": "Colonia escultórica de coral ramificado en piedra clara con pocos peces pequeños integrados y detalles coral-naranja; sujeto aislado, sin agua ni paisaje.",
+          "tags": [
+            "arrecife",
+            "arrecife de coral",
+            "colonia de coral",
+            "coral",
+            "coral colony",
+            "coral reef",
+            "ecosistema de arrecife",
+            "marine-reef-biodiversity",
+            "reef coral",
+            "reef ecosystem"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\NH02.png",
+          "sha256": "13213c708f4d8ed61dc40bfbaa12e9e5e976a171bd8f1e6e9fafecd95073f3c5"
+        },
+        {
+          "id": "editorial-hero-h001-v1",
+          "kind": "image",
+          "description": "Busto clásico de mármol abierto con bombilla incandescente integrada; luz ámbar localizada",
+          "tags": [
+            "Idea",
+            "Ideas y aprendizaje",
+            "inspiración"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H001.png",
+          "sha256": "10b63d12dbd163fd6e948f24d811dafc4d5345a9cbf3d400adbdf390738905c6"
+        },
+        {
+          "id": "editorial-hero-h002-v1",
+          "kind": "image",
+          "description": "Libro antiguo abierto, páginas gruesas y encuadernación gastada",
+          "tags": [
+            "Conocimiento",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H002.png",
+          "sha256": "69544dc26455eaf95a5cbafedb44a5aa61740447d84b2b17feb1daf04de2f6b6"
+        },
+        {
+          "id": "editorial-hero-h003-v1",
+          "kind": "image",
+          "description": "Ábaco de madera con cuentas pétreas distinguibles",
+          "tags": [
+            "aprender",
+            "Aprendizaje",
+            "Ideas y aprendizaje",
+            "learning"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H003.png",
+          "sha256": "d1c54e82c7a5ded77a6a148c7ad1e0050a9ad7618f38eae64237b53417d8d1b7"
+        },
+        {
+          "id": "editorial-hero-h004-v1",
+          "kind": "image",
+          "description": "Archivador metálico pequeño con cajón entreabierto y fichas sin escritura",
+          "tags": [
+            "Ideas y aprendizaje",
+            "Memoria",
+            "memory",
+            "recuerdo"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H004.png",
+          "sha256": "409cc45d2ecc26744b613fdfccf666f3d879d9c07e5238772ff74cfe25815338"
+        },
+        {
+          "id": "editorial-hero-h005-v1",
+          "kind": "image",
+          "description": "Lupa de latón en soporte articulado, lente protagonista",
+          "tags": [
+            "Curiosidad",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H005.png",
+          "sha256": "0fdcf5bf2f4847b85544cf5808860ba1ebfb1116c24e4e4fca89e348a4284db2"
+        },
+        {
+          "id": "editorial-hero-h006-v1",
+          "kind": "image",
+          "description": "Máquina de escribir mecánica compacta con teclas sin caracteres legibles",
+          "tags": [
+            "Escritura",
+            "Ideas y aprendizaje"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H006.png",
+          "sha256": "88f3e54ccbb7607591cc1b2fdcd833b40f0ac541cfd693368fd446adcf8d1a91"
+        },
+        {
+          "id": "editorial-hero-h007-v1",
+          "kind": "image",
+          "description": "Atril de madera con volumen abierto, composición vertical distinta del libro aislado",
+          "tags": [
+            "Ideas y aprendizaje",
+            "Lectura"
+          ],
+          "available": true,
+          "compatible": true,
+          "renderStatus": "image-hash-verified",
+          "file": "C:\\Users\\John Benites\\AppData\\Roaming\\cipher-studio\\visuals-library\\versions\\resources-2026-10-14.1\\images\\hero-core\\H007.png",
+          "sha256": "dda89d78ac25f7cbbbeeb4d2230be3e244647fe3f58c0f8fe310af78571706a4"
+        }
+      ],
+      "selection": null,
+      "pendingReason": "JEV_UNAVAILABLE"
+    }
+  ],
+  "blocker": "Jev no está identificado ni conectado; no existe adaptador para consultar los índices y seleccionar plantilla e imágenes."
+}
