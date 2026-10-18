@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { BUILD_FPS, MIN_CLIP_FRAMES } from '../../shared/build-plan';
+import { BUILD_FPS, MAX_CLIP_FRAMES, MIN_CLIP_FRAMES } from '../../shared/build-plan';
 
 export class BuildFailure extends Error {
   code: string;
@@ -77,11 +77,24 @@ export async function validateMedia(file: string, frames: number, signal?: Abort
 }
 
 export async function cutMedia(source: string, output: string, requestedStart: number, frames: number,
-  aspectRatio: string, signal?: AbortSignal, outputWidth?: number, minimumFrames = 1, cropChoice = 'center') {
+  aspectRatio: string, signal?: AbortSignal, outputWidth?: number, minimumFrames = 1, cropChoice = 'center',
+  /**
+   * El tope de duracion del recorte. Por defecto el de siempre, 3 segundos, para no cambiar el
+   * camino de construccion; Visuales pasa el suyo porque sus escenas duran lo que la frase.
+   */
+  maximumFrames = MAX_CLIP_FRAMES) {
   const meta = await probe(source, signal);
   const duration = frames / BUILD_FPS;
-  if (!Number.isInteger(frames) || frames < minimumFrames || frames > 90 ||
-      !Number.isFinite(requestedStart) || requestedStart < 0 || meta.duration + 0.000001 < duration)
+  if (!Number.isInteger(frames) || frames < minimumFrames || frames > maximumFrames ||
+      !Number.isFinite(requestedStart) || requestedStart < 0 ||
+      // MEDIO FOTOGRAMA DE TOLERANCIA, NO UNA MILLONESIMA.
+      //
+      // `meta.duration` es la duracion del CONTENEDOR y un MP4 la guarda con la precision de su
+      // escala de tiempo, no en fotogramas exactos. Medido sobre clips de esta biblioteca: un
+      // clip de 71 fotogramas reales -- contados con ffprobe -- informa 2,366016s cuando 71/30
+      // son 2,3666667s. Con la tolerancia de 0,000001 el recorte se rechazaba con
+      // "El video fuente no permite un recorte valido", teniendo el material entero al lado.
+      meta.duration + 0.5 / BUILD_FPS < duration)
     throw new BuildFailure('SOURCE_INTERVAL', 'El vídeo fuente no permite un recorte válido de esta duración.');
   const sourceStart = Math.max(0, Math.min(requestedStart, meta.duration - duration));
   const vertical = aspectRatio === '9:16' || aspectRatio === 'vertical';

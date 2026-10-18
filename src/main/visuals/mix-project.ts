@@ -75,7 +75,24 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
       for (const candidate of candidates) {
         try {
           const meta = await probe(candidate.path)
-          const durationFrames = Math.floor(meta.duration * 30 + 0.001)
+          // LA TOLERANCIA ES DE MEDIO FOTOGRAMA, NO DE UNA MILESIMA.
+          //
+          // `meta.duration` es la duracion del CONTENEDOR, y un MP4 la guarda con la precision
+          // de su escala de tiempo, no en fotogramas exactos. Medido sobre clips reales de esta
+          // biblioteca:
+          //
+          //   101 fotogramas -> el contenedor dice 3,366016s   (101/30 = 3,366667)
+          //   143 fotogramas -> el contenedor dice 4,766016s   (143/30 = 4,766667)
+          //   123 fotogramas -> el contenedor dice 4,100000s   exacto
+          //
+          // Con `+ 0.001` el primero daba floor(100,98) = 100 y la escena se declaraba corta
+          // por UN fotograma teniendo el clip completo al lado. Contado con ffprobe, esos
+          // ficheros tienen 101 y 143 fotogramas de verdad.
+          //
+          // Medio fotograma es la tolerancia correcta: un clip cuya duracion cae a menos de eso
+          // de N fotogramas TIENE N fotogramas. Mas estrecho castiga el redondeo del contenedor;
+          // mas ancho reclamaria capacidad que no existe.
+          const durationFrames = Math.floor(meta.duration * 30 + 0.5)
           const capacityFrames = Math.max(0, Math.min(durationFrames - Math.round((candidate.sourceStart || 0) * 30), candidate.availableFrames ?? durationFrames))
           if (candidate.sha256 && await sha256(candidate.path) !== candidate.sha256) throw new Error('El hash del recurso cambió.')
           const ratio = state.aspectRatio === '16:9' ? 16 / 9 : state.aspectRatio === '1:1' ? 1 : 9 / 16

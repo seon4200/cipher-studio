@@ -2,6 +2,22 @@
 export const BUILD_FPS = 30;
 export const MIN_CLIP_FRAMES = 2 * BUILD_FPS;
 export const MAX_CLIP_FRAMES = 3 * BUILD_FPS;
+/**
+ * EL TOPE DE LOS CLIPS DE VISUALES, que no es el del camino de construccion normal.
+ *
+ * `MAX_CLIP_FRAMES` vale 3 segundos y lo usa el planificador de construccion -- cuenta de
+ * clips, cuotas de stock, validacion de escenas -- asi que subirlo cambiaria ese camino entero.
+ *
+ * Visuales es otra cosa: sus escenas salen de las FRASES de la transcripcion y duran lo que
+ * dure la frase. En un video real de 4,9 minutos iban de 1,00s a 8,77s, y las plantillas
+ * declaran soportar de 1 a 15 segundos (`supportedByFillerSeconds`), verificado a 1,33 / 2,4 /
+ * 2,73 / 3 y 6 segundos.
+ *
+ * Con el tope de 3 segundos, `cutMedia` rechazaba el recorte de CADA escena de mas de 90
+ * cuadros con "El video fuente no permite un recorte valido de esta duracion", es decir casi
+ * todas, y el montaje no podia cerrar nunca.
+ */
+export const MAX_VISUALS_CLIP_FRAMES = 15 * BUILD_FPS;
 export type SourceKind = 'original' | 'stock' | 'ia';
 export type SceneStatus = 'pending' | 'running' | 'complete' | 'failed' | 'blocked';
 export type CanonicalAspectRatio = '9:16' | '16:9' | '1:1';
