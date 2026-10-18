@@ -33,7 +33,7 @@ const spec = () => ({ scriptText: 'El mar. La orilla.', projectPath: '/private/p
 const signal = () => new AbortController().signal;
 const visualProposal = { idea: 'Superar un obstáculo', visibleTarget: 'persona practicando', relation: 'metaphorical', rationale: 'La práctica ilustra esfuerzo sin afirmar que ocurrió al hablante.', essentialElements: ['persona practicando'], optionalDetails: [] };
 const proposal = () => ({ scenes: scenes().map(s => ({ id: s.id, visualIntent: 'Oleaje en la costa',
-  visualProposal, searchQueries: ['ocean waves', 'coastal surf'], keyword: 'ocean waves', sourceStart: 1 })) });
+  visualProposal, searchQueries: ['ocean waves', 'coastal surf'], keyword: 'ocean waves', sourceStart: 1, onScreenTitle: '', onScreenLabels: [] })) });
 const reply = (items, metadata = {}) => new Response(JSON.stringify({ id: metadata.responseId,
   model: metadata.model, choices: [{ message: {
   content: JSON.stringify({ scenes: items }),
@@ -72,8 +72,8 @@ test('the legacy adapter preserves the request and restores Cipher scene order',
   });
   const metadata = {};
   assert.deepEqual(await directScenes(scenes(), spec(), signal(), value => Object.assign(metadata, value)), [
-    { id: 'plan-s1', visualIntent: 'El mar', visualProposal, searchQueries: ['ocean', 'coast'], keyword: 'ocean', sourceStart: 0 },
-    { id: 'plan-s2', visualIntent: 'La orilla', visualProposal, searchQueries: ['beach', 'shoreline'], keyword: 'beach', sourceStart: 4 },
+    { id: 'plan-s1', visualIntent: 'El mar', visualProposal, searchQueries: ['ocean', 'coast'], keyword: 'ocean', sourceStart: 0, onScreenTitle: '', onScreenLabels: [] },
+    { id: 'plan-s2', visualIntent: 'La orilla', visualProposal, searchQueries: ['beach', 'shoreline'], keyword: 'beach', sourceStart: 4, onScreenTitle: '', onScreenLabels: [] },
   ]);
   assert.deepEqual(metadata, { providerRequestId: 'req-deepseek-test-1',
     actualModelId: 'deepseek-chat', providerResponseId: 'chatcmpl-test-1' });
@@ -106,7 +106,12 @@ test('malformed or partial proposals are rejected as a whole with a typed error'
     { scenes: [valid[0], null] }];
   for (const fields of [{ visualIntent: '' }, { visualIntent: 'a'.repeat(241) }, { searchQueries: [] },
     { searchQueries: ['a', 'b', 'c'] }, { searchQueries: ['a'.repeat(101)] }, { searchQueries: ['same', ' SAME '] },
-    { keyword: 'different' }, { sourceStart: -1 }, { sourceStart: NaN }, { sourceStart: Infinity },
+    { keyword: 'different' },
+    // `sourceStart: -1` YA NO ES INVALIDO: es la señal de "esta escena no corresponde a
+    // ningun momento del video original", que hace falta para reutilizar material propio
+    // cuando el guion se reescribe y se añaden cosas que el original no trataba.
+    // Cualquier otro negativo sigue siendo un error.
+    { sourceStart: -2 }, { sourceStart: -0.5 }, { sourceStart: NaN }, { sourceStart: Infinity },
     { sourceStart: '2' }, { sourceStart: undefined }])
     invalid.push({ scenes: [valid[0], { ...valid[1], ...fields }] });
   for (const result of invalid) {

@@ -13,11 +13,34 @@ export interface DirectorScene {
   readonly contextAfter: readonly string[];
 }
 
+/** Una frase del video ORIGINAL, con el segundo en que se dice. */
+export interface SourceTranscriptLine {
+  readonly startSeconds: number;
+  readonly endSeconds: number;
+  readonly text: string;
+}
+
 export interface DirectorInput {
   readonly schemaVersion: 1;
   readonly scriptText: string;
   readonly fps: number;
   readonly scenes: readonly DirectorScene[];
+  /**
+   * LA TRANSCRIPCION DEL VIDEO ORIGINAL, CON SUS TIEMPOS REALES.
+   *
+   * Hace falta para poder reutilizar material propio cuando el guion se ha reescrito, que es
+   * lo habitual: el usuario reescribe el 95% de las veces y despues quiere aprovechar entre el
+   * 35% y el 60% de su grabacion.
+   *
+   * Sin esto, las escenas que ve el director llevan los tiempos del audio NUEVO y no hay forma
+   * de saber a que momento del original corresponde cada una. `mix-project.ts:88` bloqueaba
+   * "Original" por ese motivo, y hacia bien: sin emparejamiento se mostraria el momento
+   * equivocado.
+   *
+   * Es opcional a proposito: los planes guardados antes de este campo siguen cargando, y
+   * cuando no viaja el director se comporta como siempre.
+   */
+  readonly sourceTranscript?: readonly SourceTranscriptLine[];
 }
 
 export interface VisualProposal {

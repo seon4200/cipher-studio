@@ -24,7 +24,12 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
         queries.some(query => !query || query.length > 100) ||
         new Set(queries.map(query => query.toLocaleLowerCase())).size !== queries.length ||
         (item.keyword !== undefined && keyword !== queries[0]) ||
-        typeof item.sourceStart !== 'number' || !Number.isFinite(item.sourceStart) || item.sourceStart < 0)
+        // EL -1 ES UNA RESPUESTA VALIDA: significa "esta escena no corresponde a ningun
+        // momento del video original". Hace falta porque al reescribir el guion se añaden
+        // cosas que el original no trataba, y emparejarlas a la fuerza pondria un clip del
+        // momento equivocado. Cualquier otro negativo sigue siendo un error.
+        typeof item.sourceStart !== 'number' || !Number.isFinite(item.sourceStart) ||
+        (item.sourceStart < 0 && item.sourceStart !== -1))
       throw new BuildFailure('PLAN_RESPONSE', 'El director devolvió una búsqueda o intervalo inválido.', true);
     const rawVisual = record(item.visualProposal) ? item.visualProposal : null;
     const stringList = (value: unknown, minimum: number, maximum: number): string[] | null => {
