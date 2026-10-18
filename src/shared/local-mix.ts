@@ -152,6 +152,39 @@ export async function planLocalMix(
       if (!added) break
       shortage -= added
     }
+    // LOS RESTOS SE FUNDEN ANTES DE REPARTIR ENTRE RECURSOS.
+    //
+    // La redistribucion por falta de capacidad puede dejar un sobrante de UN cuadro, y salia
+    // como clip propio: medido, escenas con `visuals 0,03s`. Nadie ve tres centesimas; lo que
+    // se ve es un parpadeo que parece un fallo del montaje.
+    //
+    // Se mueve sobre `usedFrames`, no sobre los placements ya armados, porque aqui se conoce
+    // `availableFrames` -- la capacidad real de la fuente -- y sumarle cuadros a un recurso que
+    // no los tiene hace estallar el montaje con "La fuente no cubre su intervalo asignado".
+    const conUso = MIX_SOURCES.filter(x => trace[x].usedFrames > 0)
+    if (conUso.length > 1) {
+      const mayor = conUso.reduce((a, b) => (trace[b].usedFrames > trace[a].usedFrames ? b : a))
+      for (const x of conUso) {
+        if (x === mayor || trace[x].usedFrames >= MIN_PLACEMENT_FRAMES) continue
+        const hueco = trace[mayor].availableFrames - trace[mayor].usedFrames
+        const mueve = Math.min(trace[x].usedFrames, hueco)
+        if (mueve > 0) {
+          trace[x].usedFrames -= mueve
+          trace[mayor].usedFrames += mueve
+          reasons.push('Resto de ' + mueve + ' cuadros fundido en ' + mayor + ' para no dejar un clip diminuto.')
+          if (trace[x].usedFrames === 0) continue
+        }
+        // SI EL MAYOR NO PUEDE ABSORBERLO, SE VA POR EL OTRO LADO: la escena entera a quien
+        // si pueda con ella. Medido: el stock cubria 74 de 75 cuadros y no le cabia el 75,
+        // asi que quedaba un clip de visuales de UN cuadro -- 0,03s -- en la pantalla.
+        const entera = MIX_SOURCES.find(y => trace[y].availableFrames >= scene.frames)
+        if (!entera) continue
+        for (const y of MIX_SOURCES) trace[y].usedFrames = y === entera ? scene.frames : 0
+        reasons.push('Escena entera a ' + entera + ': el reparto dejaba un clip de ' +
+          trace[x].usedFrames + ' cuadros que nadie podia absorber.')
+        break
+      }
+    }
     const placements: MixPlacement[] = []
     let position = scene.startFrame
     for (const source of MIX_SOURCES) {
@@ -168,34 +201,6 @@ export async function planLocalMix(
         }
         position += frames
         needed -= frames
-      }
-    }
-    // LOS RESTOS SE FUNDEN EN EL PLACEMENT MAYOR DE LA ESCENA.
-    //
-    // La redistribucion por falta de capacidad puede dejar un sobrante de UN cuadro, y salia
-    // como un clip propio: medido, escenas con `visuals 0,03s`. Nadie ve 0,03 segundos; lo
-    // que se ve es un parpadeo que parece un fallo del montaje.
-    //
-    // Se funde en el trozo mas largo de la MISMA escena y se recolocan los inicios, asi que la
-    // escena sigue siendo contigua y dura exactamente lo mismo.
-    if (placements.length > 1) {
-      const grandes = placements.filter(x => x.frames >= MIN_PLACEMENT_FRAMES)
-      if (grandes.length) {
-        const mayor = grandes.reduce((a, b) => (b.frames > a.frames ? b : a))
-        const restos = placements.filter(x => x !== mayor && x.frames < MIN_PLACEMENT_FRAMES)
-        if (restos.length) {
-          for (const r of restos) {
-            mayor.frames += r.frames
-            trace[r.source].usedFrames -= r.frames
-            trace[mayor.source].usedFrames += r.frames
-          }
-          const vivos = placements.filter(x => !restos.includes(x))
-          placements.length = 0
-          placements.push(...vivos)
-          let p = scene.startFrame
-          for (const x of placements) { x.startFrame = p; p += x.frames }
-          position = p
-        }
       }
     }
     const pendingFrames = scene.frames - (position - scene.startFrame)
