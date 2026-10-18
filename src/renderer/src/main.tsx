@@ -2458,7 +2458,17 @@ function App() {
       if (!await handleSaveProjectDirectly()) throw new Error('No se pudo guardar el proyecto antes del montaje.');
       let directionError = '';
       if (mezclaDeFuentes.visuals > 0) {
-        const direction = await window.electronAPI.runVisualsAutomatic({ providerId: directorProviderId, modelId: directorModelId });
+        // VISUALES EXIGE CHATGPT Y NO ACEPTA SUSTITUTO (`orchestrator.ts:87`), pero el selector
+        // arranca en DeepSeek (`DEFAULT_DIRECTOR_PROVIDER`). Resultado: el primer intento de
+        // cada proyecto nuevo fallaba con CHATGPT_REQUIRED hasta que el usuario cambiaba el
+        // desplegable a mano, y la tirada se perdia entera. Le paso a quien escribe esto la
+        // primera vez que condujo la aplicacion.
+        //
+        // Si la mezcla pide Visuales se usa ChatGPT sin preguntar. El modelo sale del que el
+        // usuario tenga elegido; si tiene seleccionado DeepSeek se manda vacio, y el canal
+        // responde CHATGPT_MODEL_REQUIRED, que es un mensaje claro y accionable.
+        const modeloVisuales = directorProviderId === 'chatgpt' ? directorModelId : '';
+        const direction = await window.electronAPI.runVisualsAutomatic({ providerId: 'chatgpt', modelId: modeloVisuales });
         if (activeProjectPathRef.current !== project) return;
         if (!direction.success) directionError = direction.error || 'Selección Visuales pendiente.';
       }
