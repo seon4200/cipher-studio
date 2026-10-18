@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { cutMedia } from '../build/media';
 import { assessStockCandidate } from '../build/stock-selection';
+import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan';
 
 /**
  * STOCK DE VIDEO PARA LA MEZCLA, SIN QUE NADIE TENGA QUE APROBAR CLIP A CLIP.
@@ -182,8 +183,17 @@ export async function traerStockParaEscenas(opciones: {
           // Se recorta al formato y a la duracion EXACTA de la escena, igual que el camino
           // normal: `buildLocalMix` cuadra por segundos y un clip largo descuadraria el montaje.
           const destino = path.join(opciones.carpeta, escena.id + '-' + sha.slice(0, 8) + '.mp4');
+          // EL TOPE DE VISUALES, NO EL DE CONSTRUCCION. Sin este argumento `cutMedia` usa su
+          // valor por defecto -- 90 cuadros, 3 segundos -- y rechaza toda escena mas larga.
+          //
+          // Medido sobre 17 escenas reales: pasaron las de 2,76s (83 cuadros), 2,00s (60) y
+          // 1,84s (55); se rechazaron las de 4,32s (130), 4,60s (138) y 4,40s (132). Tres
+          // cubiertas de diecisiete, y el parte lo achacaba a falta de metadatos.
+          //
+          // El encuadre se recorta al centro llenando el cuadro, no se mete con barras negras:
+          // 'center' usa scale=increase + crop, mientras que 'fit' rellenaria con negro.
           await cutMedia(crudo, destino, 0, Math.round(escena.durationSeconds * 30),
-            opciones.aspectRatio, undefined, undefined, 1);
+            opciones.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES);
           await fs.rm(crudo, { force: true });
           usados.add(c.proveedor + ':' + c.id);
           clips.push({ id: 'stock-' + escena.id + '-' + sha.slice(0, 8), sceneId: escena.id,
