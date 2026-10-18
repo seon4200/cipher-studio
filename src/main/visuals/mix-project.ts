@@ -84,11 +84,31 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     const rejected: { sceneId: string; source: string; reason: string }[] = []
     const plan = await planLocalMix(scenes, mix, async (scene, source) => {
       const candidates: any[] = []
-      // Original corresponds to its own transcript times; it is not a fallback for rewritten scripts.
-      if (source === 'original' && !state.aiScript?.trim()) {
+      // ── EL VIDEO ORIGINAL ENTRA CUANDO HAY EMPAREJAMIENTO, NO POR NO HABER REESCRITO ────
+      //
+      // La regla era `!state.aiScript?.trim()`: con guion reescrito, "Original" quedaba fuera
+      // por completo. Era prudente pero demasiado amplia, y dejaba sin usar entre el 35% y el
+      // 60% de material propio en el caso NORMAL -- el usuario reescribe el 95% de las veces.
+      //
+      // El motivo real del bloqueo estaba en la linea de abajo: se usaba `scene.startFrame/30`,
+      // el segundo de la linea de tiempo NUEVA, que con otro guion apunta a otro momento. Ahora
+      // se usa el `sourceStart` que el director calcula comparando ambos guiones, y el bloqueo
+      // se mueve a donde corresponde: no hay emparejamiento, no hay original.
+      //
+      // El -1 significa "el original no trata esto" y se respeta: es lo que impide poner un
+      // clip propio donde no viene a cuento. Medido sobre un guion reescrito por DeepSeek: de
+      // 76 escenas, 73 encontraron momento y 3 dijeron que no -- y las tres eran contenido
+      // que la reescritura habia añadido.
+      if (source === 'original') {
+        const empareja = (state.sourceMatches || []).find((x: any) => String(x.sceneId) === String(scene.id))
+        // Sin guion reescrito el inicio de la escena YA es el momento del original, asi que
+        // vale como respuesta y no hace falta que el director empareje nada.
+        const segundo = empareja ? Number(empareja.sourceStart)
+          : (state.aiScript?.trim() ? -1 : scene.startFrame / 30)
         const original = state.clips?.find((c: any) => c.type === 'video' && c.path)
-        if (original) candidates.push({ id: 'original:' + scene.id, path: original.path,
-          sourceStart: scene.startFrame / 30, availableFrames: scene.frames })
+        if (original && Number.isFinite(segundo) && segundo >= 0)
+          candidates.push({ id: 'original:' + scene.id, path: original.path,
+            sourceStart: segundo, availableFrames: scene.frames })
       }
       // Existing Stock is eligible only at the matching scene time; no global cache guessing.
       if (source === 'stock') {

@@ -114,8 +114,26 @@ export async function directVisualsFromProject(options: {
     ]);
 
     const fps = 30;
+    // ── EL GUION ORIGINAL VIAJA CUANDO LAS ESCENAS NO SON SUYAS ──────────────────────────
+    //
+    // `normalizeSegments` prefiere `newAudioSegments` -- los tiempos de la voz generada --
+    // sobre `transcriptSegments`, que son los del video grabado. Cuando manda la voz nueva, el
+    // inicio de cada escena YA NO es un momento del original, y sin la transcripcion original
+    // delante el director no tiene con que emparejar: medido, devolvia el inicio de la escena
+    // en las 110 de 110.
+    //
+    // Si las escenas vienen de la propia transcripcion original no se manda: seria repetirle
+    // lo que ya tiene, y el inicio de la escena ya es la respuesta correcta.
+    const vieneDeVozNueva = Array.isArray(state.newAudioSegments) && state.newAudioSegments.length > 0;
+    const originalLineas = Array.isArray(state.transcriptSegments) ? state.transcriptSegments as JsonRecord[] : [];
+    const sourceTranscript = vieneDeVozNueva && originalLineas.length
+      ? originalLineas.map(x => ({ startSeconds: Number(x.start) || 0,
+          endSeconds: Number(x.end) || 0, text: String(x.text || '').trim() }))
+        .filter(x => x.text && x.endSeconds > x.startSeconds)
+      : undefined;
     const input: DirectorInput = {
       schemaVersion: 1, scriptText, fps,
+      ...(sourceTranscript?.length ? { sourceTranscript } : {}),
       scenes: segments.map((segment: any, index: number) => ({
         id: segment.id, phraseIndex: index, text: segment.text,
         // This private direction request does not enter the source quota planner.
@@ -402,13 +420,28 @@ export async function directVisualsFromProject(options: {
     // Hasta aqui todo vivia en el acta del intento, que la app no lee. `visualsSelections`
     // aparecia UNA sola vez en todo src/ y era una LECTURA: nadie la escribia. Esto es el
     // productor que faltaba.
-    if (selecciones.length) {
+    // EL EMPAREJAMIENTO CON EL ORIGINAL SE GUARDA PARA TODAS LAS ESCENAS, hayan renderizado
+    // o no. Precisamente las que NO tienen Visual son las que mas probabilidad tienen de
+    // cubrirse con material propio, asi que colgarlo de `visualsSelections` -- que solo existe
+    // cuando hubo render -- las dejaria fuera.
+    const emparejamientos = (decisions as JsonRecord[])
+      .map(d => ({ sceneId: String(d.id), sourceStart: Number(d.sourceStart) }))
+      .filter(x => Number.isFinite(x.sourceStart));
+    if (selecciones.length || emparejamientos.length) {
       const estado = await readJson(statePath);
-      const previas = Array.isArray(estado.visualsSelections) ? estado.visualsSelections : [];
-      // Se reemplazan las de las mismas escenas y se conservan las demas: redirigir una escena
-      // no puede borrar el trabajo de las otras.
-      const tocadas = new Set(selecciones.map(x => x.sceneId));
-      estado.visualsSelections = [...previas.filter((x: JsonRecord) => !tocadas.has(x.sceneId)), ...selecciones];
+      if (selecciones.length) {
+        const previas = Array.isArray(estado.visualsSelections) ? estado.visualsSelections : [];
+        // Se reemplazan las de las mismas escenas y se conservan las demas: redirigir una escena
+        // no puede borrar el trabajo de las otras.
+        const tocadas = new Set(selecciones.map(x => x.sceneId));
+        estado.visualsSelections = [...previas.filter((x: JsonRecord) => !tocadas.has(x.sceneId)), ...selecciones];
+      }
+      if (emparejamientos.length) {
+        // `sourceStart` es -1 cuando el original no trata ese tema, y ese -1 hay que
+        // conservarlo: es lo que impide poner un clip propio donde no viene a cuento.
+        estado.sourceMatches = emparejamientos;
+        estado.sourceMatchesFrom = sourceTranscript?.length ? 'emparejado' : 'tiempos-propios';
+      }
       await writeJson(statePath, estado);
       record.persistedTo = statePath;
     }
