@@ -189,6 +189,31 @@ export function elegirRotulosPara(candidatos: string[], cantidad: number, tope: 
 }
 
 /**
+ * ESCRIBE LOS TEXTOS FIJOS (`texts`) DE UNA PLANTILLA R.
+ *
+ * `texts` es un diccionario "lo que la plantilla dibuja" -> "lo que se muestra en su lugar": el
+ * motor busca cada cadena que va a pintar y, si es una clave, pinta el valor (`mappedText`).
+ * Los valores del preset son marcadores `ETIQUETA n`, y esos se rellenan con los rotulos del
+ * director, por orden de clave.
+ *
+ * LOS SIMBOLOS NO SE TOCAN. R02, R03, R17 y R18 traen entradas como `"≠": "≠"` y `"?": "?"`:
+ * son el signo que la plantilla dibuja, no un hueco de texto. Medido con el preset real: R03
+ * pintaba "FRICCIÓN" donde iba el "≠", y R02 y R18 sustituian el "?" por un rotulo, porque
+ * todas las entradas se trataban igual. Ademas el simbolo consumia el primer rotulo, que se
+ * perdia para un hueco de verdad. Un simbolo es un valor sin una sola letra ni cifra.
+ */
+export function rellenarTextosFijos(texts: JsonRecord, candidatos: string[], tope = 24): void {
+  const esSimbolo = (v: unknown) => { const s = String(v ?? '').trim(); return !!s && !/[\p{L}\p{N}]/u.test(s); };
+  const claves = Object.keys(texts).filter(k => !esSimbolo(texts[k]));
+  const elegidos = elegirRotulosPara(candidatos, claves.length, tope);
+  for (let i = 0; i < claves.length; i++) {
+    if (elegidos[i]) texts[claves[i]] = elegidos[i];
+    else if (/^ETIQUETA\s*\d+$/i.test(String(texts[claves[i]])))
+      texts[claves[i]] = '';   // fuera el marcador del preset
+  }
+}
+
+/**
  * ESCRIBE UN RECURSO EN UN HUECO DECLARADO por `imageSlots`.
  *
  * Las rutas vienen del indice y son de dos formas, porque las dos familias de motor guardan
@@ -423,15 +448,8 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   // `texts` es un diccionario con el texto del preset como valor -- 'ETIQUETA 1', 'ETIQUETA 2' --
   // y la clave es el rotulo fijo de la plantilla. Se escribe por orden de clave, con mas margen
   // que un rotulo: va dentro de una caja, no de una pildora.
-  if (scene.texts && typeof scene.texts === 'object' && !Array.isArray(scene.texts)) {
-    const claves = Object.keys(scene.texts as JsonRecord);
-    const elegidos = elegirRotulos(claves.length, 24);
-    for (let i = 0; i < claves.length; i++) {
-      if (elegidos[i]) (scene.texts as JsonRecord)[claves[i]] = elegidos[i];
-      else if (/^ETIQUETA\s*\d+$/i.test(String((scene.texts as JsonRecord)[claves[i]])))
-        (scene.texts as JsonRecord)[claves[i]] = '';   // fuera el marcador del preset
-    }
-  }
+  if (scene.texts && typeof scene.texts === 'object' && !Array.isArray(scene.texts))
+    rellenarTextosFijos(scene.texts as JsonRecord, candidatosRotulo);
   // ── PIE DE FOTO Y CREDITO: se escriben para ESTA escena, o se dejan en blanco ───────────
   //
   // Un pie en blanco no dice nada; uno del preset habla de otro tema. Y un credito del preset

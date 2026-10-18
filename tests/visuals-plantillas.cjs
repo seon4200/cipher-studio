@@ -84,6 +84,27 @@ test('los rotulos repetidos no ocupan dos huecos, ni por mayusculas', () => {
   assert.deepEqual(demo.elegirRotulosPara(['Tierra', 'TIERRA', 'tierra ', 'Placas'], 3, 14), ['Tierra', 'Placas']);
 });
 
+test('los simbolos fijos de una R (≠, ?) no se sustituyen por rotulos', () => {
+  // Estructura REAL de R03: el "≠" va primero y es un signo, no un hueco de texto.
+  const texts = { '≠': '≠', IDEA: 'ETIQUETA 2', HECHO: 'ETIQUETA 3', 'STEVE JOBS': 'ETIQUETA 4' };
+  demo.rellenarTextosFijos(texts, ['FRICCIÓN', 'PLACAS', 'ENERGÍA']);
+  assert.equal(texts['≠'], '≠');                              // el fallo medido: salia 'FRICCIÓN'
+  assert.deepEqual([texts.IDEA, texts.HECHO, texts['STEVE JOBS']], ['FRICCIÓN', 'PLACAS', 'ENERGÍA']);
+  const interrogante = { '?': '?', 'AQUÍ · AHORA': 'ETIQUETA 2' };   // R18
+  demo.rellenarTextosFijos(interrogante, ['PREGUNTA']);
+  assert.equal(interrogante['?'], '?');
+  assert.equal(interrogante['AQUÍ · AHORA'], 'PREGUNTA');
+});
+
+test('los marcadores ETIQUETA n sin rotulo se vacian, y los simbolos siguen', () => {
+  const texts = { '≠': '≠', IDEA: 'ETIQUETA 2', HECHO: 'ETIQUETA 3' };
+  demo.rellenarTextosFijos(texts, ['UNO']);
+  assert.deepEqual(texts, { '≠': '≠', IDEA: 'UNO', HECHO: '' });
+  const solo = { A: 'ETIQUETA 1', B: 'ETIQUETA 2' };
+  demo.rellenarTextosFijos(solo, []);
+  assert.deepEqual(solo, { A: '', B: '' });
+});
+
 test('nunca devuelve mas rotulos de los huecos que hay', () => {
   assert.equal(demo.elegirRotulosPara(['a1', 'b2', 'c3', 'd4', 'e5'], 3, 14).length, 3);
   assert.deepEqual(demo.elegirRotulosPara([], 3, 14), []);
