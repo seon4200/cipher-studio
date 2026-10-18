@@ -3,8 +3,51 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { planLocalMix, sceneIdFrom, type SourceMix, type MixSource } from '../../shared/local-mix'
+import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan'
 import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
+
+/**
+ * REPARTE UN INTERVALO EN TROZOS PAREJOS, SIN DEJAR RESTOS DIMINUTOS.
+ *
+ * Antes se cortaba con `Math.min(90, remaining)`: se llenaba un trozo de 3 segundos y lo que
+ * sobraba se quedaba tal cual. Una escena de 3,3s salia como 3,0s + 0,3s, y en el timeline se
+ * veian clips de 0,2 y 0,3 segundos que pasan tan rapido que no se leen.
+ *
+ * El stock no lo sufria porque su pase ya recorta cada clip a la duracion exacta de su escena;
+ * era solo el camino de Visuales, y por eso en la revision del usuario "los visuales estan muy
+ * cortos" mientras "los videos de stock estan bien".
+ *
+ * Ahora se elige CUANTOS trozos caben y se reparte el total entre ellos, asi que todos duran
+ * casi lo mismo y ninguno es un resto:
+ *
+ *     3,3s -> un trozo de 3,3s          (antes: 3,0 + 0,3)
+ *     4,3s -> dos de 2,17s              (antes: 3,0 + 1,3)
+ *     6,0s -> dos de 3,0s               (antes: 3,0 + 3,0, ya estaba bien)
+ *     8,8s -> tres de 2,93s             (antes: 3,0 + 3,0 + 2,8)
+ *
+ * Una escena mas corta que el minimo se deja entera: alargarla exigiria robarle tiempo a la
+ * siguiente y descuadrar la narracion, que es peor que un clip corto.
+ */
+const MAX_TROZO = Math.round(3.5 * 30);   // 105 cuadros, el techo pedido
+const IDEAL_TROZO = Math.round(2.8 * 30);  // 84 cuadros, el centro de la banda 2,2-3,5
+export function repartirEnTrozos(total: number): number[] {
+  if (total <= MAX_TROZO) return [total];
+  // SE ELIGE EL NUMERO DE TROZOS QUE MAS ACERCA CADA UNO AL IDEAL, en vez de llenar hasta el
+  // tope. Llenar al tope y partir lo que sobra es lo que dejaba los restos de 0,3s; y obligar
+  // a no bajar nunca del minimo dejaba una escena de 4,3s como UN clip de 4,3s, que se pasa
+  // del techo mas de lo que 2,15s se queda corto.
+  let n = 1;
+  let mejor = Infinity;
+  for (let k = 1; k <= Math.ceil(total / 30); k++) {
+    const desvio = Math.abs(total / k - IDEAL_TROZO);
+    if (desvio < mejor) { mejor = desvio; n = k; }
+  }
+  const base = Math.floor(total / n);
+  const sobra = total - base * n;
+  // El sobrante se reparte de uno en uno, asi que entre trozos hay un cuadro de diferencia.
+  return Array.from({ length: n }, (_, i) => base + (i < sobra ? 1 : 0));
+}
 
 /** Uses only saved, scene-associated local media. Never invokes a network stock provider. */
 export async function buildLocalMix(projectPath: string, mix: SourceMix) {
@@ -117,21 +160,20 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
       for (const placement of scene.placements) {
         const key = placement.source + ':' + placement.resourceId
         const source = media.get(key)!
-        let remaining = placement.frames
         let timelineFrame = placement.startFrame
         let used = consumed.get(key) || 0
-        while (remaining > 0) {
-          const frames = Math.min(90, remaining)
+        for (const frames of repartirEnTrozos(placement.frames)) {
           if (used + frames > source.capacity) throw new Error('La fuente no cubre su intervalo asignado.')
           const clipId = id + '-' + record.clips.length
           const output = path.join(folder, clipId + '.mp4')
+          // El tope de Visuales: los trozos ahora llegan a 3,5s y el de construccion son 3.
           const rendered = await cutMedia(source.file, output, source.offset + used / 30, frames,
-            state.aspectRatio || '9:16', undefined, undefined, 1, 'fit')
+            state.aspectRatio || '9:16', undefined, undefined, 1, 'fit', MAX_VISUALS_CLIP_FRAMES)
           record.clips.push({ id: clipId, localMixPlanId: id, name: placement.source + ' · ' + scene.id,
             type: 'video', category: placement.source as MixSource, path: output, url: pathToFileURL(output).href,
             startSeconds: timelineFrame / 30, durationSeconds: frames / 30,
             sceneId: scene.id, resourceId: placement.resourceId, sha256: rendered.sha256 })
-          used += frames; remaining -= frames; timelineFrame += frames
+          used += frames; timelineFrame += frames
         }
         consumed.set(key, used)
       }
