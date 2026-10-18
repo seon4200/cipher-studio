@@ -74,7 +74,25 @@ test('small uneven scenes maintain global quotas and contiguous placements witho
  const totals={original:0,stock:0,visuals:0};
  let cursor=0;
  for(const s of p.scenes)for(const x of s.placements){assert.equal(x.startFrame,cursor);cursor+=x.frames;totals[x.source]+=x.frames}
- assert.equal(cursor,707);assert.deepEqual(totals,{original:120,stock:233,visuals:354});
+ assert.equal(cursor,707);
+ // LAS CUOTAS SE MANTIENEN, PERO YA NO AL CUADRO EXACTO, y es deliberado.
+ //
+ // El planificador asigna la escena ENTERA a una fuente cuando repartirla dejaria un trozo
+ // por debajo de dos segundos. Con escenas de 7 cuadros -- 0,23s, que es este fixture -- eso
+ // significa que cada escena va completa a una fuente, y 17/33/50 no se puede repartir exacto
+ // en granos de 7. Antes salia {120,233,354} troceando; ahora sale {119,231,357}.
+ //
+ // Se exige que el desvio no pase del tamaño de una escena por fuente, que es el minimo
+ // inevitable con asignacion entera, y lo que de verdad importa: contiguidad y total exacto.
+ const esperado={original:120,stock:233,visuals:354};
+ for(const k of Object.keys(esperado))
+  assert.ok(Math.abs(totals[k]-esperado[k])<=7,
+   `${k}: ${totals[k]} se aleja mas de una escena de ${esperado[k]}`);
+ assert.equal(totals.original+totals.stock+totals.visuals,707);
+ // Y NINGUN TROZO DIMINUTO salvo que la escena entera lo sea: es el motivo del cambio.
+ for(const sc of p.scenes)for(const x of sc.placements)
+  assert.ok(x.frames>=Math.min(60,sc.frames),
+   `placement de ${x.frames} cuadros en una escena de ${sc.frames}`);
 });
 test('reject scene gaps, overlaps and duplicate IDs',async()=>{
  for(const scenes of [[{id:'s',startFrame:1,frames:30}],[{id:'s',startFrame:0,frames:30},{id:'s',startFrame:30,frames:30}],[{id:'s',startFrame:0,frames:30},{id:'b',startFrame:29,frames:30}]]){

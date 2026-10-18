@@ -105,7 +105,7 @@ export async function planLocalMix(
     // trocearlas, que es como se monta un video de verdad.
     let initial = apportion(scene.frames, remainingQuotas)
     const hayEsquirla = initial.some(n => n > 0 && n < MIN_PLACEMENT_FRAMES)
-    if (hayEsquirla && scene.frames >= MIN_PLACEMENT_FRAMES) {
+    if (hayEsquirla) {
       // La fuente con mas cuota pendiente se lleva la escena completa.
       let mejor = 0
       for (let i = 1; i < remainingQuotas.length; i++)
@@ -168,6 +168,34 @@ export async function planLocalMix(
         }
         position += frames
         needed -= frames
+      }
+    }
+    // LOS RESTOS SE FUNDEN EN EL PLACEMENT MAYOR DE LA ESCENA.
+    //
+    // La redistribucion por falta de capacidad puede dejar un sobrante de UN cuadro, y salia
+    // como un clip propio: medido, escenas con `visuals 0,03s`. Nadie ve 0,03 segundos; lo
+    // que se ve es un parpadeo que parece un fallo del montaje.
+    //
+    // Se funde en el trozo mas largo de la MISMA escena y se recolocan los inicios, asi que la
+    // escena sigue siendo contigua y dura exactamente lo mismo.
+    if (placements.length > 1) {
+      const grandes = placements.filter(x => x.frames >= MIN_PLACEMENT_FRAMES)
+      if (grandes.length) {
+        const mayor = grandes.reduce((a, b) => (b.frames > a.frames ? b : a))
+        const restos = placements.filter(x => x !== mayor && x.frames < MIN_PLACEMENT_FRAMES)
+        if (restos.length) {
+          for (const r of restos) {
+            mayor.frames += r.frames
+            trace[r.source].usedFrames -= r.frames
+            trace[mayor.source].usedFrames += r.frames
+          }
+          const vivos = placements.filter(x => !restos.includes(x))
+          placements.length = 0
+          placements.push(...vivos)
+          let p = scene.startFrame
+          for (const x of placements) { x.startFrame = p; p += x.frames }
+          position = p
+        }
       }
     }
     const pendingFrames = scene.frames - (position - scene.startFrame)
