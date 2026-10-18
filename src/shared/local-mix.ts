@@ -57,6 +57,14 @@ function apportion(total: number, weights: number[]): number[] {
   return result
 }
 
+/**
+ * EL TROZO MAS CORTO QUE SE LE PUEDE DAR A UNA FUENTE DENTRO DE UNA ESCENA.
+ *
+ * Dos segundos. Por debajo, el clip pasa tan rapido que no se lee, y el usuario lo señalo
+ * mirando el montaje: "los visuales estan muy cortos, apenas 1,5 segundos o un segundo".
+ */
+const MIN_PLACEMENT_FRAMES = 60
+
 export async function planLocalMix(
   scenes: MixScene[], mix: SourceMix, resolve: ResolveMixResources, fps = 30,
 ): Promise<LocalMixPlan> {
@@ -77,7 +85,33 @@ export async function planLocalMix(
   const consumed = new Map<string, number>()
   for (const scene of scenes) {
     // Allocate from remaining global quotas: rounding cannot drift across scenes.
-    const initial = apportion(scene.frames, remainingQuotas)
+    //
+    // PERO NO SE PARTE UNA ESCENA SI EL TROZO SALE DIMINUTO.
+    //
+    // Repartir cada escena segun los porcentajes es correcto cuando la escena es larga: con
+    // una sola de 100 segundos al 30/70 salen 30s y 70s, y partir es la unica forma de
+    // respetar la mezcla. Pero con escenas de 2 a 4 segundos -- que es lo que entrega la
+    // transcripcion -- un 80/20 deja una esquirla del 20%:
+    //
+    //   escena de 2,53s -> stock 2,03s + visuales 0,50s
+    //   escena de 2,13s -> stock 1,70s + visuales 0,43s
+    //
+    // Medido sobre un proyecto real de 110 escenas: 100 se partian en dos, y el montaje salia
+    // con 132 clips de menos de 2 segundos y 80 de menos de uno. En el timeline pasan tan
+    // rapido que no se leen.
+    //
+    // Cuando un trozo no llega al minimo, la escena entera va a UNA fuente: la que mas lejos
+    // esta de su cuota. Asi los porcentajes se cumplen REPARTIENDO ESCENAS en vez de
+    // trocearlas, que es como se monta un video de verdad.
+    let initial = apportion(scene.frames, remainingQuotas)
+    const hayEsquirla = initial.some(n => n > 0 && n < MIN_PLACEMENT_FRAMES)
+    if (hayEsquirla && scene.frames >= MIN_PLACEMENT_FRAMES) {
+      // La fuente con mas cuota pendiente se lleva la escena completa.
+      let mejor = 0
+      for (let i = 1; i < remainingQuotas.length; i++)
+        if (remainingQuotas[i] > remainingQuotas[mejor]) mejor = i
+      initial = remainingQuotas.map((_, i) => i === mejor ? scene.frames : 0)
+    }
     initial.forEach((n, i) => { remainingQuotas[i] -= n })
     const resources = {} as Record<MixSource, MixResource[]>
     const trace = {} as Record<MixSource, MixTrace>
