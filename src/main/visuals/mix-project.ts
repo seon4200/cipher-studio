@@ -158,9 +158,22 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
           const durationFrames = Math.floor(meta.duration * 30 + 0.5)
           const capacityFrames = Math.max(0, Math.min(durationFrames - Math.round((candidate.sourceStart || 0) * 30), candidate.availableFrames ?? durationFrames))
           if (candidate.sha256 && await sha256(candidate.path) !== candidate.sha256) throw new Error('El hash del recurso cambió.')
-          const ratio = state.aspectRatio === '16:9' ? 16 / 9 : state.aspectRatio === '1:1' ? 1 : 9 / 16
-          if (Math.abs(meta.width / meta.height - ratio) / ratio > 0.01)
-            throw new Error('Encuadre incompatible; necesita una decisión de recorte antes del montaje.')
+          // ── EL ENCUADRE SE RESUELVE RECORTANDO, NO RECHAZANDO ──────────────────────────
+          //
+          // Antes se exigia que la fuente YA viniera con la relacion de salida, con una
+          // tolerancia del 1%, y se tiraba todo lo demas. Eso dejaba el video original fuera
+          // por completo: medido, una grabacion de 1280x720 en un proyecto vertical se desvia
+          // un 216%, asi que CADA candidato del original se rechazaba antes de cortarse.
+          //
+          // El usuario lo pidio en estos terminos: "los clips se deben ajustar al tamaño
+          // predeterminado, se deben agrandar o hacer zoom y encuadrar bien para que encaje y
+          // tenga sentido". Y `cutMedia` ya sabe hacerlo -- `scale=increase` mas `crop` --, solo
+          // que nadie llegaba hasta ahi.
+          //
+          // Lo unico que sigue siendo motivo de rechazo es un fichero sin medidas legibles: de
+          // ese no se puede recortar nada.
+          if (!meta.width || !meta.height)
+            throw new Error('El recurso no declara medidas de imagen; no se puede encuadrar.')
           const resourceId = String(candidate.id)
           media.set(source + ':' + resourceId, { file: candidate.path, offset: candidate.sourceStart || 0, capacity: capacityFrames })
           accepted.push({ id: resourceId, validated: true, compatible: true, capacityFrames })
@@ -188,7 +201,9 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
           const output = path.join(folder, clipId + '.mp4')
           // El tope de Visuales: los trozos ahora llegan a 3,5s y el de construccion son 3.
           const rendered = await cutMedia(source.file, output, source.offset + used / 30, frames,
-            state.aspectRatio || '9:16', undefined, undefined, 1, 'fit', MAX_VISUALS_CLIP_FRAMES)
+            // 'center' recorta llenando el cuadro; 'fit' metia barras negras y ademas no es
+            // un encuadre valido cuando la fuente no trae ya la relacion de salida.
+            state.aspectRatio || '9:16', undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES)
           record.clips.push({ id: clipId, localMixPlanId: id, name: placement.source + ' · ' + scene.id,
             type: 'video', category: placement.source as MixSource, path: output, url: pathToFileURL(output).href,
             startSeconds: timelineFrame / 30, durationSeconds: frames / 30,
