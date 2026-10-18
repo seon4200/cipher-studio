@@ -1254,6 +1254,23 @@ ipcMain.handle('save-project-state', async (_event, state) => {
     if (existing?.id && existing.id !== state.id) throw new Error('La identidad del proyecto no coincide.');
     const filePath = path.join(targetPath, 'project-state.json');
     const sanitized = await sanitizeProjectState(state);
+    // ── LO QUE ESCRIBE EL PROCESO PRINCIPAL NO SE PISA ────────────────────────────────────
+    //
+    // Este guardado REEMPLAZA el fichero entero con lo que manda el renderer, y el renderer no
+    // conoce los campos que el orquestador escribe directamente en disco: `visualsSelections`
+    // y `sourceMatches` no aparecen ni una vez en main.tsx.
+    //
+    // Resultado medido: una tirada completa -- 49 de 49 escenas dirigidas y renderizadas, acta
+    // con `status: complete` y `persistedTo` apuntando a este mismo fichero -- quedaba con
+    // `visualsSelections: 0`, porque el guardado que hace la interfaz justo despues la borraba.
+    // Los clips seguian en disco; lo que se perdia era saber que existian, y con ello quince
+    // minutos de render y una llamada al director.
+    //
+    // Estos campos se conservan del fichero cuando el estado entrante no los trae. No es un
+    // parche: son datos que el renderer no gestiona y no tiene por que mandar.
+    for (const campo of ['visualsSelections', 'sourceMatches', 'sourceMatchesFrom', 'stockAutoState'])
+      if (existing && existing[campo] !== undefined && (sanitized as any)[campo] === undefined)
+        (sanitized as any)[campo] = existing[campo];
     sanitized.date = Date.now();
     await atomicJson(filePath, sanitized);
     return { success: true };
