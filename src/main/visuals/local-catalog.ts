@@ -58,6 +58,17 @@ export async function loadLocalCandidates(userDataPath: string, aspectRatio: str
     for (const template of index.templates || []) {
       if (!template.enabled || !template.selectionEligible || template.format?.aspectRatio !== aspectRatio ||
           template.format?.fps !== 30) continue
+      // LAS PLANTILLAS DE DATOS NO SE OFRECEN: nadie les da cifras.
+      //
+      // Una plantilla cuyos campos editables incluyen `values` es un grafico de barras, y el
+      // director no produce numeros. Medido en un video real de 49 escenas: P09 ("Magnitudes a
+      // la vista") salio 11 veces -- tres seguidas dos veces -- porque Jev la elige cada vez que
+      // la narracion dice "magnitud" o "escala", y en pantalla quedaban las barras del preset,
+      // 50 %, 30 %, 20 %, bajo el rotulo "VALORES DE EJEMPLO": datos inventados para una frase
+      // que no tiene datos. Se vuelve a ofrecer el dia que el director pueda dar cifras reales.
+      const editables: string[] = Array.isArray(template.editableFields)
+        ? template.editableFields.map((e: any) => String(e?.path || '')) : [];
+      if (editables.includes('values')) continue;
       try {
         const file = insideFile(readiness.templates.path, template.implementation.preset)
         const bytes = await fs.readFile(file)

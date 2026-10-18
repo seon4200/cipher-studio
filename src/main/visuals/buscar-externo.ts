@@ -12,12 +12,12 @@
 //   · el hueco ya declara `role` (QUE buscar) y `kind` (QUE FORMA sirve)
 // Lo unico nuevo es traer el fichero y dejarlo donde el enlazador lo encuentre.
 //
-// ── LO QUE NO HACE, Y ES A PROPOSITO ────────────────────────────────────────────────────────
-//
-// NO rellena huecos `cutout`. El catalogo entero son PNG RGBA -- recortes con transparencia --
-// y una foto de archivo es un rectangulo con fondo: meterla en un hueco que espera un recorte
-// se ve como un fallo del motor, no como una imagen distinta. Esos huecos siguen pendientes y
-// se declaran. Quitar fondos es otra herramienta y otra decision.
+  // ── LOS HUECOS `cutout` ─────────────────────────────────────────────────────────────────────
+  //
+  // Antes NO se rellenaban: el catalogo son PNG RGBA y una foto de archivo es un rectangulo con
+  // fondo. Se revirtio por decision del usuario ("no me importa que las imagenes que buscas en
+  // internet tengan fondo"): dejarlos vacios mantenia en pantalla el personaje del preset, que es
+  // peor que una foto con fondo. Quitar fondos sigue siendo otra herramienta y otra decision.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -201,12 +201,10 @@ export async function cubrirHuecosFuera(opciones: {
   const pendientes: { slot: string; role: string; motivo: string }[] = [];
 
   for (const hueco of faltantes) {
-    // LOS HUECOS `cutout` NO SE CUBREN DE FUERA. Ver la cabecera del fichero.
-    if (String(hueco.kind) === 'cutout') {
-      pendientes.push({ slot: hueco.slot, role: hueco.role,
-        motivo: 'el hueco exige un recorte con transparencia y el stock entrega fotos con fondo' });
-      continue;
-    }
+    // LOS HUECOS `cutout` SI SE BUSCAN. Antes se saltaban aqui mismo -- "el stock entrega fotos con
+    // fondo" --, y el hueco se quedaba con el personaje anime del preset. El usuario lo decidio
+    // expresamente: "no me importa que las imagenes que buscas en internet tengan fondo". Esos
+    // huecos declaran solo `contain`, asi que la foto cabe entera dentro del marco.
     // LA ESCALERA: primero las consultas de la escena; si fallan, los temas del guion. Sin este
     // segundo peldaño, una escena abstracta se queda sin nada aunque el tema general si tenga
     // imagenes.

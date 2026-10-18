@@ -104,9 +104,18 @@ export async function directVisualsFromProject(options: {
     const modelsStarted = performance.now();
     const models = await options.siwc.listModels(profileId);
     record.metrics.modelCatalogMs = Math.round(performance.now() - modelsStarted);
-    const modelId = options.modelId.trim();
+    // SI NO LLEGA MODELO, SE USA EL PRIMERO DE LA CUENTA. La interfaz fuerza ChatGPT para
+    // Visuales, pero con el selector en DeepSeek -- que es como arranca cada proyecto nuevo --
+    // mandaba el modelo VACIO, y el montaje moria con CHATGPT_MODEL_REQUIRED. Dos intentos de un
+    // usuario real fallaron asi. Pedirle que elija un modelo cuando ya se le pidio que no tocara
+    // el selector era contradictorio: el catalogo esta aqui mismo, descargado.
+    //
+    // Un modelo EXPLICITO que no existe sigue siendo un error: eso es una eleccion, no un hueco.
+    const pedido = options.modelId.trim();
+    const modelId = pedido || (models[0]?.slug ?? '');
     if (!modelId || !models.some(model => model.slug === modelId))
       throw Object.assign(new Error('Elige en Cipher un modelo ChatGPT disponible para la cuenta activa.'), { code: 'CHATGPT_MODEL_REQUIRED' });
+    if (!pedido) options.onProgress?.({ stage: 'chatgpt', message: 'Sin modelo elegido: se usa ' + modelId + '.' });
 
     const [{ chatGPTDirector }, { validateDirectorProposal }] = await Promise.all([
       import('../director/chatgpt'),
@@ -210,6 +219,9 @@ export async function directVisualsFromProject(options: {
     const externasUsadas = new Set<string>();
     // Los recursos del catalogo ya colocados en ESTE video. Ver el descarte por repeticion.
     const recursosUsados = new Set<string>();
+    // Que plantillas salieron ya en ESTE video, para no repetirlas seguidas ni abusar de ellas.
+    const historialPlantillas: string[] = [];
+    const usoPlantillas = new Map<string, number>();
     // Temas del guion como ultimo peldaño de busqueda, para escenas abstractas cuyas consultas
     // propias no devuelven nada pertinente.
     const temasRespaldo = [...new Set((decisions as JsonRecord[])
@@ -222,7 +234,23 @@ export async function directVisualsFromProject(options: {
       // medido sobre las mismas 27 intenciones, 17 plantillas elegidas mezclando contra 26
       // preguntando solo por plantillas. Una estructura imperfecta es mejor que ninguna; una
       // imagen equivocada no.
-      const plantillas = scene.candidates.filter((c: JsonRecord) => c.kind === 'template');
+      const todasLasPlantillas = scene.candidates.filter((c: JsonRecord) => c.kind === 'template');
+      // ── VARIEDAD: Jev ELIGE SIN SABER QUE ELIGIO EN LA ESCENA ANTERIOR ───────────────────
+      //
+      // Cada pregunta es independiente, asi que se queda con las pocas plantillas cuya
+      // descripcion le parece mas adecuada. Medido en un video real de 49 escenas con 40
+      // plantillas disponibles: 15 distintas, una de ellas 11 veces, y la misma tres seguidas
+      // dos veces. Añadir plantillas no lo arregla solo: las favoritas seguirian ganando.
+      //
+      // Se le quitan las que salieron en las ultimas tres escenas y las que ya llegaron al tope
+      // del video. Si eso lo deja sin nada se le dan todas, porque una estructura repetida es
+      // mejor que ninguna. El tope escala con el video: dos veces lo que tocaria si se
+      // repartieran por igual, y nunca menos de dos.
+      const tope = Math.max(2, Math.ceil(record.structuredScenes.length / Math.max(1, todasLasPlantillas.length) * 2));
+      const recientes = new Set(historialPlantillas.slice(-3));
+      const frescas = todasLasPlantillas.filter((c: JsonRecord) =>
+        !recientes.has(String(c.id)) && (usoPlantillas.get(String(c.id)) || 0) < tope);
+      const plantillas = frescas.length ? frescas : todasLasPlantillas;
       if (!plantillas.length) {
         scene.pendingReason = 'NO_TEMPLATE_AVAILABLE';
         scene.pendingDetail = 'No hay ninguna plantilla disponible para ' + scene.frames + ' cuadros.';
@@ -233,6 +261,8 @@ export async function directVisualsFromProject(options: {
         requirements: scene.requirements }, plantillas, 'jev-latest', { exigirEleccion: true });
       const elegido = scene.selection?.candidate;
       if (!elegido) { scene.pendingReason = 'NONE_ADEQUATE'; await save(); continue; }
+      historialPlantillas.push(String(elegido.id));
+      usoPlantillas.set(String(elegido.id), (usoPlantillas.get(String(elegido.id)) || 0) + 1);
       // SE DECLARA CUANDO LA ELECCION FUE POR OBLIGACION. Antes el sistema prefería callar; al
       // exigir una estructura siempre, hay que poder distinguir "encaja" de "era la menos mala".
       scene.estructuraPorObligacion = (scene.selection.confidence ?? 0) < 0.25;
@@ -331,11 +361,26 @@ export async function directVisualsFromProject(options: {
         // `essentialElements` ya existe en el contrato y es exactamente esto: de uno a tres
         // elementos visuales "realmente necesarios para comprender la idea", escritos por quien
         // dirigio la escena. Sirven de rotulo sin costar una llamada mas.
-        const rotulosPantalla = ((copia?.onScreenLabels?.length ? copia.onScreenLabels
-          : copia?.visualProposal?.essentialElements) || []) as string[];
+        // ── LOS CANDIDATOS DE ROTULO, EN ORDEN DE PREFERENCIA ───────────────────────────────
+        //
+        // Antes: los rotulos del director, o si no habia ninguno los `essentialElements`. Dos
+        // problemas medidos en un video real. Los elementos esenciales DESCRIBEN la imagen
+        // ("Título de la hipótesis", "Cubierta de cierre"), no la rotulan, y al recortarlos a 14
+        // caracteres salian como "Título de la" y "Cubierta de". Y si el director mandaba solo
+        // uno, el resto de huecos de rotulo quedaba en blanco y la plantilla pinta una pildora
+        // vacia.
+        //
+        // Ahora se pasa la lista completa -- rotulos, elementos, detalles -- y `createTestConfig`
+        // elige los que CABEN enteros, en ese orden.
+        const rotulosPantalla = [
+          ...((copia?.onScreenLabels || []) as string[]),
+          ...((copia?.visualProposal?.essentialElements || []) as string[]),
+          ...((copia?.visualProposal?.optionalDetails || []) as string[]),
+        ];
+        const pieDeFoto = String(copia?.onScreenCaption || '');
         let info = await createTestConfig(library, elegido.id,
           path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
-          undefined, Number(scene.duration), rotulosPantalla);
+          undefined, Number(scene.duration), rotulosPantalla, { caption: pieDeFoto });
 
         // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
         //
@@ -358,13 +403,28 @@ export async function directVisualsFromProject(options: {
           if (fuera.cubiertos.length) {
             // SEGUNDO ARMADO con lo traido. Se rehace la configuracion entera en vez de
             // parchearla: asi el render usa un unico config coherente y no dos mitades.
+            // El credito de la imagen es el de la que de verdad entra; el de las que no, no. Se
+            // calcula con lo ya descargado porque el credito se escribe en la misma pasada.
+            const primera = fuera.cubiertos[0];
+            const credito = primera ? [primera.autor ? 'Foto: ' + primera.autor : '', primera.proveedor]
+              .filter(Boolean).join(' · ') : '';
             info = await createTestConfig(library, elegido.id,
               path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
               fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration),
-              rotulosPantalla);
-            scene.imagenesExternas = fuera.cubiertos.map(c => ({ slot: c.slot, proveedor: c.proveedor,
-              idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
-              pagina: c.pagina, sha256: c.sha256 }));
+              rotulosPantalla, { caption: pieDeFoto, credito: credito, creditoUrl: primera?.pagina || '' });
+            // SE REGISTRA LO COLOCADO, NO LO DESCARGADO. Antes se anotaba `fuera.cubiertos`, que
+            // es lo que llego a disco: una foto que el enlazador no pudo escribir en la
+            // plantilla -- como `detailImage` de P03 -- constaba como "cubierta por Pexels" y el
+            // fallo no se veia en ningun sitio. Ahora cada descarga se contrasta con lo que
+            // `createTestConfig` dice haber puesto.
+            const puestas = new Set((info.externas || []).map((e: JsonRecord) => String(e.slot)));
+            scene.imagenesExternas = fuera.cubiertos.filter(c => puestas.has(c.slot))
+              .map(c => ({ slot: c.slot, proveedor: c.proveedor,
+                idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
+                pagina: c.pagina, sha256: c.sha256 }));
+            scene.externasNoColocadas = fuera.cubiertos.filter(c => !puestas.has(c.slot))
+              .map(c => ({ slot: c.slot, proveedor: c.proveedor, consulta: c.consulta,
+                motivo: 'se descargo pero el enlazador no pudo escribirla en ese hueco' }));
           }
         }
 

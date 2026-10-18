@@ -65,10 +65,14 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
     const onScreenLabels = rotulosCrudos
       .filter((t: unknown): t is string => typeof t === 'string' && !!t.trim() && t.trim().length <= 24)
       .map((t: string) => t.trim())
-      .slice(0, 4);
+      .slice(0, 6);
+    // El pie es opcional y se descarta, no se rechaza, si no cumple: un pie malo no vale un plan
+    // entero rechazado, y vacio es una respuesta correcta.
+    const pieCrudo = typeof item.onScreenCaption === 'string' ? item.onScreenCaption.trim() : '';
+    const onScreenCaption = pieCrudo && pieCrudo.length <= 70 ? pieCrudo : '';
     // Whitelist fields: provider-supplied timing, category, paths, etc. cannot alter the plan.
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
-      keyword: queries[0], sourceStart: item.sourceStart, onScreenTitle, onScreenLabels });
+      keyword: queries[0], sourceStart: item.sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);
 }

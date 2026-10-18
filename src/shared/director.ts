@@ -73,6 +73,14 @@ export interface DirectorDecision {
    * telefono. Van en mayusculas y cortos; la plantilla declara su propio tope por campo.
    */
   readonly onScreenLabels: readonly string[];
+  /**
+   * El pie de imagen de la escena, una linea corta. Opcional: vacio si no aporta.
+   *
+   * Hace falta porque varias plantillas dibujan un pie y NADIE lo escribia: medido, 29 de 49
+   * escenas de un video real mostraban el del preset ("Color, textura y patrón.", "Tres hitos
+   * del proceso."), que hablan de otra cosa.
+   */
+  readonly onScreenCaption: string;
   readonly visualProposal: VisualProposal;
   /** One or two short English alternatives that preserve the scene's meaning. */
   readonly searchQueries: readonly string[];

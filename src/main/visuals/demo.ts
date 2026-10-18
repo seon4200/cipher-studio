@@ -3,9 +3,47 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID, createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
+import { deflateSync } from 'node:zlib';
 import type { VisualsDemoResult, VisualsDemoScene, VisualsProgress } from '../../shared/visuals';
 
 type JsonRecord = Record<string, any>;
+
+/**
+ * UN PNG TRANSPARENTE, para los huecos que se quedan sin imagen.
+ *
+ * Un hueco sin llenar conservaba la imagen del EJEMPLO de la plantilla: el ala de mariposa de
+ * P03, el personaje anime de R20. Medido en un video real, 6 de 104 huecos, y quien mira lo ve
+ * como "siempre sale la misma imagen". Un hueco vacio se ve; una imagen equivocada, repetida y
+ * de otro tema, dice algo falso.
+ *
+ * Se genera en vez de incluirlo como fichero porque es chico y asi no hay nada que instalar.
+ */
+export function pngTransparente(lado = 2): Buffer {
+  const tabla = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    tabla[n] = c >>> 0;
+  }
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = tabla[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const trozo = (tipo: string, datos: Buffer) => {
+    const largo = Buffer.alloc(4); largo.writeUInt32BE(datos.length);
+    const cuerpo = Buffer.concat([Buffer.from(tipo, 'ascii'), datos]);
+    const suma = Buffer.alloc(4); suma.writeUInt32BE(crc(cuerpo));
+    return Buffer.concat([largo, cuerpo, suma]);
+  };
+  const cabecera = Buffer.alloc(13);
+  cabecera.writeUInt32BE(lado, 0); cabecera.writeUInt32BE(lado, 4);
+  cabecera[8] = 8; cabecera[9] = 6;               // 8 bits, RGBA
+  const fila = Buffer.alloc(1 + lado * 4);          // filtro 0 + pixeles a cero = transparente
+  const crudo = Buffer.concat(Array.from({ length: lado }, () => fila));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    trozo('IHDR', cabecera), trozo('IDAT', deflateSync(crudo)), trozo('IEND', Buffer.alloc(0))]);
+}
 type Progress = (progress: VisualsProgress) => void;
 type Asset = { assetId: string; code: string; imagePath: string; category: string; integrity?: JsonRecord };
 
@@ -122,6 +160,35 @@ export function splitTitle(value: string): [string, string] {
 }
 
 /**
+ * ELIGE LOS ROTULOS DE UNA ESCENA entre varios candidatos, sin recortar nunca a mitad de frase.
+ *
+ * Prefiere los que CABEN enteros, en el orden recibido; solo si faltan acepta uno acortado por
+ * palabras y sin conector colgando ("Cubierta de cierre" -> "Cubierta", no "Cubierta de").
+ * Exportada para poder probarla: es donde se decide lo que el espectador lee.
+ */
+export function elegirRotulosPara(candidatos: string[], cantidad: number, tope: number): string[] {
+  const vistos = new Set<string>();
+  const norm = (t: string) => t.trim().replace(/\s+/g, ' ');
+  const unicos = candidatos.map(norm).filter(t => {
+    const k = t.toLowerCase();
+    if (!t || vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+  const salida = unicos.filter(t => t.length <= tope).slice(0, cantidad);
+  if (salida.length < cantidad) {
+    for (const t of unicos.filter(x => x.length > tope)) {
+      if (salida.length >= cantidad) break;
+      let corto = t.slice(0, tope).replace(/\s+\S*$/, '').trim();
+      while (/\s(y|e|o|u|de|del|la|el|los|las|un|una|en|con|para|a|al|por)$/i.test(corto))
+        corto = corto.replace(/\s+\S+$/, '').trim();
+      if (corto.length >= 4 && !salida.includes(corto)) salida.push(corto);
+    }
+  }
+  return salida;
+}
+
+/**
  * ESCRIBE UN RECURSO EN UN HUECO DECLARADO por `imageSlots`.
  *
  * Las rutas vienen del indice y son de dos formas, porque las dos familias de motor guardan
@@ -129,11 +196,23 @@ export function splitTitle(value: string): [string, string] {
  *   P (p01-p10, p17-p35)  "images[0]", "supports[2]"   -> scene.images es un ARRAY de CODIGOS
  *   R (r01-r28)           "images.salida"              -> scene.images es un OBJETO de RUTAS
  *
+ * Y UNA TERCERA, ESCALAR: "detailImage" -- un campo suelto con el codigo de la imagen, sin
+ * indice ni clave. Solo la tiene P03 ("Del conjunto al detalle"), y la expresion de arriba no la
+ * reconocia: devolvia `false`, la foto descargada se tiraba y el circulo del detalle se
+ * quedaba SIEMPRE con el ala de mariposa del preset. Medido: 4 de 4 escenas de P03 en un video
+ * real. El registro de la escena decia "cubierto por Pexels" porque anotaba lo descargado, no
+ * lo colocado, asi que el fallo no se veia en ningun parte.
+ *
  * SOLO ESCRIBE DONDE YA HAY ALGO. Ni crea indices nuevos ni claves nuevas: el preset define lo
  * que el motor sabe dibujar, y añadir un hueco que el motor no espera no pinta nada y ademas
  * no da error -- justo el tipo de fallo mudo que este proyecto persigue.
  */
-function fijarEnHueco(escena: JsonRecord, ruta: string, valor: string): boolean {
+export function fijarEnHueco(escena: JsonRecord, ruta: string, valor: string): boolean {
+  if (/^[A-Za-z_]\w*$/.test(ruta)) {
+    if (!Object.prototype.hasOwnProperty.call(escena, ruta) || typeof escena[ruta] !== 'string') return false;
+    escena[ruta] = valor;
+    return true;
+  }
   const m = /^([A-Za-z_][\w]*)(?:\[(\d+)\]|\.([A-Za-z_][\w-]*))$/.exec(ruta);
   if (!m) return false;
   const [, contenedor, indice, clave] = m;
@@ -243,7 +322,14 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
    * evolucion del telefono. Los del catalogo (`etiquetaDe`) solo cubren los huecos que se
    * llenan con una imagen local; el resto se quedaba con el texto de otro tema.
    */
-  rotulos?: string[]) {
+  rotulos?: string[],
+  /**
+   * Los textos sueltos que algunas plantillas dibujan y que NADIE escribia: el pie de foto
+   * (`caption`) y el credito de la imagen (`credit`). Medido: 29 de 49 escenas de un video real
+   * mostraban el pie del preset -- "Color, textura y patrón.", "Tres hitos del proceso." --, y
+   * P17 mostraba "Agua: Klaus Ohlenschläger · CC BY", el credito de una foto que no se usaba.
+   */
+  extras?: { caption?: string; credito?: string; creditoUrl?: string }) {
   // Se acota a lo que el indice dice soportar. Fuera de ahi no esta medido, asi que no se pide.
   const segundos = Number.isFinite(Number(duracionSegundos)) && Number(duracionSegundos) > 0
     ? Math.min(15, Math.max(1, Number(duracionSegundos))) : 3;
@@ -310,31 +396,51 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   // Los rotulos del director se colocan PRIMERO y por posicion; despues, el enlazador de
   // imagenes puede afinar el de su hueco. Los que sobran del preset se vacian en vez de
   // dejarlos: un rotulo en blanco no dice nada, pero uno equivocado dice algo falso.
-  const rotulosDirector = (rotulos || []).filter(t => typeof t === 'string' && t.trim());
+  // ── NUNCA SE RECORTA UN ROTULO A MITAD DE FRASE ─────────────────────────────────────────
+  //
+  // Medido en un video real: el director escribia "Título de la hipótesis" y "Cubierta de
+  // cierre" como elementos visibles, y al recortarlos a 14 caracteres salian en pantalla como
+  // "Título de la" y "Cubierta de" -- frases rotas dentro de una pildora. Y el rotulo del
+  // director lo pisaba despues la etiqueta de la imagen del catalogo ("MEMORIA" sobre un
+  // archivador para una escena de refugio antisismico).
+  //
+  // Ahora los candidatos se ordenan -- rotulos del director, luego elementos esenciales, luego
+  // detalles opcionales --, se prefieren los que CABEN enteros, y solo si faltan se acepta uno
+  // acortado, sin dejar un conector colgando. Un rotulo en blanco sigue siendo mejor que uno
+  // equivocado, pero uno completo es mejor que ambos.
+  const candidatosRotulo = (rotulos || []).filter(t => typeof t === 'string' && t.trim());
   const campoLabelsBase = (Array.isArray((template as JsonRecord).editableFields)
     ? (template as JsonRecord).editableFields as JsonRecord[] : [])
     .find(c => c.path === 'labels');
+  const elegirRotulos = (cantidad: number, tope: number): string[] => elegirRotulosPara(candidatosRotulo, cantidad, tope);
   if (Array.isArray(scene.labels) && scene.labels.length) {
     const tope = Number.isFinite(Number(campoLabelsBase?.maxCharsPerItem))
       ? Number(campoLabelsBase!.maxCharsPerItem) : 14;
-    scene.labels = (scene.labels as unknown[]).map((previo, i) => {
-      const puesto = rotulosDirector[i];
-      if (puesto) return puesto.length > tope ? puesto.slice(0, tope).replace(/\s+\S*$/, '').trim() : puesto;
-      // Sin rotulo del director se vacia, salvo que el enlazador vaya a escribirlo luego.
-      return typeof previo === 'string' ? '' : previo;
-    });
+    const elegidos = elegirRotulos(scene.labels.length, tope);
+    scene.labels = (scene.labels as unknown[]).map((previo, i) =>
+      elegidos[i] ?? (typeof previo === 'string' ? '' : previo));
   }
   // `texts` es un diccionario con el texto del preset como valor -- 'ETIQUETA 1', 'ETIQUETA 2' --
-  // y la clave es el rotulo fijo de la plantilla. Se escribe por orden de clave.
+  // y la clave es el rotulo fijo de la plantilla. Se escribe por orden de clave, con mas margen
+  // que un rotulo: va dentro de una caja, no de una pildora.
   if (scene.texts && typeof scene.texts === 'object' && !Array.isArray(scene.texts)) {
     const claves = Object.keys(scene.texts as JsonRecord);
+    const elegidos = elegirRotulos(claves.length, 24);
     for (let i = 0; i < claves.length; i++) {
-      const puesto = rotulosDirector[i];
-      if (puesto) (scene.texts as JsonRecord)[claves[i]] = puesto;
+      if (elegidos[i]) (scene.texts as JsonRecord)[claves[i]] = elegidos[i];
       else if (/^ETIQUETA\s*\d+$/i.test(String((scene.texts as JsonRecord)[claves[i]])))
         (scene.texts as JsonRecord)[claves[i]] = '';   // fuera el marcador del preset
     }
   }
+  // ── PIE DE FOTO Y CREDITO: se escriben para ESTA escena, o se dejan en blanco ───────────
+  //
+  // Un pie en blanco no dice nada; uno del preset habla de otro tema. Y un credito del preset
+  // atribuye una foto que no esta en pantalla, que ademas es una atribucion FALSA. Cuando hay
+  // una imagen externa colocada, el orquestador manda su autor y licencia reales.
+  if (typeof scene.caption === 'string') scene.caption = String(extras?.caption || '').trim();
+  if (typeof scene.credit === 'string') scene.credit = String(extras?.credito || '').trim();
+  if (typeof scene.creditUrl === 'string') scene.creditUrl = String(extras?.creditoUrl || '').trim();
+
   // ── LOS HUECOS DECLARADOS ──────────────────────────────────────────────────────────────
   //
   // `imageSlots` existe en el indice desde la instalacion -- 34 de 40 plantillas, 59 huecos --
@@ -377,7 +483,8 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
       const tope = Number.isFinite(Number(campoLabels.maxCharsPerItem))
         ? Number(campoLabels.maxCharsPerItem) : 14;
       const texto = etiquetaDe(library.assets.get(code) as unknown as JsonRecord, tope);
-      if (texto) scene.labels[i] = texto;
+      // Solo rellena un hueco: nunca pisa el rotulo que escribio el director para esa escena.
+      if (texto && !String(scene.labels[i] || '').trim()) scene.labels[i] = texto;
     }
   }
 
@@ -389,11 +496,10 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   for (const externa of imagenesExternas || []) {
     const h = huecos.find(x => String(x.path) === externa.slot);
     if (!h || colocadas.some(c => c.slot === externa.slot)) continue;
-    if (String(h.kind) === 'cutout' && !(await esRecorteConAlfa(externa.file))) {
-      rechazadas.push({ slot: externa.slot, code: path.basename(externa.file),
-        motivo: 'el hueco pide cutout y la imagen externa no tiene transparencia' });
-      continue;
-    }
+    // YA NO SE VETA LA FOTO CON FONDO EN UN HUECO `cutout`. El veto dejaba esos huecos sin
+    // llenar y, con ellos, el personaje anime del preset en pantalla. El usuario lo dijo
+    // expresamente: "no me importa que las imagenes que buscas en internet tengan fondo". Los
+    // huecos cutout declaran solo `contain`, asi que la foto cabe entera dentro del marco.
     const destino = path.join(packageRoot, 'externas', path.basename(externa.file));
     await fs.mkdir(path.dirname(destino), { recursive: true });
     await fs.copyFile(externa.file, destino);
@@ -413,6 +519,22 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
       vacios.push({ slot: ruta, role: huecos[i].role, kind: huecos[i].kind,
         required: !!huecos[i].required, fitModes: huecos[i].fitModes || null });
     }
+  }
+
+  // ── LOS HUECOS QUE SIGUEN VACIOS NO CONSERVAN LA IMAGEN DEL EJEMPLO ──────────────────────
+  //
+  // Solo cuando quien llama pidio elegir imagenes (`imagenesElegidas` viene, aunque sea con
+  // todo null): el ensayo de demostracion de las plantillas SI quiere ver sus imagenes de
+  // ejemplo, y ahi no se toca. La lista `vacios` se queda tal cual, porque es lo que dispara
+  // la busqueda externa; esto solo decide como se PINTA lo que no se encontro.
+  if (imagenesElegidas !== undefined && vacios.length) {
+    const blanco = path.join(packageRoot, 'externas', '_vacio.png');
+    await fs.mkdir(path.dirname(blanco), { recursive: true });
+    await fs.writeFile(blanco, pngTransparente());
+    const relBlanco = path.relative(packageRoot, blanco).split(path.sep).join('/');
+    if (!esR) config.assets = { ...(config.assets || {}), _vacio: relBlanco };
+    for (const v of vacios)
+      if (v.slot) fijarEnHueco(scene, String(v.slot), esR ? relBlanco : '_vacio');
   }
 
   const sourceCodes = [...new Set([...resourceCodes, ...colocadas.map(c => c.code)])]
