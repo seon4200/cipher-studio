@@ -63,11 +63,31 @@ export async function sha256(file: string, signal?: AbortSignal): Promise<string
 }
 
 export async function validateMedia(file: string, frames: number, signal?: AbortSignal, expectedHash?: string,
-  minimumFrames = MIN_CLIP_FRAMES) {
+  minimumFrames = MIN_CLIP_FRAMES,
+  /** Tope de duracion. Por defecto el de construccion; Visuales y su stock pasan el suyo. */
+  maximumFrames = MAX_CLIP_FRAMES) {
   const meta = await probe(file, signal);
   const duration = frames / BUILD_FPS;
-  if (frames < minimumFrames || frames > 3 * BUILD_FPS || meta.frames !== frames ||
-      meta.duration > 3.000001 || Math.abs(meta.duration - duration) > 0.001)
+  // EL QUINTO SITIO CON LOS TRES SEGUNDOS METIDOS A MANO, y el que mataba el stock.
+  //
+  // Habia dos topes -- `frames > 3 * BUILD_FPS` y `meta.duration > 3.000001` -- mas la
+  // tolerancia de una milesima sobre la duracion del contenedor. Medido descargando clips
+  // reales de Pixabay para escenas de este proyecto:
+  //
+  //   "antique clock"  2,76s =  83 cuadros  -> pasaba
+  //   "ocean waves"    3,00s =  90 cuadros  -> pasaba
+  //   "sailing ship"   3,50s = 105 cuadros  -> RECHAZADO
+  //   "clock face"     4,00s = 120 cuadros  -> RECHAZADO
+  //
+  // Y el `catch` del buscador de stock se tragaba el error, asi que por fuera parecia que no
+  // habia material: 3 escenas cubiertas de 17 cuando los candidatos en verde eran 8, 15, 8 y 9.
+  //
+  // El tope pasa a ser un parametro con el valor de siempre por defecto, igual que en
+  // `cutMedia`, para no cambiar el camino de construccion. Y la tolerancia es de medio
+  // fotograma, porque la duracion del contenedor no es la cuenta de fotogramas.
+  if (frames < minimumFrames || frames > maximumFrames || meta.frames !== frames ||
+      meta.duration > maximumFrames / BUILD_FPS + 0.000001 ||
+      Math.abs(meta.duration - duration) > 0.5 / BUILD_FPS)
     throw new BuildFailure('DURATION_MISMATCH', 'El clip generado no coincide con los fotogramas del plan.', true);
   await command('ffmpeg', ['-v', 'error', '-xerror', '-i', file, '-map', '0:v:0', '-f', 'null', '-'], signal);
   const digest = await sha256(file, signal);
@@ -116,7 +136,7 @@ export async function cutMedia(source: string, output: string, requestedStart: n
       `fps=${BUILD_FPS},${cropFilter}`,
       '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
       '-pix_fmt', 'yuv420p', '-movflags', '+faststart', partial], signal);
-    const verified = await validateMedia(partial, frames, signal, undefined, minimumFrames);
+    const verified = await validateMedia(partial, frames, signal, undefined, minimumFrames, maximumFrames);
     signal?.throwIfAborted();
     await fs.rename(partial, output);
     return { ...verified, sourceStart, cropId: cropChoice };

@@ -60,15 +60,19 @@ type Candidato = { proveedor: string; id: string; url: string; title: string; ta
 const GENERICOS = new Set(['with', 'from', 'that', 'this', 'into', 'over', 'their', 'your',
   'about', 'before', 'after', 'while', 'being', 'very', 'more', 'most', 'some']);
 function escalones(consultas: string[]): string[] {
-  const salida: string[] = [];
-  for (const c of consultas) {
-    const limpia = String(c || '').trim();
-    if (!limpia) continue;
-    salida.push(limpia);
+  // PRIMERO LAS DOS DEL DIRECTOR, Y SOLO DESPUES LOS RECORTES.
+  //
+  // El orden importaba y estaba mal: se probaba la 1ª, luego un recorte de la 1ª, y solo
+  // entonces la 2ª. Desde que el director escribe la 2ª deliberadamente generica
+  // -- "antique clock", "night sky", "harbor boats" -- esa es la que rescata la escena, y se
+  // estaba dejando para el cuarto intento detras de un recorte peor.
+  const directas = consultas.map(c => String(c || '').trim()).filter(Boolean);
+  const recortes: string[] = [];
+  for (const limpia of directas) {
     const palabras = limpia.split(/\s+/).filter(w => w.length > 3 && !GENERICOS.has(w.toLowerCase()));
-    if (palabras.length > 3) salida.push(palabras.slice(0, 3).join(' '));
+    if (palabras.length > 3) recortes.push(palabras.slice(0, 3).join(' '));
   }
-  return [...new Set(salida)];
+  return [...new Set([...directas, ...recortes])];
 }
 
 async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch): Promise<Candidato[]> {
@@ -76,7 +80,7 @@ async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeo
   try {
     const r = await fetcher('https://pixabay.com/api/videos/?key=' +
       encodeURIComponent(process.env.PIXABAY_API_KEY) + '&q=' + encodeURIComponent(consulta) +
-      '&per_page=5&safesearch=true', { signal: AbortSignal.timeout(20000) });
+      '&per_page=8&safesearch=true&lang=en&video_type=all&order=popular', { signal: AbortSignal.timeout(20000) });
     if (!r.ok) return [];
     const d: any = await r.json();
     return (d.hits || []).map((h: any) => {
@@ -98,7 +102,7 @@ async function buscarCoverr(consulta: string, fetcher: typeof fetch): Promise<Ca
   if (!process.env.COVERR_API_KEY) return [];
   try {
     const r = await fetcher('https://api.coverr.co/videos?query=' + encodeURIComponent(consulta) +
-      '&page_size=5&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
+      '&page_size=8&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
       signal: AbortSignal.timeout(20000) });
     if (!r.ok) return [];
     const d: any = await r.json();
@@ -141,6 +145,7 @@ export async function traerStockParaEscenas(opciones: {
       continue;
     }
     let puesto = false;
+    let ultimoFallo: string | null = null;
     for (const consulta of peldanos) {
       if (puesto) break;
       opciones.onProgress?.('stock: buscando "' + consulta + '"');
@@ -150,7 +155,15 @@ export async function traerStockParaEscenas(opciones: {
       const verdes = candidatos
         .filter(c => !usados.has(c.proveedor + ':' + c.id))
         .map(c => ({ c, a: assessStockCandidate(consulta, { title: c.title, tags: c.tags }) }))
-        .filter(x => x.a.decision === 'metadata-supported')
+        // EL CONTENIDO GENERADO POR IA PASA SI POR LO DEMAS ENCAJA.
+        //
+        // `assessStockCandidate` lo manda a revision con un motivo propio: "Las etiquetas
+        // identifican contenido generado por IA". Medido sobre las 17 escenas de un proyecto
+        // real, 14 candidatos de 343 salieron marcados asi. El usuario decidio explicitamente
+        // que no le importa mientras encaje con lo que se busca, asi que se acepta cuando ESE
+        // es el UNICO reparo; si ademas falla la pertinencia, sigue fuera.
+        .filter(x => x.a.decision === 'metadata-supported' ||
+          (x.a.reasons.length === 1 && /generado por IA/i.test(x.a.reasons[0])))
         // El plano tiene que dar para la escena entera; si no, al recortar se queda corto.
         .filter(x => !x.c.duracion || x.c.duracion >= escena.durationSeconds)
         .sort((a, b) => b.a.score - a.a.score);
@@ -182,11 +195,21 @@ export async function traerStockParaEscenas(opciones: {
             ' (puntuacion ' + a.score.toFixed(2) + ')');
           puesto = true;
           break;
-        } catch { /* se prueba el siguiente candidato */ }
+        } catch (error) {
+          // EL CATCH MUDO COSTO HORAS. Decia "ningun resultado quedo respaldado por sus
+          // metadatos" cuando la verdad era que el recorte fallaba por un tope de 3 segundos en
+          // `validateMedia`. El motivo del fallo se dice, aunque se siga probando el siguiente.
+          ultimoFallo = String((error as Error)?.message || error).slice(0, 120);
+          opciones.onProgress?.('stock:   ' + c.proveedor + ' descartado: ' + ultimoFallo);
+        }
       }
     }
+    // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
+    // distintos y antes se confundian en el mismo mensaje.
     if (!puesto) pendientes.push({ sceneId: escena.id,
-      motivo: 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' });
+      motivo: ultimoFallo
+        ? 'habia candidatos pero ninguno se pudo preparar; ultimo fallo: ' + ultimoFallo
+        : 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' });
   }
   return { clips, pendientes };
 }
