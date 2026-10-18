@@ -109,3 +109,43 @@ test('finite stock is not reused in later scenes; exhausted candidate does not h
  assert.equal(p.scenes.reduce((n,s)=>n+s.trace.visuals.usedFrames,0),2100);
  assert.equal(p.pendingFrames,0);
 });
+
+// ── UNA FUENTE ESCASA TIENE QUE LLEGAR A SU CUOTA ─────────────────────────────────────────
+//
+// Medido en un video real de 49 escenas con stock solo en 18 de ellas (38,7 % del video) y una
+// mezcla pedida de 27/31/42: salio 10,6 % de stock. El planificador descontaba la cuota por lo
+// ASIGNADO -- el 65 % de la del stock se gasto en escenas donde no habia ni un clip --, y las
+// primeras escenas con stock se las llevaba Visuales, que en ese momento tenia mas cuota.
+// Con el arreglo, la misma disponibilidad da ~26 %.
+test('una fuente escasa se queda con cada escena donde hay material y llega a su cuota', async () => {
+  // Diez escenas de 150 cuadros. Stock solo en las CINCO ULTIMAS; visuales en todas.
+  const escenas = Array.from({ length: 10 }, (_, i) => ({ id: 'e' + i, startFrame: i * 150, frames: 150 }));
+  const resolve = async (s, source) => {
+    const i = Number(s.id.slice(1));
+    if (source === 'stock') return i >= 5 ? [{ id: 'stk' + i, validated: true, compatible: true, capacityFrames: 150 }] : [];
+    return [{ id: source + i, validated: true, compatible: true, capacityFrames: 150 }];
+  };
+  const p = await planLocalMix(escenas, { original: 0, stock: 50, visuals: 50 }, resolve);
+  const usado = { stock: 0, visuals: 0 };
+  for (const sc of p.scenes) for (const x of sc.placements) usado[x.source] += x.frames;
+  assert.equal(p.pendingFrames, 0);
+  // La cuota de stock son 750 cuadros y hay material justo para eso: tiene que llegar al 100 %.
+  // Con el planificador anterior las primeras escenas con stock se las llevaba Visuales.
+  assert.equal(usado.stock, 750, 'el stock debe ocupar las cinco escenas donde existe');
+  assert.equal(usado.visuals, 750);
+  // Y entero: ninguna escena de stock se parte en dos trozos.
+  for (const sc of p.scenes.slice(5)) assert.equal(sc.placements.length, 1);
+});
+
+test('la cuota que una fuente no pudo dar en una escena queda para la siguiente donde si tenga', async () => {
+  // Stock solo en la ULTIMA escena; la cuota del 40 % no se pierde por no haberlo en las demas.
+  const escenas = Array.from({ length: 5 }, (_, i) => ({ id: 'e' + i, startFrame: i * 100, frames: 100 }));
+  const resolve = async (s, source) => {
+    if (source === 'stock') return s.id === 'e4' ? [{ id: 'stk', validated: true, compatible: true, capacityFrames: 100 }] : [];
+    return [{ id: source + s.id, validated: true, compatible: true, capacityFrames: 100 }];
+  };
+  const p = await planLocalMix(escenas, { original: 0, stock: 40, visuals: 60 }, resolve);
+  const stock = p.scenes.reduce((n, sc) => n + sc.placements.filter(x => x.source === 'stock').reduce((m, x) => m + x.frames, 0), 0);
+  assert.equal(p.pendingFrames, 0);
+  assert.equal(stock, 100, 'su unica escena con material va entera a stock: es todo lo que puede dar');
+});

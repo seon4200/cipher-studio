@@ -83,8 +83,67 @@ export async function planLocalMix(
   const remainingQuotas = apportion(totalFrames, MIX_SOURCES.map(s => mix[s]))
   const output: MixScenePlan[] = []
   const consumed = new Map<string, number>()
+  // ── PASADA PREVIA: QUE HAY EN CADA ESCENA, ANTES DE REPARTIR NINGUNA ────────────────────
+  //
+  // Repartir escena a escena sin saber que viene despues da mal con una fuente ESCASA. Medido
+  // con la disponibilidad real de un video de 49 escenas -- stock en 18 de ellas, 38,7 % del
+  // video -- y una mezcla pedida de 27/31/42: las primeras escenas con stock se las llevaba
+  // Visuales, que en ese momento tenia mas cuota pendiente, y cuando el stock por fin ganaba ya
+  // quedaban pocas. Salio 10,9 % de stock cuando habia material para 31 %.
+  //
+  // Se consulta UNA vez cada escena y fuente -- las mismas llamadas de antes, en otro orden --,
+  // se guarda, y de ahi sale cuanto material le queda a cada fuente de aqui al final.
+  const candidatosPorEscena: Array<Record<MixSource, MixResource[]>> = []
+  const validos = (candidatos: MixResource[]) => {
+    const visto = new Set<string>()
+    return candidatos.filter(r => {
+      if (!r.id || visto.has(r.id) || !r.validated || !r.compatible ||
+          !Number.isSafeInteger(r.capacityFrames) || r.capacityFrames <= 0) return false
+      visto.add(r.id)
+      return true
+    })
+  }
   for (const scene of scenes) {
+    const porFuente = {} as Record<MixSource, MixResource[]>
+    for (const source of ['stock', 'original', 'visuals'] as const)
+      porFuente[source] = mix[source] > 0 ? await resolve(scene, source) : []
+    candidatosPorEscena.push(porFuente)
+  }
+  // restoDisponible[i][fuente]: cuadros que esa fuente puede dar desde la escena i hasta el final.
+  const restoDisponible: Array<Record<MixSource, number>> = scenes.map(() => ({ original: 0, stock: 0, visuals: 0 }))
+  for (let i = scenes.length - 1; i >= 0; i--)
+    for (const src of MIX_SOURCES) {
+      const aqui = Math.min(scenes[i].frames, validos(candidatosPorEscena[i][src]).reduce((n, r) => n + r.capacityFrames, 0))
+      restoDisponible[i][src] = aqui + (i + 1 < scenes.length ? restoDisponible[i + 1][src] : 0)
+    }
+
+  for (let indice = 0; indice < scenes.length; indice++) {
+    const scene = scenes[indice]
+    // ── PRIMERO SE MIRA QUE HAY EN ESTA ESCENA, DESPUES SE REPARTE ───────────────────────
+    //
+    // Antes se repartia y luego se consultaba la disponibilidad, asi que el reparto no sabia si
+    // una fuente tenia material en la escena. Se reordena: es el mismo trabajo, en otro orden.
+    // El stock se inspecciona primero; las fuentes excluidas no se consultan nunca.
+    const resources = {} as Record<MixSource, MixResource[]>
+    const disponible = {} as Record<MixSource, number>
+    for (const source of ['stock', 'original', 'visuals'] as const) {
+      resources[source] = validos(candidatosPorEscena[indice][source]).map(r => ({ ...r, capacityFrames: r.reusable ? r.capacityFrames
+        : Math.max(0, r.capacityFrames - (consumed.get(source + ':' + r.id) || 0)) }))
+      disponible[source] = Math.min(scene.frames, resources[source].reduce((n, r) => n + r.capacityFrames, 0))
+    }
+
     // Allocate from remaining global quotas: rounding cannot drift across scenes.
+    //
+    // LA CUOTA PENDIENTE SE DESCUENTA POR LO USADO, NO POR LO ASIGNADO (ver mas abajo). Puede
+    // quedar negativa si una fuente recibio cuadros por redistribucion, y `apportion` no tolera
+    // pesos negativos: se acotan a cero. Si todas estan agotadas -- el redondeo del final -- se
+    // reparte segun la mezcla pedida.
+    //
+    // Y UNA FUENTE SIN MATERIAL EN ESTA ESCENA NO ENTRA EN EL REPARTO: su peso es cero. Antes
+    // se le asignaba su parte, no se podia colocar, y pasaba a las demas como "redistribucion".
+    const pendientes = remainingQuotas.map((q, i) => disponible[MIX_SOURCES[i]] > 0 ? Math.max(0, q) : 0)
+    const respaldo = MIX_SOURCES.map(x => disponible[x] > 0 ? mix[x] : 0)
+    let initial = apportion(scene.frames, pendientes.some(q => q > 0) ? pendientes : respaldo)
     //
     // PERO NO SE PARTE UNA ESCENA SI EL TROZO SALE DIMINUTO.
     //
@@ -100,33 +159,29 @@ export async function planLocalMix(
     // con 132 clips de menos de 2 segundos y 80 de menos de uno. En el timeline pasan tan
     // rapido que no se leen.
     //
-    // Cuando un trozo no llega al minimo, la escena entera va a UNA fuente: la que mas lejos
-    // esta de su cuota. Asi los porcentajes se cumplen REPARTIENDO ESCENAS en vez de
-    // trocearlas, que es como se monta un video de verdad.
-    let initial = apportion(scene.frames, remainingQuotas)
+    // Cuando un trozo no llega al minimo, la escena entera va a UNA fuente: la que mas cuota
+    // tiene pendiente ENTRE LAS QUE TIENEN MATERIAL para toda la escena. Antes se elegia solo
+    // por cuota, asi que podia ganar el stock en una escena donde no habia ni un clip.
     const hayEsquirla = initial.some(n => n > 0 && n < MIN_PLACEMENT_FRAMES)
     if (hayEsquirla) {
-      // La fuente con mas cuota pendiente se lleva la escena completa.
-      let mejor = 0
-      for (let i = 1; i < remainingQuotas.length; i++)
-        if (remainingQuotas[i] > remainingQuotas[mejor]) mejor = i
+      const indices = MIX_SOURCES.map((_, i) => i)
+      const conTodo = indices.filter(i => disponible[MIX_SOURCES[i]] >= scene.frames)
+      const conAlgo = indices.filter(i => disponible[MIX_SOURCES[i]] > 0)
+      const entre = conTodo.length ? conTodo : conAlgo.length ? conAlgo : indices
+      // URGENCIA = cuota pendiente / material que le queda de aqui al final. Una fuente con
+      // poco material y mucha cuota -- el stock -- tiene que quedarse con CADA escena donde lo
+      // hay, o no llegara a su cuota; una con mucho material -- visuales, que vale para todas --
+      // puede esperar. Elegir solo por cuota hacia justo lo contrario.
+      const urgencia = (i: number) => Math.max(0, remainingQuotas[i]) / Math.max(1, restoDisponible[indice][MIX_SOURCES[i]])
+      const mejor = entre.reduce((a, b) => {
+        const ua = urgencia(a), ub = urgencia(b)
+        return ub > ua || (ub === ua && remainingQuotas[b] > remainingQuotas[a]) ? b : a
+      })
       initial = remainingQuotas.map((_, i) => i === mejor ? scene.frames : 0)
     }
-    initial.forEach((n, i) => { remainingQuotas[i] -= n })
-    const resources = {} as Record<MixSource, MixResource[]>
     const trace = {} as Record<MixSource, MixTrace>
-    // Stock is inspected first; excluded sources are never queried.
     for (const source of ['stock', 'original', 'visuals'] as const) {
-      const candidates = mix[source] > 0 ? await resolve(scene, source) : []
-      const seen = new Set<string>()
-      resources[source] = candidates.filter(r => {
-        if (!r.id || seen.has(r.id) || !r.validated || !r.compatible ||
-            !Number.isSafeInteger(r.capacityFrames) || r.capacityFrames <= 0) return false
-        seen.add(r.id)
-        return true
-      }).map(r => ({ ...r, capacityFrames: r.reusable ? r.capacityFrames
-        : Math.max(0, r.capacityFrames - (consumed.get(source + ':' + r.id) || 0)) }))
-      const availableFrames = Math.min(scene.frames, resources[source].reduce((n, r) => n + r.capacityFrames, 0))
+      const availableFrames = disponible[source]
       const initialFrames = initial[MIX_SOURCES.indexOf(source)]
       trace[source] = {
         configuredPercent: mix[source], initialFrames, availableFrames,
@@ -134,10 +189,21 @@ export async function planLocalMix(
       }
     }
     const reasons: string[] = []
-    let shortage = trace.stock.initialFrames - trace.stock.usedFrames
-    if (shortage) reasons.push('Stock insuficiente: ' + shortage + ' cuadros.')
+    // ── EL DEFICIT DE CUALQUIER FUENTE SE REPARTE, no solo el del stock ────────────────────
+    //
+    // Antes solo se redistribuia lo que el stock no podia dar. Valia mientras el reparto le
+    // asignaba una parte a cada fuente CON O SIN material; ahora una fuente sin material en la
+    // escena pesa cero y no recibe nada, asi que el unico deficit posible es el de una fuente
+    // con material PARCIAL -- por ejemplo, Original con 650 cuadros de 1.000 asignados -- y ese
+    // sobrante tambien tiene que ir a alguien. Lo cubre `tests/local-mix.cjs`: "capacity
+    // exhaustion redistributes remaining shortage".
+    let shortage = 0
+    for (const src of MIX_SOURCES) {
+      const falta = trace[src].initialFrames - trace[src].usedFrames
+      if (falta > 0) { shortage += falta; reasons.push(src + ' insuficiente: ' + falta + ' cuadros.') }
+    }
     while (shortage > 0) {
-      const eligible = (['original', 'visuals'] as const)
+      const eligible = MIX_SOURCES
         .filter(s => mix[s] > 0 && trace[s].availableFrames > trace[s].usedFrames)
       if (!eligible.length) break
       const additions = apportion(shortage, eligible.map(s => mix[s]))
@@ -147,7 +213,7 @@ export async function planLocalMix(
         trace[s].usedFrames += amount
         trace[s].redistributedFrames += amount
         added += amount
-        if (amount) reasons.push('Stock → ' + s + ': ' + amount + ' cuadros por capacidad compatible.')
+        if (amount) reasons.push('Reasignados a ' + s + ': ' + amount + ' cuadros por capacidad compatible.')
       })
       if (!added) break
       shortage -= added
@@ -185,6 +251,25 @@ export async function planLocalMix(
         break
       }
     }
+    // ── LA CUOTA SE DESCUENTA POR LO USADO, NO POR LO ASIGNADO ─────────────────────────────
+    //
+    // Se descontaba `initial` al empezar la escena. Si el stock tenia asignados 46 cuadros y no
+    // habia ni un clip, esos 46 salian igualmente de su cuota -- y de ahi pasaban a Original y
+    // Visuales SIN descontarseles a ellos. Medido sobre un video real de 49 escenas:
+    //
+    //   cuota de stock pedida                 3.012 cuadros
+    //   gastada en escenas SIN stock          1.958   (el 65 %)
+    //   stock realmente colocado              1.054   (10,6 % del video, no el 31 % pedido)
+    //   redistribuido: original 767, visuales 1.191 -- que no lo descontaron, siguieron
+    //                  pareciendo "con cuota pendiente" y se llevaron las escenas siguientes
+    //
+    // Resultado: Visuales 54,5 % cuando se pidio 42 %. Reproducido offline con el planificador
+    // y la disponibilidad real: 34,8 / 10,6 / 54,5, identico al video.
+    //
+    // Ahora se descuenta lo que de verdad se coloco, ya con la redistribucion y la fusion de
+    // restos aplicadas. Lo que una fuente no pudo dar en una escena sigue pendiente para la
+    // siguiente donde si tenga material.
+    MIX_SOURCES.forEach((src, i) => { remainingQuotas[i] -= trace[src].usedFrames })
     const placements: MixPlacement[] = []
     let position = scene.startFrame
     for (const source of MIX_SOURCES) {

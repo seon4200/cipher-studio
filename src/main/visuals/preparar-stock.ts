@@ -60,9 +60,18 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
   // Primero las que no tienen Visual; luego el resto, hasta el objetivo.
   const sinVisual = candidatas.filter(e => !conVisual.has(e.id));
   const conVisualLista = candidatas.filter(e => conVisual.has(e.id));
-  const objetivo = Math.min(candidatas.length,
-    Math.ceil(segmentos.length * (cuota / 100) * 1.3));
-  const escenas = [...sinVisual, ...conVisualLista].slice(0, objetivo);
+  // SE BUSCA EN TODAS LAS ESCENAS CON CONSULTAS, no solo en las que marca la cuota.
+  //
+  // Antes el tope era `escenas × cuota × 1,3`: con 49 escenas y un 31 % pedido, 20. Se escribio
+  // pensando que "no todas las busquedas aciertan", pero tiene un efecto que no vi: el stock
+  // solo PODIA llegar a esas 20 escenas, aunque las otras 29 tuvieran material. Medido en un
+  // video real, solo 18 escenas acabaron con stock -- y yo mismo di por hecho que "solo 18 de
+  // 49 encontraron algo", cuando las otras 29 ni se habian intentado. Una medicion previa sobre
+  // 17 escenas habia dado 15 con material (88 %).
+  //
+  // Buscar en todas cuesta unos tres minutos mas por video, y el planificador decide despues
+  // donde cae el stock segun la cuota: lo que sobra se descarta sin mas coste que el disco.
+  const escenas = [...sinVisual, ...conVisualLista];
   if (!escenas.length) return { clips: [], pendientes: [], omitido: 'no hay escenas con consultas del director' };
 
   onProgress?.('stock: ' + escenas.length + ' escenas a cubrir (cuota ' + cuota + '%, +30% de margen)');
