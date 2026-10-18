@@ -4195,15 +4195,10 @@ function App() {
                 trae aqui, que es donde estan los numeros que usa. Usa los segmentos temporizados
                 del proyecto -- el guion paralelo de tres segundos por linea se retiro con el
                 panel: no sustituia al guion real y competia con el. */}
-            <button
-              onClick={() => void handleLocalMixBuild()}
-              disabled={isGeneratingAssets || mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100}
-              className="mt-2 w-full px-3 py-2 rounded-xl border text-xs font-bold transition-all
-                bg-[#1C1C1E]/60 border-[#3a3a3c] text-slate-300 hover:text-white hover:border-slate-500
-                disabled:opacity-30 disabled:cursor-not-allowed"
-            >
-              Planificar y montar fuentes locales
-            </button>
+            {/* El boton "Planificar y montar fuentes locales" se retiro de aqui: hacia
+              * exactamente lo mismo que "Construir montaje", que ahora apunta a este mismo
+              * camino. Tener dos botones para un solo proceso ya costo tiempo: se pulsaba el
+              * que estaba activo sin saber por que el otro no lo estaba. */}
 
             {/* Selector de Estilo IA */}
             <div className="mt-3 flex items-center justify-between space-x-2">
@@ -4249,9 +4244,30 @@ function App() {
               </div>
             ) : (
               <>
-                <button 
-                  onClick={() => handleBuildIATimeline('new')}
-                  disabled={!canBuild} title={buildDisabledReason}
+                {/* UN SOLO BOTON DE MONTAJE.
+                  *
+                  * Habia dos y no hacian lo mismo: `handleBuildIATimeline` maneja
+                  * original + stock + IA y NO conoce Visuales -- cero referencias a "visuals"
+                  * en `runner.ts` y `build-plan.ts` --, mientras que `handleLocalMixBuild`
+                  * maneja original + stock + VISUALES y no conoce la capa IA. Por eso el panel
+                  * tiene cuatro deslizadores y ningun camino podia servirlos todos.
+                  *
+                  * La capa IA necesita FAL_KEY, que no esta configurada, asi que hoy el camino
+                  * viejo no ofrece nada que el de Visuales no cubra y le falta justo lo que se
+                  * usa. El boton apunta al de Visuales.
+                  *
+                  * `handleBuildIATimeline` queda intacto y sus otras llamadas siguen
+                  * funcionando: esto cambia a donde apunta el boton visible y se revierte en
+                  * una linea. Transiciones, graficos y sequencer no se tocan, porque van por la
+                  * exportacion y por la pista g1, no por aqui. */}
+                <button
+                  onClick={() => void handleLocalMixBuild()}
+                  disabled={!activeProjectPath || isGeneratingAssets ||
+                    mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100}
+                  title={!activeProjectPath ? 'Abre un proyecto.'
+                    : mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100
+                      ? 'Original, Stock y Visuales deben sumar 100 %.'
+                      : 'Dirige, busca material y monta la línea de tiempo.'}
                   className="w-full mt-3 bg-gradient-to-r from-indigo-600 to-violet-650 hover:from-indigo-500 hover:to-violet-550 text-white text-xs py-2 px-3 rounded-xl font-bold active:scale-95 transition-all shadow-lg shadow-indigo-600/10 cursor-pointer flex items-center justify-center space-x-2 border border-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-indigo-250 animate-pulse" />
