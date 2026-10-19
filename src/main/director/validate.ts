@@ -1,4 +1,4 @@
-import type { DirectorDecision, DirectorInput, VisualProposal } from '../../shared/director';
+import type { DirectorDecision, DirectorInput, ImageSearchPlan, VisualProposal } from '../../shared/director';
 import { BuildFailure } from '../build/media';
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -70,8 +70,26 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
     // entero rechazado, y vacio es una respuesta correcta.
     const pieCrudo = typeof item.onScreenCaption === 'string' ? item.onScreenCaption.trim() : '';
     const onScreenCaption = pieCrudo && pieCrudo.length <= 70 ? pieCrudo : '';
+    // ── LA BUSQUEDA DE IMAGENES PRECISAS (opcional) ─────────────────────────────────────
+    //
+    // Se NORMALIZA en vez de rechazar: una consulta de mas, repetida o demasiado larga no vale un
+    // plan entero devuelto (cada devolucion es otra llamada al director). Se recortan a cuatro,
+    // se quitan repetidas y vacias, y si no queda ninguna el campo simplemente no existe y la
+    // escena busca con `searchQueries` como antes.
+    const rawSearch = record(item.imageSearch) ? item.imageSearch : null;
+    let imageSearch: ImageSearchPlan | undefined;
+    if (rawSearch) {
+      const vistas = new Set<string>();
+      const consultas = (Array.isArray(rawSearch.queries) ? rawSearch.queries : [])
+        .map((q: unknown) => typeof q === 'string' ? q.trim().replace(/\s+/g, ' ') : '')
+        .filter((q: string) => q && q.length <= 100 && !vistas.has(q.toLocaleLowerCase()) && !!vistas.add(q.toLocaleLowerCase()))
+        .slice(0, 4);
+      const mustShow = typeof rawSearch.mustShow === 'string' ? rawSearch.mustShow.trim().slice(0, 240) : '';
+      if (consultas.length) imageSearch = { queries: consultas, mustShow };
+    }
     // Whitelist fields: provider-supplied timing, category, paths, etc. cannot alter the plan.
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
+      ...(imageSearch ? { imageSearch } : {}),
       keyword: queries[0], sourceStart: item.sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);

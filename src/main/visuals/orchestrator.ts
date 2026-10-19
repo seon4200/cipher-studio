@@ -11,6 +11,8 @@ import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.t
 import { sceneIdFrom } from '../../shared/local-mix';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
 import { cubrirHuecosFuera } from './buscar-externo';
+import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
+import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../../shared/image-verification';
 import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
 
@@ -68,6 +70,14 @@ export async function directVisualsFromProject(options: {
   jev?: JevClient;
   /** Fase 4. Por defecto activa; se apaga para medir solo con catalogo local. */
   buscarFuera?: boolean;
+  /**
+   * VERIFICACION VISUAL de cada imagen antes de colocarla (por defecto activa). Un modelo con vision
+   * MIRA la imagen junto a la frase; si ninguna encaja, el hueco queda vacio. Se apaga solo para
+   * medir con el flujo anterior (la primera imagen que pase un filtro de palabras).
+   */
+  verificarImagenes?: boolean;
+  /** Para pruebas: sustituye la llamada a ChatGPT. */
+  verificador?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>;
   onProgress?: Progress;
 }): Promise<VisualsAutomaticResult> {
   const totalStarted = performance.now();
@@ -116,6 +126,14 @@ export async function directVisualsFromProject(options: {
     if (!modelId || !models.some(model => model.slug === modelId))
       throw Object.assign(new Error('Elige en Cipher un modelo ChatGPT disponible para la cuenta activa.'), { code: 'CHATGPT_MODEL_REQUIRED' });
     if (!pedido) options.onProgress?.({ stage: 'chatgpt', message: 'Sin modelo elegido: se usa ' + modelId + '.' });
+    const verificarImagenes = options.verificarImagenes !== false;
+    const verificar = options.verificador ??
+      ((entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal));
+    // ANTES DE GASTAR NI UN MINUTO: comprobar que el modelo sabe mirar imagenes y que su respuesta cumple el contrato.
+    if (verificarImagenes) {
+      options.onProgress?.({ stage: 'chatgpt', message: 'Comprobando que el modelo puede verificar imágenes.' });
+      await comprobarVerificacion(verificar);
+    }
 
     const [{ chatGPTDirector }, { validateDirectorProposal }] = await Promise.all([
       import('../director/chatgpt'),
@@ -169,6 +187,17 @@ export async function directVisualsFromProject(options: {
     options.onProgress?.({ stage: 'chatgpt', message: `ChatGPT dirige ${segments.length} clips sin cambiar su segmentación.` });
     const proposal = await chatGPTDirector(options.siwc, profileId, modelId).propose(input, new AbortController().signal, value => Object.assign(metadata, value));
     const decisions = validateDirectorProposal(input, proposal);
+    // Lo que el verificador necesita saber de una escena: que se oye, que quiere el director y que debe verse.
+    const escenaImagenes = (sceneId: string): EscenaParaImagenes => {
+      const i = segments.findIndex((s: JsonRecord) => s.id === sceneId);
+      const d = decisions.find(x => x.id === sceneId);
+      return { id: sceneId, frase: String(segments[i]?.text || ''),
+        contextoAntes: segments.slice(Math.max(0, i - 2), Math.max(0, i)).map((s: JsonRecord) => String(s.text)),
+        contextoDespues: segments.slice(i + 1, i + 3).map((s: JsonRecord) => String(s.text)),
+        intencion: String(d?.visualIntent || ''), relacion: d?.visualProposal?.relation === 'metaphorical' ? 'metaphorical' : 'literal',
+        elementos: [...(d?.visualProposal?.essentialElements || [])], imageSearch: d?.imageSearch,
+        searchQueries: [...(d?.searchQueries || [])] };
+    };
     record.metrics.modelInferenceMs = Math.round(performance.now() - modelStarted);
     record.modelRequest = { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId || null,
       requestId: metadata.providerRequestId || null, responseId: metadata.providerResponseId || null,
@@ -328,6 +357,21 @@ export async function directVisualsFromProject(options: {
           motivoDescarte = 'YA_USADA_EN_ESTE_VIDEO';
           elegidaId = null;
         }
+        // ── LA IMAGEN DEL CATALOGO TAMBIEN SE MIRA ───────────────────────────────────────
+        //
+        // Jev elige por la DESCRIPCION de la imagen, no por lo que muestra. Asi paso un busto con
+        // una bombilla por "la selva crece sobre un suelo pobre". Con verificacion visual, la
+        // elegida se mira junto a la frase y se descarta si no la muestra.
+        let verificacionLocal: JsonRecord | null = null;
+        if (elegidaId && verificarImagenes) {
+          const cat = catalogoImagenes.find(c => c.id === elegidaId);
+          if (cat) {
+            options.onProgress?.({ stage: 'jev', message: 'Se mira la imagen del catálogo para ' + scene.id + ' · ' + papel });
+            verificacionLocal = await verificarDelCatalogo({ escena: escenaImagenes(scene.id), indiceHueco: imagenes.length, archivo: cat.file,
+              titulo: cat.id, descripcion: cat.description, ffmpeg: library.ffmpegPath, verificar });
+            if (!verificacionLocal.acepta) { motivoDescarte = 'VERIFICACION_VISUAL'; elegidaId = null; }
+          }
+        }
         if (elegidaId) recursosUsados.add(elegidaId);
         imagenes.push(elegidaId);
         decisionesHueco.push({ slot: hueco.path, role: papel,
@@ -337,7 +381,7 @@ export async function directVisualsFromProject(options: {
           propuesta: rh?.candidate ? rh.candidate.id : null,
           confianza: rh?.confidence ?? null,
           motivo: motivoDescarte || (rh?.candidate ? null : 'NINGUNA_ADECUADA'),
-          candidatos: cortos.length });
+          candidatos: cortos.length, ...(verificacionLocal ? { verificacion: verificacionLocal } : {}) });
       }
       scene.decisionesHueco = decisionesHueco;
 
@@ -388,18 +432,35 @@ export async function directVisualsFromProject(options: {
         // preferencia siempre: esto completa, no sustituye.
         if ((info.vacios || []).length && options.buscarFuera !== false) {
           const consultas = (decisions.find(d => d.id === scene.id)?.searchQueries || []).filter(Boolean);
-          const fuera = await cubrirHuecosFuera({
-            faltantes: (info.vacios as JsonRecord[]).map(h => ({
-              slot: String(h.slot), role: String(h.role || ''), kind: String(h.kind || 'image'),
-              consultas: consultas as string[],
-            })),
-            carpeta: path.join(projectPath, 'externas'),
-            vertical: formatoCanonico === '9:16',
-            temasDeRespaldo: temasRespaldo,
-            yaUsadas: externasUsadas,
-            onProgress: m => options.onProgress?.({ stage: 'search', message: scene.id + ': ' + m }),
-          });
+          const avisar = (m: string) => options.onProgress?.({ stage: 'search', message: scene.id + ': ' + m });
+          // CON VERIFICACION (lo normal): consultas precisas del director, varias fuentes y un modelo con
+          // vision que MIRA cada candidata junto a la frase. Sin ella, el flujo de antes (solo para medir).
+          const fuera: { cubiertos: any[]; pendientes: { slot: string; role: string; motivo: string }[]; detalle?: any[] } = verificarImagenes
+            ? await cubrirHuecosVerificados({
+              escena: escenaImagenes(scene.id), vertical: formatoCanonico === '9:16',
+              huecos: (info.vacios as JsonRecord[]).map(h => ({ slot: String(h.slot), role: String(h.role || ''), kind: String(h.kind || 'image') })),
+              deps: dependenciasProduccion({ carpeta: path.join(projectPath, 'externas'), vertical: formatoCanonico === '9:16',
+                yaUsadas: externasUsadas, verificar, alProgreso: avisar }),
+            })
+            : await cubrirHuecosFuera({
+              faltantes: (info.vacios as JsonRecord[]).map(h => ({
+                slot: String(h.slot), role: String(h.role || ''), kind: String(h.kind || 'image'),
+                consultas: consultas as string[],
+              })),
+              carpeta: path.join(projectPath, 'externas'),
+              vertical: formatoCanonico === '9:16',
+              temasDeRespaldo: temasRespaldo,
+              yaUsadas: externasUsadas,
+              onProgress: avisar,
+            });
           scene.busquedaExterna = { cubiertos: fuera.cubiertos.length, pendientes: fuera.pendientes };
+          // LA PRUEBA DE CADA IMAGEN: que se vio en ella, con que nota, y por que se descarto lo demas.
+          if (fuera.detalle) scene.verificacionImagenes = fuera.detalle.map((d: JsonRecord) => ({
+            slot: d.slot, role: d.role,
+            elegida: d.resultado.elegida ? { fuente: d.resultado.elegida.fuente, id: d.resultado.elegida.id, encaja: d.resultado.elegida.encaja,
+              ve: d.resultado.elegida.ve, titulo: d.resultado.elegida.titulo, consulta: d.resultado.elegida.consulta,
+              pagina: d.resultado.elegida.pagina, autor: d.resultado.elegida.autor, licencia: d.resultado.elegida.licencia } : null,
+            motivo: d.resultado.motivo || null, intentos: d.resultado.intentos }));
           if (fuera.cubiertos.length) {
             // SEGUNDO ARMADO con lo traido. Se rehace la configuracion entera en vez de
             // parchearla: asi el render usa un unico config coherente y no dos mitades.
@@ -464,8 +525,12 @@ export async function directVisualsFromProject(options: {
           // intencion, no lo que se ve. Estas estan en ingles y las escribio quien dirigio.
           searchQueries: (decisions.find(d => d.id === scene.id)?.searchQueries || []) as string[],
           imagesPlaced: info.colocadas,
+          verificacionImagenes: scene.verificacionImagenes ?? null,
         });
       } catch (e: any) {
+        // SIN VERIFICAR NO SE SIGUE: si la verificacion visual no esta disponible, seguir colocando
+        // imagenes a ciegas es exactamente lo que este paso existe para evitar.
+        if (e?.fatalVerificacion) throw e;
         // UN FALLO DE RENDER NO TUMBA LA PASADA NI SE DISFRAZA: la escena queda pendiente con
         // su motivo y las demas siguen.
         scene.pendingReason = 'RENDER_FAILED';

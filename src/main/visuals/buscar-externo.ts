@@ -156,7 +156,7 @@ async function buscarEnProveedores(consulta: string, vertical: boolean,
 }
 
 /** Descarga con tope y validacion de cabecera. El fichero se nombra por su hash: dedup gratis. */
-async function descargar(c: Candidato, destino: string, fetcher: typeof fetch = fetch) {
+export async function descargar(c: Pick<Candidato, 'proveedor' | 'id' | 'url'> & Partial<Candidato>, destino: string, fetcher: typeof fetch = fetch) {
   const r = await fetcher(c.url);
   if (!r.ok || !r.body) throw new Error('el proveedor no entregó la imagen (' + r.status + ')');
   const parcial = path.join(destino, 'descarga-' + createHash('sha1').update(c.proveedor + c.id).digest('hex') + '.part');

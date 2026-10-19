@@ -53,6 +53,14 @@ export interface VisualProposal {
   readonly optionalDetails: readonly string[];
 }
 
+/** Que buscar para que una imagen muestre EXACTAMENTE lo que dice la escena. */
+export interface ImageSearchPlan {
+  /** De 1 a 4 consultas en inglés, de la más específica (con nombres propios) a la más general pero verdadera. */
+  readonly queries: readonly string[];
+  /** Una frase en español con lo que debe verse literalmente; la usa el verificador. Puede ir vacía. */
+  readonly mustShow: string;
+}
+
 export interface DirectorDecision {
   readonly id: string;
   /** Editorial meaning of the scene, separate from provider search terms. */
@@ -84,6 +92,16 @@ export interface DirectorDecision {
   readonly visualProposal: VisualProposal;
   /** One or two short English alternatives that preserve the scene's meaning. */
   readonly searchQueries: readonly string[];
+  /**
+   * LA BUSQUEDA DE IMAGENES PRECISAS, aparte de `searchQueries`.
+   *
+   * `searchQueries` sirve al stock de VIDEO y al flujo antiguo, conserva su tope de dos y su
+   * segunda consulta es genérica a propósito (red de seguridad: que nunca quede vacío). Para una
+   * imagen que debe MOSTRAR lo que dice la frase eso es justo lo contrario de lo que hace falta:
+   * da relleno. Opcional: un plan guardado antes de este campo sigue cargando y cae a
+   * `searchQueries`.
+   */
+  readonly imageSearch?: ImageSearchPlan;
   /** First search query, retained for saved-plan and adapter compatibility. */
   readonly keyword: string;
   // A suggestion; the media runner checks it against the actual source duration.
