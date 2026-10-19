@@ -1,8 +1,9 @@
 # Tanda 001 · R29–R48
 
 Veinte estructuras narrativas animadas para Cipher (familia R, 1080×1920 a 30 fps, de 1 a 15 s).
-**Estado: validada, todavía NO instalada en Cipher** (falta el instalador de tandas; ver
-`docs/requisitos-plantillas-nuevas.md` §9).
+**Estado: validada e INSTALADA en Cipher** como la versión `2026-10-18.1` (60 plantillas en total:
+las 40 de siempre y estas 20). Se instaló con `scripts/instalar-tanda-plantillas.cjs`; para deshacerlo:
+`node scripts/instalar-tanda-plantillas.cjs --revertir`.
 
 ## De dónde salen
 Los 20 diseños son los bocetos estáticos que preparó Codex (`cipher-r29-r48-bocetos-canvas.zip`).

@@ -351,24 +351,42 @@ contratoDeMotor(impl)  "r-scenes:r29-r48"    ← el nombre de la prueba de contr
 
 ---
 
-## 9. EL INSTALADOR DE TANDAS SIGUE SIN EXISTIR
+## 9. EL INSTALADOR DE TANDAS — IMPLEMENTADO (2026-10-18)
 
-La versión instalada la dejó en su sitio un procedimiento de una fase anterior que **no está como
-herramienta en el repo**; solo está su resultado, `install-report.json`. Cipher lo lee y nada lo
-genera. Instalar una tanda sigue siendo manual:
+`scripts/instalar-tanda-plantillas.cjs` (un solo fichero, Node a secas; se regenera con
+`node scripts/empaquetar-validador.cjs`). Instala una tanda como una **versión nueva** junto a las
+plantillas que ya hay, y la activa:
 
 ```
- 1  copiar templates-<actual>/ a templates-<nueva>/ (o enlazar node_modules)
- 2  añadir packages/, presets/ y las entradas al índice
- 3  calcular engineSHA256
- 4  renderizar al menos un clip por contrato y escribir contractSmokeTests
- 5  escribir install-report.json con ffmpegPath y versión de canvas
- 6  cambiar el puntero activo
+node scripts/instalar-tanda-plantillas.cjs --tanda plantillas/tanda-001       instala y activa
+node scripts/instalar-tanda-plantillas.cjs --tanda <tanda> --sin-activar      deja la versión lista, sin activar
+node scripts/instalar-tanda-plantillas.cjs --revertir                         devuelve el puntero a la versión anterior
 ```
 
-El validador (§10) cubre lo que antes nadie comprobaba antes del paso 2, pero **no instala**:
-no copia versiones, no escribe `install-report.json`, no mueve el puntero. Eso es la siguiente
-pieza, y no empezaría hasta que haya una primera tanda real.
+Qué hace, en este orden, y por qué:
+
+```
+1  VALIDA la tanda (estático + render de 4 casos por plantilla). Con un solo error no toca nada.
+2  ARMA la versión nueva en una carpeta de trabajo (.instalando-...), copiando la activa y
+   añadiendo la tanda. La activa no se toca; los ids y los paquetes ya instalados no se pisan.
+3  PRUEBA CADA CONTRATO desde la carpeta instalada, con el código de producción: un clip por
+   paquete (P01, P17, R01, R29), y escribe esas pruebas en install-report.json.
+4  RENOMBRA la carpeta de trabajo a templates-<AAAA-MM-DD.n> en un solo paso.
+5  CAMBIA el puntero (guardando el anterior) y comprueba con la propia puerta de Cipher que TODAS
+   las plantillas quedan listas; si no, devuelve el puntero al instante.
+```
+
+- **Las carpetas `externas/` no se arrastran.** El pipeline copia ahí cada imagen externa que coloca
+  y nunca las borra: la versión instalada llevaba 741 ficheros de pruebas anteriores (129 MB). La
+  versión nueva empieza con ellas vacías y pesa la mitad. *(El pipeline sigue sin limpiarlas: ver §12.)*
+- **El puntero conserva sus demás campos** (`resourceCount`, `sha256OfIndex`…); solo cambian
+  `templateVersion`, `templatePath` y `activatedAt`.
+- **Volver atrás es un comando** y no borra nada: la versión nueva sigue en disco.
+- Hay que **cerrar y abrir Cipher** para que lea la versión nueva.
+
+Verificado: 13 tests (`tests/instalar-tanda.cjs`) con una biblioteca sintética y la puerta de
+preparación REAL, incluido «si la puerta no queda lista, el puntero vuelve»; un ensayo completo en
+una copia; y la instalación real de la tanda 001 → 60/60 plantillas listas.
 
 ---
 
@@ -417,8 +435,9 @@ cómo validar y lista de entrega. Se acompaña de `ejemplo-tanda/` y del validad
 ## 12. LO QUE QUEDA ABIERTO
 
 ```
-1  Instalador de tandas (§9): copiar versión, install-report con contractSmokeTests, puntero.
-   Esperar a la primera tanda real para no diseñarlo en el vacío.
+1  El pipeline no limpia `packages/*/externas/`: cada vídeo deja ahí sus imágenes externas y la
+   carpeta solo crece. El instalador las deja vacías en cada versión nueva, pero conviene limpiarlas
+   al terminar cada pasada.
 
 2  Selección en dos pasos (§7): imprescindible por encima de ~246 plantillas; recomendable
    desde ~150. Es código, no plantillas.
