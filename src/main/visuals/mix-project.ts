@@ -80,7 +80,7 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     })
     const id = randomUUID()
     const folder = path.join(projectPath, 'build', 'local-mix', id)
-    const media = new Map<string, { file: string; offset: number; capacity: number }>()
+    const media = new Map<string, { file: string; offset: number; capacity: number; label?: string }>()
     const rejected: { sceneId: string; source: string; reason: string }[] = []
     const plan = await planLocalMix(scenes, mix, async (scene, source) => {
       const candidates: any[] = []
@@ -108,14 +108,17 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
         const original = state.clips?.find((c: any) => c.type === 'video' && c.path)
         if (original && Number.isFinite(segundo) && segundo >= 0)
           candidates.push({ id: 'original:' + scene.id, path: original.path,
-            sourceStart: segundo, availableFrames: scene.frames })
+            sourceStart: segundo, availableFrames: scene.frames, label: 'de tu vídeo, desde ' + segundo.toFixed(1) + ' s' })
       }
       // Existing Stock is eligible only at the matching scene time; no global cache guessing.
       if (source === 'stock') {
         for (const clip of state.timelineVideoClips || []) {
           if (clip.category === 'stock' && clip.path && Math.round(clip.startSeconds * 30) === scene.startFrame)
             candidates.push({ id: clip.id, path: clip.path, sourceStart: 0,
-              availableFrames: Math.round(clip.durationSeconds * 30) })
+              availableFrames: Math.round(clip.durationSeconds * 30),
+              // De donde sale y por que: antes se llamaba solo "stock · 14" y no habia forma de saber que se busco.
+              label: [clip.stockQuery ? '"' + clip.stockQuery + '"' : '', clip.stockProvider || '',
+                clip.stockVerification?.encaja != null ? 'encaja ' + clip.stockVerification.encaja + '/10' : ''].filter(Boolean).join(' · ') })
         }
       }
       // Phase 2 must attach a real, validated Jev selection and rendered artifact.
@@ -131,7 +134,7 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
             // renderizado en disco. Cada render es un artefacto distinto y necesita clave propia.
             candidates.push({ id: selection.resourceId + '@' + selection.sceneId,
               path: selection.renderPath, sourceStart: 0,
-              sha256: selection.sha256, availableFrames: selection.frames })
+              sha256: selection.sha256, availableFrames: selection.frames, label: 'plantilla ' + selection.resourceId })
         }
       }
       const accepted = []
@@ -175,7 +178,7 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
           if (!meta.width || !meta.height)
             throw new Error('El recurso no declara medidas de imagen; no se puede encuadrar.')
           const resourceId = String(candidate.id)
-          media.set(source + ':' + resourceId, { file: candidate.path, offset: candidate.sourceStart || 0, capacity: capacityFrames })
+          media.set(source + ':' + resourceId, { file: candidate.path, offset: candidate.sourceStart || 0, capacity: capacityFrames, label: candidate.label })
           accepted.push({ id: resourceId, validated: true, compatible: true, capacityFrames })
         } catch (error: any) { rejected.push({ sceneId: scene.id, source, reason: String(error.message) }) }
       }
@@ -204,7 +207,7 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
             // 'center' recorta llenando el cuadro; 'fit' metia barras negras y ademas no es
             // un encuadre valido cuando la fuente no trae ya la relacion de salida.
             state.aspectRatio || '9:16', undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES)
-          record.clips.push({ id: clipId, localMixPlanId: id, name: placement.source + ' · ' + scene.id,
+          record.clips.push({ id: clipId, localMixPlanId: id, name: placement.source + ' · ' + scene.id + (source.label ? ' · ' + source.label : ''),
             type: 'video', category: placement.source as MixSource, path: output, url: pathToFileURL(output).href,
             startSeconds: timelineFrame / 30, durationSeconds: frames / 30,
             sceneId: scene.id, resourceId: placement.resourceId, sha256: rendered.sha256 })

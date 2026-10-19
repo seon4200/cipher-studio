@@ -65,6 +65,25 @@ function apportion(total: number, weights: number[]): number[] {
  */
 const MIN_PLACEMENT_FRAMES = 60
 
+/**
+ * UNA FRASE ENTERA VA A UNA SOLA FUENTE, SALVO QUE SEA LARGUISIMA.
+ *
+ * Antes se repartia cada frase entre las tres fuentes segun los porcentajes siempre que cada trozo
+ * llegara a dos segundos, y los trozos se colocaban en un orden FIJO: original, stock, visuales.
+ * Medido en un video real de 27 escenas (Sahara/Amazonas): 10 escenas con mas de una fuente dentro
+ * de la MISMA frase, y las 10 en el mismo orden sin excepcion -- original -> visual (8) u original ->
+ * stock -> visual (2) --, decidido por una lista y no por el sentido. El original se cortaba a los
+ * 2,5 s en mitad de su animacion para dar paso a un stock o a una plantilla. Cada frase queda con
+ * dos o tres "personalidades" visuales, y eso es lo que se siente como un montaje mal logrado.
+ *
+ * Un video de referencia que gusta -- una plantilla por frase, siempre del mismo estilo -- hace lo
+ * contrario: una frase, una idea visual. Los porcentajes se cumplen igual REPARTIENDO FRASES entre
+ * fuentes (con 27 escenas el error es de unos pocos puntos); solo una frase tan larga que cada
+ * trozo llegue a SEIS segundos se parte, que es lo unico que permite respetar la mezcla en un
+ * video de una sola escena larga.
+ */
+const MIN_SPLIT_FRAMES = 180
+
 export async function planLocalMix(
   scenes: MixScene[], mix: SourceMix, resolve: ResolveMixResources, fps = 30,
 ): Promise<LocalMixPlan> {
@@ -162,7 +181,7 @@ export async function planLocalMix(
     // Cuando un trozo no llega al minimo, la escena entera va a UNA fuente: la que mas cuota
     // tiene pendiente ENTRE LAS QUE TIENEN MATERIAL para toda la escena. Antes se elegia solo
     // por cuota, asi que podia ganar el stock en una escena donde no habia ni un clip.
-    const hayEsquirla = initial.some(n => n > 0 && n < MIN_PLACEMENT_FRAMES)
+    const hayEsquirla = initial.some(n => n > 0 && n < MIN_SPLIT_FRAMES)
     if (hayEsquirla) {
       const indices = MIX_SOURCES.map((_, i) => i)
       const conTodo = indices.filter(i => disponible[MIX_SOURCES[i]] >= scene.frames)

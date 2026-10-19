@@ -151,3 +151,23 @@ test('la prueba inicial PARA la pasada si el modelo no distingue o no cumple el 
   await assert.rejects(m.comprobarVerificacion(async () => { throw Object.assign(new Error('x'), { code: 'IMAGE_UNSUPPORTED' }); }), e => e.fatalVerificacion && e.causa === 'IMAGE_UNSUPPORTED');
 });
 
+// ── Cambiar de estructura cuando faltan imagenes ───────────────────────────────────────────────
+test('ordenarObtenidas: solo lo que SI se consiguio, en el orden de los huecos, compacto', () => {
+  const huecos = [{ path: 'images.a' }, { path: 'images.b' }, { path: 'images.c' }];
+  // a: del catalogo; b: vacio (no se encontro nada que concordara); c: de internet.
+  const r = m.ordenarObtenidas(huecos, [{ slot: 'images.a' }, { slot: 'images.c' }], ['editorial-1', null, null], [{ slot: 'images.c', file: '/p/externas/x.jpg' }]);
+  assert.deepEqual(r, [{ codigo: 'editorial-1' }, { archivo: '/p/externas/x.jpg' }]);
+});
+
+test('ordenarObtenidas: una imagen que no llego a colocarse no cuenta, y sin nada la lista es vacia', () => {
+  const huecos = [{ path: 'images[0]' }, { path: 'images[1]' }];
+  assert.deepEqual(m.ordenarObtenidas(huecos, [], ['x', 'y'], [{ slot: 'images[1]', file: '/f.jpg' }]), []);     // el enlazador no las coloco
+  assert.deepEqual(m.ordenarObtenidas(huecos, [], [null, null], []), []);
+  assert.deepEqual(m.ordenarObtenidas([], [], [], []), []);
+});
+
+test('ordenarObtenidas: si un hueco tiene las dos cosas gana la de internet (es la que se coloco encima)', () => {
+  const r = m.ordenarObtenidas([{ path: 'images[0]' }], [{ slot: 'images[0]' }], ['cat'], [{ slot: 'images[0]', file: '/e.jpg' }]);
+  assert.deepEqual(r, [{ archivo: '/e.jpg' }]);
+});
+

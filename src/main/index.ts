@@ -21,6 +21,7 @@ import { editVisualsDemoText, getVisualsDemoState, runVisualsDemo } from './visu
 import { directVisualsFromProject } from './visuals/orchestrator'
 import { buildLocalMix, validateLocalMixExport } from './visuals/mix-project'
 import { prepararStockParaMezcla } from './visuals/preparar-stock'
+import { comprobarVerificacion } from './visuals/imagenes-escena'
 import { JevClient } from './visuals/jev'
 import { JevKeyStore } from './visuals/jev-key-store'
 import { cutMedia, probe } from './build/media'
@@ -2843,9 +2844,26 @@ ipcMain.handle('local-mix-build', async (event, params) => {
     // toca --, asi que sin este pase la cuota de stock se quedaba vacia en un proyecto recien
     // dirigido. Si falla, la mezcla sigue adelante con lo que haya: es un complemento.
     try {
-      const prep = await prepararStockParaMezcla(params.projectPath, params.mix, (mensaje: string) => {
-        if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje });
-      });
+      // EL STOCK SOLO SE USA SI SE PUEDE VERIFICAR MIRANDOLO. El verificador sale de la cuenta ChatGPT activa y del
+      // modelo con el que se dirigio el proyecto; sin cuenta, modelo con vision o con la prueba inicial fallida, no
+      // hay stock (la cuota la reparte el planificador entre las otras fuentes) y se dice por que.
+      const avisar = (mensaje: string) => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje }); };
+      let verificar: ((i: any) => Promise<any>) | undefined;
+      try {
+        const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
+        const auth = await siwc.getState();
+        const perfil = auth.activeProfileId;
+        const modelo = typeof estadoProyecto.directorModelId === 'string' ? estadoProyecto.directorModelId : '';
+        if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
+            auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled)) {
+          const candidato = (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
+          await comprobarVerificacion(candidato);
+          verificar = candidato;
+        } else avisar('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
+      } catch (error: any) {
+        avisar('la verificación visual no está disponible (' + String(error?.message || error).slice(0, 160) + '); se omite el stock');
+      }
+      const prep = await prepararStockParaMezcla(params.projectPath, params.mix, avisar, verificar);
       if (prep.omitido) console.log('[local-mix-build] stock omitido: ' + prep.omitido);
     } catch (error: any) {
       console.warn('[local-mix-build] el pase de stock fallo, se mezcla sin el: ' + String(error?.message || error));

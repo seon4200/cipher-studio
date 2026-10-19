@@ -94,8 +94,12 @@ export async function comprobarVerificacion(verificar: (i: VerificacionImagenesI
 
 // ── Dependencias reales ────────────────────────────────────────────────────────────────────────
 
-export async function bajarMiniatura(c: CandidatoImagen, fetcher: typeof fetch = fetch): Promise<string | null> {
-  for (const url of [...new Set([c.miniatura, ...(c.alternativas || []), c.url].filter(Boolean))]) {
+export const bajarMiniatura = (c: CandidatoImagen, fetcher: typeof fetch = fetch): Promise<string | null> =>
+  bajarDataUrl([c.miniatura, ...(c.alternativas || []), c.url], fetcher);
+
+/** La primera direccion que responda con una imagen razonable, como `data:image/...;base64,...`. */
+export async function bajarDataUrl(direcciones: readonly (string | undefined)[], fetcher: typeof fetch = fetch): Promise<string | null> {
+  for (const url of [...new Set(direcciones.filter((x): x is string => !!x))]) {
     try {
       let r = await fetcher(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(25_000) });
       // Wikimedia responde 429/503 cuando se le piden varias seguidas: una espera corta y un segundo intento.
@@ -194,6 +198,24 @@ export async function cubrirHuecosVerificados(o: {
       transparente: g.transparente, proveedor: g.fuente, idRemoto: g.id, consulta: g.consulta, pagina: g.pagina, autor: g.autor, licencia: g.licencia });
   }
   return { cubiertos, pendientes, detalle };
+}
+
+/**
+ * LAS IMAGENES QUE SI SE CONSIGUIERON, en el orden de los huecos de la plantilla, listas para
+ * repartirlas en otra. Un hueco cuenta si recibio una imagen del catalogo (por codigo) o una de internet
+ * (por fichero); los vacios no cuentan, y la lista queda compacta.
+ */
+export function ordenarObtenidas(huecos: readonly { path?: unknown }[], colocadas: readonly { slot: unknown }[],
+  imagenesCatalogo: readonly (string | null)[], externas: readonly { slot: unknown; file: unknown }[]): { codigo?: string; archivo?: string }[] {
+  const puestos = new Set(colocadas.map(c => String(c.slot)));
+  const salida: { codigo?: string; archivo?: string }[] = [];
+  huecos.forEach((h, i) => {
+    const slot = String(h.path || '');
+    const ext = externas.find(e => String(e.slot) === slot);
+    if (ext && puestos.has(slot)) salida.push({ archivo: String(ext.file) });
+    else if (imagenesCatalogo[i] && puestos.has(slot)) salida.push({ codigo: String(imagenesCatalogo[i]) });
+  });
+  return salida;
 }
 
 /**

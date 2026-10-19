@@ -4,6 +4,8 @@ import { createHash } from 'node:crypto';
 import { cutMedia } from '../build/media';
 import { assessStockCandidate } from '../build/stock-selection';
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan';
+import { bajarDataUrl, verificadorSeguro } from './imagenes-escena';
+import { UMBRAL_ENCAJE, type NecesidadVisual, type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
 
 /**
  * STOCK DE VIDEO PARA LA MEZCLA, SIN QUE NADIE TENGA QUE APROBAR CLIP A CLIP.
@@ -40,16 +42,20 @@ export interface EscenaStock {
   durationSeconds: number;
   /** Las consultas que el director ya escribio para la escena. */
   consultas: string[];
+  /** Que se oye y que debe verse: lo que el verificador compara con cada plano. Sin esto no se verifica. */
+  contexto?: Omit<NecesidadVisual, 'consulta' | 'escenaId'>;
 }
 
 export interface ClipStock {
   id: string; sceneId: string; path: string; startSeconds: number; durationSeconds: number;
   proveedor: string; consulta: string; puntuacion: number; sha256: string;
   autor?: string; pagina?: string;
+  /** Lo que el verificador VIO en la miniatura del plano y la nota que le dio (0-10). */
+  verificacion?: { encaja: number; ve: string };
 }
 
 type Candidato = { proveedor: string; id: string; url: string; title: string; tags: string[];
-  width: number; height: number; duracion: number; pagina?: string; autor?: string };
+  width: number; height: number; duracion: number; pagina?: string; autor?: string; miniatura?: string };
 
 /**
  * LAS CONSULTAS LARGAS NO ENCUENTRAN NADA, Y ESTA MEDIDO.
@@ -76,13 +82,13 @@ function escalones(consultas: string[]): string[] {
   return [...new Set([...directas, ...recortes])];
 }
 
-async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch): Promise<Candidato[]> {
+async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
   if (!process.env.PIXABAY_API_KEY) return [];
   try {
     const r = await fetcher('https://pixabay.com/api/videos/?key=' +
       encodeURIComponent(process.env.PIXABAY_API_KEY) + '&q=' + encodeURIComponent(consulta) +
       '&per_page=8&safesearch=true&lang=en&video_type=all&order=popular', { signal: AbortSignal.timeout(20000) });
-    if (!r.ok) return [];
+    if (!r.ok) { aviso?.('pixabay respondió ' + r.status + ': no se pudo buscar'); return []; }
     const d: any = await r.json();
     return (d.hits || []).map((h: any) => {
       // Pixabay entrega varios tamaños; se prefiere el que case con la orientacion del video.
@@ -94,18 +100,25 @@ async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeo
       return { proveedor: 'pixabay', id: String(h.id), url: String(elegido.url),
         title: '', tags: String(h.tags || '').split(',').map((s: string) => s.trim()).filter(Boolean),
         width: Number(elegido.width) || 0, height: Number(elegido.height) || 0,
-        duracion: Number(h.duration) || 0, pagina: h.pageURL, autor: h.user };
+        duracion: Number(h.duration) || 0, pagina: h.pageURL, autor: h.user,
+        miniatura: elegido.thumbnail ? String(elegido.thumbnail) : undefined };
     }).filter(Boolean) as Candidato[];
   } catch { return []; }
 }
 
-async function buscarCoverr(consulta: string, fetcher: typeof fetch): Promise<Candidato[]> {
+async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
   if (!process.env.COVERR_API_KEY) return [];
   try {
     const r = await fetcher('https://api.coverr.co/videos?query=' + encodeURIComponent(consulta) +
       '&page_size=8&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
       signal: AbortSignal.timeout(20000) });
-    if (!r.ok) return [];
+    // UN PROVEEDOR CON LA CUOTA AGOTADA NO ES "SIN RESULTADOS". Coverr respondia 403 "Exceeded query limit" y el pase
+    // lo trataba como una busqueda vacia: el stock salia solo de Pixabay y nadie lo sabia.
+    if (!r.ok) {
+      const cuerpo: any = await r.json().catch(() => ({}));
+      aviso?.('coverr respondió ' + r.status + (cuerpo?.message ? ': ' + String(cuerpo.message).slice(0, 80) : '') + '; no se usa en esta pasada');
+      return [];
+    }
     const d: any = await r.json();
     return ((d.hits || d.videos || []) as any[]).map(h => {
       const url = h.urls?.mp4_download || h.urls?.mp4 || h.urls?.mp4_preview;
@@ -113,9 +126,38 @@ async function buscarCoverr(consulta: string, fetcher: typeof fetch): Promise<Ca
       return { proveedor: 'coverr', id: String(h.id), url: String(url),
         title: String(h.title || ''), tags: Array.isArray(h.tags) ? h.tags.map(String) : [],
         width: Number(h.width) || 0, height: Number(h.height) || 0,
-        duracion: Number(h.duration) || 0, pagina: h.urls?.share, autor: h.contributor_id };
+        duracion: Number(h.duration) || 0, pagina: h.urls?.share, autor: h.contributor_id,
+        miniatura: String(h.poster || h.thumbnail || h.urls?.poster || '') || undefined };
     }).filter(Boolean) as Candidato[];
   } catch { return []; }
+}
+
+const palabras = (v: string) => new Set(String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
+
+/**
+ * MIRA la miniatura de cada plano candidato junto a la frase y devuelve, de mejor a peor, los que
+ * llegan al umbral. Un plano de stock se aprobaba por sus etiquetas ("el stock es ambiente"), y asi
+ * salieron un globo terraqueo que mostraba Asia en una frase sobre Chad y el humo de un incendio
+ * para "cae menos polvo del que se calculaba". Aqui se decide mirando.
+ */
+export async function seleccionarVerificados(o: { escena: EscenaStock; consulta: string; candidatos: Candidato[]; usados: Set<string>;
+  verificar: (i: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>; fetcher: typeof fetch;
+}): Promise<Array<{ c: Candidato; a: { score: number }; ve: { encaja: number; ve: string } }>> {
+  const pedido = [...palabras(o.consulta)];
+  const afinidad = (c: Candidato) => { const t = palabras(c.title + ' ' + c.tags.join(' ')); return pedido.length ? pedido.filter(p => t.has(p)).length / pedido.length : 0; };
+  const utiles = o.candidatos
+    .filter(c => !o.usados.has(c.proveedor + ':' + c.id) && c.miniatura && (!c.duracion || c.duracion >= o.escena.durationSeconds))
+    .sort((a, b) => afinidad(b) - afinidad(a)).slice(0, 8);
+  if (!utiles.length) return [];
+  const bajadas = (await Promise.all(utiles.map(async c => ({ c, dataUrl: await bajarDataUrl([c.miniatura], o.fetcher) }))))
+    .filter((x): x is { c: Candidato; dataUrl: string } => !!x.dataUrl);
+  if (!bajadas.length) return [];
+  const r = await verificadorSeguro(o.verificar)({
+    necesidad: { ...o.escena.contexto!, escenaId: o.escena.id, consulta: o.consulta },
+    candidatas: bajadas.map((x, k) => ({ id: 'c' + (k + 1), titulo: x.c.title || x.c.tags.slice(0, 6).join(', '), descripcion: '', fuente: x.c.proveedor, dataUrl: x.dataUrl })),
+  });
+  return r.veredictos.filter(v => v.encaja >= UMBRAL_ENCAJE).sort((a, b) => b.encaja - a.encaja)
+    .map(v => ({ c: bajadas[Number(v.id.slice(1)) - 1].c, a: { score: v.encaja / 10 }, ve: { encaja: v.encaja, ve: v.ve } }));
 }
 
 /**
@@ -130,6 +172,12 @@ export async function traerStockParaEscenas(opciones: {
   aspectRatio: string;
   fetcher?: typeof fetch;
   onProgress?: (mensaje: string) => void;
+  /**
+   * VERIFICACION VISUAL DE CADA PLANO. Con ella, un plano se acepta solo si su miniatura, MIRADA junto a la
+   * frase, llega a UMBRAL_ENCAJE; y se deja de aprobar por etiquetas. Sin ella (o sin `contexto` en la escena)
+   * se usa la aprobacion por metadatos de siempre.
+   */
+  verificar?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>;
 }): Promise<{ clips: ClipStock[]; pendientes: { sceneId: string; motivo: string }[] }> {
   const fetcher = opciones.fetcher || fetch;
   const vertical = opciones.aspectRatio === '9:16' || opciones.aspectRatio === 'vertical';
@@ -138,6 +186,9 @@ export async function traerStockParaEscenas(opciones: {
   const pendientes: { sceneId: string; motivo: string }[] = [];
   // Un mismo plano no puede salir dos veces en el mismo video: se nota y parece un error.
   const usados = new Set<string>();
+  // Cada aviso de un proveedor se dice UNA vez, no en cada una de las 100 busquedas.
+  const avisados = new Set<string>();
+  const aviso = (m: string) => { if (!avisados.has(m)) { avisados.add(m); opciones.onProgress?.('stock: ' + m); } };
 
   for (const escena of opciones.escenas) {
     const peldanos = escalones(escena.consultas);
@@ -150,10 +201,10 @@ export async function traerStockParaEscenas(opciones: {
     for (const consulta of peldanos) {
       if (puesto) break;
       opciones.onProgress?.('stock: buscando "' + consulta + '"');
-      const candidatos = [...await buscarPixabay(consulta, vertical, fetcher),
-        ...await buscarCoverr(consulta, fetcher)];
+      const candidatos = [...await buscarPixabay(consulta, vertical, fetcher, aviso),
+        ...await buscarCoverr(consulta, fetcher, aviso)];
       // LA PUERTA, antes de descargar: no se gasta ancho de banda en lo que no vale.
-      const verdes = candidatos
+      const verdesPorMetadatos = candidatos
         .filter(c => !usados.has(c.proveedor + ':' + c.id))
         .map(c => ({ c, a: assessStockCandidate(consulta, { title: c.title, tags: c.tags }) }))
         // EL CONTENIDO GENERADO POR IA PASA SI POR LO DEMAS ENCAJA.
@@ -168,10 +219,15 @@ export async function traerStockParaEscenas(opciones: {
         // El plano tiene que dar para la escena entera; si no, al recortar se queda corto.
         .filter(x => !x.c.duracion || x.c.duracion >= escena.durationSeconds)
         .sort((a, b) => b.a.score - a.a.score);
+      // CON VERIFICACION se decide mirando cada plano; los metadatos solo ayudan a ordenar.
+      let verdes: Array<{ c: Candidato; a: { score: number }; ve?: { encaja: number; ve: string } }> = verdesPorMetadatos;
+      if (opciones.verificar && escena.contexto)
+        verdes = await seleccionarVerificados({ escena, consulta, candidatos, usados, verificar: opciones.verificar, fetcher });
       if (candidatos.length && !verdes.length)
-        opciones.onProgress?.('stock:   ' + candidatos.length + ' resultados, ninguno respaldado por sus metadatos');
+        opciones.onProgress?.('stock:   ' + candidatos.length + ' resultados, ' + (opciones.verificar && escena.contexto
+          ? 'ninguno muestra lo que dice la frase' : 'ninguno respaldado por sus metadatos'));
 
-      for (const { c, a } of verdes) {
+      for (const { c, a, ve } of verdes) {
         try {
           const r = await fetcher(c.url, { signal: AbortSignal.timeout(90000) });
           if (!r.ok) continue;
@@ -200,9 +256,9 @@ export async function traerStockParaEscenas(opciones: {
             path: destino, startSeconds: escena.startSeconds, durationSeconds: escena.durationSeconds,
             proveedor: c.proveedor, consulta, puntuacion: a.score,
             sha256: createHash('sha256').update(await fs.readFile(destino)).digest('hex'),
-            autor: c.autor, pagina: c.pagina });
+            autor: c.autor, pagina: c.pagina, ...(ve ? { verificacion: ve } : {}) });
           opciones.onProgress?.('stock: ' + escena.id + ' cubierta por ' + c.proveedor +
-            ' (puntuacion ' + a.score.toFixed(2) + ')');
+            ' (puntuacion ' + a.score.toFixed(2) + (ve ? '; se ve: ' + ve.ve : '') + ')');
           puesto = true;
           break;
         } catch (error) {

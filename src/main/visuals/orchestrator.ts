@@ -11,7 +11,7 @@ import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.t
 import { sceneIdFrom } from '../../shared/local-mix';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
 import { cubrirHuecosFuera } from './buscar-externo';
-import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
+import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, ordenarObtenidas, verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
 import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../../shared/image-verification';
 import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
@@ -426,6 +426,7 @@ export async function directVisualsFromProject(options: {
           path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
           undefined, Number(scene.duration), rotulosPantalla, { caption: pieDeFoto });
 
+        let cubiertosExternos: JsonRecord[] = [];
         // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
         //
         // Se activa unicamente si quedan huecos declarados sin imagen local. El catalogo tiene
@@ -454,6 +455,7 @@ export async function directVisualsFromProject(options: {
               onProgress: avisar,
             });
           scene.busquedaExterna = { cubiertos: fuera.cubiertos.length, pendientes: fuera.pendientes };
+          cubiertosExternos = fuera.cubiertos;
           // LA PRUEBA DE CADA IMAGEN: que se vio en ella, con que nota, y por que se descarto lo demas.
           if (fuera.detalle) scene.verificacionImagenes = fuera.detalle.map((d: JsonRecord) => ({
             slot: d.slot, role: d.role,
@@ -489,6 +491,41 @@ export async function directVisualsFromProject(options: {
           }
         }
 
+        // ── SI FALTAN IMAGENES QUE CONCUERDEN, SE CAMBIA DE ESTRUCTURA: NO SE RELLENA ────────
+        //
+        // Jev eligio la plantilla ANTES de saber que imagenes habria. Si tras buscar y verificar quedan
+        // huecos sin una imagen que muestre lo que dice la frase, un marco vacio -- o una imagen
+        // equivocada para llenarlo -- es justo lo que no se quiere. Se vuelve a elegir estructura entre
+        // las que se llenan con las imagenes que SI hay: las mismas imagenes, otra plantilla.
+        let plantillaFinal = elegido;
+        if (verificarImagenes && (info.vacios || []).length) {
+          const obtenidas = ordenarObtenidas(huecosPlantilla, info.colocadas || [], imagenes, info.externas || []);
+          const aptas = todasLasPlantillas.filter((c: JsonRecord) => c.id !== elegido.id && (c.requiredSlots ?? 0) <= obtenidas.length);
+          // Las que usan TODAS las imagenes que hay: con dos buenas imagenes no se tira una para poner un diagrama.
+          const mas = aptas.reduce((m: number, c: JsonRecord) => Math.max(m, c.requiredSlots ?? 0), -1);
+          const mejores = aptas.filter((c: JsonRecord) => (c.requiredSlots ?? 0) === mas);
+          if (mejores.length) {
+            options.onProgress?.({ stage: 'jev', message: scene.id + ': faltan imágenes que concuerden; Jev elige otra estructura para ' + obtenidas.length + ' imagen(es).' });
+            const nuevaSel = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent, requirements: scene.requirements },
+              mejores, 'jev-latest', { exigirEleccion: true });
+            const nueva = nuevaSel?.candidate;
+            if (nueva) {
+              const tpl = (library.templates as JsonRecord[]).find(t => t.id === nueva.id);
+              const huecosNuevos: JsonRecord[] = Array.isArray(tpl?.imageSlots) ? tpl!.imageSlots as JsonRecord[] : [];
+              const codigos = huecosNuevos.map((_, i) => obtenidas[i]?.codigo ?? null);
+              const externasNuevas = huecosNuevos.flatMap((h, i) => obtenidas[i]?.archivo ? [{ slot: String(h.path), file: String(obtenidas[i].archivo) }] : []);
+              const primera = cubiertosExternos.find(c => externasNuevas.some(e => path.basename(e.file) === path.basename(String(c.file))));
+              info = await createTestConfig(library, nueva.id, path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, codigos,
+                externasNuevas.length ? externasNuevas : undefined, Number(scene.duration), rotulosPantalla,
+                { caption: pieDeFoto, credito: primera ? [primera.autor ? 'Foto: ' + primera.autor : '', primera.proveedor].filter(Boolean).join(' · ') : '',
+                  creditoUrl: primera?.pagina || '' });
+              scene.replanificada = { de: elegido.id, a: nueva.id, imagenes: obtenidas.length, huecosAntes: huecosPlantilla.length,
+                motivo: 'faltaban imágenes que concordaran con la frase' };
+              plantillaFinal = nueva;
+            }
+          }
+        }
+
         const clipPath = path.join(clipsDir, scene.id + '.mp4');
         const r = await renderOne(library, info, clipPath, path.join(prevDir, scene.id + '.jpg'));
         renderMs += r.renderMs;
@@ -512,7 +549,7 @@ export async function directVisualsFromProject(options: {
           selectionOrigin: 'jev-real',
           jevRequestId: scene.selection.providerRequestId || scene.selection.localRequestId,
           chatgptResponseId: metadata.providerResponseId || record.modelRequest?.responseId || null,
-          resourceId: elegido.id,
+          resourceId: plantillaFinal.id,
           renderPath: clipPath,
           sha256: huella,
           frames: scene.frames,
@@ -526,6 +563,11 @@ export async function directVisualsFromProject(options: {
           searchQueries: (decisions.find(d => d.id === scene.id)?.searchQueries || []) as string[],
           imagesPlaced: info.colocadas,
           verificacionImagenes: scene.verificacionImagenes ?? null,
+          replanificada: scene.replanificada ?? null,
+          // Lo que el pase de stock necesita para VERIFICAR cada plano contra la frase: que debe verse, y las consultas precisas.
+          relacion: escenaImagenes(scene.id).relacion,
+          elementos: escenaImagenes(scene.id).elementos,
+          imageSearch: escenaImagenes(scene.id).imageSearch ?? null,
         });
       } catch (e: any) {
         // SIN VERIFICAR NO SE SIGUE: si la verificacion visual no esta disponible, seguir colocando
