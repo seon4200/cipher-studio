@@ -229,6 +229,19 @@ los referencia): `topic`, `origin`, `futureVariants`, `fields`, `use`, `short`, 
 crédito y rótulos del preset salían en pantalla en 29 de 49 escenas de un vídeo real antes de
 escribirse. No da error; el espectador lee un texto de otro tema.
 
+
+**5.3 Lo que encontró el validador en las 40 instaladas** (2026-10-18):
+
+```
+P35  dibujaba `formula` ("BROWN") y `body` ("Universidad mencionada en el audio") y Cipher no los
+     escribía. Confirmado renderizando: un clip sobre placas tectónicas mostraba "BROWN" dos veces.
+     CORREGIDO: `limpiarTextoDelEjemplo` (demo.ts) deja `formula` vacía (el motor usa labels[1])
+     y pone en `body` el pie del director. Verificado con un render.
+P08  dibuja `sourceLabels` ("UNA IDEA", "UN DOCUMENTO", "UNA OPINIÓN"). Es el vocabulario del
+     diseño (comparar idea, documento y opinión), así que se deja, pero NO está declarado en
+     `fixedElements`; el validador lo marca como error hasta que se declare.
+```
+
 ---
 
 ## 6. LOS HUECOS DE IMAGEN
@@ -314,132 +327,103 @@ misma `description` son una sola a ojos de Jev.
 
 ---
 
-## 8. LO QUE HOY ESTÁ ATADO AL NOMBRE DE LA CARPETA
+## 8. ATADO AL NOMBRE DE LA CARPETA — RESUELTO (2026-10-18)
 
-Esto limita dónde se pueden poner las plantillas nuevas:
+Antes, `readiness.ts` y `demo.ts` reconocían el motor por el nombre de la carpeta
+(`engine.includes('r01-r28')`): un paquete con otro nombre se leía como "unknown", no podía pasar
+su prueba de contrato y, al ser la puerta todo-o-nada, **se ofrecían cero plantillas**.
 
-```
-readiness.ts:93     contractFor(): 'p01-p10' | 'p17-p35' | 'r01-r28'  →  cualquier otra cosa = "unknown"
-demo.ts:369,478,566 engine.includes('r01-r28')  →  decide si es R o P
-```
-
-Si un paquete nuevo está en una carpeta que **no** se llame así:
+Ahora decide `implementation.configContract` ("r-scenes" / "p-scenes") más el nombre del paquete
+(`src/main/visuals/contrato-motor.ts`):
 
 ```
-contractFor devuelve "unknown:<ruta>"  →  no hay prueba de contrato posible
-→  renderReadyCount ≠ metadataCount  →  se ofrecen CERO plantillas (las 40 de hoy incluidas)
+familiaDeMotor(impl)   'R' | 'P' | null      ← qué campo lee la duración y cómo se escriben los huecos
+contratoDeMotor(impl)  "r-scenes:r29-r48"    ← el nombre de la prueba de contrato en install-report.json
 ```
 
-Dos caminos:
-
-```
-A  meter las plantillas nuevas en un paquete existente (r01-r28 …)
-   · funciona sin tocar código
-   · pero cambiar scene.js cambia su sha256 → hay que regenerar engineSHA256 de las 28 R
-   · y se engorda un solo fichero de motor
-
-B  paquete nuevo + cambio de código mínimo (recomendado)
-   · contractFor y demo.ts deciden por implementation.configContract ("r-scenes" / "p-scenes")
-     en vez de por el nombre de la carpeta. El índice ya trae ese campo
-   · cada paquete nuevo trae su propia prueba de contrato en install-report.json
-```
-
-`[SIN VERIFICAR]` si un motor nuevo que no sea de estas dos familias (otro contrato de
-configuración) funciona: nadie lo ha probado, y `createTestConfig` solo conoce P y R.
+- Los tres nombres históricos no cambian (`p-scenes:p01-p10`, `p-scenes:p17-p35`,
+  `r-scenes:r01-r28`): comprobado con la preparación real, 40/40 sigue listo.
+- Un paquete nuevo (`r29-r48`) entra sin tocar código; **su prueba de contrato debe constar en
+  `install-report.json`** (ver §9).
+- Si el índice no trae `configContract`, se sigue reconociendo por las carpetas históricas.
+- `[SIN VERIFICAR]` un motor que no sea de familia P ni R: `createTestConfig` solo conoce esas
+  dos. Cualquier otro contrato necesita código.
 
 ---
 
-## 9. NO EXISTE UN INSTALADOR DE TANDAS
+## 9. EL INSTALADOR DE TANDAS SIGUE SIN EXISTIR
 
-La versión instalada (`2026-10-15`, `cipher-indice-40-plantillas-v1.zip`) la dejó en su sitio un
-procedimiento de una fase anterior. **No lo encuentro como herramienta en el repo**: solo está
-su resultado, `install-report.json` (143 ficheros, 18 enlaces duros, tres pruebas de contrato).
-Cipher **lee** ese informe pero nada en el repo lo **genera**.
-
-Hoy, instalar una tanda sería a mano:
+La versión instalada la dejó en su sitio un procedimiento de una fase anterior que **no está como
+herramienta en el repo**; solo está su resultado, `install-report.json`. Cipher lo lee y nada lo
+genera. Instalar una tanda sigue siendo manual:
 
 ```
  1  copiar templates-<actual>/ a templates-<nueva>/ (o enlazar node_modules)
  2  añadir packages/, presets/ y las entradas al índice
- 3  calcular engineSHA256 de cada motor
+ 3  calcular engineSHA256
  4  renderizar al menos un clip por contrato y escribir contractSmokeTests
  5  escribir install-report.json con ffmpegPath y versión de canvas
  6  cambiar el puntero activo
 ```
 
-Es repetitivo y fácil de equivocar, y el paso 4 es justo el que la puerta no verifica por
-plantilla. Por eso conviene construir una herramienta (§10).
+El validador (§10) cubre lo que antes nadie comprobaba antes del paso 2, pero **no instala**:
+no copia versiones, no escribe `install-report.json`, no mueve el puntero. Eso es la siguiente
+pieza, y no empezaría hasta que haya una primera tanda real.
 
 ---
 
-## 10. LISTA DE COMPROBACIÓN POR PLANTILLA
+## 10. EL VALIDADOR DE TANDAS — IMPLEMENTADO
 
-Lo que un validador debería comprobar solo, y que hoy nadie comprueba:
+`scripts/validar-tanda-plantillas.cjs`: un solo fichero que se ejecuta con Node a secas. Se
+regenera con `node scripts/empaquetar-validador.cjs` desde `src/main/visuals/validar-tanda.ts`, y
+`tests/validar-tanda.cjs` falla si el empaquetado se queda atrasado respecto al código.
+
+Lleva dentro el código **real** de Cipher (`createTestConfig`, `renderOne`, `fijarEnHueco`): no
+es una copia que pueda divergir. Hace dos cosas:
 
 ```
-ESTRUCTURA
- [ ] id único; enabled y selectionEligible true; format 1080×1920 · 30 fps · 9:16
- [ ] engine/renderer/preset existen; sha256 del motor coincide
- [ ] package.json con @napi-rs/canvas 0.1.100; todos los "assets/…" del preset existen
- [ ] el preset NO trae audio
+ESTÁTICO (segundos)
+ · id único (y frente al catálogo instalado), formato 1080×1920 · 30 fps · 9:16
+ · engine/renderer/preset existen; sha256 del motor; @napi-rs/canvas 0.1.100 exacto
+ · config-marca-blanca.json en paquetes R; todos los assets/ del preset existen
+ · texts: marcador "ETIQUETA n" o símbolo, nunca una palabra real
+ · texto que el motor dibuja y Cipher no escribe (lee la clave en el código del motor)
+ · cada hueco se puede rellenar (con la función real fijarEnHueco), kind y fitModes válidos
+ · imágenes del preset sin hueco declarado
+ · description repetida, larga, y tags escasos (avisos)
 
-CONTRATO DE ESCRITURA (§5)
- [ ] no hay texto visible en claves fuera de title/labels/texts/caption/credit/creditUrl
- [ ] texts: valores = "ETIQUETA n" o un símbolo; ninguna palabra real
- [ ] si editableFields incluye "values": avisar de que no se ofrecerá
- [ ] labels/texts: nº de rótulos coherente con lo declarado; maxCharsPerItem presente
-
-HUECOS (§6)
- [ ] cada imageSlot.path es una de las 4 formas y APUNTA a algo que existe en el preset
- [ ] kind photo/image preferido; cutout solo si es deliberado
- [ ] fitModes declarado
-
-RENDER (lo que la puerta no hace)
- [ ] renderiza a 1,33 s · 3 s · 6 s, y la duración sale exacta
- [ ] renderiza con todos los huecos VACÍOS: sin imagen del ejemplo, sin marcos rotos
- [ ] renderiza con rótulos de 14 y de 24 caracteres: nada se sale de la caja
- [ ] renderiza con rótulos y título vacíos: no queda ninguna palabra del preset
- [ ] el clip tiene vídeo, 30 fps, sin audio
-
-CATÁLOGO (§7)
- [ ] description ≤ ~140 caracteres, dice qué hace; tags ≥ 4 y no solo genéricos
-     (las 40 de hoy tienen 1–3: no cumplirían esta regla, y no hace falta tocarlas)
- [ ] ninguna otra plantilla tiene la misma description
+RENDER (con el código de producción), 4 casos por plantilla:
+ vacío 3 s · lleno 3 s · lleno 1,33 s · lleno 6 s
+ · cuadros exactos (±1 = aviso), 1080×1920 a 30 fps, sin audio
+ · hoja de contacto hojas/<ID>.jpg con los cuatro fotogramas
 ```
 
-El banco que ya usé para probar plantillas sueltas
-(`banco-plantillas.cjs`, fuera del repo, renderiza con Node a secas sin abrir Electron) es la
-base: habría que pasarlo a `scripts/` y hacerlo recorrer una tanda entera.
+**Lo que NO puede detectar** y exige mirar la hoja: una imagen del ejemplo que sigue ahí, un
+rótulo que se sale de su caja, un marco roto en el hueco vacío.
+
+Verificado de tres formas: 12 tests con tandas sintéticas rotas a propósito (uno por código de
+error); una tanda de ejemplo (R04 copiada como R99 en un paquete `r99-r99`) que pasa estática y
+render; y una pasada sobre las 40 instaladas, que encontró el fallo de P35 (§5.3).
 
 ---
 
-## 11. QUÉ PEDIR A QUIEN LAS PRODUZCA (BRIEF CORTO)
+## 11. QUÉ PEDIR A QUIEN LAS PRODUZCA
 
-```
-· Familia R, salvo que la animación solo se pueda hacer en P (R renderiza 2,5× más rápido)
-· Huecos kind photo o image, con fitModes cover o contain; cutout solo si lo aportas tú
-· Texto variable solo en title / labels / texts / caption; en texts, valor "ETIQUETA n"
-· Signos fijos (≠ ? →) sin letras ni cifras
-· Cada hueco debe verse bien vacío
-· Cada plantilla con description concreta (qué hace, para qué frase) y ≥ 4 tags distintivos
-· Duración de 1 a 15 s sin que se rompa; sin audio
-· Entregar en tandas de ~20, con su carpeta de paquete completa y su sha256
-```
+Está en `docs/brief-codex-plantillas.md`, autocontenido: contrato, formato de la tanda, ejemplo,
+cómo validar y lista de entrega. Se acompaña de `ejemplo-tanda/` y del validador.
 
 ---
 
-## 12. DECISIONES QUE NECESITO
+## 12. LO QUE QUEDA ABIERTO
 
 ```
-1  ¿Cómo se van a producir? (Codex, a mano, a partir de una referencia o desde cero).
-   Cambia qué hay que blindar: si las genera otra IA, el validador de §10 es obligatorio.
+1  Instalador de tandas (§9): copiar versión, install-report con contractSmokeTests, puntero.
+   Esperar a la primera tanda real para no diseñarlo en el vacío.
 
-2  ¿Construyo ya el instalador/validador de tandas (§9-§10)?
-   Es lo que convierte "meter 20 plantillas" en un comando y detecta lo que la puerta no ve.
+2  Selección en dos pasos (§7): imprescindible por encima de ~246 plantillas; recomendable
+   desde ~150. Es código, no plantillas.
 
-3  ¿Cambio ya el atado al nombre de carpeta (§8, camino B)? Es un cambio pequeño
-   (3 sitios) y abre la puerta a paquetes nuevos sin tocar el motor de las 28 R.
+3  Declarar los textos fijos de las 40 instaladas (P08) y enriquecer sus tags (hoy 1–3).
 
-4  La selección en dos pasos (§7) la dejo para cuando haya ~150 plantillas, salvo que quieras
-   adelantarla. Antes de ~200 no es necesaria.
+4  Un motor que no sea P ni R (§8): nadie lo ha probado.
 ```

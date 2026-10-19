@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID, createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { deflateSync } from 'node:zlib';
+import { familiaDeMotor } from './contrato-motor.ts';
 import type { VisualsDemoResult, VisualsDemoScene, VisualsProgress } from '../../shared/visuals';
 
 type JsonRecord = Record<string, any>;
@@ -202,6 +203,24 @@ export function elegirRotulosPara(candidatos: string[], cantidad: number, tope: 
  * todas las entradas se trataban igual. Ademas el simbolo consumia el primer rotulo, que se
  * perdia para un hueco de verdad. Un simbolo es un valor sin una sola letra ni cifra.
  */
+/**
+ * LOS DOS TEXTOS DE EJEMPLO DE P35 QUE NADIE ESCRIBIA.
+ *
+ * P35 ("Documento con lupa") dibuja ademas de `labels` dos campos propios: `body`, la linea de
+ * apoyo bajo el primer rotulo, y `formula`, el termino que la lupa amplia
+ * (`text(q.formula||q.labels[1], ...)` en su motor). Los detecto el validador de tandas y se
+ * confirmo renderizando: un clip sobre placas tectonicas con rotulos del director mostraba
+ * "BROWN" dos veces -- en el documento y dentro de la lupa -- y "Universidad mencionada en el
+ * audio". Es el texto del ejemplo de otro tema, el mismo fallo mudo que los pies de foto.
+ *
+ * `formula` vacia hace que el motor use `labels[1]`, que el pipeline ya escribe. `body` es la
+ * linea de apoyo, asi que toma el pie de foto del director o queda en blanco.
+ */
+export function limpiarTextoDelEjemplo(escena: JsonRecord, pie: string): void {
+  if (typeof escena.formula === 'string') escena.formula = '';
+  if (typeof escena.body === 'string') escena.body = pie;
+}
+
 export function rellenarTextosFijos(texts: JsonRecord, candidatos: string[], tope = 24): void {
   const esSimbolo = (v: unknown) => { const s = String(v ?? '').trim(); return !!s && !/[\p{L}\p{N}]/u.test(s); };
   const claves = Object.keys(texts).filter(k => !esSimbolo(texts[k]));
@@ -366,7 +385,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   const presetPath = path.resolve(library.templateRoot, implementation.preset);
   const preset = await readJson(presetPath);
   let config: JsonRecord;
-  if (String(implementation.engine).includes('r01-r28')) {
+  if (familiaDeMotor(implementation) === 'R') {
     const base = await readJson(path.join(packageRoot, 'config-marca-blanca.json'));
     const scene = structuredClone(preset.scenes?.[0]);
     if (!scene) throw new Error(`El preset ${templateId} no contiene escena.`);
@@ -458,6 +477,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   if (typeof scene.caption === 'string') scene.caption = String(extras?.caption || '').trim();
   if (typeof scene.credit === 'string') scene.credit = String(extras?.credito || '').trim();
   if (typeof scene.creditUrl === 'string') scene.creditUrl = String(extras?.creditoUrl || '').trim();
+  limpiarTextoDelEjemplo(scene, String(extras?.caption || '').trim());
 
   // ── LOS HUECOS DECLARADOS ──────────────────────────────────────────────────────────────
   //
@@ -475,7 +495,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   const vacios: JsonRecord[] = [];
   const campos: JsonRecord[] = Array.isArray((template as JsonRecord).editableFields)
     ? (template as JsonRecord).editableFields as JsonRecord[] : [];
-  const esR = String(implementation.engine).includes('r01-r28');
+  const esR = familiaDeMotor(implementation) === 'R';
   for (let i = 0; i < huecos.length && i < (imagenesElegidas?.length ?? 0); i++) {
     const ruta = typeof huecos[i].path === 'string' ? String(huecos[i].path) : '';
     const code = imagenesElegidas![i];
@@ -563,7 +583,7 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
     const inScene = (scene.images || []).includes?.(code) || Object.values(scene.images || {}).some(value => value === code);
     const inSupport = (scene.supports || []).includes?.(code);
     const inPackageMap = config.assets?.[code] && String(config.assets[code]).includes('resources-');
-    if (inScene || inSupport || inPackageMap || String(implementation.engine).includes('r01-r28') && usedAssets.length === 0)
+    if (inScene || inSupport || inPackageMap || familiaDeMotor(implementation) === 'R' && usedAssets.length === 0)
       usedAssets.push(asset);
   }
   await writeJson(configPath, config);

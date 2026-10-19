@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import type { DirectorAuthState } from '../../shared/director-provider';
 import type { VisualsReadiness } from '../../shared/visuals';
+import { contratoDeMotor } from './contrato-motor.ts';
 
 type JsonRecord = Record<string, any>;
 
@@ -90,9 +91,6 @@ export async function getVisualsReadiness(options: {
     else if (value && typeof value === 'object') Object.values(value).forEach(item => collectStrings(item, output));
     return output;
   };
-  const contractFor = (engine: string) => engine.includes('p01-p10') ? 'p-scenes:p01-p10'
-    : engine.includes('p17-p35') ? 'p-scenes:p17-p35'
-      : engine.includes('r01-r28') ? 'r-scenes:r01-r28' : `unknown:${engine}`;
   const contractTests: VisualsReadiness['templates']['contractSmokeTests'] =
     Array.isArray(templateInstallReport?.contractSmokeTests)
       ? templateInstallReport.contractSmokeTests.map((item: JsonRecord) => ({
@@ -102,8 +100,9 @@ export async function getVisualsReadiness(options: {
       })) : [];
   const canvasRuntime = await readJson(path.join(templateRoot, 'node_modules', '@napi-rs', 'canvas', 'package.json'));
   const canvasDependencyVersion = typeof canvasRuntime?.version === 'string' ? canvasRuntime.version : null;
-  const expectedContracts = new Set(templates.map(template =>
-    typeof template?.implementation?.engine === 'string' ? contractFor(template.implementation.engine) : 'unknown'));
+  // El contrato sale de lo que la plantilla declara (`configContract` + paquete), no del nombre
+  // de la carpeta: ver `contrato-motor.ts`.
+  const expectedContracts = new Set(templates.map(template => contratoDeMotor(template?.implementation)));
   const passedContracts = new Set(contractTests.filter(item => item.passed).map(item => item.contract));
   const canvasDependencyReady = canvasDependencyVersion === '0.1.100';
   const reportedFfmpeg = typeof templateInstallReport?.ffmpegPath === 'string' ? templateInstallReport.ffmpegPath : '';
@@ -164,7 +163,7 @@ export async function getVisualsReadiness(options: {
     else if (packageName) missingPackagesSet.add(packageName);
     if (!ready && typeof implementation.sourceArchive === 'string')
       missingPackagesSet.add(implementation.sourceArchive);
-    const contract = contractFor(engineRel);
+    const contract = contratoDeMotor(implementation);
     if (ready && canvasDependencyReady && ffmpegAvailable && passedContracts.has(contract)) renderReadyCount++;
   }
 

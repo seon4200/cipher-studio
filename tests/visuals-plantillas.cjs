@@ -105,6 +105,22 @@ test('los marcadores ETIQUETA n sin rotulo se vacian, y los simbolos siguen', ()
   assert.deepEqual(solo, { A: '', B: '' });
 });
 
+test('P35: formula y body del ejemplo ya no salen en pantalla', () => {
+  // Medido: un clip sobre placas tectonicas mostraba "BROWN" (dos veces) y "Universidad
+  // mencionada en el audio", el texto del ejemplo. `formula` vacia => el motor usa labels[1].
+  const escena = { labels: ['A', 'B', 'C'], body: 'Universidad mencionada en el audio', formula: 'BROWN', media: 'image' };
+  demo.limpiarTextoDelEjemplo(escena, 'Las placas se desplazan.');
+  assert.equal(escena.formula, '');
+  assert.equal(escena.body, 'Las placas se desplazan.');
+  assert.equal(escena.media, 'image');                        // lo que no es texto no se toca
+  const sinPie = { body: 'otro tema' };
+  demo.limpiarTextoDelEjemplo(sinPie, '');
+  assert.equal(sinPie.body, '');
+  const otra = { labels: ['x'] };                              // sin esas claves no se inventan
+  demo.limpiarTextoDelEjemplo(otra, 'pie');
+  assert.deepEqual(otra, { labels: ['x'] });
+});
+
 test('nunca devuelve mas rotulos de los huecos que hay', () => {
   assert.equal(demo.elegirRotulosPara(['a1', 'b2', 'c3', 'd4', 'e5'], 3, 14).length, 3);
   assert.deepEqual(demo.elegirRotulosPara([], 3, 14), []);
