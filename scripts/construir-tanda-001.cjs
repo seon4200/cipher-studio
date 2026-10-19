@@ -1,0 +1,104 @@
+// Construye los presets y el indice de la tanda 001 (R29-R48) a partir de una tabla de datos.
+//
+// Lo escrito a mano es el MOTOR (`packages/r29-r48/scene.js`); esto genera lo demas y calcula el
+// `engineSHA256`, que hay que recalcular cada vez que cambia el motor. Despues:
+//   node scripts/validar-tanda-plantillas.cjs plantillas/tanda-001 --canvas <node_modules>
+//
+// Reglas de la tanda (brief-codex-plantillas.md): todo texto variable es `title` o `labels`;
+// todo lo que lleva significado visual es un hueco de imagen reemplazable; el `role` de cada
+// hueco es NEUTRO respecto al tema porque Cipher lo anade a la consulta de busqueda de imagenes.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const RAIZ = path.join(__dirname, '..', 'plantillas', 'tanda-001');
+const PAQUETE = 'r29-r48';
+const TEAL = '#41debc', BLUE = '#55b7ff', ORANGE = '#ff955f', GOLD = '#e8c77d';
+
+// id, nombre, familia, descripcion (lo que ve Jev), tags, acento, titulo y rotulos de muestra, huecos.
+const T = [
+  ['R29', 'Regla y excepción', 'regla-excepcion', 'Presentar una regla general y una excepción que la contradice o la matiza, con la excepción como tarjeta destacada.',
+    ['regla', 'excepcion', 'norma', 'caso-especial', 'contradiccion'], TEAL, ['Hay una regla,', 'y una excepción.'], ['REGLA', 'EXCEPCIÓN'], []],
+  ['R30', 'Bifurcación por condición', 'bifurcacion-condicion', 'Mostrar que una condición abre dos caminos: si ocurre una cosa pasa A y si no ocurre, pasa B.',
+    ['condicion', 'si-entonces', 'bifurcacion', 'dos-caminos', 'decision'], BLUE, ['Si ocurre esto,', 'hay dos caminos.'], ['CONDICIÓN', 'SÍ', 'NO'], []],
+  ['R31', 'Lo visible y lo oculto', 'visible-oculto', 'Contrastar lo que se ve a simple vista con lo que hay detrás: causas, esfuerzo o procesos que no se muestran.',
+    ['visible', 'oculto', 'detras', 'apariencia', 'causas-ocultas'], GOLD, ['Parece simple,', 'pero detrás hay más.'], ['VISIBLE', 'DETRÁS'],
+    [['visible', 'lo visible: la imagen principal de la escena, lo que se ve a simple vista']]],
+  ['R32', 'Resultado diferido', 'resultado-diferido', 'Relacionar una acción de hoy con un resultado que llega más tarde, cuando el efecto no es inmediato.',
+    ['ahora', 'despues', 'efecto-diferido', 'paciencia', 'largo-plazo'], TEAL, ['Lo que haces hoy', 'se verá después.'], ['AHORA', 'MÁS ADELANTE'],
+    [['ahora', 'el punto de partida: la acción o situación de ahora'], ['despues', 'el resultado: lo que ocurre más adelante como consecuencia']]],
+  ['R33', 'Cuello de botella', 'cuello-botella', 'Explicar que muchas entradas se frenan en un único punto limitante que condiciona la salida de todo el sistema.',
+    ['cuello-de-botella', 'limite', 'sistema', 'flujo', 'restriccion'], ORANGE, ['El sistema se frena', 'en un solo punto.'], ['ENTRAN', 'LÍMITE', 'SALIDA'], []],
+  ['R34', 'Carga acumulada', 'carga-acumulada', 'Mostrar cómo pequeñas tareas o mensajes se van apilando hasta volverse una carga pesada.',
+    ['acumulacion', 'carga', 'pendientes', 'sobrecarga', 'pequenas-tareas'], GOLD, ['Una carga pequeña', 'se vuelve pesada.'], ['MENSAJE', 'PENDIENTE', 'TAREA'], []],
+  ['R35', 'Interrupciones del foco', 'interrupciones-foco', 'Mostrar a alguien que avanza hacia una meta y es desviado por avisos y ruido que lo apartan de su foco.',
+    ['foco', 'distraccion', 'interrupciones', 'meta', 'ruido'], BLUE, ['Ibas hacia la meta,', 'y algo te apartó.'], ['FOCO', 'META', 'AVISO', 'RUIDO'], []],
+  ['R36', 'Corrección de rumbo', 'correccion-rumbo', 'Mostrar que nos desviamos de la ruta hacia la meta y la corregimos: error, ajuste y retomar el camino.',
+    ['desvio', 'correccion', 'ajuste', 'rumbo', 'meta'], TEAL, ['Nos desviamos.', 'Ajustamos la ruta.'], ['DESVÍO', 'CORRECCIÓN', 'META'], []],
+  ['R37', 'Intercambio de prioridades', 'intercambio-prioridades', 'Mostrar que elegir una prioridad implica ceder otra: un lado gana espacio y el otro lo pierde.',
+    ['prioridad', 'renuncia', 'trade-off', 'elegir', 'costo-de-oportunidad'], ORANGE, ['Para elegir esto,', 'cedemos aquello.'], ['PRIORIDAD', 'CEDER'],
+    [['prioridad', 'lo que se prioriza: la imagen del lado que gana espacio']]],
+  ['R38', 'Barrera protectora', 'barrera-protectora', 'Mostrar una regla o límite que protege algo esencial frente a riesgos que llegan desde fuera.',
+    ['proteccion', 'barrera', 'limite', 'riesgo', 'regla'], BLUE, ['Una regla protege', 'lo esencial.'], ['RIESGO', 'BARRERA', 'CUIDAR'],
+    [['esencial', 'lo esencial que se protege: la imagen de aquello que se cuida']]],
+  ['R39', 'Efecto dominó', 'efecto-domino', 'Mostrar una cadena donde un primer gesto provoca el cambio siguiente, y así hasta un efecto final.',
+    ['efecto-domino', 'cadena', 'causa-efecto', 'consecuencias', 'reaccion'], GOLD, ['Un gesto inicia', 'una cadena.'], ['INICIO', 'CAMBIO', 'EFECTO'], []],
+  ['R40', 'Requisitos de entrada', 'requisitos-entrada', 'Mostrar los requisitos que hay que cumplir antes de poder entrar o empezar: condición, recurso y acuerdo.',
+    ['requisitos', 'entrada', 'condiciones', 'prerrequisitos', 'acceso'], TEAL, ['Antes de entrar,', 'hace falta esto.'], ['CONDICIÓN', 'RECURSO', 'ACUERDO'], []],
+  ['R41', 'Urgente frente a importante', 'urgente-importante', 'Contrastar lo urgente, que reclama atención ya, con lo importante, que orienta hacia la meta.',
+    ['urgente', 'importante', 'prioridades', 'tiempo', 'matriz'], ORANGE, ['Lo urgente grita.', 'La meta orienta.'], ['URGENTE', 'IMPORTANTE'],
+    [['urgente', 'lo urgente: la imagen de aquello que reclama atención inmediata']]],
+  ['R42', 'Traspaso de responsabilidad', 'traspaso-responsabilidad', 'Mostrar el relevo entre dos partes: quien entrega y quien recibe y continúa, sin que se pierda lo importante.',
+    ['relevo', 'traspaso', 'delegar', 'responsabilidad', 'continuidad'], BLUE, ['Una mano entrega.', 'Otra continúa.'], ['ORIGEN', 'RELEVO'], []],
+  ['R43', 'Umbral de cambio', 'umbral-cambio', 'Mostrar presión que se acumula sobre algo que parece inmóvil hasta que supera el umbral y cede.',
+    ['umbral', 'presion', 'punto-de-quiebre', 'cambio-subito', 'acumulacion'], ORANGE, ['Parece inmóvil.', 'Hasta que cede.'], ['PRESIÓN', 'UMBRAL', 'CAMBIO'], []],
+  ['R44', 'Fuerzas en conflicto', 'fuerzas-conflicto', 'Mostrar dos fuerzas opuestas, impulso y resistencia, que actúan sobre lo mismo y deciden el resultado.',
+    ['conflicto', 'impulso', 'resistencia', 'fuerzas-opuestas', 'tension'], TEAL, ['Dos fuerzas tiran', 'del mismo cambio.'], ['IMPULSO', 'RESISTENCIA', 'RESULTADO'], []],
+  ['R45', 'Palanca y apoyo', 'palanca-apoyo', 'Mostrar que un pequeño gesto con el apoyo adecuado mueve algo grande o difícil: el efecto palanca.',
+    ['palanca', 'apalancamiento', 'apoyo', 'esfuerzo-pequeno', 'gran-efecto'], GOLD, ['Un pequeño apoyo', 'mueve lo difícil.'], ['GESTO', 'APOYO', 'CAMBIO'], []],
+  ['R46', 'Estímulo y respuesta', 'estimulo-respuesta', 'Mostrar que una señal o estímulo llega a un sistema y este responde: causa inmediata y reacción.',
+    ['estimulo', 'respuesta', 'senal', 'reaccion', 'sistema'], BLUE, ['Llega una señal.', 'El sistema responde.'], ['ESTÍMULO', 'RESPUESTA'], []],
+  ['R47', 'Inercia del hábito', 'inercia-habito', 'Mostrar un hábito que, una vez puesto en marcha, sigue girando solo gracias a su inercia.',
+    ['habito', 'inercia', 'continuidad', 'rutina', 'impulso-inicial'], GOLD, ['Lo pones en marcha,', 'y sigue girando.'], ['INICIO', 'INERCIA', 'CONTINUAR'], []],
+  ['R48', 'Abanico de posibilidades', 'abanico-posibilidades', 'Mostrar que desde un mismo punto hay varios desenlaces posibles, cada uno con su propio camino.',
+    ['posibilidades', 'alternativas', 'escenarios', 'desenlaces', 'opciones'], BLUE, ['Hay más de un', 'desenlace posible.'], ['POSIBILIDAD A', 'POSIBILIDAD B', 'POSIBILIDAD C'], []],
+];
+
+const escribir = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n'); };
+const motor = path.join(RAIZ, 'packages', PAQUETE, 'scene.js');
+const sha = crypto.createHash('sha256').update(fs.readFileSync(motor)).digest('hex');
+
+const plantillas = T.map(([id, name, family, description, tags, accent, title, labels, slots]) => {
+  const images = {}, fit = {};
+  for (const [key] of slots) { images[key] = 'assets/muestra.jpg'; fit[key] = 'cover'; }
+  escribir(path.join(RAIZ, 'presets', id + '.json'), {
+    schemaVersion: 1, width: 1080, height: 1920, fps: 30, background: 'assets/fondo-negro.png',
+    palette: { blue: BLUE, orange: ORANGE, teal: TEAL },
+    scenes: [{ id, name, family, duration: 3, title, accent, labels, images, fit }],
+  });
+  return {
+    id, version: '1.0.0', name, enabled: true, selectionEligible: true, description, family, tags,
+    format: { width: 1080, height: 1920, fps: 30, aspectRatio: '9:16' },
+    duration: { defaultSeconds: 3, supportedByFillerSeconds: [1, 15] },
+    implementation: { package: 'packages/' + PAQUETE, engine: `packages/${PAQUETE}/scene.js`, engineSHA256: sha,
+      renderer: `packages/${PAQUETE}/render.cjs`, preset: `presets/${id}.json`, configContract: 'r-scenes' },
+    editableFields: [
+      { path: 'title', type: 'string[]', count: 2, maxCharsPerItem: 55 },
+      { path: 'accent', type: 'hex-color' },
+      { path: 'labels', type: 'string[]', count: labels.length, maxCharsPerItem: 14 },
+    ],
+    imageSlots: slots.map(([key, role]) => ({ path: 'images.' + key, role, kind: 'photo', required: true,
+      bindingKey: key, fitModes: ['cover', 'contain'] })),
+    constraints: [
+      'Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.',
+      'Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.',
+      'Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.',
+    ],
+    fixedElements: [],
+  };
+});
+
+escribir(path.join(RAIZ, 'metadata', 'indice-plantillas.json'), {
+  schemaVersion: '1.0.0', catalogId: 'cipher-animated-templates', catalogVersion: 'tanda-001', templates: plantillas });
+console.log(`tanda-001: ${plantillas.length} plantillas · motor sha256 ${sha.slice(0, 12)}… · huecos ${plantillas.reduce((n, t) => n + t.imageSlots.length, 0)}`);

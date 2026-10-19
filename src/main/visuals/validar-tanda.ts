@@ -33,6 +33,9 @@ export type Nivel = 'error' | 'aviso';
 export interface Hallazgo { id: string; nivel: Nivel; codigo: string; mensaje: string }
 
 export const CANVAS_EXACTO = '0.1.100';
+// El fondo negro que usan TODAS las plantillas R de Cipher (`assets/fondo-negro.png` de r01-r28).
+// Es un requisito de aspecto, no un detalle: una tanda con otro fondo no casa con el resto del catalogo.
+export const FONDO_NEGRO_SHA256 = '48c14c66fc50eb2602b3e7a9a1052b33b91db3201750916defb2c12c959c37c6';
 // Las unicas claves de texto de la escena que el pipeline escribe (demo.ts: createTestConfig).
 export const CLAVES_ESCRITAS = ['title', 'labels', 'texts', 'caption', 'credit', 'creditUrl'];
 // `body` y `formula` son de P35: Cipher los limpia (`limpiarTextoDelEjemplo`), pero una plantilla
@@ -75,7 +78,7 @@ export async function cargarIndice(raiz: string): Promise<JsonRecord[]> {
 
 /** TRAMO ESTATICO: todo lo que se puede saber sin renderizar. */
 export async function validarEstatico(raiz: string, entradas: JsonRecord[],
-  opciones: { catalogo?: JsonRecord[] } = {}): Promise<Hallazgo[]> {
+  opciones: { catalogo?: JsonRecord[]; fondoEstandar?: string } = {}): Promise<Hallazgo[]> {
   const h: Hallazgo[] = [];
   const err = (id: string, codigo: string, mensaje: string) => h.push({ id, nivel: 'error', codigo, mensaje });
   const aviso = (id: string, codigo: string, mensaje: string) => h.push({ id, nivel: 'aviso', codigo, mensaje });
@@ -143,8 +146,21 @@ export async function validarEstatico(raiz: string, entradas: JsonRecord[],
           err(id, 'HASH_MOTOR', `El sha256 del motor no coincide (declarado ${esperado.slice(0, 12)}…, real ${cacheHash.get(archivos.engine)!.slice(0, 12)}…). Recalcúlalo tras cada cambio del motor.`);
       }
     }
-    if (familia === 'R' && !(await leerJson(path.join(paquete, 'config-marca-blanca.json'))))
+    const baseR = familia === 'R' ? await leerJson(path.join(paquete, 'config-marca-blanca.json')) : null;
+    if (familia === 'R' && !baseR)
       err(id, 'BASE_R_AUSENTE', 'Un paquete R debe traer `config-marca-blanca.json`: Cipher lo usa como base de cada escena (createTestConfig lo lee del paquete).');
+    if (baseR) {
+      // El fondo lo declara la BASE (`background`), igual que en r01-r28, y debe ser el fondo negro comun.
+      const fondo = rutaSegura(paquete, baseR.background);
+      const esperadoFondo = (opciones.fondoEstandar ?? FONDO_NEGRO_SHA256).toLowerCase();
+      if (!fondo || !(await existe(fondo)))
+        err(id, 'FONDO_AUSENTE', '`config-marca-blanca.json` debe declarar `background: "assets/fondo-negro.png"` y ese fichero debe existir: es el fondo negro común a todas las plantillas.');
+      else {
+        if (!cacheHash.has(fondo)) cacheHash.set(fondo, await sha256(fondo));
+        if (cacheHash.get(fondo) !== esperadoFondo)
+          err(id, 'FONDO_DISTINTO', `El fondo no es el fondo negro común (sha256 ${cacheHash.get(fondo)!.slice(0, 12)}…, debe ser ${esperadoFondo.slice(0, 12)}…). Copia \`assets/fondo-negro.png\` de r01-r28 sin modificarlo.`);
+      }
+    }
 
     // ── PRESET ──────────────────────────────────────────────────────────────────────────
     const preset = archivos.preset ? await leerJson(archivos.preset) : null;

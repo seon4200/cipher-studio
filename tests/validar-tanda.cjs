@@ -16,6 +16,8 @@ const { spawnSync } = require('node:child_process');
 let temp, v;
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const ENGINE = 'const q = scene; draw(q.title, q.texts, q.labels);';
+// El fondo negro comun de Cipher: el repo lo trae en la tanda 001. Las tandas de prueba lo usan tal cual.
+const FONDO = path.join(__dirname, '../plantillas/tanda-001/packages/r29-r48/assets/fondo-negro.png');
 
 before(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'cipher-validar-'));
@@ -32,7 +34,7 @@ async function tanda(nombre, retoque = () => {}) {
   const d = {
     motor,
     packageJson: { name: 'x', dependencies: { '@napi-rs/canvas': '0.1.100' } },
-    base: { schemaVersion: 1 },
+    base: { schemaVersion: 1, background: 'assets/fondo.png' }, fondoBytes: null,
     escena: { id: 'R90', name: 'Prueba', family: 'f', duration: 3, title: ['uno', 'dos'], accent: '#fff',
       texts: { UNO: 'ETIQUETA 1', '≠': '≠' }, images: { foto: 'assets/h1.png' }, fit: { foto: 'cover' } },
     entrada: null, assets: ['assets/fondo.png', 'assets/h1.png'], paquete: 'r90-r91',
@@ -59,7 +61,8 @@ async function tanda(nombre, retoque = () => {}) {
   await fs.writeFile(path.join(pkg, 'render.cjs'), '// render');
   await fs.writeFile(path.join(pkg, 'package.json'), JSON.stringify(d.packageJson));
   if (!d.salto.baseR) await fs.writeFile(path.join(pkg, 'config-marca-blanca.json'), JSON.stringify(d.base));
-  for (const a of d.assets) await fs.writeFile(path.join(pkg, a), 'x');
+  const fondo = d.fondoBytes ?? await fs.readFile(FONDO);
+  for (const a of d.assets) await fs.writeFile(path.join(pkg, a), a === 'assets/fondo.png' ? fondo : 'x');
   await fs.writeFile(path.join(raiz, 'presets', 'R90.json'), JSON.stringify({ schemaVersion: 1, scenes: [d.escena] }));
   const entrada = d.entrada();
   if (d.retocarEntrada) d.retocarEntrada(entrada);
@@ -83,6 +86,19 @@ test('hash del motor, canvas y asset: lo que la puerta de Cipher tambien exige',
   assert.ok(codigos(await validar(t2), 'error').includes('PAQUETE_SIN_CANVAS'));
   const t3 = await tanda('asset', d => { d.assets = ['assets/fondo.png']; });
   assert.ok(codigos(await validar(t3), 'error').includes('ASSET_AUSENTE'));
+});
+
+test('el fondo debe ser el fondo negro comun: ausente o distinto es un error', async () => {
+  // Es un requisito de aspecto: una tanda con otro fondo no casa con el resto del catalogo.
+  const otro = await tanda('fondo-otro', d => { d.fondoBytes = Buffer.from('otro fondo'); });
+  const h = (await validar(otro)).find(x => x.codigo === 'FONDO_DISTINTO');
+  assert.ok(h && /fondo negro común/.test(h.mensaje));
+  const sinDeclarar = await tanda('fondo-sin', d => { delete d.base.background; });
+  assert.ok(codigos(await validar(sinDeclarar), 'error').includes('FONDO_AUSENTE'));
+  const inexistente = await tanda('fondo-falta', d => { d.base.background = 'assets/no-existe.png'; });
+  assert.ok(codigos(await validar(inexistente), 'error').includes('FONDO_AUSENTE'));
+  // El de verdad (mismo fichero que r01-r28) pasa.
+  assert.deepEqual(codigos(await validar(await tanda('fondo-bueno')), 'error'), []);
 });
 
 test('un paquete R sin config-marca-blanca.json se atrapa (createTestConfig lo lee del paquete)', async () => {

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R41",
+      "name": "Urgente frente a importante",
+      "family": "urgente-importante",
+      "duration": 3,
+      "title": [
+        "Lo urgente grita.",
+        "La meta orienta."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "URGENTE",
+        "IMPORTANTE"
+      ],
+      "images": {
+        "urgente": "assets/muestra.jpg"
+      },
+      "fit": {
+        "urgente": "cover"
+      }
+    }
+  ]
+}

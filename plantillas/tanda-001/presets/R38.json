@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R38",
+      "name": "Barrera protectora",
+      "family": "barrera-protectora",
+      "duration": 3,
+      "title": [
+        "Una regla protege",
+        "lo esencial."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "RIESGO",
+        "BARRERA",
+        "CUIDAR"
+      ],
+      "images": {
+        "esencial": "assets/muestra.jpg"
+      },
+      "fit": {
+        "esencial": "cover"
+      }
+    }
+  ]
+}

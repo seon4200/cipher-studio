@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R48",
+      "name": "Abanico de posibilidades",
+      "family": "abanico-posibilidades",
+      "duration": 3,
+      "title": [
+        "Hay más de un",
+        "desenlace posible."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "POSIBILIDAD A",
+        "POSIBILIDAD B",
+        "POSIBILIDAD C"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

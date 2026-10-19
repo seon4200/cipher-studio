@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R37",
+      "name": "Intercambio de prioridades",
+      "family": "intercambio-prioridades",
+      "duration": 3,
+      "title": [
+        "Para elegir esto,",
+        "cedemos aquello."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "PRIORIDAD",
+        "CEDER"
+      ],
+      "images": {
+        "prioridad": "assets/muestra.jpg"
+      },
+      "fit": {
+        "prioridad": "cover"
+      }
+    }
+  ]
+}

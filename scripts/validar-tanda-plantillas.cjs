@@ -424,6 +424,7 @@ async function renderOne(library, configInfo, outputPath, previewPath, progress)
 
 // src/main/visuals/validar-tanda.ts
 var CANVAS_EXACTO = "0.1.100";
+var FONDO_NEGRO_SHA256 = "48c14c66fc50eb2602b3e7a9a1052b33b91db3201750916defb2c12c959c37c6";
 var CLAVES_ESCRITAS = ["title", "labels", "texts", "caption", "credit", "creditUrl"];
 var CLAVES_HEREDADAS = ["body", "formula"];
 var CLAVES_ESTRUCTURALES = /* @__PURE__ */ new Set([
@@ -552,8 +553,20 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
           err(id, "HASH_MOTOR", `El sha256 del motor no coincide (declarado ${esperado.slice(0, 12)}\u2026, real ${cacheHash.get(archivos.engine).slice(0, 12)}\u2026). Recalc\xFAlalo tras cada cambio del motor.`);
       }
     }
-    if (familia === "R" && !await leerJson(import_node_path2.default.join(paquete, "config-marca-blanca.json")))
+    const baseR = familia === "R" ? await leerJson(import_node_path2.default.join(paquete, "config-marca-blanca.json")) : null;
+    if (familia === "R" && !baseR)
       err(id, "BASE_R_AUSENTE", "Un paquete R debe traer `config-marca-blanca.json`: Cipher lo usa como base de cada escena (createTestConfig lo lee del paquete).");
+    if (baseR) {
+      const fondo = rutaSegura(paquete, baseR.background);
+      const esperadoFondo = (opciones2.fondoEstandar ?? FONDO_NEGRO_SHA256).toLowerCase();
+      if (!fondo || !await existe(fondo))
+        err(id, "FONDO_AUSENTE", '`config-marca-blanca.json` debe declarar `background: "assets/fondo-negro.png"` y ese fichero debe existir: es el fondo negro com\xFAn a todas las plantillas.');
+      else {
+        if (!cacheHash.has(fondo)) cacheHash.set(fondo, await sha256(fondo));
+        if (cacheHash.get(fondo) !== esperadoFondo)
+          err(id, "FONDO_DISTINTO", `El fondo no es el fondo negro com\xFAn (sha256 ${cacheHash.get(fondo).slice(0, 12)}\u2026, debe ser ${esperadoFondo.slice(0, 12)}\u2026). Copia \`assets/fondo-negro.png\` de r01-r28 sin modificarlo.`);
+      }
+    }
     const preset = archivos.preset ? await leerJson(archivos.preset) : null;
     const escena = preset?.scenes?.[0];
     if (!preset || !escena) {

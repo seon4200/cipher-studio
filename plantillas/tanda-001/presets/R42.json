@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R42",
+      "name": "Traspaso de responsabilidad",
+      "family": "traspaso-responsabilidad",
+      "duration": 3,
+      "title": [
+        "Una mano entrega.",
+        "Otra continúa."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "ORIGEN",
+        "RELEVO"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

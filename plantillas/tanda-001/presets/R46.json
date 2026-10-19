@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R46",
+      "name": "Estímulo y respuesta",
+      "family": "estimulo-respuesta",
+      "duration": 3,
+      "title": [
+        "Llega una señal.",
+        "El sistema responde."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "ESTÍMULO",
+        "RESPUESTA"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R47",
+      "name": "Inercia del hábito",
+      "family": "inercia-habito",
+      "duration": 3,
+      "title": [
+        "Lo pones en marcha,",
+        "y sigue girando."
+      ],
+      "accent": "#e8c77d",
+      "labels": [
+        "INICIO",
+        "INERCIA",
+        "CONTINUAR"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

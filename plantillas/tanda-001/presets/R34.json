@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R34",
+      "name": "Carga acumulada",
+      "family": "carga-acumulada",
+      "duration": 3,
+      "title": [
+        "Una carga pequeña",
+        "se vuelve pesada."
+      ],
+      "accent": "#e8c77d",
+      "labels": [
+        "MENSAJE",
+        "PENDIENTE",
+        "TAREA"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

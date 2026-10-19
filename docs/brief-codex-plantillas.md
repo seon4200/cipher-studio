@@ -173,6 +173,27 @@ error: el espectador lee un texto de otro tema. Esto ya ocurrió en plantillas a
 
 ---
 
+## 5B. ASPECTO: FONDO NEGRO Y PALETA (OBLIGATORIO)
+
+Todas las plantillas de Cipher comparten aspecto, y **una tanda que no lo respete se devuelve**. Los
+bocetos de la primera tanda (R29–R48) tuvieron que rehacerse por esto: usaban un fondo gris-azulado,
+paneles verde oscuro, marrones y papel crema.
+
+```
+FONDO     el MISMO fichero que usan todas: assets/fondo-negro.png de r01-r28, sin modificarlo,
+          declarado en config-marca-blanca.json como  "background": "assets/fondo-negro.png".
+          El validador lo exige (FONDO_AUSENTE / FONDO_DISTINTO).
+TÍTULO    centrado: línea 1 blanca en negrita (77 px, y=365) y línea 2 en cursiva serif con el
+          color de acento (92 px, y=464), como las demás.
+PALETA    negro · blanco #fffefa · azul #55b7ff · naranja #ff955f · turquesa #41debc · amarillo #eebd44
+          Tarjetas BLANCAS. Rótulos en píldoras de color con texto oscuro #171d21.
+ZONAS     cristal neutro (blanco al 7 %) con el COLOR EN EL CONTORNO. Un relleno translúcido de un
+          acento sobre el negro se lee verde oscuro o marrón: no lo uses.
+PROHIBIDO verdes apagados, marrones, papel crema, azules grisáceos, degradados de fondo propios.
+```
+
+---
+
 ## 6. LOS HUECOS DE IMAGEN
 
 Cada imagen que tu motor dibuja **y que debe poder sustituirse** es un hueco y se declara en
@@ -293,6 +314,7 @@ Hace dos cosas:
 | `HASH_MOTOR` | el sha256 declarado no coincide con `scene.js` | recalcúlalo (§3) tras cada cambio |
 | `PAQUETE_SIN_CANVAS` | `package.json` sin `"@napi-rs/canvas": "0.1.100"` exacto | sin `^` ni `~` |
 | `BASE_R_AUSENTE` | falta `config-marca-blanca.json` en el paquete R | cópialo de `r01-r28` |
+| `FONDO_AUSENTE` / `FONDO_DISTINTO` | la base no declara `background` o no es el fondo negro común | copia `assets/fondo-negro.png` de r01-r28 sin tocarlo (§5B) |
 | `ASSET_AUSENTE` | el preset usa un `assets/…` que no existe | añádelo o quítalo |
 | `CONTRATO_NO_RECONOCIDO` | `configContract` no es `r-scenes`/`p-scenes`, o el paquete tiene un nombre raro | corrige |
 | `TEXTS_VALOR_REAL` | un valor de `texts` es una palabra real | marcador `ETIQUETA n` o símbolo |

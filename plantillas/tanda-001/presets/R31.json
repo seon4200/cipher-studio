@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R31",
+      "name": "Lo visible y lo oculto",
+      "family": "visible-oculto",
+      "duration": 3,
+      "title": [
+        "Parece simple,",
+        "pero detrás hay más."
+      ],
+      "accent": "#e8c77d",
+      "labels": [
+        "VISIBLE",
+        "DETRÁS"
+      ],
+      "images": {
+        "visible": "assets/muestra.jpg"
+      },
+      "fit": {
+        "visible": "cover"
+      }
+    }
+  ]
+}

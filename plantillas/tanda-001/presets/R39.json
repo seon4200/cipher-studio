@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R39",
+      "name": "Efecto dominó",
+      "family": "efecto-domino",
+      "duration": 3,
+      "title": [
+        "Un gesto inicia",
+        "una cadena."
+      ],
+      "accent": "#e8c77d",
+      "labels": [
+        "INICIO",
+        "CAMBIO",
+        "EFECTO"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

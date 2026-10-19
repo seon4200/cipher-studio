@@ -1,0 +1,1318 @@
+{
+  "schemaVersion": "1.0.0",
+  "catalogId": "cipher-animated-templates",
+  "catalogVersion": "tanda-001",
+  "templates": [
+    {
+      "id": "R29",
+      "version": "1.0.0",
+      "name": "Regla y excepción",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar una regla general y una excepción que la contradice o la matiza, con la excepción como tarjeta destacada.",
+      "family": "regla-excepcion",
+      "tags": [
+        "regla",
+        "excepcion",
+        "norma",
+        "caso-especial",
+        "contradiccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R29.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R30",
+      "version": "1.0.0",
+      "name": "Bifurcación por condición",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que una condición abre dos caminos: si ocurre una cosa pasa A y si no ocurre, pasa B.",
+      "family": "bifurcacion-condicion",
+      "tags": [
+        "condicion",
+        "si-entonces",
+        "bifurcacion",
+        "dos-caminos",
+        "decision"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R30.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R31",
+      "version": "1.0.0",
+      "name": "Lo visible y lo oculto",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contrastar lo que se ve a simple vista con lo que hay detrás: causas, esfuerzo o procesos que no se muestran.",
+      "family": "visible-oculto",
+      "tags": [
+        "visible",
+        "oculto",
+        "detras",
+        "apariencia",
+        "causas-ocultas"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R31.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.visible",
+          "role": "lo visible: la imagen principal de la escena, lo que se ve a simple vista",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "visible",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R32",
+      "version": "1.0.0",
+      "name": "Resultado diferido",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar una acción de hoy con un resultado que llega más tarde, cuando el efecto no es inmediato.",
+      "family": "resultado-diferido",
+      "tags": [
+        "ahora",
+        "despues",
+        "efecto-diferido",
+        "paciencia",
+        "largo-plazo"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R32.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.ahora",
+          "role": "el punto de partida: la acción o situación de ahora",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "ahora",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        },
+        {
+          "path": "images.despues",
+          "role": "el resultado: lo que ocurre más adelante como consecuencia",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "despues",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R33",
+      "version": "1.0.0",
+      "name": "Cuello de botella",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar que muchas entradas se frenan en un único punto limitante que condiciona la salida de todo el sistema.",
+      "family": "cuello-botella",
+      "tags": [
+        "cuello-de-botella",
+        "limite",
+        "sistema",
+        "flujo",
+        "restriccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R33.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R34",
+      "version": "1.0.0",
+      "name": "Carga acumulada",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar cómo pequeñas tareas o mensajes se van apilando hasta volverse una carga pesada.",
+      "family": "carga-acumulada",
+      "tags": [
+        "acumulacion",
+        "carga",
+        "pendientes",
+        "sobrecarga",
+        "pequenas-tareas"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R34.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R35",
+      "version": "1.0.0",
+      "name": "Interrupciones del foco",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar a alguien que avanza hacia una meta y es desviado por avisos y ruido que lo apartan de su foco.",
+      "family": "interrupciones-foco",
+      "tags": [
+        "foco",
+        "distraccion",
+        "interrupciones",
+        "meta",
+        "ruido"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R35.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 4,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R36",
+      "version": "1.0.0",
+      "name": "Corrección de rumbo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que nos desviamos de la ruta hacia la meta y la corregimos: error, ajuste y retomar el camino.",
+      "family": "correccion-rumbo",
+      "tags": [
+        "desvio",
+        "correccion",
+        "ajuste",
+        "rumbo",
+        "meta"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R36.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R37",
+      "version": "1.0.0",
+      "name": "Intercambio de prioridades",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que elegir una prioridad implica ceder otra: un lado gana espacio y el otro lo pierde.",
+      "family": "intercambio-prioridades",
+      "tags": [
+        "prioridad",
+        "renuncia",
+        "trade-off",
+        "elegir",
+        "costo-de-oportunidad"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R37.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.prioridad",
+          "role": "lo que se prioriza: la imagen del lado que gana espacio",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "prioridad",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R38",
+      "version": "1.0.0",
+      "name": "Barrera protectora",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar una regla o límite que protege algo esencial frente a riesgos que llegan desde fuera.",
+      "family": "barrera-protectora",
+      "tags": [
+        "proteccion",
+        "barrera",
+        "limite",
+        "riesgo",
+        "regla"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R38.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.esencial",
+          "role": "lo esencial que se protege: la imagen de aquello que se cuida",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "esencial",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R39",
+      "version": "1.0.0",
+      "name": "Efecto dominó",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar una cadena donde un primer gesto provoca el cambio siguiente, y así hasta un efecto final.",
+      "family": "efecto-domino",
+      "tags": [
+        "efecto-domino",
+        "cadena",
+        "causa-efecto",
+        "consecuencias",
+        "reaccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R39.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R40",
+      "version": "1.0.0",
+      "name": "Requisitos de entrada",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar los requisitos que hay que cumplir antes de poder entrar o empezar: condición, recurso y acuerdo.",
+      "family": "requisitos-entrada",
+      "tags": [
+        "requisitos",
+        "entrada",
+        "condiciones",
+        "prerrequisitos",
+        "acceso"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R40.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R41",
+      "version": "1.0.0",
+      "name": "Urgente frente a importante",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contrastar lo urgente, que reclama atención ya, con lo importante, que orienta hacia la meta.",
+      "family": "urgente-importante",
+      "tags": [
+        "urgente",
+        "importante",
+        "prioridades",
+        "tiempo",
+        "matriz"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R41.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.urgente",
+          "role": "lo urgente: la imagen de aquello que reclama atención inmediata",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "urgente",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R42",
+      "version": "1.0.0",
+      "name": "Traspaso de responsabilidad",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar el relevo entre dos partes: quien entrega y quien recibe y continúa, sin que se pierda lo importante.",
+      "family": "traspaso-responsabilidad",
+      "tags": [
+        "relevo",
+        "traspaso",
+        "delegar",
+        "responsabilidad",
+        "continuidad"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R42.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R43",
+      "version": "1.0.0",
+      "name": "Umbral de cambio",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar presión que se acumula sobre algo que parece inmóvil hasta que supera el umbral y cede.",
+      "family": "umbral-cambio",
+      "tags": [
+        "umbral",
+        "presion",
+        "punto-de-quiebre",
+        "cambio-subito",
+        "acumulacion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R43.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R44",
+      "version": "1.0.0",
+      "name": "Fuerzas en conflicto",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar dos fuerzas opuestas, impulso y resistencia, que actúan sobre lo mismo y deciden el resultado.",
+      "family": "fuerzas-conflicto",
+      "tags": [
+        "conflicto",
+        "impulso",
+        "resistencia",
+        "fuerzas-opuestas",
+        "tension"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R44.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R45",
+      "version": "1.0.0",
+      "name": "Palanca y apoyo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que un pequeño gesto con el apoyo adecuado mueve algo grande o difícil: el efecto palanca.",
+      "family": "palanca-apoyo",
+      "tags": [
+        "palanca",
+        "apalancamiento",
+        "apoyo",
+        "esfuerzo-pequeno",
+        "gran-efecto"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R45.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R46",
+      "version": "1.0.0",
+      "name": "Estímulo y respuesta",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que una señal o estímulo llega a un sistema y este responde: causa inmediata y reacción.",
+      "family": "estimulo-respuesta",
+      "tags": [
+        "estimulo",
+        "respuesta",
+        "senal",
+        "reaccion",
+        "sistema"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R46.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R47",
+      "version": "1.0.0",
+      "name": "Inercia del hábito",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar un hábito que, una vez puesto en marcha, sigue girando solo gracias a su inercia.",
+      "family": "inercia-habito",
+      "tags": [
+        "habito",
+        "inercia",
+        "continuidad",
+        "rutina",
+        "impulso-inicial"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R47.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R48",
+      "version": "1.0.0",
+      "name": "Abanico de posibilidades",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que desde un mismo punto hay varios desenlaces posibles, cada uno con su propio camino.",
+      "family": "abanico-posibilidades",
+      "tags": [
+        "posibilidades",
+        "alternativas",
+        "escenarios",
+        "desenlaces",
+        "opciones"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R48.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+      ],
+      "fixedElements": []
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R29",
+      "name": "Regla y excepción",
+      "family": "regla-excepcion",
+      "duration": 3,
+      "title": [
+        "Hay una regla,",
+        "y una excepción."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "REGLA",
+        "EXCEPCIÓN"
+      ],
+      "images": {},
+      "fit": {}
+    }
+  ]
+}

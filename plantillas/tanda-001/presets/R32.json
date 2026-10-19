@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R32",
+      "name": "Resultado diferido",
+      "family": "resultado-diferido",
+      "duration": 3,
+      "title": [
+        "Lo que haces hoy",
+        "se verá después."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "AHORA",
+        "MÁS ADELANTE"
+      ],
+      "images": {
+        "ahora": "assets/muestra.jpg",
+        "despues": "assets/muestra.jpg"
+      },
+      "fit": {
+        "ahora": "cover",
+        "despues": "cover"
+      }
+    }
+  ]
+}
