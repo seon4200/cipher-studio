@@ -156,6 +156,23 @@ test('director y verificador usan modelos DISTINTOS, y por una razón medida', a
   assert.match(v, /20 \*\*peticiones al dia\*\*|20 peticiones al dia/);      // el porqué queda escrito
 });
 
+// ACTIVARLO EN LA LISTA COMPARTIDA NO BASTABA. El desplegable tenía su PROPIA copia escrita a
+// mano, con Claude y Gemini en `disabled` y el texto "próximamente": se activaron por dentro y
+// seguían sin poder elegirse. Ahora las opciones salen de `DIRECTOR_PROVIDERS` y esto lo vigila.
+test('el desplegable del director no lleva una lista propia: sale de DIRECTOR_PROVIDERS', async () => {
+  const panel = await fs.readFile(path.join(__dirname, '../src/renderer/src/components/DirectorSettingsPanel.tsx'), 'utf8');
+  assert.match(panel, /DIRECTOR_PROVIDERS\.map/);
+  // Solo las opciones, no los comentarios: ninguna puede nombrar un proveedor a mano ni decir
+  // "próximamente", que es lo que impedía elegirlos.
+  const opciones = panel.match(/<option[^>]*>/g) || [];
+  for (const o of opciones) {
+    assert.doesNotMatch(o, /value="(anthropic|gemini)"/, o);
+    assert.doesNotMatch(o, /próximamente/, o);
+  }
+  // Y el panel tiene que darlos por listos, o el botón de construir se queda bloqueado.
+  assert.match(panel, /providerId === 'anthropic' \|\| providerId === 'gemini'/);
+});
+
 test('Gemini queda disponible sin quitar los otros', () => {
   const ids = proveedor.DIRECTOR_PROVIDERS.filter(p => p.status === 'available').map(p => p.id);
   for (const id of ['chatgpt', 'deepseek', 'anthropic', 'gemini']) assert.ok(ids.includes(id), id);

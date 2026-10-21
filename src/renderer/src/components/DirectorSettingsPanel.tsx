@@ -1,6 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { DIRECTOR_PROVIDERS } from '../../../shared/director-provider';
 import type { DirectorAuthState, DirectorModelOption, DirectorProviderId } from '../../../shared/director-provider';
+
+/**
+ * Los modelos que se pueden elegir para DIRIGIR con Claude y con Gemini.
+ *
+ * Son los que entran por clave de API, así que no hay catálogo que consultarle a una cuenta como
+ * se hace con ChatGPT. Dirigir es UNA llamada por vídeo y es la decisión difícil (escribir el guion
+ * visual y decidir si de cada frase puede existir una fotografía), así que aquí interesa el modelo
+ * más capaz que quepa. El que MIRA las imágenes es otro, lo elige Cipher y no se toca desde aquí:
+ * son ~54 llamadas por vídeo y manda la velocidad y el límite diario.
+ */
+const MODELOS_CLAUDE = [
+  { id: 'claude-opus-5-5', nombre: 'Claude Opus 5.5' },
+  { id: 'claude-sonnet-5-5', nombre: 'Claude Sonnet 5.5' },
+  { id: 'claude-haiku-5-5', nombre: 'Claude Haiku 5.5 · el más barato' },
+];
+const MODELOS_GEMINI = [
+  // 20 peticiones al día en el nivel gratuito: para dirigir sobra, para verificar no.
+  { id: 'gemini-3.8-flash', nombre: 'Gemini 3.8 Flash · gratis, 20 al día' },
+  { id: 'gemini-3.6-flash', nombre: 'Gemini 3.6 Flash · gratis' },
+  { id: 'gemini-3.5-flash-lite', nombre: 'Gemini 3.5 Flash-Lite · gratis, el más rápido' },
+];
 
 export interface DirectorAvailability { ready: boolean; reason: string }
 interface Props {
@@ -97,6 +119,15 @@ export function DirectorSettingsPanel(props: Props) {
       if (!listedModel) return { ready: false, reason: 'El modelo guardado no está disponible; elige uno del catálogo actual.' };
       return { ready: true, reason: '' };
     }
+    // ── CLAUDE Y GEMINI ENTRAN POR CLAVE, NO POR CUENTA ──────────────────────────────────────
+    //
+    // No hay sesión que comprobar desde aquí ni catálogo que pedir: basta con que haya un modelo
+    // elegido. Si falta la clave en el `.env`, lo dice el propio pase con el nombre de la variable,
+    // que es un mensaje más útil que un "no conectado" en un panel.
+    if (providerId === 'anthropic' || providerId === 'gemini') {
+      if (!modelId) return { ready: false, reason: 'Elige un modelo de ' + (providerId === 'gemini' ? 'Gemini' : 'Claude') + '.' };
+      return { ready: true, reason: '' };
+    }
     return { ready: false, reason: 'Este proveedor todavía no está conectado.' };
   }, [activeProfile, deepseekConfigured, error, listedModel, loading, modelId, models.length, providerId]);
 
@@ -155,17 +186,24 @@ export function DirectorSettingsPanel(props: Props) {
       ? activeProfile
         ? activeProfile.planUsageEnabled ? 'Cuenta conectada · permiso de plan concedido' : 'Cuenta conectada · falta permiso de plan'
         : 'Cuenta sin conectar'
-      : 'Integración pendiente';
+      : providerId === 'anthropic' ? 'Por clave de API (ANTHROPIC_API_KEY)'
+        : providerId === 'gemini' ? 'Por clave de API (GEMINI_API_KEY) · nivel gratuito'
+          : 'Integración pendiente';
   const providerLabel = providerId === 'chatgpt' ? 'ChatGPT'
     : providerId === 'deepseek' ? 'DeepSeek'
       : providerId === 'anthropic' ? 'Claude' : 'Gemini';
   const modelLabel = listedModel?.displayName || (providerId === 'deepseek' && modelId === 'deepseek-chat'
-    ? 'DeepSeek Chat' : modelId ? (loading ? modelId : 'Modelo no disponible') : 'Sin modelo');
+    ? 'DeepSeek Chat'
+    // Claude y Gemini no tienen catálogo que consultar: el modelo elegido ES el modelo, y decir
+    // "no disponible" ahí sería mentir sobre algo que funciona.
+    : (providerId === 'anthropic' || providerId === 'gemini') && modelId ? modelId
+      : modelId ? (loading ? modelId : 'Modelo no disponible') : 'Sin modelo');
   const connectionSummary = loading ? 'Comprobando…' : providerId === 'chatgpt'
     ? activeProfile?.connected
       ? activeProfile.planUsageEnabled ? 'Conectado' : 'Falta permiso'
       : 'Sin conectar'
-    : providerId === 'deepseek' ? deepseekConfigured ? 'Configurado' : 'Sin configurar' : 'Pendiente';
+    : providerId === 'deepseek' ? deepseekConfigured ? 'Configurado' : 'Sin configurar'
+      : providerId === 'anthropic' || providerId === 'gemini' ? 'Por clave' : 'Pendiente';
   const last = auth?.lastInference;
 
   return <section className="mx-2 my-2 rounded-xl border border-[#3a3a3c] bg-[#151517] overflow-hidden">
@@ -186,10 +224,14 @@ export function DirectorSettingsPanel(props: Props) {
       <span className="text-[9px] text-slate-500">Proveedor del director</span>
       <select value={providerId} disabled={props.disabled} onChange={e => onProviderChange(e.target.value as DirectorProviderId)}
         className="w-full rounded-md border border-[#3a3a3c] bg-[#1c1c1e] px-2 py-1.5 text-[10px] text-slate-200">
-        <option value="chatgpt">ChatGPT · Sign in with ChatGPT</option>
-        <option value="deepseek">DeepSeek</option>
-        <option value="anthropic" disabled>Claude · próximamente</option>
-        <option value="gemini" disabled>Gemini · próximamente</option>
+        {/* SALE DE LA LISTA COMPARTIDA, no de una copia escrita aquí. Estaban a mano y con
+            `disabled`, así que activar Claude y Gemini en `DIRECTOR_PROVIDERS` no bastaba: el
+            desplegable seguía diciendo "próximamente" y no se podían elegir. */}
+        {DIRECTOR_PROVIDERS.map(p => (
+          <option key={p.id} value={p.id} disabled={p.status !== 'available'}>
+            {p.label}{p.id === 'chatgpt' ? ' · Sign in with ChatGPT' : p.id === 'gemini' ? ' · gratis' : ''}
+          </option>
+        ))}
       </select>
     </label>
     <label className="block space-y-1">
@@ -201,8 +243,13 @@ export function DirectorSettingsPanel(props: Props) {
         {modelId && !listedModel && <option value={modelId}>No disponible: {modelId}</option>}
         {providerId === 'deepseek' && <option value="deepseek-chat">DeepSeek Chat · deepseek-chat</option>}
         {providerId === 'chatgpt' && models.map(model => <option key={model.slug} value={model.slug}>{model.displayName} · {model.slug}</option>)}
-        {providerId === 'anthropic' && <option value="">Claude todavía no está conectado</option>}
-        {providerId === 'gemini' && <option value="">Gemini todavía no está conectado</option>}
+        {/* Claude y Gemini entran por clave de API, así que no hay catálogo que consultarle a una
+            cuenta: los modelos útiles se listan aquí. El de VISIÓN (que mira las imágenes) es otro
+            y lo elige Cipher, porque son ~54 llamadas por vídeo y tiene sus propios límites. */}
+        {providerId === 'anthropic' && MODELOS_CLAUDE.map(m =>
+          <option key={m.id} value={m.id}>{m.nombre} · {m.id}</option>)}
+        {providerId === 'gemini' && MODELOS_GEMINI.map(m =>
+          <option key={m.id} value={m.id}>{m.nombre} · {m.id}</option>)}
       </select>
     </label>
     <div className="text-[9px] text-slate-400">{statusText}</div>

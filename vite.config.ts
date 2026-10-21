@@ -32,6 +32,18 @@ export default defineConfig({
             outDir: path.join(outputRoot, 'dist-electron/main'),
             minify: false,
             sourcemap: true,
+            rollupOptions: {
+              // ── LOS OPCIONALES DE `ws` NO SE EMPAQUETAN ─────────────────────────────────────
+              //
+              // El SDK de Google (`@google/genai`) arrastra `ws`, que importa `bufferutil` y
+              // `utf-8-validate` solo para ir mas rapido. No vienen instalados, asi que el
+              // empaquetado del proceso principal moria con "Could not resolve bufferutil
+              // imported by ws" y el montaje entero se quedaba sin construir.
+              //
+              // `ws` ya los envuelve en try/catch y funciona sin ellos: declararlos externos deja
+              // que ese try/catch haga su trabajo en vez de romper la compilacion.
+              external: ['bufferutil', 'utf-8-validate'],
+            },
           },
         },
       },
