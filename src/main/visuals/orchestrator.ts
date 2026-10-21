@@ -11,7 +11,9 @@ import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.t
 import { sceneIdFrom } from '../../shared/local-mix';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
 import { cubrirHuecosFuera } from './buscar-externo';
-import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, ordenarObtenidas, verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
+import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, ordenarObtenidas, resolverImagenesDeEscena,
+  verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
+import { conConcurrencia, topeConfigurado } from './concurrencia';
 import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../../shared/image-verification';
 import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
@@ -290,6 +292,47 @@ export async function directVisualsFromProject(options: {
     // propias no devuelven nada pertinente.
     const temasRespaldo = [...new Set((decisions as JsonRecord[])
       .flatMap(d => (d.searchQueries || []) as string[]).filter(Boolean))].slice(0, 3);
+
+    // ═══ BUSCAR LAS IMAGENES ANTES, Y DE VARIAS ESCENAS A LA VEZ ═══════════════════════════
+    //
+    // MEDIDO en una pasada real de 37 escenas: 13,0 min en total y 7,3 -- el 56% -- fueron 35
+    // busquedas hechas UNA DETRAS DE OTRA, a 12 s cada una. El director es una sola llamada y el
+    // render va por Canvas escena a escena; esto era lo unico grande que se podia solapar.
+    //
+    // SE PUEDE ADELANTAR porque la busqueda NO depende de la plantilla: `necesidadDeHueco` solo
+    // usa la frase, el contexto y el elemento esencial i. El `slot` sirve para COLOCAR la imagen,
+    // no para encontrarla. Jev puede seguir eligiendo estructura despues, en serie, que es lo que
+    // mantiene la variedad entre escenas.
+    //
+    // DOS POR ESCENA: las 18 escenas de foto de esa pasada declaraban 2 elementos esenciales y los
+    // huecos reales fueron 1,8 de media. Dos cubren el 89%; lo que falte se busca en el bucle,
+    // igual que antes. Las escenas de diagrama no buscan nada, asi que no entran aqui.
+    const previasPorEscena = new Map<string, Awaited<ReturnType<typeof resolverImagenesDeEscena>>>();
+    if (verificarImagenes && options.buscarFuera !== false) {
+      const aBuscar = (record.structuredScenes as JsonRecord[]).filter(s => {
+        const d = decisions.find(x => x.id === s.id);
+        return s.candidates.length && d?.imageSearch?.kind !== 'diagrama' && (d?.imageSearch?.queries?.length || d?.searchQueries?.length);
+      });
+      if (aBuscar.length) {
+        const tope = topeConfigurado();
+        options.onProgress?.({ stage: 'search', message: `Buscando imágenes de ${aBuscar.length} escenas, ${tope} a la vez.` });
+        const comenzado = performance.now();
+        const { errores } = await conConcurrencia(aBuscar, async (s: JsonRecord) => {
+          const previas = await resolverImagenesDeEscena({
+            escena: escenaImagenes(String(s.id)), cuantas: 2, vertical: formatoCanonico === '9:16',
+            deps: dependenciasProduccion({ carpeta: path.join(projectPath, 'externas'), vertical: formatoCanonico === '9:16',
+              yaUsadas: externasUsadas, verificar, alProgreso: m => options.onProgress?.({ stage: 'search', message: s.id + ': ' + m }) }),
+          });
+          previasPorEscena.set(String(s.id), previas);
+          return previas;
+        }, { alTerminar: (hechas, total) => options.onProgress?.({ stage: 'search', message: `imágenes: ${hechas} de ${total} escenas` }) });
+        record.metrics.searchMs = Math.round(performance.now() - comenzado);
+        const fallidas = errores.filter(Boolean).length;
+        options.onProgress?.({ stage: 'search', message: `Imágenes resueltas en ${(record.metrics.searchMs / 1000).toFixed(0)} s`
+          + (fallidas ? ` (${fallidas} escenas se buscarán de nuevo al montarlas)` : '') });
+      }
+    }
+
     for (const scene of record.structuredScenes) {
       if (!scene.candidates.length) continue;
       // ── PREGUNTA 1: LA ESTRUCTURA. Obligatoria, sin escapatoria ────────────────────────
@@ -492,6 +535,8 @@ export async function directVisualsFromProject(options: {
           const fuera: { cubiertos: any[]; pendientes: { slot: string; role: string; motivo: string }[]; detalle?: any[] } = verificarImagenes
             ? await cubrirHuecosVerificados({
               escena: escenaImagenes(scene.id), vertical: formatoCanonico === '9:16',
+              // Lo que la fase en paralelo ya resolvio para esta escena; el hueco i usa la previa i.
+              previas: previasPorEscena.get(String(scene.id)),
               huecos: (info.vacios as JsonRecord[]).map(h => ({ slot: String(h.slot), role: String(h.role || ''), kind: String(h.kind || 'image') })),
               deps: dependenciasProduccion({ carpeta: path.join(projectPath, 'externas'), vertical: formatoCanonico === '9:16',
                 yaUsadas: externasUsadas, verificar, alProgreso: avisar }),

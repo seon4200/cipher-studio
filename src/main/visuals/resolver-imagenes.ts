@@ -223,10 +223,18 @@ export async function resolverImagen(p: PeticionImagen, d: Dependencias, o: Opci
     intento.resultado = 'descarga-fallida';
     for (const v of validas) {
       const c = porId.get(v.id)!;
+      const clave = `${c.fuente}:${c.id}`;
+      // ── SE RESERVA AL ELEGIRLA, NO AL TERMINAR DE BAJARLA ──────────────────────────────────
+      //
+      // Se apuntaba en `yaUsadas` DESPUES de la descarga. En serie daba igual; con varias escenas
+      // buscando a la vez, dos pueden elegir la misma imagen mientras ninguna ha terminado de
+      // bajarla, y el video sale con la misma foto repetida -- justo lo que `yaUsadas` existe para
+      // impedir. Se reserva antes, y si la descarga falla se LIBERA para que otra pueda usarla.
+      if (d.yaUsadas.has(clave)) continue;
+      d.yaUsadas.add(clave);
       try {
         const f = await d.descargar(c);
-        if (Math.min(f.width, f.height) < minLado) continue;
-        d.yaUsadas.add(`${c.fuente}:${c.id}`);
+        if (Math.min(f.width, f.height) < minLado) { d.yaUsadas.delete(clave); continue; }
         intento.resultado = 'elegida';
         return {
           elegida: { fuente: c.fuente, id: c.id, file: f.file, sha256: f.sha, width: f.width, height: f.height, transparente: f.transparente,
@@ -234,7 +242,7 @@ export async function resolverImagen(p: PeticionImagen, d: Dependencias, o: Opci
             licenciaConocida: c.licenciaConocida !== false },
           intentos,
         };
-      } catch { /* se prueba la siguiente que tambien llegaba */ }
+      } catch { d.yaUsadas.delete(clave); /* no se pudo bajar: que otra escena pueda intentarlo */ }
     }
   }
   const mejorGlobal = intentos.flatMap(x => x.mejor ? [x.mejor] : []).sort((a, b) => b.encaja - a.encaja)[0];

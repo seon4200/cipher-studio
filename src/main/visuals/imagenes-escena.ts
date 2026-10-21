@@ -194,8 +194,34 @@ export function necesidadDeHueco(e: EscenaParaImagenes, indice: number): Omit<Ne
     debeMostrar: (e.elementos[indice] || e.imageSearch?.mustShow || '').trim() || undefined };
 }
 
+/**
+ * LAS IMAGENES DE UNA ESCENA, RESUELTAS ANTES DE SABER QUE PLANTILLA LAS USARA.
+ *
+ * La busqueda NO depende de la plantilla: `necesidadDeHueco` solo mira la frase, el contexto y el
+ * elemento esencial numero i. El `slot` y el `role` sirven para COLOCAR la imagen, no para
+ * encontrarla. Por eso se puede buscar mientras Jev todavia no ha elegido estructura, que es lo
+ * que permite hacerlo en paralelo entre escenas.
+ *
+ * MEDIDO en una pasada real de 37 escenas: las 18 escenas de foto declaran 2 elementos esenciales
+ * cada una y los huecos reales fueron 1,8 de media (7 escenas con 1, 6 con 2, 3 con 3). Resolver
+ * DOS por escena cubre el 89% de los huecos; lo que falte se busca despues, como hasta ahora.
+ */
+export async function resolverImagenesDeEscena(o: {
+  escena: EscenaParaImagenes; cuantas: number; deps: Dependencias; vertical: boolean;
+}): Promise<ResultadoImagen[]> {
+  const consultas = o.escena.imageSearch?.queries?.length ? [...o.escena.imageSearch.queries] : o.escena.searchQueries;
+  const salida: ResultadoImagen[] = [];
+  // EN SERIE DENTRO DE LA ESCENA, en paralelo ENTRE escenas: la segunda imagen de una escena tiene
+  // que ver lo que ya se llevo la primera, o las dos acaban siendo la misma foto.
+  for (let i = 0; i < o.cuantas; i++)
+    salida.push(await resolverImagen({ necesidad: necesidadDeHueco(o.escena, i), consultas, vertical: o.vertical }, o.deps));
+  return salida;
+}
+
 export async function cubrirHuecosVerificados(o: {
   escena: EscenaParaImagenes; huecos: HuecoPorCubrir[]; deps: Dependencias; vertical: boolean;
+  /** Lo ya resuelto por `resolverImagenesDeEscena`; el hueco i usa la previa i y no se vuelve a buscar. */
+  previas?: readonly ResultadoImagen[];
 }): Promise<{ cubiertos: ImagenExterna[]; pendientes: { slot: string; role: string; motivo: string }[]; detalle: DetalleHueco[] }> {
   const cubiertos: ImagenExterna[] = [];
   const pendientes: { slot: string; role: string; motivo: string }[] = [];
@@ -203,7 +229,8 @@ export async function cubrirHuecosVerificados(o: {
   // Las consultas precisas del director; si no las mando (plan antiguo), las de siempre.
   const consultas = o.escena.imageSearch?.queries?.length ? [...o.escena.imageSearch.queries] : o.escena.searchQueries;
   for (const [i, hueco] of o.huecos.entries()) {
-    const resultado = await resolverImagen({ necesidad: necesidadDeHueco(o.escena, i), consultas, vertical: o.vertical }, o.deps);
+    const resultado = o.previas?.[i]
+      ?? await resolverImagen({ necesidad: necesidadDeHueco(o.escena, i), consultas, vertical: o.vertical }, o.deps);
     detalle.push({ slot: hueco.slot, role: hueco.role, resultado });
     const g = resultado.elegida;
     if (!g) { pendientes.push({ slot: hueco.slot, role: hueco.role, motivo: resultado.motivo || 'sin imagen que concuerde' }); continue; }
