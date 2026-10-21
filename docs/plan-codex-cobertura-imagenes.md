@@ -313,6 +313,90 @@ Si la cobertura sube pero aparece **una sola** imagen equivocada: parar, subir e
 
 ---
 
+## 7-bis. DÓNDE SE VA EL TIEMPO, MEDIDO (2026-10-20)
+
+Tres pasadas reales más (`metas` 50 escenas / 81,6 min, `aas` 24 escenas, `prueba-dia-20` 22 escenas / 23,5 min) y
+mediciones directas desde el equipo de John, con el código real, dejan el reparto de **un peldaño (~28 s)** así:
+
+```
+buscar en las 5 fuentes   10–27 s   ← AQUÍ ESTÁ EL TIEMPO. Se espera a la más lenta y NO HAY PLAZO.
+  solo wikimedia+nasa        0,4 s
+  openverse (3 consultas nuevas): 9,5 s · 15,5 s · 26,7 s   | wikimedia las mismas: 1,9 · 1,3 · 0,9 s
+bajar 8 miniaturas         2,3 s    ya van en PARALELO (6 en serie = 8,1 s; las mismas 6 en paralelo = 1,65 s)
+mirarlas (ChatGPT visión) 10–15 s
+bajar la aprobada          0,7–1,2 s  (0,36–0,67 MB)
+```
+
+Desglose de UNA petición, que explica el suelo de la descarga:
+`dns 0,19 s | tcp 1,29 s | tls 1,60 s | primer byte 1,86 s` → **abrir la conexión cuesta 1,6 s; los datos, milésimas.**
+Es latencia, no ancho de banda. Por eso la 1ª descarga a un host tarda 2,6 s y las siguientes 0,5 s (conexión reutilizada).
+
+**AUDITORÍA DE LAS 31 PASADAS GUARDADAS (2026-10-20).** El `resto` es el total menos director, selección y render,
+es decir: búsqueda de imágenes + llamadas a Jev.
+
+```
+ANTES del buscador de imágenes          DESPUÉS
+110 escenas  23,8 min  resto  4,3       27 escenas (zahara)        26,4 min  resto 21,0
+ 69 escenas  17,6 min  resto  2,3       50 escenas (metas)         81,6 min  resto 74,5
+ 27 escenas   7,1 min  resto  1,2       22 escenas (prueba-dia-20) 23,5 min  resto 20,6
+```
+
+Un vídeo de **110 escenas** se hacía en 23,8 min; ahora uno de **22** tarda lo mismo. La búsqueda se lleva el **85-91 %**.
+
+**NO son las plantillas ni Jev.** `NO_TEMPLATE_AVAILABLE`: 1 escena en `metas`, 0 en el resto. Una llamada a Jev tarda
+**1,0-1,8 s** (medido sobre las escenas sin huecos, que solo hacen Jev + render: 1,9-3,7 s en total). Las 145 llamadas de
+`metas` suman ~2,8 min de 81,6.
+
+**El problema es CUÁNTOS peldaños se gastan sin encontrar nada:** 589 peldaños en total para colocar 57 imágenes.
+Según la nota del **primer** peldaño (222 huecos):
+
+| 1er peldaño | huecos | acaban con imagen |
+|---|---|---|
+| 1-3 /10 | 53 | **0 (0 %)** |
+| 4-5 /10 | 72 | 12 (17 %) |
+| 6-7 /10 | 65 | 16 (25 %) |
+| 8-10 /10 | 32 | 29 (91 %) |
+
+Cortar en 3 ahorra el **21 %** de los peldaños y cuesta **2 imágenes de 57**. Cortar en 5 ahorraría el 46 % pero costaría
+14 de 57, demasiado para la regla de John. **Implementado** como `SIN_ESPERANZA` en `resolver-imagenes.ts`.
+
+**La llamada de visión era el trozo más caro** (~12 s de los 20 del peldaño) y mandaba las imágenes con `detail: 'auto'`,
+que las trocea a alta resolución, ocho por llamada. El revisor de stock del mismo fichero ya usaba `detail: 'low'`.
+**Corregido**: `low` en `verifyImages`, que casa con las miniaturas de 500 px (`low` reescala a 512×512 de todos modos).
+
+**Consecuencias para el plan:**
+1. **Plazo por fuente (6–8 s) y quitar Openverse** es el cambio que más rinde y el más barato. Openverse aportó
+   1 de 18 imágenes en Zahara y 1 de 9 en `prueba-dia-20`: no compensa esperarlo. (Entra en el **paso 1**.)
+2. **Las miniaturas se piden a 960 px** (`fuentes-imagen.ts`, `miniaturaWikimedia(ii.thumburl, 960)`), entre 71 y 365 KB.
+   Para juzgar «¿muestra lo que dice la frase?» sobran. Bajarlas a ~480 px acorta la descarga **y** la llamada de visión,
+   que es el otro trozo grande. (Entra en el **paso 1**.)
+3. **Optimizar la descarga de las aprobadas NO vale la pena.** Son ~1 s y ocurren poco (7 descargas en 50 escenas en
+   `metas`). Aunque fueran instantáneas, se ahorrarían ~10 s de 80 min.
+
+## 7-ter. EL MOTOR DE DESCARGAS DE JOHN: para VÍDEO de stock, no para imágenes
+
+`C:\graphify\cipher-download-lab` (fuera del repo de Cipher). yt-dlp 2026.08.19 x64 verificado por SHA-256 contra el
+`SHA2-256SUMS` de su release, lanzador PowerShell `scripts\download-video.ps1` con perfiles `best`/`fhd`, reintentos
+acotados, sin playlists, y validación posterior con FFprobe (contenedor, duración, códecs, resolución, fps) más capturas
+de inicio/medio/fin. Probado con YouTube, Instagram, Facebook y TikTok.
+
+**No sirve para imágenes:** una imagen son 0,5 MB por HTTPS directo y se baja en 0,7 s; arrancar un proceso de yt-dlp por
+imagen costaría más que la descarga. El cuello de botella medido no es el ancho de banda (ver 7-bis).
+
+**Sí sirve para el VÍDEO de stock, que es un problema real y abierto:**
+- Hoy el stock sale de Pixabay y Coverr (`stock-para-mezcla.ts`), y **Coverr tiene la cuota agotada** (`403 Exceeded query limit`),
+  así que de hecho solo queda Pixabay.
+- yt-dlp abre fuentes que Cipher no toca hoy, y ya trae la validación con FFprobe que el stock necesita.
+- Encaja con la verificación visual que ya existe: el plano se aprueba **mirando su miniatura** antes de descargarlo
+  (`seleccionarVerificados`), así que el descargador solo baja lo aprobado y el coste de un proceso por vídeo sí se amortiza
+  (un vídeo son decenas de MB, no 0,5).
+- **Cuidado con los derechos:** Pixabay y Coverr tienen licencia clara. Antes de tomar vídeo de plataformas generales hay que
+  decidir de qué fuentes se permite y dejarlo en la procedencia del clip, igual que hoy se guarda `stockProvider`/licencia.
+
+**Estado: anotado, sin implementar.** No está en los pasos 1–3. Es candidato a un paso 4 propio.
+
+---
+
 ## 8. ORDEN Y TIEMPO
 
 ```

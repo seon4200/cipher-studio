@@ -83,9 +83,21 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
       const consultas = (Array.isArray(rawSearch.queries) ? rawSearch.queries : [])
         .map((q: unknown) => typeof q === 'string' ? q.trim().replace(/\s+/g, ' ') : '')
         .filter((q: string) => q && q.length <= 100 && !vistas.has(q.toLocaleLowerCase()) && !!vistas.add(q.toLocaleLowerCase()))
-        .slice(0, 4);
+        // DOS CONSULTAS, NO CUATRO. Cada consulta extra es un peldaño completo: buscar, bajar ocho
+        // miniaturas y una llamada de vision, unos 20 s. MEDIDO sobre 589 peldaños de siete pasadas
+        // reales: el 1º acerto 27 veces de 222 y el 2º 23 de 195 (12% cada uno), pero el 3º solo 7
+        // de 172 (4%). Y ese tercero es el GENERICO -- la instruccion lo pedia "mas comun" --, que
+        // es justo de donde salia el relleno sin relacion con la frase. Se corta aqui ademas de en
+        // la instruccion, porque la respuesta del modelo nunca se da por buena sin comprobarla.
+        .slice(0, 2);
       const mustShow = typeof rawSearch.mustShow === 'string' ? rawSearch.mustShow.trim().slice(0, 240) : '';
-      if (consultas.length) imageSearch = { queries: consultas, mustShow };
+      // 'diagrama' = de esto no existe foto (un proceso, una idea, una metáfora). Es una decisión
+      // EXPLÍCITA del director: cualquier otro valor, o ninguno, se trata como 'foto', que es lo
+      // que hacía el sistema antes de este campo.
+      const kind = rawSearch.kind === 'diagrama' ? 'diagrama' as const : 'foto' as const;
+      // Con 'diagrama' las consultas sobran y no se guardan: si quedaran, el buscador las usaría.
+      if (kind === 'diagrama') imageSearch = { queries: [], mustShow, kind };
+      else if (consultas.length) imageSearch = { queries: consultas, mustShow, kind };
     }
     // Whitelist fields: provider-supplied timing, category, paths, etc. cannot alter the plan.
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,

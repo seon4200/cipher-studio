@@ -48,6 +48,8 @@ export interface ImagenExterna {
   pagina?: string;
   autor?: string;
   licencia?: string;
+  /** `false` cuando no se sabe si se puede publicar; queda por escrito en el proyecto. */
+  licenciaConocida?: boolean;
 }
 
 const PNG = '89504e470d0a1a0a';

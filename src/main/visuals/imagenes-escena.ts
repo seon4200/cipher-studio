@@ -195,7 +195,8 @@ export async function cubrirHuecosVerificados(o: {
     const g = resultado.elegida;
     if (!g) { pendientes.push({ slot: hueco.slot, role: hueco.role, motivo: resultado.motivo || 'sin imagen que concuerde' }); continue; }
     cubiertos.push({ slot: hueco.slot, code: 'externo-' + g.sha256.slice(0, 12), file: g.file, sha256: g.sha256, width: g.width, height: g.height,
-      transparente: g.transparente, proveedor: g.fuente, idRemoto: g.id, consulta: g.consulta, pagina: g.pagina, autor: g.autor, licencia: g.licencia });
+      transparente: g.transparente, proveedor: g.fuente, idRemoto: g.id, consulta: g.consulta, pagina: g.pagina, autor: g.autor, licencia: g.licencia,
+      licenciaConocida: g.licenciaConocida });
   }
   return { cubiertos, pendientes, detalle };
 }

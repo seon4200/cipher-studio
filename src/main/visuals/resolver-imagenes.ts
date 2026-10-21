@@ -47,6 +47,8 @@ export interface ImagenVerificada {
   pagina?: string;
   autor?: string;
   licencia?: string;
+  /** `false` cuando no se sabe si se puede publicar (una imagen suelta de la web). */
+  licenciaConocida: boolean;
 }
 
 export interface IntentoPeldano {
@@ -56,6 +58,8 @@ export interface IntentoPeldano {
   verificadas: number;
   mejor?: { id: string; fuente: string; titulo: string; encaja: number; ve: string; problema?: string };
   resultado: 'elegida' | 'ninguna-llega' | 'sin-candidatas' | 'sin-miniaturas' | 'descarga-fallida';
+  /** Se abandonó la escalera aquí porque el primer peldaño no se acercó. Ver `SIN_ESPERANZA`. */
+  abandonado?: true;
 }
 
 export interface ResultadoImagen {
@@ -97,8 +101,30 @@ export function afinidadLexica(c: CandidatoImagen, consulta: string): number {
 }
 
 const FUENTES_ESPECIFICAS = new Set<FuenteImagen>(['wikimedia', 'nasa', 'openverse']);
+/** La web abierta trae de todo: nunca empuja por delante de un archivo con licencia. */
+const SIN_EMPUJON = new Set<FuenteImagen>(['web']);
 /** Plazas maximas de una misma fuente: una que devuelve mucho no se come toda la verificacion. */
 const TOPE_POR_FUENTE = 4;
+
+/**
+ * Nota del PRIMER peldaño por debajo de la cual no vale la pena seguir subiendo la escalera.
+ * La justificacion medida esta en el bucle de `resolverImagen`.
+ */
+const SIN_ESPERANZA = 3;
+
+/**
+ * Lado menor minimo de una imagen para entrar en el video.
+ *
+ * Estaba en 600 y se decidio sin mirar los huecos. MEDIDO en las plantillas instaladas: el hueco
+ * MAS GRANDE es de 700x580 y los demas van de 265x342 a 405x370. Con 400 px, la peor ampliacion
+ * posible es 1,45x en ese hueco grande y menos de 1x en todos los demas: no se nota.
+ *
+ * Y con 600 se perdia lo que mas falta hacia. MEDIDO sobre 143 candidatas reales: los archivos
+ * (Wikimedia, NASA, Pexels, Pixabay) pasan el 100% con cualquier umbral porque sirven originales
+ * enormes, pero de la web abierta solo pasa el 36% con 600 y el 62% con 400. La foto de Clarin de
+ * Julio Ardita mide 720x404: con 600 se descartaba SIENDO LA CORRECTA, por 196 px de alto.
+ */
+const MIN_LADO = 400;
 
 /**
  * Hasta `max` candidatas para verificar: las que mas se parecen a lo pedido, con un empujon a las
@@ -115,7 +141,8 @@ const TOPE_POR_FUENTE = 4;
 export function seleccionarParaVerificar(candidatas: readonly CandidatoImagen[], consulta: string,
   max = MAX_CANDIDATAS_POR_LLAMADA, tipo: 'especifico' | 'general' = 'especifico'): CandidatoImagen[] {
   const puntuadas = candidatas.map(c => ({ c,
-    p: afinidadLexica(c, consulta) + ((tipo === 'especifico') === FUENTES_ESPECIFICAS.has(c.fuente) ? 0.2 : 0) - c.posicion * 0.01 }))
+    p: afinidadLexica(c, consulta) - c.posicion * 0.01
+      + (SIN_EMPUJON.has(c.fuente) ? 0 : (tipo === 'especifico') === FUENTES_ESPECIFICAS.has(c.fuente) ? 0.2 : 0) }))
     .sort((a, b) => b.p - a.p);
   const porFuente = new Map<string, number>();
   const salida: CandidatoImagen[] = [];
@@ -130,7 +157,7 @@ export function seleccionarParaVerificar(candidatas: readonly CandidatoImagen[],
 
 export async function resolverImagen(p: PeticionImagen, d: Dependencias, o: OpcionesResolutor = {}): Promise<ResultadoImagen> {
   const umbral = o.umbral ?? UMBRAL_ENCAJE;
-  const minLado = o.minLado ?? 600;
+  const minLado = o.minLado ?? MIN_LADO;
   const consultas = [...new Set(p.consultas.map(c => c.trim()).filter(Boolean))].slice(0, o.maxPeldanos ?? 4);
   const intentos: IntentoPeldano[] = [];
   if (!consultas.length) return { elegida: null, intentos, motivo: 'la escena no trae consultas de búsqueda' };
@@ -169,7 +196,30 @@ export async function resolverImagen(p: PeticionImagen, d: Dependencias, o: Opci
 
     // De las que llegan al umbral, de mejor a peor: si la mejor no se puede bajar o es chica, la siguiente.
     const validas = ordenados.filter(v => v.encaja >= umbral);
-    if (!validas.length) { intento.resultado = 'ninguna-llega'; continue; }
+    if (!validas.length) {
+      intento.resultado = 'ninguna-llega';
+      // ── CUANDO EL PRIMER PELDAÑO NI SE ACERCA, NO HAY NADA QUE BUSCAR ──────────────────────
+      //
+      // Los peldaños siguientes son consultas MAS GENERALES de lo mismo. Si lo que devuelve la
+      // consulta mas especifica no se parece en nada a la frase, generalizar no acerca: aleja.
+      //
+      // MEDIDO sobre 222 huecos de siete pasadas reales, segun la nota del PRIMER peldaño:
+      //   1-3/10 → 53 huecos, 0 acabaron con imagen (CERO)     6-7/10 → 65 huecos, 16 con imagen
+      //   4-5/10 → 72 huecos, 12 con imagen                    8+/10  → 32 huecos, 29 con imagen
+      //
+      // Cortar en 3 ahorra el 21% de los peldaños de todas las pasadas y cuesta 2 imagenes de 57
+      // (esas dos venian de un primer peldaño SIN candidatas, no de uno flojo). Cortar en 5
+      // ahorraria el 46% pero costaria 14 de 57: demasiado para la regla de John.
+      //
+      // Solo se corta con una nota REAL. "Sin candidatas" o "sin miniaturas" no dicen nada del
+      // tema -- puede ser una fuente caida -- y ahi la escalera sigue, que para eso existe.
+      if (i === 0 && mejor && mejor.encaja <= SIN_ESPERANZA) {
+        intento.abandonado = true;
+        d.alProgreso?.(`    la búsqueda más precisa no se acercó (${mejor.encaja}/10): no se insiste con consultas más generales`);
+        break;
+      }
+      continue;
+    }
     intento.resultado = 'descarga-fallida';
     for (const v of validas) {
       const c = porId.get(v.id)!;
@@ -180,14 +230,17 @@ export async function resolverImagen(p: PeticionImagen, d: Dependencias, o: Opci
         intento.resultado = 'elegida';
         return {
           elegida: { fuente: c.fuente, id: c.id, file: f.file, sha256: f.sha, width: f.width, height: f.height, transparente: f.transparente,
-            consulta, encaja: v.encaja, ve: v.ve, titulo: c.titulo, pagina: c.pagina, autor: c.autor, licencia: c.licencia },
+            consulta, encaja: v.encaja, ve: v.ve, titulo: c.titulo, pagina: c.pagina, autor: c.autor, licencia: c.licencia,
+            licenciaConocida: c.licenciaConocida !== false },
           intentos,
         };
       } catch { /* se prueba la siguiente que tambien llegaba */ }
     }
   }
   const mejorGlobal = intentos.flatMap(x => x.mejor ? [x.mejor] : []).sort((a, b) => b.encaja - a.encaja)[0];
+  const abandonado = intentos.some(x => x.abandonado);
   return { elegida: null, intentos, motivo: mejorGlobal
     ? `ninguna imagen llegó a ${umbral}/10 (la mejor, ${mejorGlobal.encaja}: ${mejorGlobal.ve}${mejorGlobal.problema ? '; ' + mejorGlobal.problema : ''})`
+      + (abandonado ? '; la consulta más precisa no se acercó, así que no se insistió con consultas más generales' : '')
     : 'no se encontraron imágenes que pudieran verificarse' };
 }

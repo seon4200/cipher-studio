@@ -86,7 +86,13 @@ function fixture(t, options = {}) {
         } }), { headers: { 'Content-Type': 'text/event-stream', 'x-request-id': 'req-fixture-42' } });
       }
       const visualInput = request.instructions?.includes('evaluador visual editorial');
-      const proposal = state.inference === 'invalid-json' ? '{invalid-json' : visualInput
+      const escenaValida = JSON.stringify({ scenes: [{ id: 'scene-one', visualIntent: 'Superficie lunar',
+        visualProposal: { idea: 'Noche iluminada', visibleTarget: 'luna en el cielo', relation: 'literal', rationale: 'La frase nombra la luna.', essentialElements: ['luna visible'], optionalDetails: [] }, searchQueries: ['moon surface'], sourceStart: 1 }] });
+      const proposal = state.inference === 'fenced-json' ? ['```json', escenaValida, '```'].join('\n')
+        : state.inference === 'prose-json' ? ['Aquí tienes la propuesta:', escenaValida, 'Si necesitas cambios, dime.'].join('\n')
+        : state.inference === 'truncated-json' ? escenaValida.slice(0, -12)
+        : state.inference === 'empty-text' ? ''
+        : state.inference === 'invalid-json' ? '{invalid-json' : visualInput
         ? JSON.stringify({ planId: 'plan-test', planRevision: 4, sceneId: 'scene-one', decision: 'choose',
             candidateId: 'pixabay:123', intervalId: 'window-mid', cropId: 'center', reason: 'La persona aparece en los tres tiempos y el encuadre la conserva.' })
         : JSON.stringify({ scenes: [{ id: 'scene-one', visualIntent: 'Superficie lunar',
@@ -302,6 +308,24 @@ test('incomplete responses and cancellation never apply a proposal', async t => 
   assert.equal(cancelledRecord.model, 'test-model-one');
   assert.equal(cancelledRecord.providerRequestId, 'req-fixture-42');
   assert.equal(cancelledRecord.errorCode, 'CANCELLED');
+});
+
+test('un JSON envuelto en una cerca de código o entre frases se acepta; uno cortado o vacío no, y la respuesta queda guardada', async t => {
+  for (const modo of ['fenced-json', 'prose-json']) {
+    const f = fixture(t, { inference: modo });
+    await connected(f);
+    const proposal = await f.runtime.propose('oaiapp_test_registration', 'test-model-one', sampleInput, new AbortController().signal);
+    assert.equal(proposal.scenes[0].id, 'scene-one', modo);
+  }
+  // Un JSON cortado a mitad NO se completa ni se aplica: una propuesta a medias metería escenas que el director no decidió.
+  for (const modo of ['truncated-json', 'empty-text']) {
+    const f = fixture(t, { inference: modo });
+    await connected(f);
+    await assert.rejects(f.runtime.propose('oaiapp_test_registration', 'test-model-one', sampleInput, new AbortController().signal),
+      error => error.code === 'RESPONSE_INVALID' && /respuesta-invalida\.txt/.test(error.message), modo);
+    const guardada = await fs.readFile(path.join(f.userDataPath, 'siwc', 'respuesta-invalida.txt'), 'utf8');
+    assert.match(guardada, /modelo test-model-one · \d+ caracteres/, modo);
+  }
 });
 
 test('malformed JSON and an uncancellable late response are discarded and recorded as failures', async t => {

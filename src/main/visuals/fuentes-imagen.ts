@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * LAS FUENTES DE IMAGEN, CON LO UNICO QUE IMPORTA PARA ELEGIR BIEN: QUE DICE CADA UNA DE SI MISMA.
  *
@@ -20,7 +21,7 @@
  * verificacion visual (`verificar-imagenes.ts`), que mira la imagen y la compara con la frase.
  */
 
-export type FuenteImagen = 'wikimedia' | 'nasa' | 'openverse' | 'pexels' | 'pixabay';
+export type FuenteImagen = 'wikimedia' | 'nasa' | 'openverse' | 'pexels' | 'pixabay' | 'web';
 
 export interface CandidatoImagen {
   fuente: FuenteImagen;
@@ -40,6 +41,13 @@ export interface CandidatoImagen {
   pagina?: string;
   autor?: string;
   licencia?: string;
+  /**
+   * `false` cuando NO se sabe si la imagen se puede publicar.
+   *
+   * Wikimedia, NASA, Pexels y Pixabay dicen su licencia; una imagen suelta de la web no. La
+   * diferencia viaja hasta el clip para que quede por escrito de donde salio cada fotograma.
+   */
+  licenciaConocida: boolean;
   /** Posicion en los resultados de su fuente (0 = la mas pertinente segun ella). */
   posicion: number;
 }
@@ -49,6 +57,8 @@ export interface OpcionesBusqueda {
   fetcher?: typeof fetch;
   limite?: number;
   alProgreso?: (mensaje: string) => void;
+  /** Plazo de cada fuente; ver `PLAZO_FUENTE_MS`. Las pruebas lo acortan para no esperar de verdad. */
+  plazoMs?: number;
 }
 
 const UA = 'CipherStudio/1.0 (editor de video; busqueda de imagenes con licencia libre)';
@@ -62,13 +72,44 @@ const recortar = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '
  * WIKIMEDIA SOLO SIRVE MINIATURAS EN ANCHOS ESTANDAR (120, 250, 330, 500, 960, 1280, 1920, 3840): pedir
  * 640 devuelve HTTP 400. Se descubrio al ver que se perdian candidatas excelentes sin motivo aparente.
  */
+/**
+ * EL ANCHO DE LA MINIATURA QUE MIRA EL VERIFICADOR.
+ *
+ * Se pedian a 960 px, aunque este mismo fichero documenta la miniatura como "~500-650 px": 960 era
+ * una contradiccion, no una decision. MEDIDO: a 960 px pesan de 71 a 365 KB cada una y bajar ocho
+ * cuesta 2,3 s. Y pesan dos veces, porque la miniatura viaja TAMBIEN dentro de la llamada de vision,
+ * que es el otro trozo grande del peldaño.
+ *
+ * 500 px es el ancho estandar de Wikimedia mas cercano a lo documentado. Para la pregunta que se le
+ * hace al modelo -- "¿esta imagen muestra lo que dice la frase?" -- sobra: se juzga el sujeto y la
+ * escena, no el detalle fino. Si alguna vez se ven fallos de verificacion por imagen pequeña, subir
+ * al siguiente ancho estandar (960) y medirlo, en vez de ajustar a ojo.
+ */
+const ANCHO_MINIATURA = 500;
 export function miniaturaWikimedia(url: string, ancho: number): string {
   return /\/thumb\//.test(url) ? url.replace(/\/\d+px-([^/]+)$/, `/${ancho}px-$1`) : url;
 }
 
-async function pedirJson(fetcher: typeof fetch, url: string, cabeceras: Record<string, string> = {}): Promise<any | null> {
+/**
+ * PLAZO POR FUENTE: una lenta no puede frenar a las demas.
+ *
+ * Las fuentes se consultan EN PARALELO y se espera a todas, asi que cada peldaño cuesta lo que la
+ * mas lenta. MEDIDO el 2026-10-20 desde el equipo de John, con consultas nuevas (sin cache):
+ *
+ *   openverse   9,5 s · 15,5 s · 26,7 s        wikimedia (las mismas)   1,9 s · 1,3 s · 0,9 s
+ *
+ * Sin plazo, un peldaño entero tardaba 28 s y la mayor parte era espera. Con 7 s, la fuente que no
+ * llegue a tiempo simplemente no aporta candidatas: NO es un error, y el resto del peldaño sigue.
+ * Quedarse sin una fuente lenta no baja la calidad -- quien decide es la verificacion visual, que
+ * mira la imagen --, pero esperarla si cuesta minutos en cada video.
+ */
+const PLAZO_FUENTE_MS = 7_000;
+
+async function pedirJson(fetcher: typeof fetch, url: string, cabeceras: Record<string, string> = {},
+  plazoMs = PLAZO_FUENTE_MS): Promise<any | null> {
   try {
-    const r = await fetcher(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...cabeceras } });
+    const r = await fetcher(url, { headers: { 'User-Agent': UA, Accept: 'application/json', ...cabeceras },
+      signal: AbortSignal.timeout(plazoMs) });
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
@@ -79,7 +120,7 @@ export async function buscarWikimedia(consulta: string, o: OpcionesBusqueda = {}
   const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6' +
     `&gsrlimit=${limite}&gsrsearch=${encodeURIComponent(consulta + ' filetype:bitmap')}` +
     '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1600';
-  const d = await pedirJson(f, url);
+  const d = await pedirJson(f, url, {}, o.plazoMs);
   const paginas: any[] = Object.values(d?.query?.pages || {});
   return paginas.sort((a, b) => (a.index ?? 99) - (b.index ?? 99)).flatMap((p: any, i: number): CandidatoImagen[] => {
     const ii = p.imageinfo?.[0];
@@ -88,10 +129,10 @@ export async function buscarWikimedia(consulta: string, o: OpcionesBusqueda = {}
     const titulo = sinHtml(em.ObjectName?.value) || String(p.title || '').replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '');
     return [{
       fuente: 'wikimedia', id: String(p.pageid), titulo, descripcion: recortar(sinHtml(em.ImageDescription?.value), 400),
-      etiquetas: sinHtml(em.Categories?.value).replace(/\|/g, ', '), miniatura: miniaturaWikimedia(ii.thumburl, 960), url: ii.thumburl,
+      etiquetas: sinHtml(em.Categories?.value).replace(/\|/g, ', '), miniatura: miniaturaWikimedia(ii.thumburl, ANCHO_MINIATURA), url: ii.thumburl,
       width: Number(ii.thumbwidth || ii.width) || 0, height: Number(ii.thumbheight || ii.height) || 0,
       pagina: ii.descriptionshorturl || ii.descriptionurl, autor: sinHtml(em.Artist?.value) || undefined,
-      licencia: sinHtml(em.LicenseShortName?.value) || undefined, posicion: i,
+      licencia: sinHtml(em.LicenseShortName?.value) || undefined, licenciaConocida: true, posicion: i,
     }];
   });
 }
@@ -99,7 +140,7 @@ export async function buscarWikimedia(consulta: string, o: OpcionesBusqueda = {}
 // ── NASA ───────────────────────────────────────────────────────────────────────────────────────
 export async function buscarNasa(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
-  const d = await pedirJson(f, 'https://images-api.nasa.gov/search?media_type=image&q=' + encodeURIComponent(consulta));
+  const d = await pedirJson(f, 'https://images-api.nasa.gov/search?media_type=image&q=' + encodeURIComponent(consulta), {}, o.plazoMs);
   const items: any[] = d?.collection?.items || [];
   return items.slice(0, limite).flatMap((it: any, i: number): CandidatoImagen[] => {
     const data = it.data?.[0]; const href: string | undefined = it.links?.[0]?.href;
@@ -112,7 +153,7 @@ export async function buscarNasa(consulta: string, o: OpcionesBusqueda = {}): Pr
       fuente: 'nasa', id: String(data.nasa_id), titulo: sinHtml(data.title), descripcion: recortar(sinHtml(data.description), 400),
       etiquetas: Array.isArray(data.keywords) ? data.keywords.join(', ') : '', miniatura: con('medium'), url: con('large'), alternativas,
       width: 0, height: 0, pagina: `https://images.nasa.gov/details/${encodeURIComponent(String(data.nasa_id))}`,
-      autor: sinHtml(data.photographer || data.secondary_creator || data.center) || 'NASA', licencia: 'NASA (dominio público)', posicion: i,
+      autor: sinHtml(data.photographer || data.secondary_creator || data.center) || 'NASA', licencia: 'NASA (dominio público)', licenciaConocida: true, posicion: i,
     }];
   });
 }
@@ -120,13 +161,13 @@ export async function buscarNasa(consulta: string, o: OpcionesBusqueda = {}): Pr
 // ── Openverse ──────────────────────────────────────────────────────────────────────────────────
 export async function buscarOpenverse(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
-  const d = await pedirJson(f, 'https://api.openverse.org/v1/images/?page_size=' + limite + '&mature=false&q=' + encodeURIComponent(consulta));
+  const d = await pedirJson(f, 'https://api.openverse.org/v1/images/?page_size=' + limite + '&mature=false&q=' + encodeURIComponent(consulta), {}, o.plazoMs);
   return (d?.results || []).flatMap((r: any, i: number): CandidatoImagen[] => {
     if (!r?.url) return [];
     return [{ fuente: 'openverse', id: String(r.id), titulo: sinHtml(r.title), descripcion: '',
       etiquetas: (r.tags || []).map((t: any) => t?.name).filter(Boolean).join(', '), miniatura: r.thumbnail || r.url, url: r.url,
       width: Number(r.width) || 0, height: Number(r.height) || 0, pagina: r.foreign_landing_url, autor: r.creator || undefined,
-      licencia: [r.license, r.license_version].filter(Boolean).join(' ').toUpperCase() || undefined, posicion: i }];
+      licencia: [r.license, r.license_version].filter(Boolean).join(' ').toUpperCase() || undefined, licenciaConocida: true, posicion: i }];
   });
 }
 
@@ -135,12 +176,13 @@ export async function buscarPexels(consulta: string, o: OpcionesBusqueda = {}): 
   if (!process.env.PEXELS_API_KEY) return [];
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
   const d = await pedirJson(f, `https://api.pexels.com/v1/search?query=${encodeURIComponent(consulta)}&per_page=${limite}` +
-    `&orientation=${o.vertical === false ? 'landscape' : 'portrait'}`, { Authorization: process.env.PEXELS_API_KEY });
+    `&orientation=${o.vertical === false ? 'landscape' : 'portrait'}`, { Authorization: process.env.PEXELS_API_KEY }, o.plazoMs);
   return (d?.photos || []).flatMap((p: any, i: number): CandidatoImagen[] => {
     const url = p.src?.large2x || p.src?.large || p.src?.original; if (!url) return [];
     return [{ fuente: 'pexels', id: String(p.id), titulo: sinHtml(p.alt), descripcion: sinHtml(p.alt), etiquetas: '',
-      miniatura: p.src?.large || url, url, width: p.width, height: p.height, pagina: p.url, autor: p.photographer,
-      licencia: 'Pexels License', posicion: i }];
+      // `medium` ronda el ancho documentado; `large` eran ~940 px, el mismo exceso que en Wikimedia.
+      miniatura: p.src?.medium || p.src?.large || url, url, width: p.width, height: p.height, pagina: p.url, autor: p.photographer,
+      licencia: 'Pexels License', licenciaConocida: true, posicion: i }];
   });
 }
 
@@ -148,17 +190,55 @@ export async function buscarPixabay(consulta: string, o: OpcionesBusqueda = {}):
   if (!process.env.PIXABAY_API_KEY) return [];
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
   const d = await pedirJson(f, `https://pixabay.com/api/?key=${encodeURIComponent(process.env.PIXABAY_API_KEY)}&q=${encodeURIComponent(consulta)}` +
-    `&image_type=photo&orientation=${o.vertical === false ? 'horizontal' : 'vertical'}&per_page=${limite}&safesearch=true`);
+    `&image_type=photo&orientation=${o.vertical === false ? 'horizontal' : 'vertical'}&per_page=${limite}&safesearch=true`, {}, o.plazoMs);
   return (d?.hits || []).flatMap((h: any, i: number): CandidatoImagen[] => {
     const url = h.largeImageURL || h.webformatURL; if (!url) return [];
     return [{ fuente: 'pixabay', id: String(h.id), titulo: sinHtml(h.tags), descripcion: '', etiquetas: sinHtml(h.tags),
       miniatura: h.webformatURL || url, url, width: h.imageWidth || 0, height: h.imageHeight || 0, pagina: h.pageURL,
-      autor: h.user, licencia: 'Pixabay Content License', posicion: i }];
+      autor: h.user, licencia: 'Pixabay Content License', licenciaConocida: true, posicion: i }];
+  });
+}
+
+// ── La web abierta (Brave Search) ──────────────────────────────────────────────────────────────
+/**
+ * CUALQUIER IMAGEN DE INTERNET, Y DICIENDO QUE NO SE SABE SU LICENCIA.
+ *
+ * Las otras fuentes son archivos con licencia declarada, y por eso son las primeras. Pero no tienen
+ * lo noticioso ni lo reciente: MEDIDO con el guion del primer hacker argentino, 23 busquedas
+ * seguidas en Wikimedia, NASA, Pexels y Pixabay no pasaron de 6/10 y la pasada acabo con CERO
+ * imagenes. La misma consulta en Brave devuelve en 0,6 s las fotos de Clarin y La Nacion del caso.
+ *
+ * LO QUE DEVUELVE NO TRAE LICENCIA. Son fotos de periodicos, blogs y agencias, casi todas con
+ * derechos de autor. Por eso cada candidata sale con `licenciaConocida: false`, el dato viaja hasta
+ * el clip y quien monta decide. Cipher NO decide eso por nadie, pero tampoco lo oculta.
+ */
+export async function buscarWeb(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
+  if (!process.env.BRAVE_API_KEY) return [];
+  const f = o.fetcher || fetch; const limite = o.limite ?? 8;
+  const d = await pedirJson(f, 'https://api.search.brave.com/res/v1/images/search?safesearch=strict' +
+    `&count=${limite}&q=${encodeURIComponent(consulta)}`,
+    { 'X-Subscription-Token': process.env.BRAVE_API_KEY }, o.plazoMs);
+  return (d?.results || []).flatMap((r: any, i: number): CandidatoImagen[] => {
+    const url = r?.properties?.url; const mini = r?.thumbnail?.src;
+    if (typeof url !== 'string' || !/^https:\/\//.test(url)) return [];
+    return [{
+      // LA IDENTIDAD ES LA DIRECCION DE LA IMAGEN, no su puesto en los resultados. Con el puesto
+      // dentro, la MISMA foto encontrada por otra consulta tenia otro id y el control de repetidas
+      // la dejaba pasar: es como salian ocho veces la misma imagen en un video.
+      fuente: 'web', id: createHash('sha1').update(url).digest('hex').slice(0, 16),
+      titulo: sinHtml(r.title), descripcion: '', etiquetas: sinHtml(r.source),
+      // Si no hay miniatura se usa la grande: lo que no se puede mirar no se puede verificar.
+      miniatura: typeof mini === 'string' ? mini : url, url, alternativas: typeof mini === 'string' ? [mini] : undefined,
+      width: Number(r.properties?.width) || 0, height: Number(r.properties?.height) || 0,
+      pagina: typeof r.url === 'string' ? r.url : undefined, autor: sinHtml(r.source) || undefined,
+      licencia: undefined, licenciaConocida: false, posicion: i,
+    }];
   });
 }
 
 const BUSCADORES: Record<FuenteImagen, (c: string, o?: OpcionesBusqueda) => Promise<CandidatoImagen[]>> = {
-  wikimedia: buscarWikimedia, nasa: buscarNasa, openverse: buscarOpenverse, pexels: buscarPexels, pixabay: buscarPixabay,
+  wikimedia: buscarWikimedia, nasa: buscarNasa, openverse: buscarOpenverse, pexels: buscarPexels,
+  pixabay: buscarPixabay, web: buscarWeb,
 };
 
 /** Todas las fuentes pedidas, en paralelo. Una que falle no tumba a las demas. */
@@ -176,8 +256,20 @@ export async function buscarEnFuentes(consulta: string, fuentes: FuenteImagen[],
  * Lo especifico y factual -- un lugar, una persona, un fenomeno, un mapa -- esta en Wikimedia y en
  * la NASA; el stock de estilo de vida casi nunca lo tiene. Lo comun y conceptual esta en los
  * bancos. Se empieza por donde es mas probable acertar, pero SIEMPRE se mira el resultado.
+ *
+ * ── OPENVERSE NO ENTRA POR DEFECTO ─────────────────────────────────────────────────────────────
+ *
+ * Costaba de 10 a 27 s por consulta (ver `PLAZO_FUENTE_MS`) y aportaba casi nada: 1 de 18 imagenes
+ * colocadas en el video del Sahara y 1 de 9 en `prueba-dia-20`. Pagar 15 s en CADA peldaño -- los
+ * fallidos tambien -- por esa proporcion no sale a cuenta. Su buscador se conserva entero y
+ * `CIPHER_IMAGENES_OPENVERSE=1` lo vuelve a activar, por si mejora o hace falta medirlo de nuevo.
  */
 export function fuentesPara(tipo: 'especifico' | 'general'): FuenteImagen[] {
-  return tipo === 'especifico' ? ['wikimedia', 'nasa', 'openverse', 'pexels', 'pixabay']
-    : ['pexels', 'pixabay', 'wikimedia', 'openverse'];
+  const base: FuenteImagen[] = tipo === 'especifico'
+    ? ['wikimedia', 'nasa', 'pexels', 'pixabay']
+    : ['pexels', 'pixabay', 'wikimedia'];
+  // La web abierta va DESPUES de los archivos con licencia, no en su lugar: si Wikimedia tiene la
+  // foto, se prefiere la que se puede publicar sin dudas. Solo entra si hay clave de Brave.
+  if (process.env.BRAVE_API_KEY) base.push('web');
+  return process.env.CIPHER_IMAGENES_OPENVERSE === '1' ? [...base, 'openverse'] : base;
 }

@@ -24,10 +24,12 @@ before(async () => {
 after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
 
 const json = cuerpo => async () => ({ ok: true, json: async () => cuerpo });
-const fetchPorHost = tabla => async url => {
+// `init` se pasa tal cual, como hace fetch de verdad: sin el, una respuesta que no llega nunca se
+// quedaria colgada para siempre en vez de abortarse con la señal de plazo.
+const fetchPorHost = tabla => async (url, init) => {
   const host = new URL(url).host;
   const f = tabla[host]; if (!f) throw new Error('sin respuesta para ' + host);
-  return f(url);
+  return f(url, init);
 };
 
 // ── Fuentes ─────────────────────────────────────────────────────────────────────────────────
@@ -47,7 +49,7 @@ test('Wikimedia: lee titulo, descripcion, autor y licencia, y descarta lo que no
   assert.equal(r[0].titulo, 'Bodélé Depression');
   assert.equal(r[0].descripcion, 'Dust over the Bodélé Depression & Lake Chad');   // sin HTML
   assert.equal(r[0].autor, 'NASA'); assert.equal(r[0].licencia, 'Public domain'); assert.equal(r[0].etiquetas, 'Chad, Deserts of Africa');
-  assert.match(r[0].miniatura, /\/960px-Bodele\.jpg$/);                  // miniatura chica para que la VEA el verificador (960: ancho estandar de Wikimedia)
+  assert.match(r[0].miniatura, /\/500px-Bodele\.jpg$/);                  // miniatura chica para que la VEA el verificador (500: ancho estandar de Wikimedia)
   assert.match(r[0].url, /\/1600px-Bodele\.jpg$/);                       // y version acotada para el video
   assert.equal(r[1].titulo, 'Dust storm');                               // sin metadatos: sale del nombre del fichero
 });
@@ -94,6 +96,104 @@ test('una fuente caida no tumba a las demas, y sin clave Pexels y Pixabay no se 
 test('lo especifico se busca primero donde esta (Wikimedia, NASA); lo comun, en los bancos', () => {
   assert.deepEqual(fuentes.fuentesPara('especifico').slice(0, 2), ['wikimedia', 'nasa']);
   assert.deepEqual(fuentes.fuentesPara('general').slice(0, 2), ['pexels', 'pixabay']);
+});
+
+// Openverse tardaba de 10 a 27 s por consulta y puso 1 de 18 imagenes en un video y 1 de 9 en otro:
+// se paga la espera en CADA peldaño, tambien en los fallidos. Se queda fuera, pero sin borrar nada.
+// ── La web abierta (Brave) ──────────────────────────────────────────────────────────────────────
+//
+// Los archivos con licencia no tienen lo noticioso ni lo reciente: MEDIDO con el guion del primer
+// hacker argentino, 23 busquedas seguidas no pasaron de 6/10 y la pasada acabo con CERO imagenes.
+// La web lo cubre, pero sus imagenes NO dicen su licencia, y eso tiene que quedar por escrito.
+test('la web abierta devuelve candidatas marcadas como licencia DESCONOCIDA', async () => {
+  const previo = process.env.BRAVE_API_KEY;
+  process.env.BRAVE_API_KEY = 'clave-de-prueba';
+  try {
+    let cabecera, url;
+    const fetcher = async (u, init) => {
+      url = u; cabecera = init?.headers?.['X-Subscription-Token'];
+      return { ok: true, json: async () => ({ results: [
+        { title: 'Julio Ardita en 1995', source: 'lanacion.com.ar', url: 'https://lanacion.com.ar/nota',
+          meta_url: { path: '/nota' }, thumbnail: { src: 'https://cdn/mini.jpg' },
+          properties: { url: 'https://cdn/grande.jpg', width: 1200, height: 800 } },
+        { title: 'sin dirección de imagen', properties: {} },                    // se descarta: no hay nada que bajar
+      ] }) };
+    };
+    const r = await fuentes.buscarWeb('Julio Ardita hacker', { fetcher });
+    assert.equal(cabecera, 'clave-de-prueba');                                   // la clave va en la cabecera, no en la URL
+    assert.doesNotMatch(url, /clave-de-prueba/);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].fuente, 'web');
+    assert.equal(r[0].licenciaConocida, false);                                  // LO IMPORTANTE
+    assert.equal(r[0].licencia, undefined);
+    assert.equal(r[0].url, 'https://cdn/grande.jpg');
+    assert.equal(r[0].miniatura, 'https://cdn/mini.jpg');
+    assert.equal(r[0].pagina, 'https://lanacion.com.ar/nota');
+    // La identidad es la DIRECCIÓN de la imagen, no su puesto: la misma foto hallada por otra
+    // consulta tiene que dar el mismo id, o el control de repetidas la deja salir dos veces.
+    const otra = await fuentes.buscarWeb('otra consulta', { fetcher: async () => ({ ok: true, json: async () => ({ results: [
+      { title: 'relleno', properties: { url: 'https://cdn/x.jpg' } },
+      { title: 'la misma de antes', url: 'https://lanacion.com.ar/nota', properties: { url: 'https://cdn/grande.jpg' } }] }) }) });
+    assert.equal(otra[1].id, r[0].id);
+    assert.notEqual(otra[0].id, r[0].id);
+  } finally { if (previo === undefined) delete process.env.BRAVE_API_KEY; else process.env.BRAVE_API_KEY = previo; }
+});
+
+test('sin clave de Brave la web ni se consulta, y no entra en el orden de fuentes', async () => {
+  const previo = process.env.BRAVE_API_KEY;
+  delete process.env.BRAVE_API_KEY;
+  try {
+    assert.deepEqual(await fuentes.buscarWeb('algo', { fetcher: async () => { throw new Error('no debe llamarse'); } }), []);
+    assert.ok(!fuentes.fuentesPara('especifico').includes('web'));
+    process.env.BRAVE_API_KEY = 'x';
+    // Va DESPUES de los archivos con licencia: si Wikimedia la tiene, se prefiere la publicable.
+    const f = fuentes.fuentesPara('especifico');
+    assert.equal(f[f.length - 1], 'web');
+    assert.ok(f.indexOf('wikimedia') < f.indexOf('web'));
+  } finally { if (previo === undefined) delete process.env.BRAVE_API_KEY; else process.env.BRAVE_API_KEY = previo; }
+});
+
+test('las fuentes con licencia declarada la marcan como conocida', async () => {
+  const wiki = { query: { pages: { 1: { pageid: 1, title: 'File:A.jpg', imageinfo: [{ thumburl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/A.jpg/1600px-A.jpg',
+    mime: 'image/jpeg', width: 1600, height: 1200, extmetadata: { LicenseShortName: { value: 'CC BY-SA 4.0' } } }] } } } };
+  const r = await fuentes.buscarWikimedia('a', { fetcher: json(wiki) });
+  assert.equal(r[0].licenciaConocida, true);
+  assert.equal(r[0].licencia, 'CC BY-SA 4.0');
+});
+
+test('Openverse no entra por defecto, y vuelve con CIPHER_IMAGENES_OPENVERSE=1', () => {
+  const previo = process.env.CIPHER_IMAGENES_OPENVERSE;
+  delete process.env.CIPHER_IMAGENES_OPENVERSE;
+  try {
+    assert.ok(!fuentes.fuentesPara('especifico').includes('openverse'));
+    assert.ok(!fuentes.fuentesPara('general').includes('openverse'));
+    process.env.CIPHER_IMAGENES_OPENVERSE = '1';
+    assert.ok(fuentes.fuentesPara('especifico').includes('openverse'));
+    assert.ok(fuentes.fuentesPara('general').includes('openverse'));
+  } finally {
+    if (previo === undefined) delete process.env.CIPHER_IMAGENES_OPENVERSE; else process.env.CIPHER_IMAGENES_OPENVERSE = previo;
+  }
+});
+
+// Las fuentes se consultan en paralelo y se espera a TODAS: sin plazo, la mas lenta marca el ritmo.
+test('una fuente que se queda colgada no frena al peldaño: se abandona y las demas siguen', async () => {
+  const previas = { p: process.env.PEXELS_API_KEY, x: process.env.PIXABAY_API_KEY };
+  delete process.env.PEXELS_API_KEY; delete process.env.PIXABAY_API_KEY;
+  try {
+    const colgada = (_url, init) => new Promise((_res, rej) => {
+      // Igual que fetch real: cuando vence el plazo, la señal aborta y la promesa se rechaza.
+      init?.signal?.addEventListener('abort', () => rej(new Error('TimeoutError')), { once: true });
+    });
+    const fetcher = fetchPorHost({ 'images-api.nasa.gov': json({ collection: { items: [
+      { data: [{ nasa_id: 'n1', title: 'Duna' }], links: [{ href: 'https://i/PIA1~thumb.jpg' }] }] } }),
+      'commons.wikimedia.org': colgada });
+    const t = Date.now();
+    const r = await fuentes.buscarEnFuentes('dune', ['wikimedia', 'nasa'], { fetcher, plazoMs: 300 });
+    assert.deepEqual(r.map(c => c.fuente), ['nasa']);                    // la colgada no aporta, pero tampoco rompe
+    assert.ok(Date.now() - t < 3_000, 'el plazo debe cortar la espera, no esperar indefinidamente');
+  } finally {
+    if (previas.p !== undefined) process.env.PEXELS_API_KEY = previas.p; if (previas.x !== undefined) process.env.PIXABAY_API_KEY = previas.x;
+  }
 });
 
 // ── Lectura de la respuesta del verificador ─────────────────────────────────────────────────────
@@ -175,6 +275,57 @@ test('si ninguna llega a 8 sube al siguiente peldaño, y alli encuentra la buena
   const r = await res.resolverImagen(peticion(['Bodélé Depression Chad', 'dust storm desert Chad']), d);
   assert.equal(r.elegida.id, 'b');
   assert.deepEqual(r.intentos.map(i => i.resultado), ['ninguna-llega', 'elegida']);
+});
+
+// MEDIDO sobre 222 huecos reales: con 1-3/10 en el primer peldaño, CERO de 53 acabaron con imagen.
+// Los peldaños siguientes son consultas mas GENERALES de lo mismo: si lo preciso no se acerca, lo
+// general tampoco. Seguir cuesta ~20 s por peldaño para nada.
+test('si la consulta MAS PRECISA no se acerca (<=3/10), no se insiste con las generales', async () => {
+  const { d, llamadas } = dependencias({
+    porConsulta: { 'Bodélé Depression Chad': [cand('wikimedia', 'a', 'un gato')], 'desert sand': [cand('pexels', 'b', 'arena')] },
+    notas: { 'un gato': 2, arena: 9 } });
+  const r = await res.resolverImagen(peticion(['Bodélé Depression Chad', 'desert sand']), d);
+  assert.equal(r.elegida, null);
+  assert.equal(r.intentos.length, 1);                                    // el segundo peldaño ni se intenta
+  assert.equal(r.intentos[0].abandonado, true);
+  assert.deepEqual(llamadas.buscar, ['Bodélé Depression Chad']);
+  assert.match(r.motivo, /no se acercó, así que no se insistió/);
+});
+
+test('con 4/10 o mas SI se sigue subiendo: ahi todavia aparecen imagenes buenas', async () => {
+  const { d } = dependencias({
+    porConsulta: { q1: [cand('wikimedia', 'a', 'algo parecido')], q2: [cand('wikimedia', 'b', 'justo lo pedido')] },
+    notas: { 'algo parecido': 4, 'justo lo pedido': 9 } });
+  const r = await res.resolverImagen(peticion(['q1', 'q2']), d);
+  assert.equal(r.elegida.id, 'b');
+  assert.equal(r.intentos.length, 2);
+});
+
+// Una fuente caida no dice nada del tema: ahi la escalera sigue, que para eso existe.
+test('sin candidatas en el primer peldaño NO se abandona: puede ser una fuente caida', async () => {
+  const { d } = dependencias({ porConsulta: { q1: [], q2: [cand('nasa', 'b', 'lo pedido')] }, notas: { 'lo pedido': 9 } });
+  const r = await res.resolverImagen(peticion(['q1', 'q2']), d);
+  assert.equal(r.elegida.id, 'b');
+  assert.deepEqual(r.intentos.map(i => i.resultado), ['sin-candidatas', 'elegida']);
+});
+
+// El hueco MAS GRANDE de las plantillas instaladas es 700x580; los demas van de 265x342 a 405x370.
+// Con el minimo en 600 se descartaba una foto de prensa correcta (la de Clarin de Julio Ardita mide
+// 720x404) por 196 px de alto. MEDIDO sobre 143 candidatas: de la web solo pasaba el 36% con 600 y
+// pasa el 62% con 400, mientras que los archivos pasan el 100% con cualquiera de los dos.
+test('una foto de prensa de 720x404 entra; una miniatura de 320x180 no', async () => {
+  const tam = { 'grande:a': [720, 404], 'chica:b': [320, 180] };
+  const { d } = dependencias({
+    porConsulta: { q1: [cand('web', 'a', 'la foto correcta'), cand('web', 'b', 'la misma pero diminuta')] },
+    notas: { 'la foto correcta': 9, 'la misma pero diminuta': 9 } });
+  const original = d.descargar;
+  d.descargar = async c => {
+    const [w, h] = tam[(c.titulo === 'la foto correcta' ? 'grande:' : 'chica:') + c.id] || [1600, 1200];
+    return { ...(await original(c)), width: w, height: h };
+  };
+  const r = await res.resolverImagen(peticion(['q1']), d);
+  assert.equal(r.elegida.id, 'a');                                       // la de 404 de alto SI entra
+  assert.equal(r.elegida.width, 720);
 });
 
 test('MEJOR NADA QUE ALGO DUDOSO: con 7/10 no se coloca y se explica por que', async () => {

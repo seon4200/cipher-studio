@@ -41,11 +41,47 @@ test('sin imageSearch la decision es la de siempre: un plan antiguo sigue cargan
   assert.deepEqual(d.searchQueries, ['dust cloud ocean', 'desert wind']);
 });
 
-test('se normaliza, no se rechaza: recorta a cuatro, quita repetidas, vacias y largas', () => {
+// DOS CONSULTAS, NO CUATRO. Cada consulta extra es un peldaño entero (~20 s). MEDIDO sobre 589
+// peldaños reales: el 1º acerto 27 de 222 y el 2º 23 de 195, pero el 3º solo 7 de 172. Y el tercero
+// era el GENERICO, el que traia el relleno. La instruccion pide dos; esto lo comprueba.
+test('se normaliza, no se rechaza: recorta a DOS, quita repetidas, vacias y largas', () => {
   const d = decision({ imageSearch: { queries: ['  Saharan   dust plume ', 'saharan dust plume', '', 'a'.repeat(101), 'dust over ocean', 'satellite dust', 'desert dust', 'quinta'],
     mustShow: 'x'.repeat(500) } });
-  assert.deepEqual(d.imageSearch.queries, ['Saharan dust plume', 'dust over ocean', 'satellite dust', 'desert dust']);
+  assert.deepEqual(d.imageSearch.queries, ['Saharan dust plume', 'dust over ocean']);
   assert.equal(d.imageSearch.mustShow.length, 240);
+});
+
+// ── foto o diagrama: la decisión más importante del campo ───────────────────────────────────────
+//
+// MEDIDO comparando las frases que encontraron imagen con las que no, en siete pasadas reales:
+// un LUGAR o un hecho visible SI aparece ("Los Álamos", "el fondo seco de un lago gigante"); un
+// PROCESO, algo INVISIBLE o una METAFORA no aparece NUNCA ("el calcio avanza como una ola", "el
+// móvil guarda una carga eléctrica diminuta"). Para esas no hay foto en ninguna fuente, y buscarla
+// gasta ~20 s por consulta para dejar la escena vacía: van a una estructura que las explique.
+test('kind "diagrama" descarta las consultas: de eso no hay foto que buscar', () => {
+  const d = decision({ imageSearch: { kind: 'diagrama', queries: ['calcium wave cell'], mustShow: 'el calcio avanzando como una ola' } });
+  assert.equal(d.imageSearch.kind, 'diagrama');
+  assert.deepEqual(d.imageSearch.queries, []);                                   // aunque el modelo las mande, no se usan
+  assert.equal(d.imageSearch.mustShow, 'el calcio avanzando como una ola');      // el porqué se conserva para el parte
+});
+
+test('kind "foto" conserva las consultas, y sin kind se trata como foto (planes antiguos)', () => {
+  const con = decision({ imageSearch: { kind: 'foto', queries: ['Los Alamos laboratory'], mustShow: 'x' } });
+  assert.equal(con.imageSearch.kind, 'foto');
+  assert.deepEqual(con.imageSearch.queries, ['Los Alamos laboratory']);
+  const sin = decision({ imageSearch: { queries: ['Los Alamos laboratory'], mustShow: 'x' } });
+  assert.equal(sin.imageSearch.kind, 'foto');
+  assert.deepEqual(sin.imageSearch.queries, ['Los Alamos laboratory']);
+});
+
+test('un kind inventado no se cuela: cualquier cosa que no sea "diagrama" es foto', () => {
+  for (const kind of ['DIAGRAMA', 'dibujo', 42, null, {}])
+    assert.equal(decision({ imageSearch: { kind, queries: ['algo'], mustShow: 'x' } }).imageSearch.kind, 'foto');
+});
+
+test('una sola consulta precisa es válida: vale más una buena que una de relleno', () => {
+  const d = decision({ imageSearch: { queries: ['Bodélé Depression dust storm satellite'], mustShow: 'la depresión de Bodélé' } });
+  assert.deepEqual(d.imageSearch.queries, ['Bodélé Depression dust storm satellite']);
 });
 
 test('si no queda ninguna consulta util el campo no existe, y la escena busca como antes', () => {
@@ -68,10 +104,19 @@ test('searchQueries conserva su contrato estricto: ni imageSearch lo relaja', ()
     assert.throws(() => validar(entrada, escena({ ...malo, ...extra })), e => e.code === 'PLAN_RESPONSE');
 });
 
-test('la instruccion del director distingue las dos busquedas y pide lo especifico primero', async () => {
+test('la instruccion del director pide DOS consultas precisas y prohibe la generica', async () => {
   const runtime = await fs.readFile(path.join(__dirname, '../src/main/siwc/runtime.ts'), 'utf8');
-  assert.match(runtime, /"imageSearch":\{"queries":\["\.\.\."\],"mustShow":"\.\.\."\}/);                // en el formato de respuesta
-  assert.match(runtime, /MÁS ESPECÍFICA a la más general/);
+  assert.match(runtime, /"imageSearch":\{"kind":"foto\|diagrama","queries":\["\.\.\."\],"mustShow":"\.\.\."\}/);   // en el formato de respuesta
+  assert.match(runtime, /EXACTAMENTE DOS consultas/);
+  assert.match(runtime, /LAS DOS tienen que ser PRECISAS/);
   assert.match(runtime, /SÍ lleva nombres propios/);                                                    // lo contrario de lo que decia antes
-  assert.match(runtime, /NUNCA un relleno/);
+  assert.match(runtime, /PROHIBIDO escribir una consulta que sirva para cualquier tema/);
+  assert.match(runtime, /Si no se te ocurren dos consultas precisas, manda solo una/);
+  // Y la decisión previa: ¿de esto puede existir una fotografía?
+  assert.match(runtime, /ANTES DE ESCRIBIR NINGUNA CONSULTA, DECIDE `kind`/);
+  assert.match(runtime, /¿puede EXISTIR una fotografía de lo que dice esta frase\?/);
+  assert.match(runtime, /kind "diagrama" si la frase trata de algo que NO se puede fotografiar/);
+  assert.match(runtime, /No marques "foto" por si acaso/);
+  // La segunda consulta NO puede volver a ser una red de seguridad generica: eso era la causa 1 del relleno.
+  assert.doesNotMatch(runtime, /MÁS ESPECÍFICA a la más general/);
 });

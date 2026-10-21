@@ -279,7 +279,23 @@ export async function directVisualsFromProject(options: {
       const recientes = new Set(historialPlantillas.slice(-3));
       const frescas = todasLasPlantillas.filter((c: JsonRecord) =>
         !recientes.has(String(c.id)) && (usoPlantillas.get(String(c.id)) || 0) < tope);
-      const plantillas = frescas.length ? frescas : todasLasPlantillas;
+      // ── ESCENA DE DIAGRAMA: NI SE BUSCA FOTO, Y SE ELIGE ENTRE LAS QUE NO LA NECESITAN ────────
+      //
+      // El director marca `kind: 'diagrama'` cuando de lo que dice la frase NO PUEDE existir una
+      // fotografia: un proceso ("el calcio avanza como una ola"), algo invisible ("una carga
+      // electrica diminuta"), una metafora ("con una clave robada se abre en otras puertas") o una
+      // idea ("es un engaño"). MEDIDO sobre siete pasadas reales: esas escenas gastaban toda la
+      // escalera de consultas -- ~20 s cada peldaño -- para acabar SIEMPRE sin imagen.
+      //
+      // Dos cosas cambian a la vez. Jev elige solo entre estructuras que se sostienen sin foto, asi
+      // que no hay marco vacio ni re-eleccion; y no se sale a buscar nada. Si por lo que sea no
+      // hubiera ninguna sin huecos obligatorios, se le dan todas: una estructura imperfecta es
+      // mejor que ninguna, igual que arriba.
+      const esDiagrama = decisions.find(d => d.id === scene.id)?.imageSearch?.kind === 'diagrama';
+      const sinFoto = frescas.filter((c: JsonRecord) => (c.requiredSlots ?? 0) === 0);
+      const plantillas = esDiagrama && sinFoto.length ? sinFoto
+        : frescas.length ? frescas : todasLasPlantillas;
+      if (esDiagrama) scene.sinFotoPosible = { motivo: 'el director marcó la escena como diagrama: de lo que dice no existe una fotografía', candidatas: plantillas.length };
       if (!plantillas.length) {
         scene.pendingReason = 'NO_TEMPLATE_AVAILABLE';
         scene.pendingDetail = 'No hay ninguna plantilla disponible para ' + scene.frames + ' cuadros.';
@@ -431,7 +447,9 @@ export async function directVisualsFromProject(options: {
         //
         // Se activa unicamente si quedan huecos declarados sin imagen local. El catalogo tiene
         // preferencia siempre: esto completa, no sustituye.
-        if ((info.vacios || []).length && options.buscarFuera !== false) {
+        // `esDiagrama` corta aqui tambien: aunque la plantilla elegida tenga algun hueco, no se sale
+        // a buscar una foto que no existe. El hueco se queda vacio y el parte dice por que.
+        if ((info.vacios || []).length && options.buscarFuera !== false && !esDiagrama) {
           const consultas = (decisions.find(d => d.id === scene.id)?.searchQueries || []).filter(Boolean);
           const avisar = (m: string) => options.onProgress?.({ stage: 'search', message: scene.id + ': ' + m });
           // CON VERIFICACION (lo normal): consultas precisas del director, varias fuentes y un modelo con
@@ -484,7 +502,9 @@ export async function directVisualsFromProject(options: {
             scene.imagenesExternas = fuera.cubiertos.filter(c => puestas.has(c.slot))
               .map(c => ({ slot: c.slot, proveedor: c.proveedor,
                 idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
-                pagina: c.pagina, sha256: c.sha256 }));
+                // QUEDA POR ESCRITO si la imagen viene de un archivo con licencia o de la web abierta.
+                // Es el dato que hace falta para revisar despues que se publica y que no.
+                licenciaConocida: c.licenciaConocida !== false, pagina: c.pagina, sha256: c.sha256 }));
             scene.externasNoColocadas = fuera.cubiertos.filter(c => !puestas.has(c.slot))
               .map(c => ({ slot: c.slot, proveedor: c.proveedor, consulta: c.consulta,
                 motivo: 'se descargo pero el enlazador no pudo escribirla en ese hueco' }));
@@ -498,7 +518,9 @@ export async function directVisualsFromProject(options: {
         // equivocada para llenarlo -- es justo lo que no se quiere. Se vuelve a elegir estructura entre
         // las que se llenan con las imagenes que SI hay: las mismas imagenes, otra plantilla.
         let plantillaFinal = elegido;
-        if (verificarImagenes && (info.vacios || []).length) {
+        // En una escena de diagrama tampoco se re-elige: ya se eligio sabiendo que no habria foto,
+        // asi que cambiar de estructura por un hueco vacio seria dar vueltas por lo mismo.
+        if (verificarImagenes && (info.vacios || []).length && !esDiagrama) {
           const obtenidas = ordenarObtenidas(huecosPlantilla, info.colocadas || [], imagenes, info.externas || []);
           const aptas = todasLasPlantillas.filter((c: JsonRecord) => c.id !== elegido.id && (c.requiredSlots ?? 0) <= obtenidas.length);
           // Las que usan TODAS las imagenes que hay: con dos buenas imagenes no se tira una para poner un diagrama.

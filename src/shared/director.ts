@@ -55,10 +55,29 @@ export interface VisualProposal {
 
 /** Que buscar para que una imagen muestre EXACTAMENTE lo que dice la escena. */
 export interface ImageSearchPlan {
-  /** De 1 a 4 consultas en inglés, de la más específica (con nombres propios) a la más general pero verdadera. */
+  /** Dos consultas en inglés, las dos precisas. Vacío cuando `kind` es 'diagrama'. */
   readonly queries: readonly string[];
   /** Una frase en español con lo que debe verse literalmente; la usa el verificador. Puede ir vacía. */
   readonly mustShow: string;
+  /**
+   * ¿PUEDE EXISTIR UNA FOTOGRAFIA DE LO QUE DICE ESTA FRASE?
+   *
+   * MEDIDO comparando las frases que encontraron imagen con las que no, en siete pasadas reales:
+   *
+   *   SI encuentran   un LUGAR ("Bodélé es el fondo seco de un lago gigante", "Los Álamos",
+   *                   "el Chimborazo"), un fenomeno visible, una escena cotidiana.
+   *   NO encuentran   un PROCESO ("el calcio avanza como una ola hasta el otro lado"), algo
+   *                   INVISIBLE ("el móvil guarda una carga eléctrica diminuta"), una METAFORA
+   *                   ("con una clave robada se abre en otras puertas"), una IDEA ("es un engaño").
+   *
+   * De esas segundas no hay foto, y no la habra en ninguna fuente: buscarla gasta ~20 s por
+   * consulta para acabar sin nada y dejar la escena vacia. Son justo las escenas para las que
+   * existen las plantillas de diagrama (domino, palanca, embudo, estimulo y respuesta).
+   *
+   * 'diagrama' significa: no busques foto, da la escena a una estructura que la explique.
+   * Opcional: un plan guardado antes de este campo sigue cargando y se trata como 'foto'.
+   */
+  readonly kind?: 'foto' | 'diagrama';
 }
 
 export interface DirectorDecision {
