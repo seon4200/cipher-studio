@@ -220,7 +220,9 @@ export async function directVisualsFromProject(options: {
     const modelStarted = performance.now();
     options.onProgress?.({ stage: 'chatgpt', message: `${conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT'} dirige ${segments.length} clips sin cambiar su segmentación.` });
     const director = conClaude ? (await import('../director/anthropic')).anthropicDirector({ modelo: modelId })
-      : conGemini ? (await import('../director/gemini')).geminiDirector({ modelo: modelId })
+      : conGemini ? (await import('../director/gemini')).geminiDirector({ modelo: modelId,
+          // Los reintentos y el cambio de modelo se VEN: si se dirigio con otro, hay que saberlo.
+          alProgreso: mensaje => options.onProgress?.({ stage: 'chatgpt', message: mensaje }) })
       : chatGPTDirector(options.siwc, profileId, modelId);
     const proposal = await director.propose(input, new AbortController().signal, value => Object.assign(metadata, value));
     const decisions = validateDirectorProposal(input, proposal);

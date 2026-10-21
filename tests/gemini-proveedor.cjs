@@ -152,6 +152,49 @@ test('un 503 del proveedor se explica como saturación, no como fallo de Cipher'
     e => /saturados/.test(e.message) && /otro modelo/.test(e.message) && e.retryable === true);
 });
 
+// MEDIDO en un dia real: tres intentos manuales perdidos y ~10 min porque un 503 paraba la pasada
+// entera. Dirigir es UNA llamada; un 503 es "vuelve en un minuto".
+test('un 503 se reintenta solo, y el segundo intento vale', async () => {
+  let n = 0;
+  const avisos = [];
+  const d = direc.geminiDirector({ apiKey: 'x', alProgreso: m => avisos.push(m), cliente: { interactions: { create: async () => {
+    if (++n === 1) throw Object.assign(new Error('503 high demand'), { status: 503 });
+    return { id: 'i', output_text: '{"scenes":[{"id":"s1"}]}' };
+  } } } });
+  assert.deepEqual(await d.propose(guion, new AbortController().signal), { scenes: [{ id: 's1' }] });
+  assert.equal(n, 2);
+  assert.match(avisos.join(' '), /saturado.*reintento/i);
+});
+
+test('si el modelo sigue saturado se CAMBIA a otro, y se dice cuál dirigió', async () => {
+  const vistos = [];
+  const avisos = [];
+  let meta;
+  const d = direc.geminiDirector({ apiKey: 'x', modelo: 'gemini-3.8-flash', alProgreso: m => avisos.push(m),
+    cliente: { interactions: { create: async p => {
+      vistos.push(p.model);
+      if (p.model === 'gemini-3.8-flash') throw Object.assign(new Error('503 high demand'), { status: 503 });
+      return { id: 'i', output_text: '{"scenes":[{"id":"s1"}]}' };
+    } } } });
+  assert.deepEqual(await d.propose(guion, new AbortController().signal, v => { meta = v; }), { scenes: [{ id: 's1' }] });
+  assert.deepEqual(vistos.slice(0, 2), ['gemini-3.8-flash', 'gemini-3.8-flash']);   // primero reintenta
+  assert.equal(vistos[2], 'gemini-3.6-flash');                                      // luego cambia
+  assert.equal(meta.actualModelId, 'gemini-3.6-flash');                             // y el acta lo dice
+  assert.match(avisos.join(' '), /en vez de gemini-3\.8-flash/);
+});
+
+// Insistir con una clave mala solo gasta minutos para acabar igual.
+test('lo que NO es un bache del proveedor no se reintenta', async () => {
+  for (const [estado, veces] of [[403, 1], [404, 1], [429, 1]]) {
+    let n = 0;
+    const d = direc.geminiDirector({ apiKey: 'x', cliente: { interactions: { create: async () => {
+      n++; throw Object.assign(new Error('fallo ' + estado), { status: estado });
+    } } } });
+    await assert.rejects(d.propose(guion, new AbortController().signal));
+    assert.equal(n, veces, 'estado ' + estado);
+  }
+});
+
 test('cualquier otro fallo dice QUÉ pasó, no solo que pasó algo', async () => {
   const d = direc.geminiDirector({ apiKey: 'x', cliente: { interactions: { create: async () => {
     throw Object.assign(new Error('algo muy concreto salió mal'), { status: 418 }); } } } });

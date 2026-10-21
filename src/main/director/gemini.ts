@@ -23,11 +23,16 @@ import { BuildFailure } from '../build/media';
  * `CIPHER_GEMINI_MODELO_DIRECTOR` lo cambia sin tocar codigo.
  */
 export const MODELO_DIRECTOR_POR_DEFECTO = 'gemini-3.8-flash';
+/** A cual se cae si el elegido esta saturado, de mas a menos capaz. */
+export const MODELOS_DE_RESPALDO = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+const INTENTOS_POR_MODELO = 2;
+const ESPERA_REINTENTO_MS = 4_000;
 
 const idSeguro = (valor: unknown) => typeof valor === 'string' && valor.length <= 200 &&
   /^[A-Za-z0-9_.:-]+$/.test(valor) ? valor : undefined;
 
 export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
+  alProgreso?: (mensaje: string) => void;
   cliente?: { interactions: { create: (p: any) => Promise<any> } } } = {}): Director {
   return {
     id: 'gemini',
@@ -36,10 +41,44 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
       if (!opciones.cliente && !apiKey) throw new BuildFailure('CREDENTIALS', 'Falta GEMINI_API_KEY para dirigir con Gemini.');
       const modelo = opciones.modelo || process.env.CIPHER_GEMINI_MODELO_DIRECTOR || MODELO_DIRECTOR_POR_DEFECTO;
       const cliente = opciones.cliente ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
+      // ── UN BACHE DE GOOGLE NO PUEDE TUMBAR LA PASADA ───────────────────────────────────────
+      //
+      // Dirigir es UNA llamada, y un 503 ("is currently experiencing high demand") significa
+      // "vuelve en un minuto". MEDIDO en un dia real: tres intentos manuales perdidos y ~10
+      // minutos de John porque el fallo paraba todo; y probando los modelos uno a uno, 3.8 seguia
+      // saturado mientras 3.6 respondia en 2,5 s y 3.5-flash-lite en 1,5 s.
+      //
+      // Asi que primero se REINTENTA el modelo elegido -- a veces el segundo intento ya pasa -- y
+      // solo si insiste se CAMBIA a otro, avisando. Nunca en silencio: el acta tiene que decir con
+      // que modelo se dirigio de verdad, o dos videos distintos pareceran el mismo.
+      const alternativas = [modelo, ...MODELOS_DE_RESPALDO.filter(m => m !== modelo)];
+      let ultimoFallo: BuildFailure | undefined;
+      for (const [iModelo, modeloActual] of alternativas.entries()) {
+        for (let intento = 0; intento < INTENTOS_POR_MODELO; intento++) {
+          if (intento > 0 || iModelo > 0) {
+            signal.throwIfAborted();
+            await new Promise<void>(r => setTimeout(r, ESPERA_REINTENTO_MS * intento));
+          }
+          try {
+            return await unIntento(modeloActual, iModelo > 0);
+          } catch (e) {
+            // Solo los baches del proveedor se reintentan. Una clave mala o un modelo que no
+            // existe no mejoran por insistir, y gastarian minutos para acabar igual.
+            if (!(e instanceof BuildFailure) || e.code !== 'PROVIDER_BUSY') throw e;
+            ultimoFallo = e;
+            opciones.alProgreso?.(`Gemini: ${modeloActual} saturado` +
+              (intento + 1 < INTENTOS_POR_MODELO ? `, reintento ${intento + 2} de ${INTENTOS_POR_MODELO}…`
+                : iModelo + 1 < alternativas.length ? `; se prueba con ${alternativas[iModelo + 1]}.` : '.'));
+          }
+        }
+      }
+      throw ultimoFallo ?? new BuildFailure('PROVIDER_BUSY', 'Gemini está saturado en todos sus modelos. Vuelve a intentarlo en unos minutos.', true);
+
+      async function unIntento(modeloActual: string, esRespaldo: boolean): Promise<unknown> {
       let texto = '';
       try {
         const r = await cliente.interactions.create({
-          model: modelo,
+          model: modeloActual,
           input: [{ type: 'text', text: INSTRUCCIONES_DIRECTOR }, { type: 'text', text: JSON.stringify({
             scriptText: input.scriptText, fps: input.fps,
             // La transcripcion del original viaja cuando existe: es con lo que se empareja cada
@@ -52,8 +91,10 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
         });
         signal.throwIfAborted();
         const idRespuesta = idSeguro(r?.id);
-        if (idRespuesta) onMetadata?.({ actualModelId: modelo, providerResponseId: idRespuesta });
-        else onMetadata?.({ actualModelId: modelo });
+        // EL ACTA DICE QUE MODELO RESPONDIO DE VERDAD, no cual se pidio: si hubo cambio por
+        // saturacion, dos pasadas con la misma configuracion no son comparables sin saberlo.
+        if (esRespaldo) opciones.alProgreso?.(`Gemini: dirigido con ${modeloActual} en vez de ${modelo} (el elegido estaba saturado).`);
+        onMetadata?.({ actualModelId: modeloActual, ...(idRespuesta ? { providerResponseId: idRespuesta } : {}) });
         texto = String(r?.output_text ?? '');
       } catch (error: any) {
         signal.throwIfAborted();
@@ -80,6 +121,7 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
       // CORTADO se sigue rechazando: completarlo aplicaria escenas que el director no decidio.
       try { return leerJsonDelModelo(texto); }
       catch { throw new BuildFailure('PLAN_RESPONSE', 'La propuesta de Gemini no es JSON válido. No se aplicó ninguna escena.'); }
+      }
     },
   };
 }
