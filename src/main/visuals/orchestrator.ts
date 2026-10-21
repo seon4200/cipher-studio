@@ -94,7 +94,25 @@ export async function directVisualsFromProject(options: {
     await writeJson(path.join(projectPath, 'visuals-attempt.json'), record);
   };
   try {
-    if (options.providerId !== 'chatgpt') throw Object.assign(new Error('Visuales requiere ChatGPT como director. El proveedor seleccionado no se sustituirá ni se usará como fallback.'), { code: 'CHATGPT_REQUIRED' });
+    // ── QUIEN DIRIGE Y QUIEN MIRA LAS IMAGENES ────────────────────────────────────────────────
+    //
+    // Dos proveedores, y la diferencia entre ellos no es de tamaño sino de forma: ChatGPT entra por
+    // inicio de sesion (una cuenta, un catalogo de modelos que se consulta) y Claude por clave de
+    // API (como DeepSeek o Pexels). Por eso la comprobacion de credenciales se bifurca aqui y no
+    // dentro del bucle de escenas.
+    //
+    // Y SON DOS TRABAJOS DISTINTOS, no uno. Dirigir es UNA llamada por video y es la decision
+    // dificil. Mirar las imagenes son ~54 llamadas en un video de dos minutos y ~135 en uno de
+    // cinco, y es trabajo repetitivo. MEDIDO: fue esa segunda tanda la que agoto el credito de
+    // ChatGPT tres veces y dejo pasadas de 20 minutos sin terminar. Poder dirigir con un modelo y
+    // verificar con otro es lo que evita que una cuenta sin saldo tumbe el trabajo entero.
+    const conClaude = options.providerId === 'anthropic';
+    const conGemini = options.providerId === 'gemini';
+    // Por clave de API los dos, frente al inicio de sesion de ChatGPT. Gemini es ademas el unico
+    // camino sin coste: su nivel gratuito cubre los modelos Flash y su clave no pide tarjeta.
+    const porClave = conClaude || conGemini;
+    if (options.providerId !== 'chatgpt' && !porClave)
+      throw Object.assign(new Error('Visuales requiere ChatGPT, Claude o Gemini como director. El proveedor seleccionado no se sustituirá ni se usará como fallback.'), { code: 'CHATGPT_REQUIRED' });
     if (!options.sourceProjectPath) throw Object.assign(new Error('Abre el proyecto de prueba con transcripción y segmentos temporizados.'), { code: 'PROJECT_REQUIRED' });
     const statePath = path.join(options.sourceProjectPath, 'project-state.json');
     const state = await readJson(statePath);
@@ -106,14 +124,23 @@ export async function directVisualsFromProject(options: {
       format: state.aspectRatio || segments[0].format, audioPathUsed: false };
     record.segments = segments;
 
-    options.onProgress?.({ stage: 'chatgpt', message: 'Comprobando cuenta y catálogo de modelos ChatGPT.' });
-    const authState = await options.siwc.getState();
-    const profileId = authState.activeProfileId;
-    const profile = profileId && authState.profiles.find(item => item.id === profileId && item.connected && item.planUsageEnabled);
-    if (!profileId || !profile) throw Object.assign(new Error('Conecta una cuenta ChatGPT activa con permiso de uso del plan desde Visuales.'), { code: 'CHATGPT_ACCOUNT_REQUIRED' });
-    const modelsStarted = performance.now();
-    const models = await options.siwc.listModels(profileId);
-    record.metrics.modelCatalogMs = Math.round(performance.now() - modelsStarted);
+    let profileId = '';
+    let modelId = '';
+    if (porClave) {
+      const clave = conClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
+      if (!process.env[clave]) throw Object.assign(new Error('Falta ' + clave + ' en el archivo .env para dirigir con ' + (conClaude ? 'Claude' : 'Gemini') + '.'), { code: 'CLAUDE_KEY_REQUIRED' });
+      const { MODELO_DIRECTOR_POR_DEFECTO } = conClaude ? await import('../director/anthropic') : await import('../director/gemini');
+      modelId = options.modelId.trim() || process.env[conClaude ? 'CIPHER_CLAUDE_MODELO_DIRECTOR' : 'CIPHER_GEMINI_MODELO_DIRECTOR'] || MODELO_DIRECTOR_POR_DEFECTO;
+      options.onProgress?.({ stage: 'chatgpt', message: (conClaude ? 'Claude' : 'Gemini') + ' dirige con ' + modelId + '.' });
+    } else {
+      options.onProgress?.({ stage: 'chatgpt', message: 'Comprobando cuenta y catálogo de modelos ChatGPT.' });
+      const authState = await options.siwc.getState();
+      profileId = authState.activeProfileId || '';
+      const profile = profileId && authState.profiles.find(item => item.id === profileId && item.connected && item.planUsageEnabled);
+      if (!profileId || !profile) throw Object.assign(new Error('Conecta una cuenta ChatGPT activa con permiso de uso del plan desde Visuales.'), { code: 'CHATGPT_ACCOUNT_REQUIRED' });
+      const modelsStarted = performance.now();
+      const models = await options.siwc.listModels(profileId);
+      record.metrics.modelCatalogMs = Math.round(performance.now() - modelsStarted);
     // SI NO LLEGA MODELO, SE USA EL PRIMERO DE LA CUENTA. La interfaz fuerza ChatGPT para
     // Visuales, pero con el selector en DeepSeek -- que es como arranca cada proyecto nuevo --
     // mandaba el modelo VACIO, y el montaje moria con CHATGPT_MODEL_REQUIRED. Dos intentos de un
@@ -121,14 +148,19 @@ export async function directVisualsFromProject(options: {
     // el selector era contradictorio: el catalogo esta aqui mismo, descargado.
     //
     // Un modelo EXPLICITO que no existe sigue siendo un error: eso es una eleccion, no un hueco.
-    const pedido = options.modelId.trim();
-    const modelId = pedido || (models[0]?.slug ?? '');
-    if (!modelId || !models.some(model => model.slug === modelId))
-      throw Object.assign(new Error('Elige en Cipher un modelo ChatGPT disponible para la cuenta activa.'), { code: 'CHATGPT_MODEL_REQUIRED' });
-    if (!pedido) options.onProgress?.({ stage: 'chatgpt', message: 'Sin modelo elegido: se usa ' + modelId + '.' });
+      const pedido = options.modelId.trim();
+      modelId = pedido || (models[0]?.slug ?? '');
+      if (!modelId || !models.some(model => model.slug === modelId))
+        throw Object.assign(new Error('Elige en Cipher un modelo ChatGPT disponible para la cuenta activa.'), { code: 'CHATGPT_MODEL_REQUIRED' });
+      if (!pedido) options.onProgress?.({ stage: 'chatgpt', message: 'Sin modelo elegido: se usa ' + modelId + '.' });
+    }
     const verificarImagenes = options.verificarImagenes !== false;
-    const verificar = options.verificador ??
-      ((entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal));
+    // Con Claude, el que MIRA las imagenes es un modelo aparte del que dirige: ver el comentario
+    // de `conClaude` arriba. Con ChatGPT se sigue usando el mismo, como hasta hoy.
+    const verificar = options.verificador ?? (conClaude
+      ? (await import('./verificador-claude')).crearVerificadorClaude()
+      : conGemini ? (await import('./verificador-gemini')).crearVerificadorGemini()
+      : (entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal));
     // ANTES DE GASTAR NI UN MINUTO: comprobar que el modelo sabe mirar imagenes y que su respuesta cumple el contrato.
     if (verificarImagenes) {
       options.onProgress?.({ stage: 'chatgpt', message: 'Comprobando que el modelo puede verificar imágenes.' });
@@ -184,8 +216,11 @@ export async function directVisualsFromProject(options: {
     };
     const metadata: { actualModelId?: string; providerRequestId?: string; providerResponseId?: string } = {};
     const modelStarted = performance.now();
-    options.onProgress?.({ stage: 'chatgpt', message: `ChatGPT dirige ${segments.length} clips sin cambiar su segmentación.` });
-    const proposal = await chatGPTDirector(options.siwc, profileId, modelId).propose(input, new AbortController().signal, value => Object.assign(metadata, value));
+    options.onProgress?.({ stage: 'chatgpt', message: `${conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT'} dirige ${segments.length} clips sin cambiar su segmentación.` });
+    const director = conClaude ? (await import('../director/anthropic')).anthropicDirector({ modelo: modelId })
+      : conGemini ? (await import('../director/gemini')).geminiDirector({ modelo: modelId })
+      : chatGPTDirector(options.siwc, profileId, modelId);
+    const proposal = await director.propose(input, new AbortController().signal, value => Object.assign(metadata, value));
     const decisions = validateDirectorProposal(input, proposal);
     // Lo que el verificador necesita saber de una escena: que se oye, que quiere el director y que debe verse.
     const escenaImagenes = (sceneId: string): EscenaParaImagenes => {
@@ -199,7 +234,7 @@ export async function directVisualsFromProject(options: {
         searchQueries: [...(d?.searchQueries || [])] };
     };
     record.metrics.modelInferenceMs = Math.round(performance.now() - modelStarted);
-    record.modelRequest = { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId || null,
+    record.modelRequest = { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId || null,
       requestId: metadata.providerRequestId || null, responseId: metadata.providerResponseId || null,
       durationMs: record.metrics.modelInferenceMs };
     record.decisions = decisions;
@@ -644,13 +679,13 @@ export async function directVisualsFromProject(options: {
     if (completas) {
       return { success: true, simulated: false, projectPath, directedClips: decisions.length,
         visualsRendered: completas, visualsTotal: total, persistedTo: statePath,
-        modelRequest: { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
+        modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
           durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId,
           responseId: metadata.providerResponseId },
         code: completas === total ? 'VISUALS_READY' : 'VISUALS_PARTIAL', error: record.blocker } as any;
     }
     return { success: false, simulated: false, projectPath, directedClips: decisions.length,
-      modelRequest: { provider: 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
+      modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
         durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId, responseId: metadata.providerResponseId },
       code: 'VISUALS_RENDER_PENDING', error: record.blocker };
   } catch (error: any) {

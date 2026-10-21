@@ -20,7 +20,9 @@
     "test:graficos": "electron tests/graficos.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.137.0",
     "@fal-ai/client": "^1.10.1",
+    "@google/genai": "^2.30.0",
     "gl-transition": "^2.1.0",
     "gl-transitions": "^1.71.0",
     "jose": "6.2.12",

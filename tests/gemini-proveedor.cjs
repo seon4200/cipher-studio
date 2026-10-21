@@ -1,0 +1,164 @@
+'use strict';
+// GEMINI COMO DIRECTOR Y COMO VERIFICADOR, SIN TOCAR LA RED.
+//
+// Es el unico de los tres proveedores SIN coste, y eso trae dos trampas que se fijan aqui: el
+// limite del nivel gratuito (429, que es temporal y no debe tumbar la pasada) y que el modelo del
+// director y el del verificador tienen que ser DISTINTOS -- `gemini-3.8-flash` da 20 peticiones al
+// dia, suficiente para dirigir un video pero no para las ~54 que miran imagenes.
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+
+let temp, verif, direc, proveedor, escena;
+before(async () => {
+  temp = await fs.mkdtemp(path.join(os.tmpdir(), 'cipher-gem-'));
+  const b = (entrada, salida) => require('esbuild').buildSync({ entryPoints: [path.join(__dirname, entrada)], bundle: true,
+    platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, salida) });
+  b('../src/main/visuals/verificador-gemini.ts', 'v.cjs');
+  b('../src/main/director/gemini.ts', 'd.cjs');
+  b('../src/shared/director-provider.ts', 'p.cjs');
+  b('../src/main/visuals/imagenes-escena.ts', 'e.cjs');
+  verif = require(path.join(temp, 'v.cjs'));
+  direc = require(path.join(temp, 'd.cjs'));
+  proveedor = require(path.join(temp, 'p.cjs'));
+  escena = require(path.join(temp, 'e.cjs'));
+});
+after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
+
+const PNG = 'data:image/png;base64,' + Buffer.from('x'.repeat(60)).toString('base64');
+const entrada = (n = 2) => ({
+  necesidad: { escenaId: 'E8', frase: 'el polvo cruza el Atlántico', contextoAntes: [], contextoDespues: [],
+    intencion: 'el penacho visto desde satélite', relacion: 'literal', consulta: 'Saharan dust plume', debeMostrar: 'un penacho de polvo' },
+  candidatas: Array.from({ length: n }, (_, i) => ({ id: 'c' + (i + 1), titulo: 'foto ' + (i + 1), descripcion: '', fuente: 'wikimedia', dataUrl: PNG })),
+});
+const salida = veredictos => ({ output_text: JSON.stringify({ sceneId: 'E8', motivo: '', veredictos }) });
+
+// ── El verificador ──────────────────────────────────────────────────────────────────────────────
+
+test('puntúa las candidatas y la decisión la sigue calculando Cipher', async () => {
+  let visto;
+  const v = verif.crearVerificadorGemini({ cliente: { interactions: { create: async p => { visto = p; return salida([
+    { id: 'c1', encaja: 3, ve: 'un bosque', problema: 'no es el penacho' },
+    { id: 'c2', encaja: 9, ve: 'penacho sobre el océano', problema: '' }]); } } } });
+  const r = await v(entrada());
+  assert.equal(r.elegida, 'c2');
+  assert.equal(visto.input.filter(x => x.type === 'image').length, 2);
+  assert.equal(visto.input[0].text.slice(0, 20), (await fs.readFile(path.join(__dirname, '../src/shared/image-verification.ts'), 'utf8'))
+    .match(/INSTRUCCIONES_VERIFICACION =\s*\n?\s*'([^']{20})/)[1]);   // la instrucción compartida, no una copia
+  assert.match(visto.input[1].text, /el polvo cruza el Atlántico/);
+  // Los Flash razonan en nivel medio por defecto y eso costaba de 124 a 158 s por llamada.
+  assert.equal(visto.generation_config.thinking_level, 'low');
+  assert.equal(visto.response_format.mime_type, 'application/json');
+});
+
+test('IGNORA lo que el modelo diga que eligió: solo valen los ids enviados', async () => {
+  const v = verif.crearVerificadorGemini({ cliente: { interactions: { create: async () => salida([
+    { id: 'c1', encaja: 9, ve: 'la buena', problema: '' },
+    { id: 'c9', encaja: 10, ve: 'una que nadie envió', problema: '' }]) } } });
+  await assert.rejects(v(entrada()), /verificación/i);
+});
+
+// EL LIMITE DEL NIVEL GRATUITO ES TEMPORAL, no definitivo: se espera y se reintenta. Si se tratara
+// como fatal a la primera, cualquier racha de llamadas tumbaria la pasada entera.
+test('un 429 del nivel gratuito se reintenta antes de rendirse', async () => {
+  let llamadas = 0;
+  const v = verif.crearVerificadorGemini({ esperaMs: 0, cliente: { interactions: { create: async () => {
+    if (++llamadas < 3) throw Object.assign(new Error('429 Rate limit exceeded'), { status: 429 });
+    return salida([{ id: 'c1', encaja: 9, ve: 'bien', problema: '' }, { id: 'c2', encaja: 2, ve: 'no', problema: 'x' }]);
+  } } } });
+  const r = await v(entrada());
+  assert.equal(llamadas, 3);
+  assert.equal(r.elegida, 'c1');
+});
+
+test('si el límite no cede, se declara con su código y para la pasada', async () => {
+  const v = verif.crearVerificadorGemini({ esperaMs: 0, cliente: { interactions: { create: async () => {
+    throw Object.assign(new Error('429 limit: 20 requests per day on Free Tier'), { status: 429 }); } } } });
+  await assert.rejects(v(entrada()), e => e.code === 'USAGE_LIMIT');
+});
+
+test('los demás fallos se traducen al vocabulario que ya entiende el resto', async () => {
+  for (const [error, esperado] of [
+    [Object.assign(new Error('API key not valid'), { status: 403 }), 'AUTH_FAILED'],
+    [Object.assign(new Error('not found'), { status: 404 }), 'MODEL_UNAVAILABLE'],
+    [Object.assign(new Error('boom'), { status: 503 }), 'NETWORK'],
+    [Object.assign(new Error('unsupported mime type for image'), { status: 400 }), 'IMAGE_UNSUPPORTED'],
+  ]) {
+    const v = verif.crearVerificadorGemini({ esperaMs: 0, cliente: { interactions: { create: async () => { throw error; } } } });
+    await assert.rejects(v(entrada()), e => e.code === esperado, esperado);
+  }
+});
+
+test('una respuesta que no es JSON no se da por buena', async () => {
+  const v = verif.crearVerificadorGemini({ cliente: { interactions: { create: async () => ({ output_text: 'lo siento, no puedo' }) } } });
+  await assert.rejects(v(entrada()), e => e.code === 'RESPONSE_INVALID');
+});
+
+test('sin clave no se construye el verificador, y se dice por qué', () => {
+  const previo = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try { assert.throws(() => verif.crearVerificadorGemini(), e => e.code === 'AUTH_FAILED' && /GEMINI_API_KEY/.test(e.message)); }
+  finally { if (previo !== undefined) process.env.GEMINI_API_KEY = previo; }
+});
+
+// ── La prueba inicial, que estaba calibrada contra UN modelo ─────────────────────────────────────
+//
+// Exigia que el cuadrado rojo llegara al umbral de produccion (8). MEDIDO: Gemini da 7 al rojo y 3
+// al azul de forma constante, y aun asi VE perfectamente -- con fotos reales da 10 a la correcta.
+// Un cuadrado de 64 px no es una fotografia. Lo que hay que descartar es un modelo que NO MIRA.
+test('la prueba inicial mide que el modelo DISTINGUE, no cómo puntúa', async () => {
+  const con = (rojo, azul) => escena.comprobarVerificacion(async () => ({
+    veredictos: [{ id: 'c1', encaja: rojo, ve: '', problema: '' }, { id: 'c2', encaja: azul, ve: '', problema: '' }],
+    elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }));
+  await con(7, 3);                                                  // lo que da Gemini: PASA
+  await con(10, 0);                                                 // lo que da ChatGPT: PASA
+  await assert.rejects(con(5, 5), /no distingue/);                  // no mira: puntúa igual
+  await assert.rejects(con(3, 1), /no distingue/);                  // separa, pero no reconoce el rojo
+  await assert.rejects(con(9, 8), /no distingue/);                  // acepta la equivocada
+});
+
+// ── El director ─────────────────────────────────────────────────────────────────────────────────
+
+const cliente = (texto, extra = {}) => ({ interactions: { create: async () => ({ id: 'int_1', output_text: texto, ...extra }) } });
+const guion = { schemaVersion: 1, scriptText: 'un guion', fps: 30,
+  scenes: [{ id: 's1', phraseIndex: 0, text: 'frase', category: 'original', startFrame: 0, frames: 60, contextBefore: [], contextAfter: [] }] };
+
+test('el director devuelve el plan y dice con qué modelo', async () => {
+  const d = direc.geminiDirector({ apiKey: 'x', modelo: 'gemini-3.8-flash', cliente: cliente('{"scenes":[{"id":"s1"}]}') });
+  let meta;
+  assert.deepEqual(await d.propose(guion, new AbortController().signal, v => { meta = v; }), { scenes: [{ id: 's1' }] });
+  assert.equal(meta.actualModelId, 'gemini-3.8-flash');
+});
+
+test('lee el JSON aunque venga envuelto, y rechaza lo ilegible', async () => {
+  const d = direc.geminiDirector({ apiKey: 'x', cliente: cliente('```json\n{"scenes":[{"id":"s1"}]}\n```') });
+  assert.deepEqual(await d.propose(guion, new AbortController().signal), { scenes: [{ id: 's1' }] });
+  const malo = direc.geminiDirector({ apiKey: 'x', cliente: cliente('{"scenes":[{"id":') });
+  await assert.rejects(malo.propose(guion, new AbortController().signal), /No se aplicó ninguna escena/);
+});
+
+test('el límite del nivel gratuito se explica como lo que es: temporal', async () => {
+  const d = direc.geminiDirector({ apiKey: 'x', cliente: { interactions: { create: async () => {
+    throw Object.assign(new Error('429 quota exceeded'), { status: 429 }); } } } });
+  await assert.rejects(d.propose(guion, new AbortController().signal), e => /nivel gratuito/.test(e.message) && e.retryable === true);
+});
+
+// ── Los modelos y el selector ───────────────────────────────────────────────────────────────────
+
+test('director y verificador usan modelos DISTINTOS, y por una razón medida', async () => {
+  const v = await fs.readFile(path.join(__dirname, '../src/main/visuals/verificador-gemini.ts'), 'utf8');
+  const d = await fs.readFile(path.join(__dirname, '../src/main/director/gemini.ts'), 'utf8');
+  assert.match(v, /MODELO_VISION_POR_DEFECTO = 'gemini-3\.5-flash-lite'/);   // rápido y con cupo
+  assert.match(d, /MODELO_DIRECTOR_POR_DEFECTO = 'gemini-3\.8-flash'/);      // mejor, y 1 llamada basta
+  assert.match(v, /20 \*\*peticiones al dia\*\*|20 peticiones al dia/);      // el porqué queda escrito
+});
+
+test('Gemini queda disponible sin quitar los otros', () => {
+  const ids = proveedor.DIRECTOR_PROVIDERS.filter(p => p.status === 'available').map(p => p.id);
+  for (const id of ['chatgpt', 'deepseek', 'anthropic', 'gemini']) assert.ok(ids.includes(id), id);
+  assert.deepEqual(proveedor.normalizeDirectorPreference('gemini', ''), { providerId: 'gemini', modelId: 'gemini-3.8-flash' });
+  assert.deepEqual(proveedor.normalizeDirectorPreference('gemini', 'gemini-3.6-flash'), { providerId: 'gemini', modelId: 'gemini-3.6-flash' });
+});

@@ -144,7 +144,13 @@ test('legacy projects keep DeepSeek defaults and preserve stale model IDs for ex
   assert.deepEqual(normalizeDirectorPreference(undefined, undefined), { providerId: 'deepseek', modelId: 'deepseek-chat' });
   assert.deepEqual(normalizeDirectorPreference('chatgpt', undefined), { providerId: 'chatgpt', modelId: '' });
   assert.deepEqual(normalizeDirectorPreference('chatgpt', 'removed-model'), { providerId: 'chatgpt', modelId: 'removed-model' });
-  assert.deepEqual(normalizeDirectorPreference('gemini', 'fake'), { providerId: 'deepseek', modelId: 'deepseek-chat' });
+  // Gemini y Claude YA no son "próximamente": se respetan, cada uno con su modelo por defecto.
+  assert.deepEqual(normalizeDirectorPreference('gemini', 'fake'), { providerId: 'gemini', modelId: 'fake' });
+  assert.deepEqual(normalizeDirectorPreference('gemini', undefined), { providerId: 'gemini', modelId: 'gemini-3.8-flash' });
+  assert.deepEqual(normalizeDirectorPreference('anthropic', undefined), { providerId: 'anthropic', modelId: 'claude-opus-5-5' });
+  // Un proveedor que no existe sigue cayendo en el de siempre, que es lo que protege a un
+  // proyecto guardado con un nombre que ya no se reconoce.
+  assert.deepEqual(normalizeDirectorPreference('inventado', 'x'), { providerId: 'deepseek', modelId: 'deepseek-chat' });
 });
 
 test('OAuth uses the official dynamic client flow, persisted host, loopback PKCE and explicit plan permission', async t => {

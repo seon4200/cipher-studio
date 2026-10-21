@@ -104,8 +104,10 @@ test('searchQueries conserva su contrato estricto: ni imageSearch lo relaja', ()
     assert.throws(() => validar(entrada, escena({ ...malo, ...extra })), e => e.code === 'PLAN_RESPONSE');
 });
 
+// La instruccion vive en `shared/director-instrucciones.ts` desde que Claude tambien dirige: la
+// leen los DOS proveedores, asi que una mejora vale para ambos y los videos se pueden comparar.
 test('la instruccion del director pide DOS consultas precisas y prohibe la generica', async () => {
-  const runtime = await fs.readFile(path.join(__dirname, '../src/main/siwc/runtime.ts'), 'utf8');
+  const runtime = await fs.readFile(path.join(__dirname, '../src/shared/director-instrucciones.ts'), 'utf8');
   assert.match(runtime, /"imageSearch":\{"kind":"foto\|diagrama","queries":\["\.\.\."\],"mustShow":"\.\.\."\}/);   // en el formato de respuesta
   assert.match(runtime, /EXACTAMENTE DOS consultas/);
   assert.match(runtime, /LAS DOS tienen que ser PRECISAS/);

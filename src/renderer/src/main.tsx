@@ -2467,8 +2467,14 @@ function App() {
         // Si la mezcla pide Visuales se usa ChatGPT sin preguntar. El modelo sale del que el
         // usuario tenga elegido; si tiene seleccionado DeepSeek se manda vacio, y el canal
         // responde CHATGPT_MODEL_REQUIRED, que es un mensaje claro y accionable.
-        const modeloVisuales = directorProviderId === 'chatgpt' ? directorModelId : '';
-        const direction = await window.electronAPI.runVisualsAutomatic({ providerId: 'chatgpt', modelId: modeloVisuales });
+        // Claude SÍ se respeta cuando está elegido: es el otro director admitido por Visuales, y
+        // tiene su propio modelo. Con DeepSeek se sigue forzando ChatGPT, que es la regla de arriba.
+        // Claude y Gemini SÍ se respetan cuando están elegidos: son los otros directores admitidos
+        // por Visuales y cada uno trae su modelo. Con DeepSeek se sigue forzando ChatGPT.
+        const porClave = directorProviderId === 'anthropic' || directorProviderId === 'gemini';
+        const modeloVisuales = porClave || directorProviderId === 'chatgpt' ? directorModelId : '';
+        const direction = await window.electronAPI.runVisualsAutomatic({
+          providerId: porClave ? directorProviderId : 'chatgpt', modelId: modeloVisuales });
         if (activeProjectPathRef.current !== project) return;
         if (!direction.success) directionError = direction.error || 'Selección Visuales pendiente.';
       }

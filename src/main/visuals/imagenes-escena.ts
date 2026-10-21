@@ -87,9 +87,22 @@ export async function comprobarVerificacion(verificar: (i: VerificacionImagenesI
   });
   const rojo = r.veredictos.find(v => v.id === 'c1')?.encaja ?? -1;
   const azul = r.veredictos.find(v => v.id === 'c2')?.encaja ?? -1;
-  if (rojo < UMBRAL_ENCAJE || azul >= UMBRAL_ENCAJE)
+  // ── LO QUE ESTA PRUEBA COMPRUEBA ES QUE EL MODELO DISTINGUE, NO COMO PUNTUA ────────────────
+  //
+  // Pedia que el rojo llegara al umbral de produccion (8). Eso era calibrarla contra UN modelo:
+  // MEDIDO, Gemini da 7 al rojo y 3 al azul, de forma constante, y aun asi VE perfectamente -- lo
+  // describe como "un cuadrado liso de color rojo uniforme" y al azul le pone "el color es
+  // completamente azul en vez de rojo". Con imagenes REALES ese mismo modelo da 10 a la foto
+  // correcta. Un cuadrado de 64 px no es una fotografia, y un modelo prudente le baja la nota con
+  // razon; exigir 8 ahi habria bloqueado TODAS las pasadas con Gemini por un defecto de la prueba.
+  //
+  // Lo que de verdad hay que descartar es un modelo que no mira: ese puntua igual las dos, o al
+  // azar. Por eso se exige SEPARACION clara entre la correcta y la equivocada, mas un suelo para
+  // que un "2 contra 1" no cuente como distinguir. El umbral de produccion no se toca.
+  const SEPARACION = 4, SUELO = 6;
+  if (rojo < SUELO || azul >= UMBRAL_ENCAJE || rojo - azul < SEPARACION)
     throw new VerificacionNoDisponible('PRUEBA_INICIAL', `La prueba inicial de verificación visual falló (el cuadrado rojo sacó ${rojo}/10 y el azul ${azul}/10). ` +
-      'El modelo no distingue lo que se le muestra, así que no se colocará ninguna imagen sin comprobar. Prueba con otro modelo ChatGPT con visión.');
+      'El modelo no distingue lo que se le muestra, así que no se colocará ninguna imagen sin comprobar. Prueba con otro modelo con visión.');
 }
 
 // ── Dependencias reales ────────────────────────────────────────────────────────────────────────

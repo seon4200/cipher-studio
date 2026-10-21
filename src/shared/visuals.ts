@@ -74,7 +74,8 @@ export interface VisualsAutomaticResult {
   readonly projectPath?: string;
   readonly directedClips?: number;
   readonly modelRequest?: {
-    readonly provider: 'chatgpt';
+    /** Quien dirigió de verdad: el acta y el parte lo dicen, o dos pasadas distintas se leerían igual. */
+    readonly provider: 'chatgpt' | 'anthropic' | 'gemini';
     readonly requestedModel: string;
     readonly actualModel?: string;
     readonly durationMs: number;

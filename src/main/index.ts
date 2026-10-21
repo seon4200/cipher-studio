@@ -2851,15 +2851,30 @@ ipcMain.handle('local-mix-build', async (event, params) => {
       let verificar: ((i: any) => Promise<any>) | undefined;
       try {
         const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
-        const auth = await siwc.getState();
-        const perfil = auth.activeProfileId;
         const modelo = typeof estadoProyecto.directorModelId === 'string' ? estadoProyecto.directorModelId : '';
-        if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
-            auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled)) {
-          const candidato = (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
-          await comprobarVerificacion(candidato);
-          verificar = candidato;
-        } else avisar('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
+        // El stock se verifica con el MISMO proveedor con el que se dirigió el proyecto, para que un
+        // vídeo no mezcle criterios: sus planos se miran como se miraron sus imágenes.
+        if (estadoProyecto.directorProviderId === 'anthropic' || estadoProyecto.directorProviderId === 'gemini') {
+          const conClaude = estadoProyecto.directorProviderId === 'anthropic';
+          const clave = conClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
+          if (!process.env[clave]) avisar('falta ' + clave + ', así que no se puede verificar el stock; se omite');
+          else {
+            const candidato = conClaude
+              ? (await import('./visuals/verificador-claude')).crearVerificadorClaude()
+              : (await import('./visuals/verificador-gemini')).crearVerificadorGemini();
+            await comprobarVerificacion(candidato);
+            verificar = candidato;
+          }
+        } else {
+          const auth = await siwc.getState();
+          const perfil = auth.activeProfileId;
+          if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
+              auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled)) {
+            const candidato = (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
+            await comprobarVerificacion(candidato);
+            verificar = candidato;
+          } else avisar('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
+        }
       } catch (error: any) {
         avisar('la verificación visual no está disponible (' + String(error?.message || error).slice(0, 160) + '); se omite el stock');
       }
@@ -2897,7 +2912,9 @@ ipcMain.handle('visuals-demo-edit-text', async (event, params: { sceneId?: strin
 ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: string; modelId?: string }) => {
   try {
     requireCipherWindow(event);
-    const providerId = params?.providerId === 'chatgpt' ? 'chatgpt' : 'deepseek';
+    const providerId = params?.providerId === 'chatgpt' ? 'chatgpt'
+      : params?.providerId === 'anthropic' ? 'anthropic'
+      : params?.providerId === 'gemini' ? 'gemini' : 'deepseek';
     return await directVisualsFromProject({
       userDataPath: app.getPath('userData'), sourceProjectPath: activeProjectPath,
       providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc, jev,

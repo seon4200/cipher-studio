@@ -1,0 +1,155 @@
+import { GoogleGenAI } from '@google/genai';
+import {
+  INSTRUCCIONES_VERIFICACION, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
+  type VerificacionImagenesInput, type VerificacionImagenesResult,
+} from '../../shared/image-verification';
+import { partirDataUrl } from './verificador-claude';
+
+/**
+ * EL VERIFICADOR VISUAL, CON GEMINI.
+ *
+ * Misma pregunta y mismo contrato que los de ChatGPT y Claude: se le muestran hasta ocho miniaturas
+ * junto a la frase que se oye y puntua cada una de 0 a 10. La decision la sigue calculando Cipher
+ * con `leerVeredictos`, que trata la respuesta como dato NO confiable.
+ *
+ * POR QUE EXISTE. Es el unico camino GRATIS de los tres. El director es una llamada por video, pero
+ * esto son ~54 en uno de dos minutos: es la parte que agoto el credito de ChatGPT tres veces, y una
+ * cuenta de Claude con saldo cuesta dinero. Los modelos Flash de Gemini aceptan imagenes en el
+ * nivel gratuito y su clave no pide tarjeta.
+ *
+ * DOS COSAS QUE HAY QUE SABER DEL NIVEL GRATUITO:
+ *   · Google NO publica los limites por minuto, y aqui se hacen decenas de llamadas seguidas. Por
+ *     eso `esperaEntreLlamadas` las espacia y un 429 se reintenta con espera creciente, en vez de
+ *     dar la tanda por perdida.
+ *   · El contenido enviado puede usarse para mejorar los productos de Google: aqui son las
+ *     miniaturas y las frases del guion. En las otras dos fuentes no ocurre.
+ */
+/**
+ * FLASH-LITE, Y NO EL MODELO MAYOR, POR DOS RAZONES MEDIDAS.
+ *
+ * El limite. `gemini-3.8-flash` da **20 peticiones al dia** en el nivel gratuito, y un video de
+ * dos minutos necesita unas 54: no sale ni uno. Flash-Lite responde con holgura.
+ *
+ * La velocidad, y aqui la sorpresa. Puntuar ocho miniaturas reales:
+ *   gemini-3.5-flash-lite   4-6 s   (ChatGPT: 17 s)
+ *   gemini-3.6-flash        21 s
+ *   gemini-3.8-flash      124-158 s
+ * Y no pierde criterio: con las fotos del caso del hacker argentino dio 10 al retrato de Ardita,
+ * 4 al documento judicial y 3 a un mazo de juez sobre un portatil. Es la pregunta mas sencilla del
+ * sistema -- mirar, no deducir -- y por eso el modelo pequeño la contesta igual de bien y antes.
+ */
+export const MODELO_VISION_POR_DEFECTO = 'gemini-3.5-flash-lite';
+
+/** Hueco minimo entre llamadas; el nivel gratuito limita por minuto y no dice cuanto. */
+const ESPERA_MS = 1_200;
+const REINTENTOS_429 = 3;
+
+const ESQUEMA = {
+  type: 'object',
+  properties: {
+    sceneId: { type: 'string' },
+    motivo: { type: 'string' },
+    veredictos: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          encaja: { type: 'integer' },
+          ve: { type: 'string' },
+          problema: { type: 'string' },
+        },
+        required: ['id', 'encaja', 've', 'problema'],
+      },
+    },
+  },
+  required: ['sceneId', 'veredictos', 'motivo'],
+};
+
+/** Mismo vocabulario de codigos que los otros verificadores: `verificadorSeguro` decide con ellos. */
+function codigoDe(error: unknown): string {
+  const e = error as { status?: unknown; code?: unknown; message?: unknown } | null;
+  const estado = typeof e?.status === 'number' ? e.status : typeof e?.code === 'number' ? e.code : 0;
+  const m = String(e?.message ?? '').toLowerCase();
+  if (estado === 401 || estado === 403 || /api key|permission/.test(m)) return 'AUTH_FAILED';
+  if (estado === 429 || /quota|rate limit|resource.?exhausted/.test(m)) return 'USAGE_LIMIT';
+  if (estado === 404 || /not found|unsupported model/.test(m)) return 'MODEL_UNAVAILABLE';
+  if (estado >= 500) return 'NETWORK';
+  if (estado === 400) return /image|mime|media/.test(m) ? 'IMAGE_UNSUPPORTED' : 'RESPONSE_INVALID';
+  return estado ? 'RESPONSE_INVALID' : 'NETWORK';
+}
+
+const dormir = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+export interface OpcionesVerificadorGemini {
+  apiKey?: string;
+  modelo?: string;
+  /** Para pruebas: sustituye al cliente real y quita las esperas. */
+  cliente?: { interactions: { create: (p: any) => Promise<any> } };
+  esperaMs?: number;
+}
+
+export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
+  const apiKey = o.apiKey ?? process.env.GEMINI_API_KEY;
+  const modelo = o.modelo || process.env.CIPHER_GEMINI_MODELO_VISION || MODELO_VISION_POR_DEFECTO;
+  if (!o.cliente && !apiKey) throw Object.assign(new Error('Falta GEMINI_API_KEY para verificar las imágenes con Gemini.'), { code: 'AUTH_FAILED' });
+  const cliente = o.cliente ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
+  const esperaMs = o.esperaMs ?? (o.cliente ? 0 : ESPERA_MS);
+  let ultima = 0;
+
+  return async function verificarConGemini(input: VerificacionImagenesInput): Promise<VerificacionImagenesResult> {
+    const comenzado = Date.now();
+    const evaluatedAt = new Date().toISOString();
+    const { necesidad, candidatas } = input;
+    if (!candidatas.length || candidatas.length > MAX_CANDIDATAS_POR_LLAMADA)
+      throw Object.assign(new Error('La verificación visual no contiene candidatas válidas.'), { code: 'RESPONSE_INVALID' });
+
+    const entrada: any[] = [{ type: 'text', text: INSTRUCCIONES_VERIFICACION }, { type: 'text', text: JSON.stringify({
+      sceneId: necesidad.escenaId, frase: necesidad.frase, contextoAntes: necesidad.contextoAntes,
+      contextoDespues: necesidad.contextoDespues, intencionDelDirector: necesidad.intencion,
+      relacion: necesidad.relacion, consultaUsada: necesidad.consulta,
+      ...(necesidad.debeMostrar ? { debeMostrarLiteralmente: necesidad.debeMostrar } : {}),
+      idsAPuntuar: candidatas.map(c => c.id),
+    }) }];
+    for (const c of candidatas) {
+      const img = partirDataUrl(c.dataUrl);
+      if (!img) throw Object.assign(new Error('Una candidata no trae una imagen legible.'), { code: 'RESPONSE_INVALID' });
+      entrada.push({ type: 'text', text: `Imagen ${c.id}. Fuente: ${c.fuente}. Título de la fuente (pista, puede ser errónea): ` +
+        `${c.titulo || '(sin título)'}.${c.descripcion ? ' Descripción de la fuente: ' + c.descripcion : ''} La siguiente imagen es ${c.id}.` });
+      entrada.push({ type: 'image', data: img.data, mime_type: img.media_type });
+    }
+
+    let texto = '';
+    for (let intento = 0; ; intento++) {
+      // El hueco se mide desde la llamada ANTERIOR, no desde esta: si la escena tardo en preparar
+      // las miniaturas, no hay nada que esperar.
+      const pendiente = esperaMs - (Date.now() - ultima);
+      if (pendiente > 0) await dormir(pendiente);
+      ultima = Date.now();
+      try {
+        const r = await cliente.interactions.create({ model: modelo, input: entrada,
+          // RAZONAR POCO, A PROPOSITO. Los Flash razonan en nivel MEDIO por defecto, y eso para
+          // puntuar ocho miniaturas es desproporcionado: MEDIDO con imagenes reales, una llamada
+          // tardaba de 124 a 158 s, frente a los 17 s de ChatGPT. "¿Esta imagen muestra lo que dice
+          // la frase?" se responde mirando, no deduciendo. (3.8-flash admite low, medium y high.)
+          generation_config: { thinking_level: 'low' },
+          response_format: { type: 'text', mime_type: 'application/json', schema: ESQUEMA } });
+        texto = String(r?.output_text ?? '');
+        break;
+      } catch (error) {
+        const codigo = codigoDe(error);
+        // El limite del nivel gratuito NO es un fallo definitivo: se espera mas y se vuelve a
+        // probar. Solo si insiste se trata como fatal, que es lo que para la pasada.
+        if (codigo === 'USAGE_LIMIT' && intento < REINTENTOS_429) { await dormir(2_000 * (intento + 1)); continue; }
+        throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: codigo });
+      }
+    }
+
+    let crudo: unknown;
+    try { crudo = JSON.parse(texto); }
+    catch { throw Object.assign(new Error('Gemini no devolvió un JSON legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
+
+    const leido = leerVeredictos(candidatas.map(c => c.id), necesidad.escenaId, crudo);
+    return { ...leido, requestedModelId: modelo, actualModelId: modelo, evaluatedAt, durationMs: Date.now() - comenzado };
+  };
+}
