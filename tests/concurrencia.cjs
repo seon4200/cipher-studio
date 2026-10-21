@@ -20,6 +20,7 @@ before(async () => {
     platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, salida) });
   b('../src/main/visuals/concurrencia.ts', 'c.cjs');
   b('../src/main/visuals/resolver-imagenes.ts', 'r.cjs');
+  b('../src/main/visuals/imagenes-escena.ts', 'e.cjs');
   con = require(path.join(temp, 'c.cjs'));
   res = require(path.join(temp, 'r.cjs'));
 });
@@ -80,6 +81,37 @@ test('el tope se puede ajustar por entorno y queda acotado', () => {
     process.env.CIPHER_CONCURRENCIA = '0';
     assert.equal(con.topeConfigurado(), con.TOPE_POR_DEFECTO);         // 0 no es un tope válido
   } finally { if (previo === undefined) delete process.env.CIPHER_CONCURRENCIA; else process.env.CIPHER_CONCURRENCIA = previo; }
+});
+
+// ── BUSCAR EXACTAMENTE LO QUE PIDE LA PLANTILLA ─────────────────────────────────────────────────
+//
+// MEDIDO: pedir DOS imagenes por escena a ciegas bajo 56 para colocar 23 -- 33 tiradas -- y eso se
+// comio entera la ganancia de buscar en paralelo (7,2 min contra 7,3 en serie). Las plantillas de
+// esa misma pasada pedian 27 huecos: 19 escenas con 0, 11 con 1, 5 con 2 y 2 con 3.
+test('se piden tantas imágenes como huecos tiene la plantilla, ni una más', async () => {
+  const esc = require(path.join(temp, 'e.cjs'));
+  for (const cuantas of [0, 1, 2, 3]) {
+    let llamadas = 0;
+    const d = { ...deps(new Set()), buscar: async () => { llamadas++; return [cand('wikimedia', 'a' + llamadas, 'algo')]; } };
+    const r = await esc.resolverImagenesDeEscena({
+      escena: { id: 'E1', frase: 'una frase', contextoAntes: [], contextoDespues: [], intencion: 'x',
+        relacion: 'literal', elementos: ['uno', 'dos', 'tres'], searchQueries: ['q1'] },
+      cuantas, deps: d, vertical: true });
+    assert.equal(r.length, cuantas, 'con ' + cuantas + ' huecos');
+    assert.equal(llamadas, cuantas, 'una búsqueda por hueco, con ' + cuantas);
+  }
+});
+
+test('dentro de una escena se busca EN SERIE: la segunda ve lo que se llevó la primera', async () => {
+  const esc = require(path.join(temp, 'e.cjs'));
+  const yaUsadas = new Set();
+  const d = deps(yaUsadas);
+  const r = await esc.resolverImagenesDeEscena({
+    escena: { id: 'E1', frase: 'una frase', contextoAntes: [], contextoDespues: [], intencion: 'x',
+      relacion: 'literal', elementos: ['uno', 'dos'], searchQueries: ['q1'] },
+    cuantas: 2, deps: d, vertical: true });
+  assert.equal(r.length, 2);
+  assert.notEqual(r[0].elegida.id, r[1].elegida.id, 'las dos imágenes de una escena no pueden ser la misma');
 });
 
 // ── LA RESERVA, QUE ES EL FALLO SUTIL DEL PARALELO ──────────────────────────────────────────────

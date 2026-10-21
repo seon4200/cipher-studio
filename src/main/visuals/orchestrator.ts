@@ -293,46 +293,19 @@ export async function directVisualsFromProject(options: {
     const temasRespaldo = [...new Set((decisions as JsonRecord[])
       .flatMap(d => (d.searchQueries || []) as string[]).filter(Boolean))].slice(0, 3);
 
-    // ═══ BUSCAR LAS IMAGENES ANTES, Y DE VARIAS ESCENAS A LA VEZ ═══════════════════════════
+    // ═══ FASE 1: QUE PLANTILLA LLEVA CADA ESCENA ══════════════════════════════════════════
     //
-    // MEDIDO en una pasada real de 37 escenas: 13,0 min en total y 7,3 -- el 56% -- fueron 35
-    // busquedas hechas UNA DETRAS DE OTRA, a 12 s cada una. El director es una sola llamada y el
-    // render va por Canvas escena a escena; esto era lo unico grande que se podia solapar.
+    // VA PRIMERO, Y ESE ES EL ARREGLO. La plantilla elegida DICE CUANTAS FOTOS PIDE, y sin ese
+    // numero hay que buscar a ciegas: MEDIDO, pedir dos por escena bajo 56 imagenes para colocar
+    // 23 -- 33 tiradas -- y eso se comio entera la ganancia de buscar en paralelo. Las plantillas
+    // de esa misma pasada pedian 27 huecos (19 escenas con 0, 11 con 1, 5 con 2, 2 con 3): 27 es
+    // lo que hay que buscar, ni uno mas.
     //
-    // SE PUEDE ADELANTAR porque la busqueda NO depende de la plantilla: `necesidadDeHueco` solo
-    // usa la frase, el contexto y el elemento esencial i. El `slot` sirve para COLOCAR la imagen,
-    // no para encontrarla. Jev puede seguir eligiendo estructura despues, en serie, que es lo que
-    // mantiene la variedad entre escenas.
-    //
-    // DOS POR ESCENA: las 18 escenas de foto de esa pasada declaraban 2 elementos esenciales y los
-    // huecos reales fueron 1,8 de media. Dos cubren el 89%; lo que falte se busca en el bucle,
-    // igual que antes. Las escenas de diagrama no buscan nada, asi que no entran aqui.
-    const previasPorEscena = new Map<string, Awaited<ReturnType<typeof resolverImagenesDeEscena>>>();
-    if (verificarImagenes && options.buscarFuera !== false) {
-      const aBuscar = (record.structuredScenes as JsonRecord[]).filter(s => {
-        const d = decisions.find(x => x.id === s.id);
-        return s.candidates.length && d?.imageSearch?.kind !== 'diagrama' && (d?.imageSearch?.queries?.length || d?.searchQueries?.length);
-      });
-      if (aBuscar.length) {
-        const tope = topeConfigurado();
-        options.onProgress?.({ stage: 'search', message: `Buscando imágenes de ${aBuscar.length} escenas, ${tope} a la vez.` });
-        const comenzado = performance.now();
-        const { errores } = await conConcurrencia(aBuscar, async (s: JsonRecord) => {
-          const previas = await resolverImagenesDeEscena({
-            escena: escenaImagenes(String(s.id)), cuantas: 2, vertical: formatoCanonico === '9:16',
-            deps: dependenciasProduccion({ carpeta: path.join(projectPath, 'externas'), vertical: formatoCanonico === '9:16',
-              yaUsadas: externasUsadas, verificar, alProgreso: m => options.onProgress?.({ stage: 'search', message: s.id + ': ' + m }) }),
-          });
-          previasPorEscena.set(String(s.id), previas);
-          return previas;
-        }, { alTerminar: (hechas, total) => options.onProgress?.({ stage: 'search', message: `imágenes: ${hechas} de ${total} escenas` }) });
-        record.metrics.searchMs = Math.round(performance.now() - comenzado);
-        const fallidas = errores.filter(Boolean).length;
-        options.onProgress?.({ stage: 'search', message: `Imágenes resueltas en ${(record.metrics.searchMs / 1000).toFixed(0)} s`
-          + (fallidas ? ` (${fallidas} escenas se buscarán de nuevo al montarlas)` : '') });
-      }
-    }
-
+    // VA EN SERIE porque la VARIEDAD depende del orden: cada escena descarta las plantillas de las
+    // tres anteriores. Y puede ir en serie porque es BARATO: MEDIDO, 1 a 1,8 s por llamada a Jev,
+    // frente a los 12 s de cada busqueda. El cuello de botella nunca fue este.
+    interface PlantillaElegida { elegido: JsonRecord; esDiagrama: boolean; huecos: JsonRecord[] }
+    const plantillaPorEscena = new Map<string, PlantillaElegida>();
     for (const scene of record.structuredScenes) {
       if (!scene.candidates.length) continue;
       // ── PREGUNTA 1: LA ESTRUCTURA. Obligatoria, sin escapatoria ────────────────────────
@@ -389,6 +362,64 @@ export async function directVisualsFromProject(options: {
       // SE DECLARA CUANDO LA ELECCION FUE POR OBLIGACION. Antes el sistema prefería callar; al
       // exigir una estructura siempre, hay que poder distinguir "encaja" de "era la menos mala".
       scene.estructuraPorObligacion = (scene.selection.confidence ?? 0) < 0.25;
+      const idxPlantilla = (library.templates as JsonRecord[]).find(t => t.id === elegido.id);
+      plantillaPorEscena.set(String(scene.id), { elegido, esDiagrama,
+        huecos: Array.isArray(idxPlantilla?.imageSlots) ? idxPlantilla!.imageSlots as JsonRecord[] : [] });
+    }
+    await save();
+
+    // ═══ BUSCAR LAS IMAGENES ANTES, Y DE VARIAS ESCENAS A LA VEZ ═══════════════════════════
+    //
+    // MEDIDO en una pasada real de 37 escenas: 13,0 min en total y 7,3 -- el 56% -- fueron 35
+    // busquedas hechas UNA DETRAS DE OTRA, a 12 s cada una. El director es una sola llamada y el
+    // render va por Canvas escena a escena; esto era lo unico grande que se podia solapar.
+    //
+    // SE PUEDE ADELANTAR porque la busqueda NO depende de la plantilla: `necesidadDeHueco` solo
+    // usa la frase, el contexto y el elemento esencial i. El `slot` sirve para COLOCAR la imagen,
+    // no para encontrarla. Jev puede seguir eligiendo estructura despues, en serie, que es lo que
+    // mantiene la variedad entre escenas.
+    //
+    // CUANTAS BUSCAR LO DICE LA PLANTILLA, no una suposicion: la fase 1 ya eligio, y cada
+    // plantilla declara sus huecos. Una escena de diagrama pide 0 y no entra; una de un solo hueco
+    // busca UNA. Asi desaparecen las 33 descargas tiradas que medimos.
+    const previasPorEscena = new Map<string, Awaited<ReturnType<typeof resolverImagenesDeEscena>>>();
+    if (verificarImagenes && options.buscarFuera !== false) {
+      const aBuscar = (record.structuredScenes as JsonRecord[]).filter(s => {
+        const p = plantillaPorEscena.get(String(s.id));
+        const d = decisions.find(x => x.id === s.id);
+        return !!p && !p.esDiagrama && p.huecos.length > 0
+          && !!(d?.imageSearch?.queries?.length || d?.searchQueries?.length);
+      });
+      if (aBuscar.length) {
+        const tope = topeConfigurado();
+        const huecosTotales = aBuscar.reduce((n, s: JsonRecord) => n + plantillaPorEscena.get(String(s.id))!.huecos.length, 0);
+        options.onProgress?.({ stage: 'search', message: `Buscando ${huecosTotales} imágenes de ${aBuscar.length} escenas, ${tope} a la vez.` });
+        const comenzado = performance.now();
+        const { errores } = await conConcurrencia(aBuscar, async (s: JsonRecord) => {
+          const previas = await resolverImagenesDeEscena({
+            escena: escenaImagenes(String(s.id)), cuantas: plantillaPorEscena.get(String(s.id))!.huecos.length,
+            vertical: formatoCanonico === '9:16',
+            deps: dependenciasProduccion({ carpeta: path.join(projectPath, 'externas'), vertical: formatoCanonico === '9:16',
+              yaUsadas: externasUsadas, verificar, alProgreso: m => options.onProgress?.({ stage: 'search', message: s.id + ': ' + m }) }),
+          });
+          previasPorEscena.set(String(s.id), previas);
+          return previas;
+        }, { alTerminar: (hechas, total) => options.onProgress?.({ stage: 'search', message: `imágenes: ${hechas} de ${total} escenas` }) });
+        record.metrics.searchMs = Math.round(performance.now() - comenzado);
+        const fallidas = errores.filter(Boolean).length;
+        options.onProgress?.({ stage: 'search', message: `Imágenes resueltas en ${(record.metrics.searchMs / 1000).toFixed(0)} s`
+          + (fallidas ? ` (${fallidas} escenas se buscarán de nuevo al montarlas)` : '') });
+      }
+    }
+
+    for (const scene of record.structuredScenes) {
+      if (!scene.candidates.length) continue;
+      // La plantilla ya se eligio en la FASE 1, antes de buscar. Volver a preguntarselo a Jev
+      // costaria una llamada por escena y podria devolver OTRA, dejando las imagenes buscadas para
+      // una estructura que ya no es la suya. Las escenas sin plantilla ya quedaron con su motivo.
+      const yaElegida = plantillaPorEscena.get(String(scene.id));
+      if (!yaElegida) continue;
+      const { elegido, esDiagrama } = yaElegida;
 
       // ── PREGUNTA 2: LAS IMAGENES, UNA POR HUECO Y POR SU PAPEL ─────────────────────────
       //
@@ -602,7 +633,10 @@ export async function directVisualsFromProject(options: {
         // asi que cambiar de estructura por un hueco vacio seria dar vueltas por lo mismo.
         if (verificarImagenes && (info.vacios || []).length && !esDiagrama) {
           const obtenidas = ordenarObtenidas(huecosPlantilla, info.colocadas || [], imagenes, info.externas || []);
-          const aptas = todasLasPlantillas.filter((c: JsonRecord) => c.id !== elegido.id && (c.requiredSlots ?? 0) <= obtenidas.length);
+          // Las candidatas de ESTA escena, igual que en la fase 1 pero sin el filtro de variedad:
+          // aqui lo que manda es que la estructura se llene con las imagenes que de verdad hay.
+          const aptas = scene.candidates.filter((c: JsonRecord) => c.kind === 'template'
+            && c.id !== elegido.id && (c.requiredSlots ?? 0) <= obtenidas.length);
           // Las que usan TODAS las imagenes que hay: con dos buenas imagenes no se tira una para poner un diagrama.
           const mas = aptas.reduce((m: number, c: JsonRecord) => Math.max(m, c.requiredSlots ?? 0), -1);
           const mejores = aptas.filter((c: JsonRecord) => (c.requiredSlots ?? 0) === mas);

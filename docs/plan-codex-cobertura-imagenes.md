@@ -397,6 +397,44 @@ imagen costaría más que la descarga. El cuello de botella medido no es el anch
 
 ---
 
+## 7-quater. SI BRAVE EMPIEZA A COSTAR: alternativas, medidas y descartadas (2026-10-21)
+
+**El dato, leído de la cuenta real de John, no de un blog.** Una consulta a Brave devuelve:
+
+```
+x-ratelimit-policy:    50;w=1, 0;w=2678400      ← 50 por segundo, y 0 en una ventana de 31 días
+x-ratelimit-remaining: 49, 0
+```
+
+El segundo límite apunta a que **el plan gratuito mensual de 2.000 ya no existe** (se habría retirado en
+febrero de 2026; ahora ~5 USD por 1.000 con 5 USD de crédito al mes). **Las peticiones siguen funcionando**,
+así que o queda crédito o esa cuota no se aplica: hay que mirarlo en el panel de Brave, no se puede
+confirmar desde el código.
+
+**Consumo medido:** 35 llamadas por vídeo de 2 min, y ~27 cuando la fase 1 deja de buscar a ciegas. Con
+1.000 consultas al mes serían ~37 vídeos. **Mientras eso baste, no hay problema que resolver.**
+
+**Alternativas, por orden de lo que costaría cambiarlas:**
+
+| opción | coste | esfuerzo | pega |
+|---|---|---|---|
+| **Serper** (resultados de Google) | 0,30-1 USD/1.000, 5-16× más barato; 2.500 gratis al empezar | media hora: una clave y una URL | ninguna conocida |
+| **SearXNG** (autoalojado) | 0 | instalar Docker (**no está instalado** en el equipo de John) | consulta a otros buscadores y a veces lo bloquean |
+| Tavily | 1.000/mes gratis | — | **está pensado para texto, no imágenes**: no encaja |
+| Google Custom Search | — | — | **cerrado a clientes nuevos, se apaga el 1-1-2027** |
+
+**Dos ideas descartadas, y por qué.** La extensión de Claude para Chrome es para navegación supervisada por
+una persona; Cipher corre sola 8 minutos haciendo 27 búsquedas, así que no encaja. Y navegar con n8n sería
+**más lento**: MEDIDO, una API responde en 0,4-1,9 s y cargar una página real tarda de 5 a 30 s; con 27
+búsquedas eso son minutos en vez de segundos, además de romperse cada vez que una web cambia.
+
+**Lo más barato sigue siendo lo de 7-ter:** Internet Archive, Library of Congress y Europeana. Gratis, sin
+clave, con licencia clara, y cada acierto suyo es una llamada menos a Brave.
+
+**Estado: anotado, sin implementar.** Se decide midiendo el consumo real, no antes.
+
+---
+
 ## 8. ORDEN Y TIEMPO
 
 ```
