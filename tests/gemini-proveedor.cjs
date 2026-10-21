@@ -140,6 +140,24 @@ test('lee el JSON aunque venga envuelto, y rechaza lo ilegible', async () => {
   await assert.rejects(malo.propose(guion, new AbortController().signal), /No se aplicó ninguna escena/);
 });
 
+// MEDIDO en una pasada real: Gemini devolvio 503 "is currently experiencing high demand" y el
+// mensaje generico decia solo "No se pudo completar la direccion editorial con Gemini". Eso no deja
+// distinguir un servidor saturado -- que se arregla esperando o cambiando de modelo -- de un fallo
+// de configuracion, que no.
+test('un 503 del proveedor se explica como saturación, no como fallo de Cipher', async () => {
+  const d = direc.geminiDirector({ apiKey: 'x', cliente: { interactions: { create: async () => {
+    throw Object.assign(new Error('503 gemini-3.6-flash is currently experiencing high demand, spikes in demand are usually temporary.'),
+      { status: 503, name: 'InternalServerError' }); } } } });
+  await assert.rejects(d.propose(guion, new AbortController().signal),
+    e => /saturados/.test(e.message) && /otro modelo/.test(e.message) && e.retryable === true);
+});
+
+test('cualquier otro fallo dice QUÉ pasó, no solo que pasó algo', async () => {
+  const d = direc.geminiDirector({ apiKey: 'x', cliente: { interactions: { create: async () => {
+    throw Object.assign(new Error('algo muy concreto salió mal'), { status: 418 }); } } } });
+  await assert.rejects(d.propose(guion, new AbortController().signal), e => /algo muy concreto/.test(e.message));
+});
+
 test('el límite del nivel gratuito se explica como lo que es: temporal', async () => {
   const d = direc.geminiDirector({ apiKey: 'x', cliente: { interactions: { create: async () => {
     throw Object.assign(new Error('429 quota exceeded'), { status: 429 }); } } } });

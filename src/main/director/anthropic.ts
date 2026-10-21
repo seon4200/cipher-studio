@@ -72,7 +72,10 @@ export function anthropicDirector(opciones: { apiKey?: string; modelo?: string; 
         if (estado === 404) throw new BuildFailure('MODEL_UNAVAILABLE', 'El modelo de Claude elegido no está disponible para esta cuenta.');
         if (estado === 400 && /credit|balance|quota|billing/i.test(mensaje))
           throw new BuildFailure('USAGE_LIMIT', 'La cuenta de Claude no tiene saldo. No se aplicó ninguna escena.');
-        throw new BuildFailure('DIRECTOR_ERROR', 'No se pudo completar la dirección editorial con Claude.', true);
+        // Lo mismo que en Gemini: un 5xx es del proveedor y se arregla esperando; decirlo ahorra
+        // buscar el fallo donde no esta.
+        if (estado >= 500) throw new BuildFailure('PROVIDER_BUSY', 'Los servidores de Claude devolvieron un error temporal (' + estado + '). Vuelve a intentarlo en unos minutos.', true);
+        throw new BuildFailure('DIRECTOR_ERROR', 'No se pudo completar la dirección editorial con Claude' + (mensaje ? ': ' + mensaje.slice(0, 160) : '.'), true);
       }
       // MISMA LECTURA TOLERANTE QUE CHATGPT: el JSON se pide por instruccion, asi que puede venir
       // envuelto en una cerca de codigo o con una frase delante. Un JSON CORTADO se sigue

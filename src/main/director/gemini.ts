@@ -65,7 +65,16 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
         if (estado === 429 || /quota|rate limit|resource.?exhausted/.test(m))
           throw new BuildFailure('USAGE_LIMIT', 'Gemini alcanzó el límite del nivel gratuito. Espera unos minutos y vuelve a intentarlo.', true);
         if (estado === 404 || /not found|unsupported model/.test(m)) throw new BuildFailure('MODEL_UNAVAILABLE', 'El modelo de Gemini elegido no está disponible para esta clave.');
-        throw new BuildFailure('DIRECTOR_ERROR', 'No se pudo completar la dirección editorial con Gemini.', true);
+        // ── UN 503 ES "VUELVE LUEGO", NO "ESTA ROTO" ──────────────────────────────────────
+        //
+        // Gemini devuelve 503 cuando SUS servidores estan saturados: "is currently experiencing
+        // high demand, spikes in demand are usually temporary". El mensaje generico de abajo no
+        // dejaba distinguir eso de un fallo de configuracion, y no se puede: uno se arregla
+        // esperando o cambiando de modelo y el otro no. Se dice cual es y que hacer.
+        if (estado === 503 || /high demand|overloaded|unavailable|try again later/.test(m))
+          throw new BuildFailure('PROVIDER_BUSY', 'Los servidores de Gemini están saturados con ese modelo. Espera unos minutos o elige otro modelo de Gemini.', true);
+        if (estado >= 500) throw new BuildFailure('PROVIDER_BUSY', 'Gemini devolvió un error temporal (' + estado + '). Vuelve a intentarlo en unos minutos.', true);
+        throw new BuildFailure('DIRECTOR_ERROR', 'No se pudo completar la dirección editorial con Gemini' + (m ? ': ' + String(error?.message ?? '').slice(0, 160) : '.'), true);
       }
       // MISMA LECTURA TOLERANTE: el JSON se pide por instruccion y puede venir envuelto. Un JSON
       // CORTADO se sigue rechazando: completarlo aplicaria escenas que el director no decidio.
