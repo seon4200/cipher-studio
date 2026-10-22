@@ -57,6 +57,53 @@ test('un fallo PASAJERO cae a la reserva solo esa llamada; la siguiente vuelve a
   assert.equal(llamadas, 2);
 });
 
+// ── UNA RESERVA MUERTA NO PUEDE TUMBAR A UN PRINCIPAL VIVO ───────────────────────────────────
+//
+// MEDIDO EN VIVO (22-10-2026, pase real): DeepSeek tuvo UN bache pasajero, la llamada pasó a
+// Gemini — con las cuentas rechazadas (401) —, y ese AUTH_FAILED, que es fatal, mató el pase
+// entero teniendo a DeepSeek sano al lado. En pantalla: "La verificación visual de imágenes no
+// está disponible (AUTH_FAILED)".
+test('si el principal solo tropieza y la reserva está MUERTA, no se propaga el fatal de la reserva', async () => {
+  const avisos = [];
+  let llamadasPrincipal = 0;
+  const v = mod.verificadorConReserva({
+    principal: async i => { llamadasPrincipal++; if (llamadasPrincipal === 1) return fallo('RESPONSE_INVALID')(i); return ok('deepseek')(i); },
+    reserva: fallo('AUTH_FAILED'), avisar: m => avisos.push(m),
+    nombrePrincipal: 'DeepSeek', nombreReserva: 'Gemini' });
+
+  const e = await v(entrada).catch(x => x);
+  assert.equal(e.code, 'RESPONSE_INVALID',
+    'tiene que salir el bache del principal (reintentable), no el fatal de la reserva');
+  assert.ok(avisos.some(m => /Gemini ya no está disponible .*se sigue solo con DeepSeek/.test(m)));
+  // Y el reintento vuelve al principal, que está vivo: es lo que salva la pasada.
+  assert.equal((await v(entrada)).requestedModelId, 'deepseek');
+  assert.equal(llamadasPrincipal, 2);
+});
+
+test('con la reserva ya apartada, un bache del principal se propaga sin volver a preguntarle', async () => {
+  let llamadasReserva = 0;
+  const v = mod.verificadorConReserva({
+    principal: fallo('PROVIDER_BUSY'),
+    reserva: async i => { llamadasReserva++; return fallo('AUTH_FAILED')(i); } });
+  await v(entrada).catch(() => {});
+  const e = await v(entrada).catch(x => x);
+  assert.equal(e.code, 'PROVIDER_BUSY');
+  assert.equal(llamadasReserva, 1, 'a una reserva muerta no se le vuelve a preguntar');
+});
+
+test('si el principal está CAÍDO del todo, manda la reserva aunque también falle', async () => {
+  // Aquí no hay a quién volver: el error de la reserva es la única verdad que queda.
+  const v = mod.verificadorConReserva({ principal: fallo('USAGE_LIMIT'), reserva: fallo('AUTH_FAILED') });
+  const e = await v(entrada).catch(x => x);
+  assert.equal(e.code, 'AUTH_FAILED');
+});
+
+test('si tropiezan las DOS, se dice el último fallo y no se inventa nada', async () => {
+  const v = mod.verificadorConReserva({ principal: fallo('RESPONSE_INVALID'), reserva: fallo('NETWORK') });
+  const e = await v(entrada).catch(x => x);
+  assert.equal(e.code, 'NETWORK');
+});
+
 test('sin reserva, el error del principal se propaga tal cual: decide verificadorSeguro', async () => {
   const v = mod.verificadorConReserva({ principal: fallo('AUTH_FAILED') });
   const e = await v(entrada).catch(x => x);
