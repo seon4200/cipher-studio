@@ -2960,6 +2960,12 @@ ipcMain.handle('stock-prepare', async (event, params) => {
     loadEnv();
     const avisar = avisadorDeStock(event);
     const comenzado = Date.now();
+    // LO IMPOSIBLE SE RECHAZA AQUI, antes de esperar nada: ver `visuals/validar-mezcla.ts`.
+    {
+      const st = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
+      const motivo = (await import('./visuals/validar-mezcla')).validarMezcla(st, params.mix);
+      if (motivo) { avisar('stock: mezcla rechazada: ' + motivo); return { success: false, error: motivo }; }
+    }
     // El tope cubre el del director con margen (antes eran 8 min y el director puede tardar mas
     // LEGITIMAMENTE: visto en vivo "[stock +480s] ... se omite" con el director aun trabajando).
     const { esperarConsultas, ESPERA_CONSULTAS_MS } = await import('./visuals/esperar-consultas');
@@ -2992,6 +2998,12 @@ ipcMain.handle('local-mix-build', async (event, params) => {
     requireCipherWindow(event);
     requireBuildProject(params.projectPath);
     loadEnv();
+    // LO IMPOSIBLE SE RECHAZA AL ARRANCAR, no a los veinte minutos: ver `visuals/validar-mezcla.ts`.
+    {
+      const st = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
+      const motivo = (await import('./visuals/validar-mezcla')).validarMezcla(st, params.mix);
+      if (motivo) return { success: false, error: motivo };
+    }
     // EL STOCK SE TRAE ANTES DE MEZCLAR. `buildLocalMix` solo reutiliza lo que ya este en el
     // timeline en el segundo exacto -- "Never invokes a network stock provider", y eso no se
     // toca --, asi que sin este pase la cuota de stock se quedaba vacia en un proyecto recien
