@@ -586,9 +586,14 @@ export async function directVisualsFromProject(options: {
           ...((copia?.visualProposal?.optionalDetails || []) as string[]),
         ];
         const pieDeFoto = String(copia?.onScreenCaption || '');
+        // Los iconos van por FUNCION y el emparejamiento con las ranuras lo hace
+        // `createTestConfig`, que es quien tiene resuelta la plantilla. Si la escena se
+        // replanifica a otra, se rehace solo en la llamada de abajo.
+        const iconosDelDirector = copia?.icons;
         let info = await createTestConfig(library, elegido.id,
           path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
-          undefined, Number(scene.duration), rotulosPantalla, { caption: pieDeFoto });
+          undefined, Number(scene.duration), rotulosPantalla,
+          { caption: pieDeFoto, iconosPorFuncion: iconosDelDirector });
 
         let cubiertosExternos: JsonRecord[] = [];
         // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
@@ -642,7 +647,8 @@ export async function directVisualsFromProject(options: {
             info = await createTestConfig(library, elegido.id,
               path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
               fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration),
-              rotulosPantalla, { caption: pieDeFoto, credito: credito, creditoUrl: primera?.pagina || '' });
+              rotulosPantalla, { caption: pieDeFoto, credito: credito, creditoUrl: primera?.pagina || '',
+                iconosPorFuncion: iconosDelDirector });
             // SE REGISTRA LO COLOCADO, NO LO DESCARGADO. Antes se anotaba `fuera.cubiertos`, que
             // es lo que llego a disco: una foto que el enlazador no pudo escribir en la
             // plantilla -- como `detailImage` de P03 -- constaba como "cubierta por Pexels" y el
@@ -693,7 +699,7 @@ export async function directVisualsFromProject(options: {
               info = await createTestConfig(library, nueva.id, path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, codigos,
                 externasNuevas.length ? externasNuevas : undefined, Number(scene.duration), rotulosPantalla,
                 { caption: pieDeFoto, credito: primera ? [primera.autor ? 'Foto: ' + primera.autor : '', primera.proveedor].filter(Boolean).join(' · ') : '',
-                  creditoUrl: primera?.pagina || '' });
+                  creditoUrl: primera?.pagina || '', iconosPorFuncion: iconosDelDirector });
               scene.replanificada = { de: elegido.id, a: nueva.id, imagenes: obtenidas.length, huecosAntes: huecosPlantilla.length,
                 motivo: 'faltaban imágenes que concordaran con la frase' };
               plantillaFinal = nueva;

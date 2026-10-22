@@ -155,3 +155,62 @@ test('en el motor real: con icono cambia el dibujo, con un nombre inventado sale
         'un nombre inventado debe dejar la escena EXACTAMENTE como estaba, no un agujero');
     });
 });
+
+// ── EL EMPAREJAMIENTO FUNCION -> RANURA ──────────────────────────────────────────────────────
+//
+// Es la pieza que evita una segunda llamada al modelo. El director contesta cuatro funciones de
+// la frase sin saber que plantilla tocara, y aqui se reparten sobre las ranuras de la plantilla
+// que Jev acabo eligiendo. Se prueba contra el INDICE REAL, no contra ranuras inventadas: si
+// alguien cambia una `funcion` en el catalogo, este test lo nota.
+
+const { emparejarIconos } = (() => {
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cipher-iconos-'));
+  require('esbuild').buildSync({ entryPoints: [path.join(RAIZ, 'src/main/visuals/demo.ts')], bundle: true,
+    platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'd.cjs') });
+  const m = require(path.join(temp, 'd.cjs'));
+  process.on('exit', () => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch {} });
+  return m;
+})();
+
+const indice = JSON.parse(fs.readFileSync(
+  path.join(RAIZ, 'plantillas', 'tanda-001', 'metadata', 'indice-plantillas.json'), 'utf8'));
+const ranurasDe = id => indice.templates.find(t => t.id === id).iconSlots;
+
+test('cada función del director cae en la ranura que la pide', () => {
+  // R46 es estímulo y respuesta: lo que llega y lo que provoca.
+  assert.deepEqual(emparejarIconos(ranurasDe('R46'), { sujeto: 'alarm-clock', contrario: 'footprints' }),
+    { estimulo: 'alarm-clock', respuesta: 'footprints' });
+  // R35 usa las tres a la vez.
+  assert.deepEqual(emparejarIconos(ranurasDe('R35'),
+    { sujeto: 'eye', meta: 'graduation-cap', contrario: 'message-circle' }),
+    { foco: 'eye', meta: 'graduation-cap', interrupcion: 'message-circle' });
+  // R48 es el único con alternativas, y son tres tarjetas DISTINTAS.
+  assert.deepEqual(emparejarIconos(ranurasDe('R48'),
+    { opcion1: 'microscope', opcion2: 'school', opcion3: 'building-2' }),
+    { opcion1: 'microscope', opcion2: 'school', opcion3: 'building-2' });
+});
+
+test('el respaldo entra solo cuando falta la función principal', () => {
+  // R36 solo tiene la meta. Si la frase no nombra ninguna, vale el sujeto antes que dejarla vacía.
+  assert.deepEqual(emparejarIconos(ranurasDe('R36'), { sujeto: 'compass' }), { meta: 'compass' });
+  assert.deepEqual(emparejarIconos(ranurasDe('R36'), { sujeto: 'compass', meta: 'flag' }), { meta: 'flag' });
+});
+
+test('lo que el director no dio deja la ranura vacía, no la rellena con otra cosa', () => {
+  assert.deepEqual(emparejarIconos(ranurasDe('R46'), { sujeto: 'alarm-clock' }), { estimulo: 'alarm-clock' });
+  assert.deepEqual(emparejarIconos(ranurasDe('R46'), {}), {});
+  assert.deepEqual(emparejarIconos(ranurasDe('R46'), undefined), {});
+  // Una plantilla con hueco de foto no tiene ranuras de icono: ahí habla la foto.
+  assert.deepEqual(emparejarIconos(ranurasDe('R31'), { sujeto: 'eye' }), {});
+});
+
+test('todas las funciones que declara el catálogo las produce el director', () => {
+  // Si una ranura pidiera una función que `validate.ts` nunca escribe, se quedaría vacía en TODOS
+  // los vídeos y nadie se enteraría: una ranura muerta no es un error visible.
+  const DEL_DIRECTOR = new Set(['sujeto', 'contrario', 'meta', 'opcion1', 'opcion2', 'opcion3']);
+  for (const t of indice.templates)
+    for (const r of t.iconSlots || []) {
+      assert.ok(DEL_DIRECTOR.has(r.funcion), `${t.id}.${r.bindingKey}: función "${r.funcion}" que el director nunca manda`);
+      if (r.respaldo) assert.ok(DEL_DIRECTOR.has(r.respaldo), `${t.id}.${r.bindingKey}: respaldo "${r.respaldo}" imposible`);
+    }
+});

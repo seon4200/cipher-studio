@@ -81,27 +81,48 @@ const T = [
 // NO VAN EN LOS PRESETS. Un icono fijo en el preset seria un objeto fijo -- justo lo que la tanda
 // prohibe --: saldria el mismo dibujo en todos los videos. Los elige el director por escena.
 //
-// El `role` lo lee el director para ELEGIR el nombre, asi que dice QUE representa el sitio, no
-// como se ve. El nombre es de lucide: en ingles, minusculas y guiones (`graduation-cap`).
+// El `role` lo lee una persona para entender el sitio. Quien ELIGE el nombre es el director, y
+// para eso esta `funcion`, que es lo unico que hace esto posible sin una llamada extra:
+//
+//   EL DIRECTOR ELIGE ANTES DE SABER QUE PLANTILLA TOCA. El orden es director -> Jev elige
+//   plantilla -> render, asi que cuando el director responde todavia no existen estas ranuras y
+//   no puede rellenarlas por nombre. Lo que SI puede contestar mirando solo la frase son cuatro
+//   cosas que no dependen de la plantilla:
+//
+//     sujeto     de que habla la frase
+//     contrario  que se le opone, la rompe o viene despues
+//     meta       hacia donde va
+//     opciones   las alternativas que nombra (hasta tres)
+//
+//   Cada ranura declara CUAL de esas cuatro le corresponde, y el orquestador las empareja. El
+//   `respaldo` es la segunda opcion cuando el director no dio la primera: en R36 la unica ranura
+//   es la meta, y si la frase no nombra ninguna vale el sujeto antes que quedarse sin icono.
+//
+// El nombre es de lucide: en ingles, minusculas y guiones (`graduation-cap`).
 const ICONOS = {
-  R29: [['regla', 'el asunto del que habla la regla general'], ['excepcion', 'lo que rompe esa regla o se sale de la norma']],
-  R30: [['si', 'lo que ocurre cuando la condición SÍ se cumple'], ['no', 'lo que ocurre cuando NO se cumple']],
-  R33: [['entra', 'lo que llega en cantidad y hace cola ante el límite']],
-  R34: [['carga', 'la unidad que se va apilando hasta volverse pesada']],
-  R35: [['foco', 'aquello en lo que se estaba concentrado'], ['meta', 'la meta hacia la que se avanzaba'],
-        ['interrupcion', 'lo que interrumpe y aparta del foco']],
-  R36: [['meta', 'la meta hacia la que se corrige el rumbo']],
-  R39: [['inicio', 'el primer hecho que desencadena la cadena']],
-  R40: [['destino', 'aquello a lo que se quiere entrar y que exige requisitos']],
-  R42: [['origen', 'quien entrega o hace la primera parte'], ['relevo', 'quien recoge y continúa']],
-  R43: [['presion', 'lo que presiona de forma sostenida hasta que algo cede']],
-  R44: [['objeto', 'aquello que las dos fuerzas se disputan']],
-  R45: [['carga', 'lo pesado o difícil que la palanca consigue mover']],
-  R46: [['estimulo', 'la señal que llega'], ['respuesta', 'la reacción que provoca']],
-  R47: [['habito', 'el hábito o rutina que sigue girando por inercia']],
-  R48: [['opcion1', 'el primer desenlace posible'], ['opcion2', 'el segundo desenlace posible'],
-        ['opcion3', 'el tercer desenlace posible']],
+  R29: [['regla', 'el asunto del que habla la regla general', 'sujeto'],
+        ['excepcion', 'lo que rompe esa regla o se sale de la norma', 'contrario']],
+  R30: [['si', 'lo que ocurre cuando la condición SÍ se cumple', 'sujeto'],
+        ['no', 'lo que ocurre cuando NO se cumple', 'contrario']],
+  R33: [['entra', 'lo que llega en cantidad y hace cola ante el límite', 'sujeto']],
+  R34: [['carga', 'la unidad que se va apilando hasta volverse pesada', 'sujeto']],
+  R35: [['foco', 'aquello en lo que se estaba concentrado', 'sujeto'],
+        ['meta', 'la meta hacia la que se avanzaba', 'meta'],
+        ['interrupcion', 'lo que interrumpe y aparta del foco', 'contrario']],
+  R36: [['meta', 'la meta hacia la que se corrige el rumbo', 'meta', 'sujeto']],
+  R39: [['inicio', 'el primer hecho que desencadena la cadena', 'sujeto']],
+  R40: [['destino', 'aquello a lo que se quiere entrar y que exige requisitos', 'meta', 'sujeto']],
+  R42: [['origen', 'quien entrega o hace la primera parte', 'sujeto'],
+        ['relevo', 'quien recoge y continúa', 'contrario']],
+  R43: [['presion', 'lo que presiona de forma sostenida hasta que algo cede', 'sujeto']],
+  R44: [['objeto', 'aquello que las dos fuerzas se disputan', 'sujeto']],
+  R45: [['carga', 'lo pesado o difícil que la palanca consigue mover', 'sujeto']],
+  R46: [['estimulo', 'la señal que llega', 'sujeto'], ['respuesta', 'la reacción que provoca', 'contrario']],
+  R47: [['habito', 'el hábito o rutina que sigue girando por inercia', 'sujeto']],
+  R48: [['opcion1', 'el primer desenlace posible', 'opcion1'], ['opcion2', 'el segundo desenlace posible', 'opcion2'],
+        ['opcion3', 'el tercer desenlace posible', 'opcion3']],
 };
+const FUNCIONES = new Set(['sujeto', 'contrario', 'meta', 'opcion1', 'opcion2', 'opcion3']);
 
 const escribir = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n'); };
 
@@ -140,8 +161,9 @@ const plantillas = T.map(([id, name, family, description, tags, accent, title, l
       bindingKey: key, fitModes: ['cover', 'contain'] })),
     // Aparte de `imageSlots` a proposito: ese array es lo que dispara la busqueda de FOTOS en
     // cinco sitios del codigo, y un icono no se busca ni se descarga ni se verifica.
-    iconSlots: (ICONOS[id] || []).map(([key, role]) => ({ path: 'icons.' + key, role, kind: 'icon',
-      required: false, bindingKey: key, catalog: 'lucide' })),
+    iconSlots: (ICONOS[id] || []).map(([key, role, funcion, respaldo]) => ({ path: 'icons.' + key, role,
+      kind: 'icon', required: false, bindingKey: key, catalog: 'lucide',
+      funcion, ...(respaldo ? { respaldo } : {}) })),
     constraints: [
       'Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.',
       'Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.',
@@ -157,6 +179,17 @@ escribir(path.join(RAIZ, 'metadata', 'indice-plantillas.json'), {
 // Una clave de ICONOS que no corresponda a ninguna plantilla seria una ranura que nadie dibuja.
 const sinPlantilla = Object.keys(ICONOS).filter(id => !T.some(f => f[0] === id));
 if (sinPlantilla.length) throw new Error('ICONOS declara plantillas que no existen: ' + sinPlantilla.join(', '));
+
+// Una `funcion` mal escrita no fallaria: el orquestador no encontraria nada que emparejar y la
+// ranura se quedaria vacia en todos los videos, sin que nadie se entere. Por eso se para aqui.
+for (const [id, ranuras] of Object.entries(ICONOS))
+  for (const [clave, , funcion, respaldo] of ranuras) {
+    for (const f of [funcion, respaldo].filter(Boolean))
+      if (!FUNCIONES.has(f)) throw new Error(`${id}.${clave}: función desconocida "${f}" (válidas: ${[...FUNCIONES].join(', ')})`);
+    // Dos ranuras de la misma plantilla con la misma funcion recibirian el MISMO icono repetido.
+    if (ranuras.filter(r => r[2] === funcion).length > 1)
+      throw new Error(`${id}: dos ranuras piden "${funcion}", saldría el mismo icono dos veces`);
+  }
 
 console.log(`tanda-001: ${plantillas.length} plantillas · motor sha256 ${sha.slice(0, 12)}…`
   + ` · huecos de foto ${plantillas.reduce((n, t) => n + t.imageSlots.length, 0)}`

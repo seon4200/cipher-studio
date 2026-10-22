@@ -121,6 +121,19 @@ export interface DirectorDecision {
    * `searchQueries`.
    */
   readonly imageSearch?: ImageSearchPlan;
+  /**
+   * ICONOS POR FUNCION, no por ranura.
+   *
+   * Las plantillas que no llevan fotografia dibujan geometria abstracta que sale igual hable el
+   * guion de lo que hable, y el icono es lo unico que las ata al tema. Pero el director responde
+   * ANTES de que Jev elija plantilla, asi que no puede saber que ranuras habra.
+   *
+   * Por eso las claves son FUNCIONES de la frase, que se contestan sin conocer la plantilla:
+   * `sujeto` (de que habla), `contrario` (que se le opone o viene despues), `meta` (hacia donde
+   * va) y `opcion1..3` (las alternativas que enumera). Cada ranura del catalogo declara cual le
+   * toca, y el orquestador las empareja. Todas son opcionales y el valor es un nombre de lucide.
+   */
+  readonly icons?: Readonly<Record<string, string>>;
   /** First search query, retained for saved-plan and adapter compatibility. */
   readonly keyword: string;
   // A suggestion; the media runner checks it against the actual source duration.

@@ -351,6 +351,35 @@ function etiquetaDe(asset: JsonRecord, maxChars = 14): string {
  * que escala la animacion para que quepa entera. Por eso su indice declara
  * `supportedByFillerSeconds: [1, 15]`: era cierto.
  */
+/**
+ * EMPAREJA LOS ICONOS DEL DIRECTOR CON LAS RANURAS DE UNA PLANTILLA.
+ *
+ * El director responde ANTES de que Jev elija plantilla -- ese es el orden del orquestador --, asi
+ * que cuando contesta todavia no existen estas ranuras y no puede rellenarlas por nombre. Lo que
+ * si puede contestar mirando solo la frase son cuatro FUNCIONES: de que habla (`sujeto`), que se
+ * le opone o viene despues (`contrario`), hacia donde va (`meta`) y que alternativas nombra
+ * (`opcion1..3`). Cada ranura declara cual le toca, y el emparejamiento ocurre aqui.
+ *
+ * Asi no hace falta una segunda llamada al modelo despues de elegir plantilla: a 1.800 videos al
+ * mes, esa llamada se nota.
+ *
+ * `respaldo` es la segunda funcion que acepta una ranura: R36 solo tiene la meta, y si la frase no
+ * nombra ninguna vale el sujeto antes que dejar la ranura vacia.
+ *
+ * Una ranura sin icono NO es un fallo: se dibuja la figura de siempre.
+ */
+export function emparejarIconos(ranuras: readonly JsonRecord[],
+  porFuncion?: Readonly<Record<string, string>>): Record<string, string> {
+  const iconos: Record<string, string> = {};
+  if (!porFuncion) return iconos;
+  for (const r of ranuras) {
+    const clave = typeof r.bindingKey === 'string' ? r.bindingKey : '';
+    const nombre = porFuncion[String(r.funcion ?? '')] || porFuncion[String(r.respaldo ?? '')] || '';
+    if (clave && typeof nombre === 'string' && nombre) iconos[clave] = nombre;
+  }
+  return iconos;
+}
+
 export async function createTestConfig(library: Awaited<ReturnType<typeof resolveLibrary>>, templateId: string,
   configPath: string, resourceCodes: string[], tituloNarrado?: string,
   imagenesElegidas?: (string | null)[],
@@ -373,7 +402,13 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
    * mostraban el pie del preset -- "Color, textura y patrón.", "Tres hitos del proceso." --, y
    * P17 mostraba "Agua: Klaus Ohlenschläger · CC BY", el credito de una foto que no se usaba.
    */
-  extras?: { caption?: string; credito?: string; creditoUrl?: string }) {
+  extras?: { caption?: string; credito?: string; creditoUrl?: string;
+    /**
+     * Los iconos del director, POR FUNCION (`sujeto`, `contrario`, `meta`, `opcion1..3`), no por
+     * ranura: cuando el director responde todavia no se ha elegido plantilla. El emparejamiento
+     * con las ranuras de ESTA plantilla se hace aqui abajo.
+     */
+    iconosPorFuncion?: Readonly<Record<string, string>> }) {
   // Se acota a lo que el indice dice soportar. Fuera de ahi no esta medido, asi que no se pide.
   const segundos = Number.isFinite(Number(duracionSegundos)) && Number(duracionSegundos) > 0
     ? Math.min(15, Math.max(1, Number(duracionSegundos))) : 3;
@@ -478,6 +513,26 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   if (typeof scene.credit === 'string') scene.credit = String(extras?.credito || '').trim();
   if (typeof scene.creditUrl === 'string') scene.creditUrl = String(extras?.creditoUrl || '').trim();
   limpiarTextoDelEjemplo(scene, String(extras?.caption || '').trim());
+
+  // ── RANURAS DE ICONO ───────────────────────────────────────────────────────────────────
+  //
+  // Las plantillas que no llevan fotografia dibujan geometria abstracta -- barras, discos,
+  // tarjetas -- que sale IDENTICA hable el guion de lo que hable. El icono es lo unico que las
+  // ata al tema. MEDIDO en un video real: 10 de 32 escenas fueron diagramas, descritos como
+  // "genericos, no comunican nada".
+  //
+  // SE EMPAREJA AQUI, y no en el orquestador, porque aqui ya esta resuelta la plantilla: cuando
+  // una escena se replanifica a otra (`nueva.id`), esta funcion se vuelve a llamar con la nueva
+  // y el emparejamiento se rehace solo, sin que el orquestador tenga que acordarse.
+  //
+  // El `respaldo` es la segunda funcion que acepta la ranura: en R36 la unica ranura es la meta,
+  // y si la frase no nombra ninguna vale el sujeto antes que dejarla vacia.
+  const ranurasIcono: JsonRecord[] = Array.isArray((template as JsonRecord).iconSlots)
+    ? (template as JsonRecord).iconSlots as JsonRecord[] : [];
+  const iconos = emparejarIconos(ranurasIcono, extras?.iconosPorFuncion);
+  // SIN ICONOS NO SE ESCRIBE EL CAMPO. Comprobado renderizando las quince con el motor real: sin
+  // `icons` salen identicas al pixel a como salian antes de que existieran las ranuras.
+  if (Object.keys(iconos).length) scene.icons = iconos;
 
   // ── LOS HUECOS DECLARADOS ──────────────────────────────────────────────────────────────
   //
@@ -587,7 +642,8 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
       usedAssets.push(asset);
   }
   await writeJson(configPath, config);
-  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, externas, vacios, huecos: huecos.length };
+  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, externas, vacios,
+    huecos: huecos.length, iconos, ranurasIcono: ranurasIcono.length };
 }
 
 export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
@@ -817,7 +873,9 @@ export async function editVisualsDemoText(userDataPath: string, sceneId: string,
     usedAssets: [] as Asset[], colocadas: [] as { slot: string; code: string }[],
     rechazadas: [] as { slot: string; code: string; motivo: string }[],
     externas: [] as { slot: string; file: string }[],
-    vacios: [] as JsonRecord[], huecos: 0 };
+    // Los iconos ya estan escritos en el config guardado: esta pasada solo reedita texto y no
+    // los vuelve a emparejar, igual que no vuelve a enlazar las imagenes.
+    vacios: [] as JsonRecord[], huecos: 0, iconos: {} as Record<string, string>, ranurasIcono: 0 };
   const edited = await renderOne(library, configInfo, scene.clipPath, scene.previewPath);
   const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) => {
     const other = current.scenes.find((item: JsonRecord) => item.id === id);

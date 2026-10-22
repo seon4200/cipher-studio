@@ -269,6 +269,16 @@ function etiquetaDe(asset, maxChars = 14) {
   corto = corto.replace(/\s+(y|e|o|u|de|del|la|el|los|las|en|con|para|a|al)$/i, "").trim();
   return corto.toUpperCase();
 }
+function emparejarIconos(ranuras, porFuncion) {
+  const iconos = {};
+  if (!porFuncion) return iconos;
+  for (const r of ranuras) {
+    const clave = typeof r.bindingKey === "string" ? r.bindingKey : "";
+    const nombre = porFuncion[String(r.funcion ?? "")] || porFuncion[String(r.respaldo ?? "")] || "";
+    if (clave && typeof nombre === "string" && nombre) iconos[clave] = nombre;
+  }
+  return iconos;
+}
 async function createTestConfig(library, templateId, configPath, resourceCodes, tituloNarrado, imagenesElegidas, imagenesExternas, duracionSegundos, rotulos, extras) {
   const segundos = Number.isFinite(Number(duracionSegundos)) && Number(duracionSegundos) > 0 ? Math.min(15, Math.max(1, Number(duracionSegundos))) : 3;
   const template = library.templates.find((item) => item.id === templateId);
@@ -326,6 +336,9 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
   if (typeof scene.credit === "string") scene.credit = String(extras?.credito || "").trim();
   if (typeof scene.creditUrl === "string") scene.creditUrl = String(extras?.creditoUrl || "").trim();
   limpiarTextoDelEjemplo(scene, String(extras?.caption || "").trim());
+  const ranurasIcono = Array.isArray(template.iconSlots) ? template.iconSlots : [];
+  const iconos = emparejarIconos(ranurasIcono, extras?.iconosPorFuncion);
+  if (Object.keys(iconos).length) scene.icons = iconos;
   const huecos = Array.isArray(template.imageSlots) ? template.imageSlots : [];
   const colocadas = [];
   const rechazadas = [];
@@ -400,7 +413,21 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
       usedAssets.push(asset);
   }
   await writeJson(configPath, config);
-  return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, externas, vacios, huecos: huecos.length };
+  return {
+    template,
+    implementation,
+    packageRoot,
+    configPath,
+    config,
+    usedAssets,
+    colocadas,
+    rechazadas,
+    externas,
+    vacios,
+    huecos: huecos.length,
+    iconos,
+    ranurasIcono: ranurasIcono.length
+  };
 }
 async function renderOne(library, configInfo, outputPath, previewPath, progress) {
   const { renderer } = configInfo.implementation;

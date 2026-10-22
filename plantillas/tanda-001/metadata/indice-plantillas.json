@@ -65,7 +65,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "regla",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         },
         {
           "path": "icons.excepcion",
@@ -73,7 +74,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "excepcion",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "contrario"
         }
       ],
       "constraints": [
@@ -146,7 +148,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "si",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         },
         {
           "path": "icons.no",
@@ -154,7 +157,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "no",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "contrario"
         }
       ],
       "constraints": [
@@ -390,7 +394,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "entra",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -463,7 +468,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "carga",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -536,7 +542,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "foco",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         },
         {
           "path": "icons.meta",
@@ -544,7 +551,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "meta",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "meta"
         },
         {
           "path": "icons.interrupcion",
@@ -552,7 +560,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "interrupcion",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "contrario"
         }
       ],
       "constraints": [
@@ -625,7 +634,9 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "meta",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "meta",
+          "respaldo": "sujeto"
         }
       ],
       "constraints": [
@@ -850,7 +861,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "inicio",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -923,7 +935,9 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "destino",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "meta",
+          "respaldo": "sujeto"
         }
       ],
       "constraints": [
@@ -1072,7 +1086,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "origen",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         },
         {
           "path": "icons.relevo",
@@ -1080,7 +1095,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "relevo",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "contrario"
         }
       ],
       "constraints": [
@@ -1153,7 +1169,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "presion",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -1226,7 +1243,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "objeto",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -1299,7 +1317,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "carga",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -1372,7 +1391,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "estimulo",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         },
         {
           "path": "icons.respuesta",
@@ -1380,7 +1400,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "respuesta",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "contrario"
         }
       ],
       "constraints": [
@@ -1453,7 +1474,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "habito",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "sujeto"
         }
       ],
       "constraints": [
@@ -1526,7 +1548,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "opcion1",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "opcion1"
         },
         {
           "path": "icons.opcion2",
@@ -1534,7 +1557,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "opcion2",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "opcion2"
         },
         {
           "path": "icons.opcion3",
@@ -1542,7 +1566,8 @@
           "kind": "icon",
           "required": false,
           "bindingKey": "opcion3",
-          "catalog": "lucide"
+          "catalog": "lucide",
+          "funcion": "opcion3"
         }
       ],
       "constraints": [

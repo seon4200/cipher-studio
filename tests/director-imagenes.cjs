@@ -122,3 +122,46 @@ test('la instruccion del director pide DOS consultas precisas y prohibe la gener
   // La segunda consulta NO puede volver a ser una red de seguridad generica: eso era la causa 1 del relleno.
   assert.doesNotMatch(runtime, /MÁS ESPECÍFICA a la más general/);
 });
+
+// ── ICONOS POR FUNCION ───────────────────────────────────────────────────────────────────────
+//
+// El director responde ANTES de que Jev elija plantilla, asi que no puede rellenar ranuras por
+// nombre: contesta cuatro funciones de la frase y el emparejamiento se hace al construir la
+// escena. Eso evita una segunda llamada al modelo, que a 1.800 videos al mes se nota.
+//
+// Lo que se fija aqui es que la respuesta del modelo NO se da por buena: es la misma regla que
+// con las consultas. Un nombre con forma rara se tira, no tumba el plan entero.
+
+test('los cuatro campos de icono llegan a la decision', () => {
+  const d = decision({ icons: { sujeto: 'alarm-clock', contrario: 'footprints', meta: 'graduation-cap',
+    opciones: ['microscope', 'school', 'building-2'] } });
+  assert.deepEqual(d.icons, { sujeto: 'alarm-clock', contrario: 'footprints', meta: 'graduation-cap',
+    opcion1: 'microscope', opcion2: 'school', opcion3: 'building-2' });
+});
+
+test('sin icons la decision es la de siempre: un plan antiguo sigue cargando', () => {
+  assert.equal(decision({}).icons, undefined);
+  // Un `icons` que no deja ningun nombre valido tampoco crea el campo: nada que emparejar.
+  assert.equal(decision({ icons: { sujeto: 'NO VALE ESTO' } }).icons, undefined);
+});
+
+test('solo se guardan los campos que el director dio de verdad', () => {
+  // Los cuatro son opcionales a proposito: una ranura sin icono se dibuja como siempre, y eso es
+  // mejor que un icono inventado. Es la misma regla que con las fotos.
+  assert.deepEqual(decision({ icons: { sujeto: 'repeat' } }).icons, { sujeto: 'repeat' });
+});
+
+test('un nombre con forma de lucide pasa; cualquier otra cosa se tira', () => {
+  const d = decision({ icons: { sujeto: '  Graduation-Cap  ', contrario: 'con espacios', meta: 'guion--doble',
+    opciones: ['book-open', 42, '', 'x', 'un-nombre-larguisimo-que-nadie-escribiria-jamas-asi'] } });
+  assert.equal(d.icons.sujeto, 'graduation-cap', 'se normaliza a minúsculas y sin espacios');
+  assert.equal(d.icons.contrario, undefined);
+  assert.equal(d.icons.meta, undefined, 'dos guiones seguidos no es un nombre de lucide');
+  // Tres como mucho: R48 es la unica plantilla con alternativas y tiene tres tarjetas.
+  assert.deepEqual([d.icons.opcion1, d.icons.opcion2, d.icons.opcion3], ['book-open', 'x', undefined]);
+});
+
+test('nunca entran mas de tres opciones, aunque el director mande diez', () => {
+  const d = decision({ icons: { opciones: ['a', 'b', 'c', 'd', 'e'] } });
+  assert.deepEqual(Object.keys(d.icons).sort(), ['opcion1', 'opcion2', 'opcion3']);
+});

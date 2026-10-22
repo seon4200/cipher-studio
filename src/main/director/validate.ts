@@ -99,9 +99,37 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
       if (kind === 'diagrama') imageSearch = { queries: [], mustShow, kind };
       else if (consultas.length) imageSearch = { queries: consultas, mustShow, kind };
     }
+    // ── ICONOS: CUATRO FUNCIONES, NO RANURAS ──────────────────────────────────────────────
+    //
+    // El director responde ANTES de que Jev elija plantilla, asi que todavia no existen las
+    // ranuras y no puede rellenarlas por nombre. Lo que si puede contestar mirando solo la frase
+    // son cuatro funciones -- de que habla, que se le opone, hacia donde va, que alternativas
+    // nombra -- y cada ranura de cada plantilla declara cual le toca. Asi no hace falta una
+    // segunda llamada al modelo: a 1.800 videos al mes, esa llamada se nota.
+    //
+    // Aqui solo se comprueba la FORMA del nombre. Que exista en el catalogo lo comprueba quien
+    // dibuja, y un nombre que no esta no deja un agujero: se pinta la figura de siempre.
+    const nombreIcono = (v: unknown) => {
+      const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+      // Los nombres de lucide son `graduation-cap`: minusculas, guiones y nada mas.
+      return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(s) && s.length <= 40 ? s : '';
+    };
+    const rawIcons = record(item.icons) ? item.icons : null;
+    const icons: Record<string, string> = {};
+    if (rawIcons) {
+      for (const funcion of ['sujeto', 'contrario', 'meta'] as const) {
+        const n = nombreIcono(rawIcons[funcion]);
+        if (n) icons[funcion] = n;
+      }
+      // Tres como mucho: R48 es la unica plantilla con alternativas y tiene tres tarjetas.
+      const opciones = (Array.isArray(rawIcons.opciones) ? rawIcons.opciones : [])
+        .map(nombreIcono).filter(Boolean).slice(0, 3);
+      opciones.forEach((n: string, i: number) => { icons['opcion' + (i + 1)] = n; });
+    }
     // Whitelist fields: provider-supplied timing, category, paths, etc. cannot alter the plan.
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
       ...(imageSearch ? { imageSearch } : {}),
+      ...(Object.keys(icons).length ? { icons } : {}),
       keyword: queries[0], sourceStart: item.sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);
