@@ -49,8 +49,17 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
     // `keyword` es historico y debe ir SIEMPRE con la primera consulta: antes se rechazaba la
     // escena cuando el director mandaba uno distinto, y es dato derivable, no una decision.
     const sourceStart = typeof item.sourceStart === 'number' ? item.sourceStart : NaN;
+    // UNA ESCENA SIN CONSULTAS DE STOCK ES VALIDA, Y ES LO NORMAL EN UN DIAGRAMA.
+    //
+    // `searchQueries` busca VIDEO de stock. Cuando el director marca la escena como
+    // `diagrama` -- una cualidad, un proceso interno, una cifra -- no hay video de stock que
+    // valga, y la propia instruccion le dice que deje la lista vacia. El stock ya sabe
+    // convivir con eso: la deja "SIN plano" con su motivo y sigue con las demas.
+    //
+    // VISTO EN PANTALLA: "El director falló en la escena 4: la escena no trae ninguna consulta
+    // utilizable", y con ella se cayeron las otras treinta y cuatro. El unico que lo prohibia
+    // era este validador.
     const falta = !visualIntent ? 'la escena no trae `visualIntent`'
-      : !queries.length ? 'la escena no trae ninguna consulta utilizable'
       : !Number.isFinite(sourceStart)
         ? '`sourceStart` no es un número: ' + JSON.stringify(item.sourceStart)
       // EL -1 ES UNA RESPUESTA VALIDA: significa "esta escena no corresponde a ningun
@@ -162,7 +171,7 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
       ...(imageSearch ? { imageSearch } : {}),
       ...(Object.keys(icons).length ? { icons } : {}),
-      keyword: queries[0], sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
+      keyword: queries[0] ?? '', sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);
 }

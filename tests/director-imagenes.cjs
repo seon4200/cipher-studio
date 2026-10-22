@@ -126,8 +126,6 @@ test('lo recuperable se arregla en vez de tirar el vídeo: repetidas, sobrantes 
 test('lo que NO se puede deducir sin inventar sigue siendo fatal, y dice qué escena', () => {
   const extra = { imageSearch: { queries: ['a'], mustShow: '' } };
   for (const [malo, texto] of [
-    [{ searchQueries: [] }, /no trae ninguna consulta utilizable/],
-    [{ searchQueries: ['  ', ''] }, /no trae ninguna consulta utilizable/],
     [{ visualIntent: '' }, /no trae .?visualIntent/],
     [{ sourceStart: 'ayer' }, /no es un número/],
     [{ sourceStart: -7 }, /negativo y no es -1/],
@@ -140,6 +138,22 @@ test('lo que NO se puede deducir sin inventar sigue siendo fatal, y dice qué es
   }
   // El -1 es una respuesta válida: "el original no trata esto".
   assert.equal(validar(entrada, escena({ sourceStart: -1, ...extra }))[0].sourceStart, -1);
+});
+
+// UNA ESCENA SIN CONSULTAS DE STOCK ES VÁLIDA, Y ES LO NORMAL EN UN DIAGRAMA.
+//
+// `searchQueries` busca VÍDEO de stock. Cuando el director marca la escena como `diagrama` --
+// una cualidad, un proceso interno, una cifra -- no hay vídeo de stock que valga, y la propia
+// instrucción le dice que deje la lista vacía. VISTO EN PANTALLA: "El director falló en la
+// escena 4: la escena no trae ninguna consulta utilizable", y con ella cayeron las otras 34.
+test('una escena sin consultas de stock entra igual: el stock la deja sin plano y sigue', () => {
+  const extra = { imageSearch: { kind: 'diagrama', queries: [], mustShow: 'una estructura' } };
+  for (const sin of [{ searchQueries: [] }, { searchQueries: ['  ', ''] }]) {
+    const d = validar(entrada, escena({ ...sin, ...extra }))[0];
+    assert.deepEqual(d.searchQueries, [], 'no se inventa ninguna consulta');
+    assert.equal(d.keyword, '');
+    assert.ok(d.visualIntent, 'lo demás de la escena se conserva');
+  }
 });
 
 // La instruccion vive en `shared/director-instrucciones.ts` desde que Claude tambien dirige: la

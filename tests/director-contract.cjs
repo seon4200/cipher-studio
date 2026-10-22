@@ -109,7 +109,9 @@ test('malformed or partial proposals are rejected as a whole with a typed error'
   // arreglan quitando lo sobrante, porque tirarla costaba el video entero (medido: 50 escenas
   // con Gemini y 35 con ChatGPT bloqueadas por una sola escena). Eso se fija en
   // `director-imagenes.cjs`; aqui queda lo que sigue siendo fatal.
-  for (const fields of [{ visualIntent: '' }, { searchQueries: [] }, { searchQueries: ['  ', ''] },
+  // `searchQueries: []` YA NO ES INVALIDO: una escena de `diagrama` no busca video de stock, y
+  // la instruccion del director le pide justamente que deje la lista vacia.
+  for (const fields of [{ visualIntent: '' },
     // `sourceStart: -1` YA NO ES INVALIDO: es la señal de "esta escena no corresponde a
     // ningun momento del video original", que hace falta para reutilizar material propio
     // cuando el guion se reescribe y se añaden cosas que el original no trataba.
