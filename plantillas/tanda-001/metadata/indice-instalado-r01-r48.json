@@ -1,0 +1,5576 @@
+{
+  "schemaVersion": "1.0.0",
+  "catalogId": "cipher-animated-templates",
+  "catalogVersion": "2026-10-21.2",
+  "integrationStatus": "standalone-index-not-installed-in-cipher",
+  "counts": {
+    "entries": 60,
+    "previouslyApprovedP": 12,
+    "recoveredVariantsR": 28,
+    "uniqueDesignCount": null
+  },
+  "selectionRules": [
+    "Seleccionar únicamente IDs existentes con enabled y selectionEligible verdaderos.",
+    "Si ninguna plantilla explica la escena, devolver ninguna; no inventar IDs.",
+    "Respetar roles, campos obligatorios, elementos fijos y restricciones.",
+    "No confundir cantidad de variantes con diseños únicos.",
+    "No inventar imágenes, cifras, fuentes ni citas.",
+    "Mantener narración y marcas de tiempo; 3 s es valor por defecto.",
+    "La fuente Visuales debe estar habilitada por Cipher antes de seleccionar estas escenas."
+  ],
+  "management": {
+    "disable": "enabled=false y regenerar indice-jev.json",
+    "edit": "Editar descripción o restricciones conservando ID; actualizar versión. Para cambios visuales editar motor y verificar.",
+    "delete": "Desactivar primero; conservar archivos mientras haya proyectos que los referencien.",
+    "add": "Nuevo ID estable, archivo real, preset y validación antes de selectionEligible=true."
+  },
+  "templates": [
+    {
+      "id": "P01",
+      "version": "1.0.0",
+      "name": "Causas que convergen",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar factores que contribuyen a un resultado o relaciones alrededor de un protagonista.",
+      "motion": "Entra el protagonista. Los factores aparecen escalonados. Tres pulsos recorren conexiones hacia el centro.",
+      "family": "causas-convergentes",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P01.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 4
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "caption",
+          "type": "string"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "protagonista o resultado",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "supports[0]",
+          "role": "factor de apoyo 1",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "supports[1]",
+          "role": "factor de apoyo 2",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "supports[2]",
+          "role": "factor de apoyo 3",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "Requiere cuatro recursos en total: una imagen central y tres supports."
+      ],
+      "fixedElements": [
+        "Tres conexiones hacia el centro."
+      ],
+      "preview": null,
+      "tags": [
+        "causas",
+        "convergentes"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P02",
+      "version": "1.0.0",
+      "name": "Contraste con un puente",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Comparar dos estados, opciones o enfoques y explicar la relación entre ambos.",
+      "motion": "Las tarjetas entran desde lados opuestos, aparece el puente y un pulso cruza de la primera a la segunda.",
+      "family": "comparacion-puente",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P02.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 4
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "caption",
+          "type": "string"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "estado inicial o concepto A",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "estado final o concepto B",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "comparacion",
+        "puente"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P03",
+      "version": "1.0.0",
+      "name": "Del conjunto al detalle",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar una parte de un objeto, una ubicación, una anatomía o un detalle relevante de una fotografía.",
+      "motion": "Se revela el conjunto, aparece la región seleccionada y esa misma región se amplía en una lupa conectada.",
+      "family": "detalle-ampliado",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P03.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "caption",
+          "type": "string"
+        },
+        {
+          "path": "focusRegion",
+          "type": "number[]",
+          "count": 4,
+          "meaning": "x,y,ancho,alto normalizados dentro de detailImage"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "vista general",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "detailImage",
+          "role": "fotografía del detalle vinculada a la vista general",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "La caja sobre la vista general está fija; focusRegion solo recorta detailImage. Verificar que ambas vistas correspondan: no es una lupa universal automáticamente alineada."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "detalle",
+        "ampliado"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P04",
+      "version": "1.0.0",
+      "name": "Un recorrido en tres actos",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar una secuencia, un procedimiento o una cadena de acciones. No implica causalidad científica por sí sola.",
+      "motion": "Un punto guía revela la primera etapa y viaja hasta las siguientes; cada recurso responde cuando llega el pulso.",
+      "family": "proceso-tres-pasos",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P04.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 6
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "caption",
+          "type": "string"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "primera etapa",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "segunda etapa",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[2]",
+          "role": "tercera etapa",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "Código verificado: requiere tres imágenes aunque el campo fields antiguo declare menos."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "proceso",
+        "tres",
+        "pasos"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P05",
+      "version": "1.0.0",
+      "name": "Un sistema por capas",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar componentes, niveles o dependencias que forman un conjunto. La perspectiva es gráfica, no un corte anatómico.",
+      "motion": "Se separan tres planos para mostrar sus componentes y después se acercan hasta formar una unidad.",
+      "family": "sistema-tres-capas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P05.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "caption",
+          "type": "string"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "capa inferior",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "capa intermedia",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[2]",
+          "role": "capa superior",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "Código verificado: requiere tres imágenes aunque el campo fields antiguo declare menos."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "sistema",
+        "tres",
+        "capas"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P06",
+      "version": "1.0.0",
+      "name": "Hitos en el tiempo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Ordenar acontecimientos, fechas o hitos sobre una línea temporal.",
+      "motion": "Se traza el eje; el marcador avanza y revela cada hito. El último se expande.",
+      "family": "cronologia-tres-hitos",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P06.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 6
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "primer hito",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "segundo hito",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[2]",
+          "role": "tercer hito",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "cronologia",
+        "tres",
+        "hitos"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P07",
+      "version": "1.0.0",
+      "name": "Un ciclo que continúa",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar un ciclo de trabajo, repetición o mejora continua.",
+      "motion": "Un pulso recorre el circuito; cada etapa se activa y devuelve el movimiento a la primera.",
+      "family": "ciclo-cuatro-etapas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P07.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 4
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "objeto central del ciclo",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "ciclo",
+        "cuatro",
+        "etapas"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P08",
+      "version": "1.0.0",
+      "name": "De ruido a señal",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar cómo se selecciona una opción o se descarta información usando un criterio.",
+      "motion": "Las tarjetas pasan por el selector; se destaca la elegida y se amplía su fotografía.",
+      "family": "seleccion-tres-opciones",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P08.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "sourceLabels",
+          "type": "string[]",
+          "count": 3
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "opción descartada izquierda",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "opción elegida central",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[2]",
+          "role": "opción descartada derecha",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "El resultado siempre es images[1]; colocar ahí la opción elegida."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "seleccion",
+        "tres",
+        "opciones"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P09",
+      "version": "1.0.0",
+      "name": "Magnitudes a la vista",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Comparar tres cantidades con una escala explícita. Validar unidad, fuente y valores antes de publicar.",
+      "motion": "Las barras crecen desde cero hasta sus valores, con números sincronizados y énfasis en la comparación.",
+      "family": "comparacion-cuantitativa",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P09.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 4
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "values",
+          "type": "number[]",
+          "count": 3
+        },
+        {
+          "path": "unit",
+          "type": "string"
+        },
+        {
+          "path": "scaleMax",
+          "type": "number"
+        },
+        {
+          "path": "ticks",
+          "type": "number[]"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "icono cantidad 1",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "icono cantidad 2",
+          "kind": "image",
+          "required": true
+        },
+        {
+          "path": "images[2]",
+          "role": "icono cantidad 3",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "Solo datos ilustrativos con este motor: el pie es fijo. Valores no negativos, scaleMax positivo y mayor o igual al máximo. Para datos reales hay que adaptar ese pie primero."
+      ],
+      "fixedElements": [
+        "Tres barras; pie fijo: VALORES DE EJEMPLO. El campo caption no se dibuja."
+      ],
+      "preview": null,
+      "tags": [
+        "comparacion",
+        "cuantitativa"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P10",
+      "version": "1.0.0",
+      "name": "Del caos a la estructura",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar organización, clasificación o ensamblaje sin alterar los elementos de partida.",
+      "motion": "Los nueve fragmentos de una misma fotografía se desplazan y giran hasta reconstruirla.",
+      "family": "reconstruccion-fragmentos",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p01-p10",
+        "engine": "packages/p01-p10/engine.cjs",
+        "engineSHA256": "5878f8525df2921d1b62387b18e88b2803d2c1857b52b16267e2130f0152ea65",
+        "renderer": "packages/p01-p10/render.cjs",
+        "preset": "presets/P10.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-10-plantillas-animadas-3s-editables.zip",
+        "sourceLibraryId": "libfile_799f44a98d1081919db0df57f2e729ce"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p01-p10/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "imagen que se divide y reconstruye",
+          "kind": "image",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Conservar número y orden de campos. Textos breves; el motor reduce tamaño, no valida legibilidad.",
+        "Las imágenes se registran en assets; las ranuras P reciben claves de assets, no rutas directas.",
+        "La imagen completa se dibuja en un cuadrado; usar recurso cuadrado para evitar deformación."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "reconstruccion",
+        "fragmentos"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json"
+      }
+    },
+    {
+      "id": "P17",
+      "version": "1.0.0",
+      "name": "Enfocar lo importante",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Desplazar la atención entre dos apoyos y un protagonista que ocupa el foco final.",
+      "motion": "Entran apoyos, el marco de enfoque viaja y el protagonista crece mientras los apoyos pierden énfasis.",
+      "family": "enfoque-protagonista",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 4.566667000000001,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p17-p35",
+        "engine": "packages/p17-p35/engine.cjs",
+        "engineSHA256": "1893d710d945cac5d748cc3704f15cdd8166d7776e2bd9a757165ed5af21011f",
+        "renderer": "packages/p17-p35/render.cjs",
+        "preset": "presets/P17.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-plantillas-audio-02-v2.zip",
+        "sourceLibraryId": "libfile_ac703d51a24881918155c4d53eee4cd8"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p17-p35/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "protagonista final",
+          "kind": "photo",
+          "required": true
+        },
+        {
+          "path": "images[1]",
+          "role": "primer apoyo",
+          "kind": "photo",
+          "required": true
+        },
+        {
+          "path": "images[2]",
+          "role": "segundo apoyo",
+          "kind": "photo",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Las fotografías llenan el marco por recorte cover. Evitar sujetos cerca del borde.",
+        "Las ranuras reciben claves de assets.",
+        "images[0] es siempre el foco final; images[1] y images[2] son apoyos."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "enfoque",
+        "protagonista"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json y piloto de audio v2"
+      }
+    },
+    {
+      "id": "P35",
+      "version": "1.0.0",
+      "name": "Documento con lectura guiada",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar una referencia o documento con imagen, encabezados y un término destacado bajo una lupa.",
+      "motion": "Entra el papel, aparece el subrayado y una lupa recorre el término destacado.",
+      "family": "documento-lectura",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3.1999999999999993,
+        "newDurationNeedsReview": true
+      },
+      "implementation": {
+        "package": "packages/p17-p35",
+        "engine": "packages/p17-p35/engine.cjs",
+        "engineSHA256": "1893d710d945cac5d748cc3704f15cdd8166d7776e2bd9a757165ed5af21011f",
+        "renderer": "packages/p17-p35/render.cjs",
+        "preset": "presets/P35.json",
+        "configContract": "p-scenes",
+        "sourceArchive": "cipher-plantillas-audio-02-v2.zip",
+        "sourceLibraryId": "libfile_ac703d51a24881918155c4d53eee4cd8"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/p17-p35/VERIFICACION.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "body",
+          "type": "string"
+        },
+        {
+          "path": "formula",
+          "type": "string"
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images[0]",
+          "role": "imagen dentro del documento",
+          "kind": "photo",
+          "required": true
+        }
+      ],
+      "constraints": [
+        "Las fotografías llenan el marco por recorte cover. Evitar sujetos cerca del borde.",
+        "Las ranuras reciben claves de assets.",
+        "La lupa muestra formula o labels[1], no amplía píxeles del documento ni hace OCR. No fabricar una cita o fuente."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "documento",
+        "lectura"
+      ],
+      "approval": {
+        "status": "previously-approved",
+        "evidence": "inventario-plantillas.json y piloto de audio v2"
+      }
+    },
+    {
+      "id": "R01",
+      "version": "1.0.0",
+      "name": "Retrato con insignia y órbita",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar una persona u objeto con nombre y atributo destacado.",
+      "motion": "Fotografía inclinada, etiquetas escalonadas, órbita y recorrido de énfasis.",
+      "family": "retrato-insignia",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R01.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.EINSTEIN",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.CAPACIDAD",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.einstein",
+          "role": "recurso 1: einstein (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "einstein",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Rayo de capacidad"
+      ],
+      "preview": null,
+      "tags": [
+        "retrato",
+        "insignia"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R02",
+      "version": "1.0.0",
+      "name": "Concepto destacado en tarjeta",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Destacar un concepto y cuestionar su etiqueta.",
+      "motion": "Entra una tarjeta, aparecen etiquetas y un signo de pregunta; pulso orbital.",
+      "family": "tarjeta-concepto",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R02.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.ESPECIAL",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.LA ETIQUETA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.?",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Plantilla sin ranuras de imagen: solo texto y elementos vectoriales existentes."
+      ],
+      "fixedElements": [
+        "Estrella",
+        "Insignia de pregunta"
+      ],
+      "preview": null,
+      "tags": [
+        "tarjeta",
+        "concepto"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [],
+      "iconSlots": [
+        {
+          "path": "icons.sujeto",
+          "role": "el asunto concreto del que habla la tarjeta",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "sujeto",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "version": "1.0.0",
+      "name": "Contraste entre dos fotografías",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contrastar dos conceptos que no deben confundirse.",
+      "motion": "Dos fotos entran con etiquetas y signo de desigualdad; trazo inferior.",
+      "family": "contraste-fotografico",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R03.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.≠",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.IDEA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.HECHO",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.STEVE JOBS",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.bombilla",
+          "role": "recurso 1: bombilla (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "bombilla",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        },
+        {
+          "path": "images.jobs",
+          "role": "recurso 2: jobs (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "jobs",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Comparación con ≠ por defecto"
+      ],
+      "preview": null,
+      "tags": [
+        "contraste",
+        "fotografico"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [
+        "P02"
+      ]
+    },
+    {
+      "id": "R04",
+      "version": "1.0.0",
+      "name": "Dos protagonistas recortados",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar o comparar dos protagonistas con recortes de presencia similar.",
+      "motion": "Entradas escalonadas de dos recortes, separación leve, etiquetas y trazo central.",
+      "family": "doble-recorte",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R04.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.MEGUMI",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.YUJI",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.megumi",
+          "role": "recurso 1: megumi (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "megumi",
+          "fitModes": [
+            "contain"
+          ]
+        },
+        {
+          "path": "images.yuji",
+          "role": "recurso 2: yuji (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "yuji",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "doble",
+        "recorte"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R05",
+      "version": "1.0.0",
+      "name": "Protagonista con tres atributos",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar tres atributos de un protagonista.",
+      "motion": "Recorte grande y tres etiquetas sucesivas conectadas por trazos.",
+      "family": "protagonista-tres-etiquetas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R05.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.TALENTO",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.POTENCIAL",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.RECONOCIMIENTO",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.megumi",
+          "role": "recurso 1: megumi (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "megumi",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "protagonista",
+        "tres",
+        "etiquetas"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R06",
+      "version": "1.0.0",
+      "name": "Primer plano y segundo plano",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar que un protagonista pierde prioridad frente a otra idea.",
+      "motion": "Recorte más pequeño, marcos de profundidad y tarjeta destacada.",
+      "family": "jerarquia-planos",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R06.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.SU HISTORIA",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.megumi",
+          "role": "recurso 1: megumi (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "megumi",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [
+        "Tarjeta con estrella"
+      ],
+      "preview": null,
+      "tags": [
+        "jerarquia",
+        "planos"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R07",
+      "version": "1.0.0",
+      "name": "Protagonista, reloj y acción",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar un protagonista con espera, tiempo y necesidad de acción.",
+      "motion": "Recorte, reloj con agujas móviles, etiquetas y trayectoria hacia acción.",
+      "family": "protagonista-reloj",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R07.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.ESPERAR",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.ACCIÓN",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.megumi",
+          "role": "recurso 1: megumi (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "megumi",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [
+        "Reloj vectorial"
+      ],
+      "preview": null,
+      "tags": [
+        "protagonista",
+        "reloj"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R08",
+      "version": "1.0.0",
+      "name": "Fotografía principal y apoyo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar una fotografía dominante acompañada de un recurso secundario.",
+      "motion": "Foto principal y apoyo pequeño entran con desplazamiento y conexiones.",
+      "family": "foto-principal-apoyo",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R08.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.APRENDER",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.estudiante",
+          "role": "recurso 1: estudiante (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "estudiante",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        },
+        {
+          "path": "images.cuaderno",
+          "role": "recurso 2: cuaderno (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "cuaderno",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Icono de libro"
+      ],
+      "preview": null,
+      "tags": [
+        "foto",
+        "principal",
+        "apoyo"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R09",
+      "version": "1.0.0",
+      "name": "Recorte con recorrido de estrellas",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar reconocimiento, mérito o aspiración alrededor de un protagonista.",
+      "motion": "Recorte, etiqueta y estrellas recorriendo una curva.",
+      "family": "recorte-estrellas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R09.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.RECONOCIMIENTO",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.megumi",
+          "role": "recurso 1: megumi (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "megumi",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [
+        "Tres estrellas"
+      ],
+      "preview": null,
+      "tags": [
+        "recorte",
+        "estrellas"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R10",
+      "version": "1.0.0",
+      "name": "Presente y estado deseado",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contrastar el estado presente de un protagonista con una aspiración.",
+      "motion": "Recorte actual y marco de estado deseado con estrella y recorrido.",
+      "family": "estado-deseado",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R10.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.YO FUTURO",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.ALGÚN DÍA",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.megumi",
+          "role": "recurso 1: megumi (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "megumi",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [
+        "Estado deseado representado por estrella, sin segunda imagen"
+      ],
+      "preview": null,
+      "tags": [
+        "estado",
+        "deseado"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R11",
+      "version": "1.0.0",
+      "name": "Retrato con llamada a la acción",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar un protagonista y enfatizar energía o acción.",
+      "motion": "Foto vertical, nombre, rayo, etiqueta y pulso de énfasis.",
+      "family": "retrato-insignia",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R11.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.NIKOLA TESLA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.HACER",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.tesla",
+          "role": "recurso 1: tesla (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "tesla",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Rayo"
+      ],
+      "preview": null,
+      "tags": [
+        "retrato",
+        "insignia"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R12",
+      "version": "1.0.0",
+      "name": "Dos objetos y trazo de progreso",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar dos objetos como idea y ejecución o avance.",
+      "motion": "Fotos escalonadas, etiquetas, línea de progreso y recorrido inferior.",
+      "family": "contraste-fotografico",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R12.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.IDEA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.ACCIÓN",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.bombilla",
+          "role": "recurso 1: bombilla (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "bombilla",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        },
+        {
+          "path": "images.brocha",
+          "role": "recurso 2: brocha (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "brocha",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Barra de progreso ilustrativa, sin valor numérico editable"
+      ],
+      "preview": null,
+      "tags": [
+        "contraste",
+        "fotografico"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [
+        "P02"
+      ]
+    },
+    {
+      "id": "R13",
+      "version": "1.0.0",
+      "name": "Protagonista con tres condiciones",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar tres condiciones, barreras o carencias de un protagonista.",
+      "motion": "Recorte grande y tres etiquetas oscuras escalonadas.",
+      "family": "protagonista-tres-etiquetas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R13.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.SIN RECONOCIMIENTO",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.SIN EXPERIENCIA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.SIN CONEXIONES",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.yuji",
+          "role": "recurso 1: yuji (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "yuji",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "protagonista",
+        "tres",
+        "etiquetas"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R14",
+      "version": "1.0.0",
+      "name": "Recorte más objeto de apoyo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar un protagonista con una herramienta u objeto de apoyo.",
+      "motion": "Recorte y foto secundaria entran, seguidos de etiqueta y trayectoria.",
+      "family": "recorte-foto-apoyo",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 1.6666666666666667,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R14.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.ACTUAR",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.yuji",
+          "role": "recurso 1: yuji (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "yuji",
+          "fitModes": [
+            "contain"
+          ]
+        },
+        {
+          "path": "images.zapatillas",
+          "role": "recurso 2: zapatillas (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "zapatillas",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "recorte",
+        "foto",
+        "apoyo"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R15",
+      "version": "1.0.0",
+      "name": "Fotografía horizontal con impulso",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar una acción o inicio a través de una foto horizontal.",
+      "motion": "Foto horizontal con movimiento suave, etiqueta, flecha y recorrido.",
+      "family": "foto-horizontal-accion",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R15.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.EMPEZAR",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.salida",
+          "role": "recurso 1: salida (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "salida",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Icono de flecha"
+      ],
+      "preview": null,
+      "tags": [
+        "foto",
+        "horizontal",
+        "accion"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R16",
+      "version": "1.0.0",
+      "name": "Protagonista con tres pasos",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar tres acciones o pasos asociados a un protagonista.",
+      "motion": "Recorte y tres etiquetas aparecen secuencialmente con conexión.",
+      "family": "protagonista-tres-etiquetas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R16.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.INTENTAR",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.APRENDER",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.CRECER",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.yuji",
+          "role": "recurso 1: yuji (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "yuji",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "protagonista",
+        "tres",
+        "etiquetas"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R17",
+      "version": "1.0.0",
+      "name": "Dos objetos en contraste",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que dos conceptos u objetos son diferentes.",
+      "motion": "Fotos desiguales, etiquetas y signo de desigualdad central.",
+      "family": "contraste-fotografico",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R17.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.IDEA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.OBRA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.≠",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.bombilla",
+          "role": "recurso 1: bombilla (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "bombilla",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        },
+        {
+          "path": "images.brocha",
+          "role": "recurso 2: brocha (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "brocha",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Comparación con ≠ por defecto"
+      ],
+      "preview": null,
+      "tags": [
+        "contraste",
+        "fotografico"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [
+        "P02"
+      ]
+    },
+    {
+      "id": "R18",
+      "version": "1.0.0",
+      "name": "Pregunta central",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Plantear una pregunta central o abrir una reflexión.",
+      "motion": "Tarjeta de pregunta, órbita y etiqueta de contexto.",
+      "family": "tarjeta-concepto",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R18.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.?",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.AQUÍ · AHORA",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Plantilla sin ranuras de imagen: solo texto y elementos vectoriales existentes."
+      ],
+      "fixedElements": [
+        "Signo de pregunta grande por defecto"
+      ],
+      "preview": null,
+      "tags": [
+        "tarjeta",
+        "concepto"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [],
+      "iconSlots": [
+        {
+          "path": "icons.sujeto",
+          "role": "aquello sobre lo que se pregunta",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "sujeto",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ]
+    },
+    {
+      "id": "R19",
+      "version": "1.0.0",
+      "name": "Fotografía vertical con recorrido",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Representar avance o recorrido asociado a una foto vertical.",
+      "motion": "Foto vertical con desplazamiento y una curva ascendente lateral.",
+      "family": "foto-vertical-recorrido",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R19.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.HOY",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.escalada",
+          "role": "recurso 1: escalada (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "escalada",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "foto",
+        "vertical",
+        "recorrido"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R20",
+      "version": "1.0.0",
+      "name": "Protagonista con órbita y acción",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Enfatizar repetición, insistencia o energía de un protagonista.",
+      "motion": "Recorte, órbita en movimiento, rayo y etiqueta.",
+      "family": "recorte-orbita",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R20.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.OTRA VEZ",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.yuji",
+          "role": "recurso 1: yuji (nombre histórico de ranura)",
+          "kind": "cutout",
+          "required": true,
+          "bindingKey": "yuji",
+          "fitModes": [
+            "contain"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Usar recortes con transparencia, proporciones apropiadas y poco margen vacío; no se elimina fondo automáticamente."
+      ],
+      "fixedElements": [
+        "Rayo"
+      ],
+      "preview": null,
+      "tags": [
+        "recorte",
+        "orbita"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R21",
+      "version": "1.0.0",
+      "name": "Dos fotografías y botón de acción",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar dos recursos disponibles con una invitación a usarlos.",
+      "motion": "Foto principal horizontal, apoyo pequeño, etiqueta y símbolo de reproducción.",
+      "family": "foto-principal-apoyo",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R21.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.USARLO",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.zapatillas",
+          "role": "recurso 1: zapatillas (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "zapatillas",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        },
+        {
+          "path": "images.brocha",
+          "role": "recurso 2: brocha (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "brocha",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [
+        "Icono de reproducción"
+      ],
+      "preview": null,
+      "tags": [
+        "foto",
+        "principal",
+        "apoyo"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R22",
+      "version": "1.0.0",
+      "name": "Claqueta editable",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar autoría, protagonismo, una historia o producción audiovisual.",
+      "motion": "Claqueta cierra su brazo; aparecen etiqueta y trazo.",
+      "family": "claqueta",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R22.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.TÚ",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.TU HISTORIA",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.PROTAGONISTA",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Plantilla sin ranuras de imagen: solo texto y elementos vectoriales existentes."
+      ],
+      "fixedElements": [
+        "Claqueta vectorial"
+      ],
+      "preview": null,
+      "tags": [
+        "claqueta"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [],
+      "iconSlots": [
+        {
+          "path": "icons.sujeto",
+          "role": "de qué trata la historia que se cuenta",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "sujeto",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ]
+    },
+    {
+      "id": "R23",
+      "version": "1.0.0",
+      "name": "Fotografía vertical con flecha lateral",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar experiencia o movimiento a partir de una foto vertical.",
+      "motion": "Foto vertical a la derecha, etiqueta y recorrido lateral izquierdo.",
+      "family": "foto-vertical-recorrido",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R23.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.ATRAVESAR",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.escalada",
+          "role": "recurso 1: escalada (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "escalada",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "foto",
+        "vertical",
+        "recorrido"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R24",
+      "version": "1.0.0",
+      "name": "Dos fotografías conectadas",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar dos actividades o conceptos mediante fotografías conectadas.",
+      "motion": "Fotos escalonadas con etiquetas y trazo inferior.",
+      "family": "contraste-fotografico",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R24.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.APRENDER",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.HACER",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.estudiante",
+          "role": "recurso 1: estudiante (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "estudiante",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        },
+        {
+          "path": "images.jobs",
+          "role": "recurso 2: jobs (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "jobs",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "contraste",
+        "fotografico"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [
+        "P02"
+      ]
+    },
+    {
+      "id": "R25",
+      "version": "1.0.0",
+      "name": "Concepto con subrayado",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Destacar un concepto y un término relacionado.",
+      "motion": "Tarjeta principal, etiqueta secundaria y subrayado progresivo.",
+      "family": "tarjeta-concepto",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R25.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.TALENTO",
+          "type": "string",
+          "maxChars": 28
+        },
+        {
+          "path": "texts.POTENCIAL",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Plantilla sin ranuras de imagen: solo texto y elementos vectoriales existentes."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "tarjeta",
+        "concepto"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [],
+      "iconSlots": [
+        {
+          "path": "icons.sujeto",
+          "role": "el concepto que la tarjeta subraya",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "sujeto",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ]
+    },
+    {
+      "id": "R26",
+      "version": "1.0.0",
+      "name": "Rompecabezas que se completa",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar que falta una parte para completar un conjunto.",
+      "motion": "Una pieza se desplaza hasta completar un rompecabezas.",
+      "family": "rompecabezas",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R26.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.ACCIÓN",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Plantilla sin ranuras de imagen: solo texto y elementos vectoriales existentes."
+      ],
+      "fixedElements": [
+        "Cuatro piezas vectoriales: no admite imágenes en las piezas"
+      ],
+      "preview": null,
+      "tags": [
+        "rompecabezas"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [
+        "P10"
+      ],
+      "iconSlots": [
+        {
+          "path": "icons.pieza1",
+          "role": "una de las partes que completan el resultado",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "sujeto",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.pieza2",
+          "role": "otra de las partes, distinta de la primera",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "contrario",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        },
+        {
+          "path": "icons.pieza3",
+          "role": "la parte que falta para llegar al resultado",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "meta",
+          "catalog": "lucide",
+          "funcion": "meta"
+        },
+        {
+          "path": "icons.pieza4",
+          "role": "la pieza que entra al final y lo completa",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion1",
+          "catalog": "lucide",
+          "funcion": "opcion1"
+        }
+      ]
+    },
+    {
+      "id": "R27",
+      "version": "1.0.0",
+      "name": "Proyector hacia un resultado",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar proyección, expectativas o un resultado imaginado.",
+      "motion": "Bobinas giran, haz pulsa y una estrella aparece en el marco.",
+      "family": "proyector",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 3,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R27.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.ALGÚN DÍA",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad.",
+        "Plantilla sin ranuras de imagen: solo texto y elementos vectoriales existentes."
+      ],
+      "fixedElements": [
+        "Proyector",
+        "Estrella como resultado; no admite imagen proyectada"
+      ],
+      "preview": null,
+      "tags": [
+        "proyector"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": [],
+      "iconSlots": [
+        {
+          "path": "icons.meta",
+          "role": "el resultado que se proyecta hacia delante",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "meta",
+          "catalog": "lucide",
+          "funcion": "meta"
+        }
+      ]
+    },
+    {
+      "id": "R28",
+      "version": "1.0.0",
+      "name": "Fotografía horizontal con cierre",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Cerrar con una acción o conclusión apoyada en una foto horizontal.",
+      "motion": "Foto con acercamiento leve, etiqueta central y trazo de cierre.",
+      "family": "foto-horizontal-accion",
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "originalExampleSeconds": 1.7,
+        "newDurationNeedsReview": true,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r01-r28",
+        "engine": "packages/r01-r28/scene.js",
+        "engineSHA256": "3d903fed0f34cc3f8dedaa85afb21bdf62bad686d3a5ef0cf3f0aff08b287916",
+        "renderer": "packages/r01-r28/render.cjs",
+        "preset": "presets/R28.json",
+        "configContract": "r-scenes",
+        "sourceArchive": "cipher-28-variantes-marca-blanca.zip",
+        "sourceLibraryId": "libfile_7778f5bee2f881918b5009600ce29897"
+      },
+      "validation": {
+        "filesAndFieldsChecked": true,
+        "newRenderPerformed": false,
+        "cipherIntegration": "not-installed",
+        "historicalEvidence": "packages/r01-r28/verification.json"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "texts.TOMA ACCIÓN",
+          "type": "string",
+          "maxChars": 28
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.salida",
+          "role": "recurso 1: salida (nombre histórico de ranura)",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "salida",
+          "fitModes": [
+            "contain",
+            "cover"
+          ]
+        }
+      ],
+      "constraints": [
+        "Las ranuras R reciben rutas relativas a su paquete. Los nombres históricos no obligan a usar esos personajes.",
+        "La geometría y símbolos vectoriales permanecen; elegir solo cuando concuerden con el guion.",
+        "Etiquetas autoajustadas al ancho original: 28 caracteres es límite técnico, no garantía de legibilidad."
+      ],
+      "fixedElements": [],
+      "preview": null,
+      "tags": [
+        "foto",
+        "horizontal",
+        "accion"
+      ],
+      "approval": {
+        "status": "recovered-variant",
+        "sourceStatus": "parameterized-awaiting-review",
+        "note": "Conserva estado técnico del paquete; aceptación general del usuario no equivale a nueva revisión individual de cada relleno."
+      },
+      "relatedTemplates": []
+    },
+    {
+      "id": "R29",
+      "version": "1.0.0",
+      "name": "Regla y excepción",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar una regla general y una excepción que la contradice o la matiza, con la excepción como tarjeta destacada.",
+      "family": "regla-excepcion",
+      "tags": [
+        "regla",
+        "excepcion",
+        "norma",
+        "caso-especial",
+        "contradiccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R29.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.regla",
+          "role": "el asunto del que habla la regla general",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "regla",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.excepcion",
+          "role": "lo que rompe esa regla o se sale de la norma",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "excepcion",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R30",
+      "version": "1.0.0",
+      "name": "Bifurcación por condición",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que una condición abre dos caminos: si ocurre una cosa pasa A y si no ocurre, pasa B.",
+      "family": "bifurcacion-condicion",
+      "tags": [
+        "condicion",
+        "si-entonces",
+        "bifurcacion",
+        "dos-caminos",
+        "decision"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R30.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.si",
+          "role": "lo que ocurre cuando la condición SÍ se cumple",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "si",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.no",
+          "role": "lo que ocurre cuando NO se cumple",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "no",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R31",
+      "version": "1.0.0",
+      "name": "Lo visible y lo oculto",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contrastar lo que se ve a simple vista con lo que hay detrás: causas, esfuerzo o procesos que no se muestran.",
+      "family": "visible-oculto",
+      "tags": [
+        "visible",
+        "oculto",
+        "detras",
+        "apariencia",
+        "causas-ocultas"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R31.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.visible",
+          "role": "lo visible: la imagen principal de la escena, lo que se ve a simple vista",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "visible",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R32",
+      "version": "1.0.0",
+      "name": "Resultado diferido",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Relacionar una acción de hoy con un resultado que llega más tarde, cuando el efecto no es inmediato.",
+      "family": "resultado-diferido",
+      "tags": [
+        "ahora",
+        "despues",
+        "efecto-diferido",
+        "paciencia",
+        "largo-plazo"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R32.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.ahora",
+          "role": "el punto de partida: la acción o situación de ahora",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "ahora",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        },
+        {
+          "path": "images.despues",
+          "role": "el resultado: lo que ocurre más adelante como consecuencia",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "despues",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R33",
+      "version": "1.0.0",
+      "name": "Cuello de botella",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar que muchas entradas se frenan en un único punto limitante que condiciona la salida de todo el sistema.",
+      "family": "cuello-botella",
+      "tags": [
+        "cuello-de-botella",
+        "limite",
+        "sistema",
+        "flujo",
+        "restriccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R33.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.entra",
+          "role": "lo que llega en cantidad y hace cola ante el límite",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "entra",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R34",
+      "version": "1.0.0",
+      "name": "Carga acumulada",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar cómo pequeñas tareas o mensajes se van apilando hasta volverse una carga pesada.",
+      "family": "carga-acumulada",
+      "tags": [
+        "acumulacion",
+        "carga",
+        "pendientes",
+        "sobrecarga",
+        "pequenas-tareas"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R34.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.carga",
+          "role": "la unidad que se va apilando hasta volverse pesada",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "carga",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R35",
+      "version": "1.0.0",
+      "name": "Interrupciones del foco",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar a alguien que avanza hacia una meta y es desviado por avisos y ruido que lo apartan de su foco.",
+      "family": "interrupciones-foco",
+      "tags": [
+        "foco",
+        "distraccion",
+        "interrupciones",
+        "meta",
+        "ruido"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R35.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 4,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.foco",
+          "role": "aquello en lo que se estaba concentrado",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "foco",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.meta",
+          "role": "la meta hacia la que se avanzaba",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "meta",
+          "catalog": "lucide",
+          "funcion": "meta"
+        },
+        {
+          "path": "icons.interrupcion",
+          "role": "lo que interrumpe y aparta del foco",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "interrupcion",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R36",
+      "version": "1.0.0",
+      "name": "Corrección de rumbo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que nos desviamos de la ruta hacia la meta y la corregimos: error, ajuste y retomar el camino.",
+      "family": "correccion-rumbo",
+      "tags": [
+        "desvio",
+        "correccion",
+        "ajuste",
+        "rumbo",
+        "meta"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R36.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.meta",
+          "role": "la meta hacia la que se corrige el rumbo",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "meta",
+          "catalog": "lucide",
+          "funcion": "meta",
+          "respaldo": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R37",
+      "version": "1.0.0",
+      "name": "Intercambio de prioridades",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que elegir una prioridad implica ceder otra: un lado gana espacio y el otro lo pierde.",
+      "family": "intercambio-prioridades",
+      "tags": [
+        "prioridad",
+        "renuncia",
+        "trade-off",
+        "elegir",
+        "costo-de-oportunidad"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R37.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.prioridad",
+          "role": "lo que se prioriza: la imagen del lado que gana espacio",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "prioridad",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R38",
+      "version": "1.0.0",
+      "name": "Barrera protectora",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar una regla o límite que protege algo esencial frente a riesgos que llegan desde fuera.",
+      "family": "barrera-protectora",
+      "tags": [
+        "proteccion",
+        "barrera",
+        "limite",
+        "riesgo",
+        "regla"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R38.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.esencial",
+          "role": "lo esencial que se protege: la imagen de aquello que se cuida",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "esencial",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R39",
+      "version": "1.0.0",
+      "name": "Efecto dominó",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar una cadena donde un primer gesto provoca el cambio siguiente, y así hasta un efecto final.",
+      "family": "efecto-domino",
+      "tags": [
+        "efecto-domino",
+        "cadena",
+        "causa-efecto",
+        "consecuencias",
+        "reaccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R39.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.inicio",
+          "role": "el primer hecho que desencadena la cadena",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "inicio",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R40",
+      "version": "1.0.0",
+      "name": "Requisitos de entrada",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar los requisitos que hay que cumplir antes de poder entrar o empezar: condición, recurso y acuerdo.",
+      "family": "requisitos-entrada",
+      "tags": [
+        "requisitos",
+        "entrada",
+        "condiciones",
+        "prerrequisitos",
+        "acceso"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R40.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.destino",
+          "role": "aquello a lo que se quiere entrar y que exige requisitos",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "destino",
+          "catalog": "lucide",
+          "funcion": "meta",
+          "respaldo": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R41",
+      "version": "1.0.0",
+      "name": "Urgente frente a importante",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contrastar lo urgente, que reclama atención ya, con lo importante, que orienta hacia la meta.",
+      "family": "urgente-importante",
+      "tags": [
+        "urgente",
+        "importante",
+        "prioridades",
+        "tiempo",
+        "matriz"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R41.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.urgente",
+          "role": "lo urgente: la imagen de aquello que reclama atención inmediata",
+          "kind": "photo",
+          "required": true,
+          "bindingKey": "urgente",
+          "fitModes": [
+            "cover",
+            "contain"
+          ]
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R42",
+      "version": "1.0.0",
+      "name": "Traspaso de responsabilidad",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar el relevo entre dos partes: quien entrega y quien recibe y continúa, sin que se pierda lo importante.",
+      "family": "traspaso-responsabilidad",
+      "tags": [
+        "relevo",
+        "traspaso",
+        "delegar",
+        "responsabilidad",
+        "continuidad"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R42.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.origen",
+          "role": "quien entrega o hace la primera parte",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "origen",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.relevo",
+          "role": "quien recoge y continúa",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "relevo",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R43",
+      "version": "1.0.0",
+      "name": "Umbral de cambio",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar presión que se acumula sobre algo que parece inmóvil hasta que supera el umbral y cede.",
+      "family": "umbral-cambio",
+      "tags": [
+        "umbral",
+        "presion",
+        "punto-de-quiebre",
+        "cambio-subito",
+        "acumulacion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R43.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.presion",
+          "role": "lo que presiona de forma sostenida hasta que algo cede",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "presion",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R44",
+      "version": "1.0.0",
+      "name": "Fuerzas en conflicto",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar dos fuerzas opuestas, impulso y resistencia, que actúan sobre lo mismo y deciden el resultado.",
+      "family": "fuerzas-conflicto",
+      "tags": [
+        "conflicto",
+        "impulso",
+        "resistencia",
+        "fuerzas-opuestas",
+        "tension"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R44.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.objeto",
+          "role": "aquello que las dos fuerzas se disputan",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "objeto",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R45",
+      "version": "1.0.0",
+      "name": "Palanca y apoyo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que un pequeño gesto con el apoyo adecuado mueve algo grande o difícil: el efecto palanca.",
+      "family": "palanca-apoyo",
+      "tags": [
+        "palanca",
+        "apalancamiento",
+        "apoyo",
+        "esfuerzo-pequeno",
+        "gran-efecto"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R45.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.carga",
+          "role": "lo pesado o difícil que la palanca consigue mover",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "carga",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R46",
+      "version": "1.0.0",
+      "name": "Estímulo y respuesta",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que una señal o estímulo llega a un sistema y este responde: causa inmediata y reacción.",
+      "family": "estimulo-respuesta",
+      "tags": [
+        "estimulo",
+        "respuesta",
+        "senal",
+        "reaccion",
+        "sistema"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R46.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.estimulo",
+          "role": "la señal que llega",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "estimulo",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.respuesta",
+          "role": "la reacción que provoca",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "respuesta",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R47",
+      "version": "1.0.0",
+      "name": "Inercia del hábito",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar un hábito que, una vez puesto en marcha, sigue girando solo gracias a su inercia.",
+      "family": "inercia-habito",
+      "tags": [
+        "habito",
+        "inercia",
+        "continuidad",
+        "rutina",
+        "impulso-inicial"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R47.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.habito",
+          "role": "el hábito o rutina que sigue girando por inercia",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "habito",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R48",
+      "version": "1.0.0",
+      "name": "Abanico de posibilidades",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que desde un mismo punto hay varios desenlaces posibles, cada uno con su propio camino.",
+      "family": "abanico-posibilidades",
+      "tags": [
+        "posibilidades",
+        "alternativas",
+        "escenarios",
+        "desenlaces",
+        "opciones"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r29-r48",
+        "engine": "packages/r29-r48/scene.js",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
+        "renderer": "packages/r29-r48/render.cjs",
+        "preset": "presets/R48.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        }
+      ],
+      "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.opcion1",
+          "role": "el primer desenlace posible",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion1",
+          "catalog": "lucide",
+          "funcion": "opcion1"
+        },
+        {
+          "path": "icons.opcion2",
+          "role": "el segundo desenlace posible",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion2",
+          "catalog": "lucide",
+          "funcion": "opcion2"
+        },
+        {
+          "path": "icons.opcion3",
+          "role": "el tercer desenlace posible",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion3",
+          "catalog": "lucide",
+          "funcion": "opcion3"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
+        "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    }
+  ],
+  "tandasInstaladas": [
+    {
+      "tanda": "tanda-001",
+      "ids": [
+        "R29",
+        "R30",
+        "R31",
+        "R32",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39",
+        "R40",
+        "R41",
+        "R42",
+        "R43",
+        "R44",
+        "R45",
+        "R46",
+        "R47",
+        "R48"
+      ],
+      "instaladaEn": "2026-10-19T02:45:19.350Z",
+      "version": "2026-10-18.1"
+    },
+    {
+      "tanda": "tanda-001",
+      "ids": [
+        "R29",
+        "R30",
+        "R31",
+        "R32",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39",
+        "R40",
+        "R41",
+        "R42",
+        "R43",
+        "R44",
+        "R45",
+        "R46",
+        "R47",
+        "R48"
+      ],
+      "instaladaEn": "2026-10-22T02:39:09.017Z",
+      "version": "2026-10-21.1",
+      "sustituyeA": [
+        "R29",
+        "R30",
+        "R31",
+        "R32",
+        "R33",
+        "R34",
+        "R35",
+        "R36",
+        "R37",
+        "R38",
+        "R39",
+        "R40",
+        "R41",
+        "R42",
+        "R43",
+        "R44",
+        "R45",
+        "R46",
+        "R47",
+        "R48"
+      ]
+    },
+    {
+      "tanda": "tanda-r01",
+      "ids": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08",
+        "R09",
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R15",
+        "R16",
+        "R17",
+        "R18",
+        "R19",
+        "R20",
+        "R21",
+        "R22",
+        "R23",
+        "R24",
+        "R25",
+        "R26",
+        "R27",
+        "R28"
+      ],
+      "instaladaEn": "2026-10-22T03:56:16.175Z",
+      "version": "2026-10-21.2",
+      "sustituyeA": [
+        "R01",
+        "R02",
+        "R03",
+        "R04",
+        "R05",
+        "R06",
+        "R07",
+        "R08",
+        "R09",
+        "R10",
+        "R11",
+        "R12",
+        "R13",
+        "R14",
+        "R15",
+        "R16",
+        "R17",
+        "R18",
+        "R19",
+        "R20",
+        "R21",
+        "R22",
+        "R23",
+        "R24",
+        "R25",
+        "R26",
+        "R27",
+        "R28"
+      ]
+    }
+  ]
+}
