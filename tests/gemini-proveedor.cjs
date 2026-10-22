@@ -284,3 +284,37 @@ test('el plazo del director no corta ninguna dirección de las que ya funcionaro
   // Y sigue siendo un techo real: no crece sin límite en los guiones largos.
   assert.ok(plazo(150) < 20 * 60_000, 'el plazo por intento no puede pasarse del techo general');
 });
+
+// ── UNA RESPUESTA CORTADA SE DICE POR SU NOMBRE ──────────────────────────────────────────────
+//
+// El director escribe mucho por escena, y sin pedir tope mandaba el de por defecto del modelo.
+// Al pasarse, la respuesta llega a medias y el JSON no cierra. MEDIDO en una pasada real: la
+// dirección murió con "La propuesta de Gemini no es JSON válido" -- que suena a que el modelo
+// contestó mal, cuando la verdad era que se quedó sin espacio. Ese mensaje manda a buscar el
+// fallo donde no está, y costó una pasada entera averiguarlo.
+test('se pide tope de salida, y un corte por longitud se declara como tal', async () => {
+  let pedido;
+  const cliente = { interactions: { create: async p => {
+    pedido = p;
+    return { output_text: '{"scenes":[{"id":"s1"', finish_reason: 'MAX_TOKENS' };
+  } } };
+  const d = direc.geminiDirector({ apiKey: 'x', cliente, modelo: 'gemini-3.8-flash' });
+  const e = await d.propose({ scriptText: 'x', fps: 30, scenes: [{ id: 's1', text: 'uno' }] },
+    new AbortController().signal, () => {}).catch(x => x);
+
+  assert.ok(pedido.generation_config.max_output_tokens >= 32_000,
+    'sin tope explícito manda el del modelo, que se queda corto para un guion largo');
+  assert.equal(e.code, 'PLAN_RESPONSE');
+  assert.match(String(e.message), /se cortó por longitud/);
+  assert.doesNotMatch(String(e.message), /no es JSON válido/,
+    'decir "JSON inválido" manda a buscar el fallo donde no está');
+});
+
+test('una respuesta completa NO se confunde con una cortada', async () => {
+  const cliente = { interactions: { create: async () => ({
+    output_text: '{"scenes":[]}', finish_reason: 'STOP' }) } };
+  const d = direc.geminiDirector({ apiKey: 'x', cliente });
+  const r = await d.propose({ scriptText: 'x', fps: 30, scenes: [{ id: 's1', text: 'uno' }] },
+    new AbortController().signal, () => {});
+  assert.deepEqual(r, { scenes: [] });
+});

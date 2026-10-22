@@ -59,6 +59,18 @@ const idSeguro = (valor: unknown) => typeof valor === 'string' && valor.length <
  * Al agotarse se trata como PROVIDER_BUSY -- que es lo que de verdad suele ser -- y asi entra en la
  * maquinaria que ya existe: reintentar, y si insiste, bajar a otro modelo.
  */
+/**
+ * ¿La respuesta vino CORTADA por longitud?
+ *
+ * Se mira en varios sitios porque la forma exacta cambia entre versiones del SDK y entre la API
+ * de `interactions` y la de `generateContent`. Lo que no cambia es el valor: `MAX_TOKENS`.
+ */
+function truncada(r: any): boolean {
+  const motivos = [r?.finish_reason, r?.finishReason,
+    ...(Array.isArray(r?.candidates) ? r.candidates.map((c: any) => c?.finish_reason ?? c?.finishReason) : [])];
+  return motivos.some(m => String(m || '').toUpperCase() === 'MAX_TOKENS');
+}
+
 function plazoDirector(escenas: number): number {
   return 420_000 + escenas * 4_000;
 }
@@ -153,8 +165,25 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
               contextAfter: s.contextAfter, category: s.category, startFrame: s.startFrame, frames: s.frames })),
           }) }],
           response_format: { type: 'text', mime_type: 'application/json' },
+          // ── SIN ESTO LA RESPUESTA SE CORTA Y NADIE SE ENTERA ──────────────────────────
+          //
+          // Aqui no se pedia ningun tope, asi que mandaba el de por defecto del modelo. El
+          // director escribe MUCHO -- por cada escena: intencion, propuesta, dos consultas, el
+          // plan de imagen, los iconos, titulo, rotulos y pie --, y al pasarse del tope la
+          // respuesta llega CORTADA: un JSON a medias.
+          //
+          // MEDIDO en una pasada real: la direccion murio con "La propuesta de Gemini no es JSON
+          // valido", que suena a que el modelo contesto mal cuando la verdad era que se quedo sin
+          // espacio para terminar. El director de Claude ya pedia 64.000 y ademas comprobaba el
+          // corte; este no hacia ni lo uno ni lo otro.
+          generation_config: { max_output_tokens: 64_000 },
         }), plazoDirector(input.scenes.length), modeloActual);
         signal.throwIfAborted();
+        // UNA RESPUESTA CORTADA SE DICE POR SU NOMBRE. Completarla a mano aplicaria escenas que
+        // el director no llego a decidir; y llamarlo "JSON invalido" manda a buscar el fallo
+        // donde no esta. Se marca como reintentable: con otro modelo puede caber.
+        if (truncada(r)) throw new BuildFailure('PLAN_RESPONSE',
+          `La propuesta de Gemini se cortó por longitud con ${modeloActual}. No se aplicó ninguna escena.`, true);
         const idRespuesta = idSeguro(r?.id);
         // EL ACTA DICE QUE MODELO RESPONDIO DE VERDAD, no cual se pidio: si hubo cambio por
         // saturacion, dos pasadas con la misma configuracion no son comparables sin saberlo.
