@@ -9,6 +9,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -272,4 +273,48 @@ test('CIPHER_STOCK_LADO_MINIMO baja el listón para poder medir', () => {
 test('la copia de PRUEBA es la más pequeña: mirar un plano no puede costar lo mismo que usarlo', () => {
   assert.equal(menorFichero(TAMANOS).link, '360');
   assert.equal(menorFichero([]), undefined);
+});
+
+// ── EL STOCK NO PUEDE BORRAR LO QUE ESCRIBIERON LOS VISUALES ─────────────────────────────────
+//
+// Los dos pases corren A LA VEZ sobre el mismo `project-state.json`. El del stock lo leía al
+// EMPEZAR y escribía esa copia al TERMINAR, con minutos de por medio: todo lo que los visuales
+// hubieran guardado en ese rato se perdía.
+//
+// MEDIDO en una pasada real con stock 66 / visuales 34: los 14 clips de visuales estaban en disco
+// y su acta decía `complete`, pero el proyecto solo conservaba las consultas del director. El
+// mezclador, que solo acepta una selección con `renderPath`, veía `visuals: 0 cuadros` en las
+// catorce escenas y dejaba 19,1 s sin cubrir, con el montaje negándose a cerrar.
+test('el stock NO borra lo que los visuales escribieron mientras trabajaba', async () => {
+  const dir = await proyecto();
+  const estado = path.join(dir, 'project-state.json');
+
+  // Esto es lo que hace el pase de visuales mientras el stock sigue bajando planos: guarda sus
+  // selecciones, cada una con el clip ya renderizado.
+  const s = JSON.parse(await fs.readFile(estado, 'utf8'));
+  s.visualsSelections = [{ sceneId: '0', renderPath: '/clips/0.mp4', sha256: 'abc', selectionOrigin: 'jev-real' }];
+  s.sourceMatches = [{ sceneId: '0', sourceStart: 3 }];
+  await fs.writeFile(estado, JSON.stringify(s, null, 2));
+
+  // Y esto es el stock guardando lo suyo DESPUÉS, que es cuando borraba lo anterior.
+  await preparar.guardarClipsDeStock(estado,
+    [{ id: 'stock-0', category: 'stock', path: '/x.mp4', sceneId: '0' }],
+    { cubiertas: 1, pendientes: [] });
+
+  const fin = JSON.parse(await fs.readFile(estado, 'utf8'));
+  assert.equal(fin.visualsSelections.length, 1, 'el stock borró las selecciones de los visuales');
+  assert.equal(fin.visualsSelections[0].renderPath, '/clips/0.mp4',
+    'sin `renderPath` el mezclador ignora la escena: es justo lo que dejaba 19 s sin cubrir');
+  assert.deepEqual(fin.sourceMatches, [{ sceneId: '0', sourceStart: 3 }]);
+  // Y lo suyo sí queda guardado.
+  assert.equal(fin.timelineVideoClips.length, 1);
+  assert.equal(fin.stockAutoState.cubiertas, 1);
+});
+
+test('los clips de stock se AÑADEN a los que ya hubiera, no los reemplazan', async () => {
+  const dir = await proyecto({ timelineVideoClips: [{ id: 'viejo', category: 'original' }] });
+  const estado = path.join(dir, 'project-state.json');
+  await preparar.guardarClipsDeStock(estado, [{ id: 'stock-0', category: 'stock' }], { cubiertas: 1 });
+  const fin = JSON.parse(await fs.readFile(estado, 'utf8'));
+  assert.deepEqual(fin.timelineVideoClips.map(c => c.id), ['viejo', 'stock-0']);
 });

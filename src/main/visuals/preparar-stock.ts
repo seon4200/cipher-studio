@@ -29,6 +29,28 @@ import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../.
  * (`imageSearch`) y despues las genericas de siempre (`searchQueries`); la verificacion descarta lo
  * que no encaja, que es lo que antes dejaba pasar a un plano cualquiera.
  */
+/**
+ * GUARDA LOS CLIPS DE STOCK SIN BORRAR LO QUE OTRO PASE HAYA ESCRITO MIENTRAS TANTO.
+ *
+ * El estado del proyecto se lee al EMPEZAR el pase de stock, y desde entonces pasan minutos en
+ * los que el pase de visuales -- que corre A LA VEZ -- guarda sus selecciones con el clip de cada
+ * escena. Escribir aqui aquella copia vieja las borraba.
+ *
+ * MEDIDO en una pasada real con stock 66 / visuales 34: los catorce clips de visuales estaban en
+ * disco y su acta decia `complete`, pero el proyecto solo conservaba las consultas del director.
+ * El mezclador solo acepta una seleccion que traiga `renderPath`, asi que veia "visuals: 0
+ * cuadros" en las catorce escenas, dejaba 19,1 s sin cubrir y el montaje se negaba a cerrar.
+ *
+ * Por eso se vuelve a LEER aqui y solo se tocan los dos campos que son de este pase. Lo demas se
+ * queda como lo dejo quien haya escrito mas recientemente.
+ */
+export async function guardarClipsDeStock(statePath: string, nuevos: unknown[], resumen: unknown): Promise<void> {
+  const fresco = JSON.parse(await fs.readFile(statePath, 'utf8'));
+  fresco.timelineVideoClips = [...(fresco.timelineVideoClips || []), ...nuevos];
+  fresco.stockAutoState = resumen;
+  await fs.writeFile(statePath, JSON.stringify(fresco, null, 2));
+}
+
 export async function prepararStockParaMezcla(projectPath: string, mix: SourceMix,
   onProgress?: (mensaje: string) => void,
   verificar?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>,
@@ -102,10 +124,8 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
       stockVerification: c.verificacion || null,
       stockApproval: c.verificacion ? 'visually-verified' : 'metadata-supported',
     }));
-    state.timelineVideoClips = [...(state.timelineVideoClips || []), ...nuevos];
-    state.stockAutoState = { generatedAt: new Date().toISOString(), cuota, verificada: true,
-      pedidas: escenas.length, cubiertas: r.clips.length, pendientes: r.pendientes };
-    await fs.writeFile(statePath, JSON.stringify(state, null, 2));
+    await guardarClipsDeStock(statePath, nuevos, { generatedAt: new Date().toISOString(), cuota,
+      verificada: true, pedidas: escenas.length, cubiertas: r.clips.length, pendientes: r.pendientes });
   }
   onProgress?.('stock: ' + r.clips.length + ' de ' + escenas.length + ' escenas cubiertas con planos verificados');
   return { clips: r.clips, pendientes: r.pendientes, omitido: null };
