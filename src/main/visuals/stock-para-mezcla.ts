@@ -156,9 +156,14 @@ async function miraEnPequeno(o: {
     const revision = await revisarTramo({ ffmpeg: o.ffmpeg, fichero: corte,
       inicio: 0, duracion: o.escena.durationSeconds,
       necesidad: { ...o.escena.contexto!, escenaId: o.escena.id, consulta: o.consulta },
-      verificar: o.verificar });
+      verificar: verificadorSeguro(o.verificar) });
     return revision.acepta ? 'encaja' : 'no-encaja';
-  } catch { return 'no-se-pudo'; }
+  } catch (e) {
+    // 'no-se-pudo' significa "mirare la copia buena": un verificador CAIDO no es eso, y
+    // disfrazarlo mandaba al pase a bajar el fichero grande para chocar con el mismo muro.
+    if ((e as { fatalVerificacion?: boolean })?.fatalVerificacion) throw e;
+    return 'no-se-pudo';
+  }
   finally { await fs.rm(crudo, { force: true }); await fs.rm(corte, { force: true }); }
 }
 
@@ -309,6 +314,17 @@ export async function traerStockParaEscenas(opciones: {
   const pendientes: { sceneId: string; motivo: string }[] = [];
   // Un mismo plano no puede salir dos veces en el mismo video: se nota y parece un error.
   const usados = new Set<string>();
+  // ── SI EL VERIFICADOR SE CAE, EL PASE NO SE TIRA A LA BASURA ──────────────────────────────
+  //
+  // MEDIDO (simulacion 22-10-2026): a +276 s la escena 2 estaba CUBIERTA y verificada, y un
+  // AUTH_FAILED que escapo de otra escena mato el pase entero -- en pantalla, "se omite el
+  // stock" y "Faltan 49,5 segundos", con el clip bueno en el suelo. La regla es "sin verificar
+  // no se coloca nada", no "sin verificador se pierde tambien lo verificado".
+  //
+  // El primer fatal alza esta bandera con su motivo: su escena queda SIN plano, las que aun no
+  // empezaron se rinden sin buscar -- seguir lanzando busquedas condenadas gasta cuota y tiempo
+  // -- y lo ya aprobado SE CONSERVA. Nada revienta hacia fuera.
+  let verificacionCaida: string | null = null;
   // Cada aviso de un proveedor se dice UNA vez, no en cada una de las 100 busquedas.
   const avisados = new Set<string>();
   const aviso = (m: string) => { if (!avisados.has(m)) { avisados.add(m); opciones.onProgress?.('stock: ' + m); } };
@@ -324,6 +340,9 @@ export async function traerStockParaEscenas(opciones: {
   const porEscena = await conConcurrencia(opciones.escenas, async escena => {
     const mios: ClipStock[] = [];
     const empezoEscena = Date.now();
+    if (verificacionCaida)
+      return { clips: mios, pendiente: { sceneId: escena.id,
+        motivo: 'la verificación dejó de estar disponible: ' + verificacionCaida } };
     const peldanos = escalones(escena.consultas);
     if (!peldanos.length)
       return { clips: mios, pendiente: { sceneId: escena.id, motivo: 'la escena no tiene consultas del director' } };
@@ -362,8 +381,17 @@ export async function traerStockParaEscenas(opciones: {
         .sort((a, b) => b.a.score - a.a.score);
       // CON VERIFICACION se decide mirando cada plano; los metadatos solo ayudan a ordenar.
       let verdes: Array<{ c: Candidato; a: { score: number }; ve?: { encaja: number; ve: string } }> = verdesPorMetadatos;
-      if (opciones.verificar && escena.contexto)
-        verdes = await seleccionarVerificados({ escena, consulta, candidatos, usados, verificar: opciones.verificar, fetcher });
+      if (opciones.verificar && escena.contexto) {
+        try {
+          verdes = await seleccionarVerificados({ escena, consulta, candidatos, usados, verificar: opciones.verificar, fetcher });
+        } catch (e) {
+          // Un fatal del verificador no tumba el pase: esta escena queda sin plano con su motivo
+          // y la bandera frena a las demas. Cualquier otro error sigue su camino de siempre.
+          if (!(e as { fatalVerificacion?: boolean })?.fatalVerificacion) throw e;
+          verificacionCaida = String((e as Error)?.message || e).slice(0, 160);
+          break;
+        }
+      }
       // ── EL PARTE DE CADA CONSULTA, SIEMPRE, NO SOLO CUANDO NO QUEDA NADA ──────────────
       //
       // Antes solo se hablaba si no sobrevivia ninguno, asi que una escena que tardaba minutos
@@ -450,7 +478,9 @@ export async function traerStockParaEscenas(opciones: {
             revision = await revisarTramo({ ffmpeg: opciones.ffmpeg, fichero: destino,
               inicio: 0, duracion: escena.durationSeconds,
               necesidad: { ...escena.contexto, escenaId: escena.id, consulta },
-              verificar: opciones.verificar });
+              // POR EL CAMINO SEGURO: en crudo, un 401 de aqui salia como "descartado: 401" y se
+              // seguia probando candidatos contra un verificador muerto, uno tras otro.
+              verificar: verificadorSeguro(opciones.verificar) });
             if (!revision.acepta) {
               await fs.rm(destino, { force: true });
               // La reserva SE QUEDA: el plano no muestra lo que dice la frase, asi que tampoco
@@ -471,6 +501,13 @@ export async function traerStockParaEscenas(opciones: {
           puesto = true;
           break;
         } catch (error) {
+          // UN VERIFICADOR CAIDO NO ES UN CANDIDATO MALO: antes esto lo trataba como fallo de
+          // maquina y seguia probando candidatos contra un verificador muerto, 401 tras 401.
+          if ((error as { fatalVerificacion?: boolean })?.fatalVerificacion) {
+            usados.delete(reserva);                      // el plano no se llego a juzgar
+            verificacionCaida = String((error as Error)?.message || error).slice(0, 160);
+            break;
+          }
           // EL CATCH MUDO COSTO HORAS. Decia "ningun resultado quedo respaldado por sus
           // metadatos" cuando la verdad era que el recorte fallaba por un tope de 3 segundos en
           // `validateMedia`. El motivo del fallo se dice, aunque se siga probando el siguiente.
@@ -481,6 +518,7 @@ export async function traerStockParaEscenas(opciones: {
           opciones.onProgress?.('stock:   ' + c.proveedor + ' descartado: ' + ultimoFallo);
         }
       }
+      if (verificacionCaida) break;                      // sin verificador no hay mas que buscar
     }
     // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
     // distintos y antes se confundian en el mismo mensaje.
@@ -488,9 +526,11 @@ export async function traerStockParaEscenas(opciones: {
     return { clips: mios, pendiente: puesto ? null : { sceneId: escena.id,
       // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
       // distintos y antes se confundian en el mismo mensaje.
-      motivo: ultimoFallo
-        ? 'habia candidatos pero ninguno se pudo preparar; ultimo fallo: ' + ultimoFallo
-        : 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' } };
+      motivo: verificacionCaida
+        ? 'la verificación dejó de estar disponible: ' + verificacionCaida
+        : ultimoFallo
+          ? 'habia candidatos pero ninguno se pudo preparar; ultimo fallo: ' + ultimoFallo
+          : 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' } };
   });
 
   for (const [i, r] of porEscena.resultados.entries()) {
@@ -506,5 +546,9 @@ export async function traerStockParaEscenas(opciones: {
     clips.push(...r.clips);
     if (r.pendiente) pendientes.push(r.pendiente);
   }
+  if (verificacionCaida)
+    opciones.onProgress?.('stock: la verificación se cayó a mitad del pase (' + verificacionCaida
+      + '); se conservan ' + clips.length + ' clip(s) ya verificados y '
+      + pendientes.length + ' escena(s) quedan sin plano');
   return { clips, pendientes };
 }

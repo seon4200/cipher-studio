@@ -76,6 +76,49 @@ test('el verificador recibe la frase, el contexto y lo que debe mostrarse', asyn
   assert.equal(visto.candidatas[0].fuente, 'pixabay');
 });
 
+// ── UN VERIFICADOR CAÍDO NO TIRA EL PASE NI LO YA VERIFICADO ────────────────────────────────────
+//
+// MEDIDO (simulación 22-10-2026): a +276 s una escena estaba CUBIERTA y verificada, y un
+// AUTH_FAILED escapado de otra mató el pase entero — en pantalla "se omite el stock" y "Faltan
+// 49,5 segundos", con el clip bueno en el suelo. La regla es "sin verificar no se coloca nada",
+// no "sin verificador se pierde también lo verificado".
+test('si el verificador se cae, el pase TERMINA: motivo en la escena y las demás ni buscan', async () => {
+  const claves = { x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, p: process.env.PEXELS_API_KEY, t: process.env.CIPHER_CONCURRENCIA };
+  process.env.PIXABAY_API_KEY = 'clave'; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  process.env.CIPHER_CONCURRENCIA = '1';                 // escenas en fila: la caída llega antes que la 2ª
+  try {
+    const dir = await fs.mkdtemp(path.join(temp, 'caida-'));
+    const buscadas = [];
+    const fetcher = async u => {
+      if (/pixabay\.com\/api/.test(u)) {
+        buscadas.push(decodeURIComponent(String(new URL(u).searchParams.get('q'))));
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ hits: [
+          { id: 901, duration: 12, tags: 'city, street', pageURL: '', user: '',
+            videos: { small: { url: 'https://v/901.mp4', width: 540, height: 960, thumbnail: 'https://cdn/901.jpg' } } }] }) };
+      }
+      return imagen();                                   // la miniatura
+    };
+    let miradas = 0;
+    const verificar = async () => { miradas++; throw Object.assign(new Error('401 api key'), { code: 'AUTH_FAILED' }); };
+    const mensajes = [];
+    const r = await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'A', consultas: ['city street'] }), escena({ id: 'B', consultas: ['forest path'] })],
+      carpeta: dir, aspectRatio: '9:16', fetcher, verificar, onProgress: m => mensajes.push(m) });
+
+    // Lo más importante: NO revienta. Antes esto rechazaba y el pase entero se daba por perdido.
+    assert.deepEqual(r.clips, []);
+    assert.equal(r.pendientes.length, 2, 'las dos escenas quedan sin plano, con su motivo');
+    for (const p of r.pendientes) assert.match(p.motivo, /verificación dejó de estar disponible/);
+    assert.equal(miradas, 1, 'un fatal no se reintenta ni se repite contra un verificador muerto');
+    assert.deepEqual(buscadas, ['city street'], 'la escena B se rinde SIN gastar búsquedas');
+    assert.ok(mensajes.some(m => /la verificación se cayó a mitad del pase/.test(m)),
+      'el parte tiene que contar la caída y lo conservado');
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p], ['CIPHER_CONCURRENCIA', claves.t]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
 // ── PEXELS VUELVE: el motivo de su exclusión ya no existe ───────────────────────────────────────
 //
 // Estaba fuera por algo cierto en su momento: su API de vídeo devuelve `tags: []` y sin `title`,
