@@ -240,3 +240,32 @@ test('Gemini queda disponible sin quitar los otros', () => {
   assert.deepEqual(proveedor.normalizeDirectorPreference('gemini', ''), { providerId: 'gemini', modelId: 'gemini-3.8-flash' });
   assert.deepEqual(proveedor.normalizeDirectorPreference('gemini', 'gemini-3.6-flash'), { providerId: 'gemini', modelId: 'gemini-3.6-flash' });
 });
+
+// ── UNA LLAMADA QUE NO VUELVE NO PUEDE PARAR LA PASADA ───────────────────────────────────────
+//
+// El director recibia un `AbortController` que nadie abortaba nunca y la llamada no llevaba plazo
+// propio. Si Google no contestaba, la pasada esperaba PARA SIEMPRE -- y lo peor: ni reintentaba ni
+// bajaba de modelo, porque esas dos cosas solo saltan ante un ERROR y un cuelgue no lo es.
+//
+// MEDIDO en una pasada real: cinco minutos con la carpeta de la tirada vacia, sin acta, sin
+// reintento y sin cambio de modelo. Al agotarse el plazo se trata como saturacion, que es lo que
+// suele ser, y asi entra en la maquinaria que ya existia.
+test('si Gemini no responde, se agota el plazo y se prueba con otro modelo', async () => {
+  const pedidos = [];
+  const cliente = { interactions: { create: async p => {
+    pedidos.push(p.model);
+    // El primer modelo se queda colgado para siempre; el segundo responde.
+    if (pedidos.length === 1) return new Promise(() => {});
+    return { output_text: JSON.stringify({ scenes: [] }) };
+  } } };
+  const d = direc.geminiDirector({ apiKey: 'x', cliente, modelo: 'gemini-3.8-flash' });
+  // Dos escenas -> el plazo por intento es el suelo de 120 s, demasiado para una prueba; se
+  // comprueba el comportamiento con un reloj falso.
+  const reloj = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms) => reloj(fn, Math.min(ms, 25));
+  try {
+    await d.propose({ scriptText: 'x', fps: 30, scenes: [{ id: 'a', text: 'uno' }] },
+      new AbortController().signal, () => {});
+  } finally { globalThis.setTimeout = reloj; }
+  assert.ok(pedidos.length >= 2, 'tras el cuelgue tenía que intentarlo otra vez, no esperar sin fin');
+});

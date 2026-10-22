@@ -32,6 +32,38 @@ const ESPERA_REINTENTO_MS = 4_000;
 const idSeguro = (valor: unknown) => typeof valor === 'string' && valor.length <= 200 &&
   /^[A-Za-z0-9_.:-]+$/.test(valor) ? valor : undefined;
 
+/**
+ * CUANTO SE ESPERA A GEMINI ANTES DE DARLO POR COLGADO.
+ *
+ * MEDIDO: el director tardo 70 s con 14 escenas. Un guion largo tiene mas, asi que el plazo crece
+ * con ellas en vez de ser un numero fijo que ahogaria los videos largos.
+ *
+ * POR QUE HACE FALTA. Sin plazo, una llamada que no vuelve deja la pasada esperando PARA SIEMPRE,
+ * y lo peor es que la escalera de reintentos y el cambio de modelo no se activan: solo saltan ante
+ * un ERROR, y un cuelgue no es un error. MEDIDO en una pasada real: cinco minutos con la carpeta
+ * de la tirada vacia, sin acta, sin reintento y sin cambio de modelo.
+ *
+ * Al agotarse se trata como PROVIDER_BUSY -- que es lo que de verdad suele ser -- y asi entra en la
+ * maquinaria que ya existe: reintentar, y si insiste, bajar a otro modelo.
+ */
+function plazoDirector(escenas: number): number {
+  return Math.max(120_000, escenas * 6_000);
+}
+
+/** La promesa, o un fallo de saturacion si se pasa del plazo. */
+async function conPlazo<T>(tarea: Promise<T>, ms: number, modelo: string): Promise<T> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      tarea,
+      new Promise<never>((_, rechazar) => {
+        reloj = setTimeout(() => rechazar(new BuildFailure('PROVIDER_BUSY',
+          `Gemini no respondió en ${Math.round(ms / 1000)} s con ${modelo}.`, true)), ms);
+      }),
+    ]);
+  } finally { clearTimeout(reloj); }
+}
+
 export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
   alProgreso?: (mensaje: string) => void;
   cliente?: { interactions: { create: (p: any) => Promise<any> } } } = {}): Director {
@@ -97,7 +129,7 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
       async function unIntento(modeloActual: string, esRespaldo: boolean): Promise<unknown> {
       let texto = '';
       try {
-        const r = await cliente.interactions.create({
+        const r = await conPlazo(cliente.interactions.create({
           model: modeloActual,
           input: [{ type: 'text', text: INSTRUCCIONES_DIRECTOR }, { type: 'text', text: JSON.stringify({
             scriptText: input.scriptText, fps: input.fps,
@@ -108,7 +140,7 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
               contextAfter: s.contextAfter, category: s.category, startFrame: s.startFrame, frames: s.frames })),
           }) }],
           response_format: { type: 'text', mime_type: 'application/json' },
-        });
+        }), plazoDirector(input.scenes.length), modeloActual);
         signal.throwIfAborted();
         const idRespuesta = idSeguro(r?.id);
         // EL ACTA DICE QUE MODELO RESPONDIO DE VERDAD, no cual se pidio: si hubo cambio por

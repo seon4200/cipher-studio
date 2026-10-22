@@ -63,6 +63,9 @@ function normalizeSegments(state: JsonRecord) {
   return segments;
 }
 
+/** Techo absoluto para la respuesta del director, sea cual sea el proveedor. */
+const TOPE_DIRECTOR_MS = 20 * 60_000;
+
 export async function directVisualsFromProject(options: {
   userDataPath: string;
   sourceProjectPath: string | null;
@@ -236,7 +239,18 @@ export async function directVisualsFromProject(options: {
           // Los reintentos y el cambio de modelo se VEN: si se dirigio con otro, hay que saberlo.
           alProgreso: mensaje => options.onProgress?.({ stage: 'chatgpt', message: mensaje }) })
       : chatGPTDirector(options.siwc, profileId, modelId);
-    const proposal = await director.propose(input, new AbortController().signal, value => Object.assign(metadata, value));
+    // ── UN TECHO PARA CUALQUIER PROVEEDOR ──────────────────────────────────────────────────
+    //
+    // Aqui se pasaba un `AbortController` recien creado que NADIE abortaba nunca, asi que una
+    // llamada que no vuelve dejaba la pasada esperando para siempre. MEDIDO en una pasada real
+    // con Gemini: cinco minutos con la carpeta de la tirada vacia, sin acta y sin que saltara el
+    // reintento -- porque los reintentos solo saltan ante un ERROR, y un cuelgue no lo es.
+    //
+    // Gemini tiene ademas su propio plazo POR INTENTO, que es el que le deja reintentar y bajar
+    // de modelo. Esto de aqui es el techo de ultimo recurso, generoso a proposito: un guion largo
+    // puede tardar minutos legitimamente, y cortar antes de tiempo seria peor que esperar.
+    const proposal = await director.propose(input, AbortSignal.timeout(TOPE_DIRECTOR_MS),
+      value => Object.assign(metadata, value));
     const decisions = validateDirectorProposal(input, proposal);
     // Lo que el verificador necesita saber de una escena: que se oye, que quiere el director y que debe verse.
     const escenaImagenes = (sceneId: string): EscenaParaImagenes => {
