@@ -11,7 +11,6 @@ import TrendsPanel from './TrendsPanel'
 import { AnimatedGraphic } from './AnimatedGraphic'
 import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
-import { BuildStatus } from './components/BuildStatus'
 import { DirectorSettingsPanel, type DirectorAvailability } from './components/DirectorSettingsPanel'
 import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPreference, type DirectorProviderId } from '../../shared/director-provider'
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
@@ -2690,11 +2689,6 @@ function App() {
     timelineWeights[0] > 0 && !clips.some(c => c.type === 'video') ? 'Importa el vídeo original.' :
     !directorAvailability.ready ? directorAvailability.reason : inputError;
   const canBuild = !buildDisabledReason;
-  const handleCancelBuild = async () => {
-    if (!activeProjectPath) return;
-    const res = await window.electronAPI.cancelBuild({ projectPath: activeProjectPath });
-    if (!res.success) setGenerationError(res.error || 'No se pudo cancelar.');
-  };
   const handleBuildIATimeline = async (mode: 'new' | 'continue' | 'plan-only' | 'scene-only' = 'new', formatOverride?: 'horizontal' | 'vertical' | 'square', targetSceneId?: string) => {
     const mayVersionFormat = mode === 'plan-only' && !!formatOverride && !!buildSummary &&
       ['Elige el formato del proyecto antes de crear el plan.',
@@ -3002,38 +2996,6 @@ function App() {
       return;
     }
     setAspectRatio(next); setFormatSelectionConfirmed(true);
-  };
-
-  const handleStockPreview = async (params: { projectPath: string; planId: string; revision: number; sceneId: string; sampleId: string }) => {
-    const result = await window.electronAPI.getStockReviewPreview(params);
-    if (!result.success) { setGenerationError(result.error || 'No se pudo abrir la muestra visual.'); return null; }
-    return result.dataUrl || null;
-  };
-  const handleStockPlaybackPreview = async (params: { projectPath: string; planId: string; revision: number; sceneId: string }) => {
-    const result = await window.electronAPI.getStockReviewPlaybackPreview(params);
-    if (!result.success) { setGenerationError(result.error || 'No se pudo abrir la reproducción del fragmento.'); return null; }
-    return result.dataUrl || null;
-  };
-  const handleResolveStockReview = async (params: { projectPath: string; planId: string; revision: number; sceneId: string;
-    candidateId: string; intervalId: string; cropId: string }) => {
-    const result = await window.electronAPI.resolveStockReview(params);
-    if (!result.success) { setGenerationError(result.error || 'No se pudo guardar la revisión.'); return; }
-    if (result.summary) setBuildSummary(result.summary);
-    setGenerationError('');
-  };
-  const handleReformulateStockSearch = async (params: { projectPath: string; planId: string; revision: number; sceneId: string; queries: string[] }) => {
-    const result = await window.electronAPI.reformulateStockSearch(params);
-    if (!result.success) { setGenerationError(result.error || 'No se pudo reformular la consulta.'); return; }
-    if (result.summary) setBuildSummary(result.summary);
-    setGenerationError('');
-  };
-  const handleReviewStockScene = async (params: { projectPath: string; planId: string; revision: number; sceneId: string }) => {
-    if (params.projectPath !== activeProjectPathRef.current || params.planId !== buildSummary?.id ||
-        params.revision !== buildSummary?.revision) {
-      setGenerationError('El plan activo cambió. Actualiza antes de evaluar una escena.');
-      return;
-    }
-    await handleBuildIATimeline('scene-only', undefined, params.sceneId);
   };
 
   const handleClearGraphics = () => {
@@ -4263,12 +4225,11 @@ function App() {
               </select>
             </div>
 
-            <BuildStatus summary={buildSummary} busy={isGeneratingAssets} canContinue={canBuild}
-              reason={buildDisabledReason} error={generationError}
-              onContinue={() => handleBuildIATimeline('continue')} onPlanOnly={() => handleBuildIATimeline('plan-only')}
-              onCancel={handleCancelBuild} onPreview={handleStockPreview} onPlaybackPreview={handleStockPlaybackPreview}
-              onResolveStockReview={handleResolveStockReview} onReformulateSearch={handleReformulateStockSearch}
-              onReviewStockScene={handleReviewStockScene} />
+            {/* EL PANEL VIEJO (BuildStatus) SE FUE el 22-10-2026 a petición de John ('elimina el
+              * panel viejo, deja solo uno claro'): enseñaba el plan del pipeline VIEJO (clips de
+              * 2-3 s, porcentajes de otro motor) junto al botón del nuevo, y sus botones
+              * Continuar/Solo plan lanzaban aquel constructor. El progreso real se ve en la
+              * línea viva del director/stock y el contador de segundos junto al botón. */}
             {/* Botón Construir Timeline IA */}
             {isGeneratingAssets ? (
               <div className="w-full mt-3 p-3 bg-[#1C1C1E]/60 border border-[#3a3a3c] rounded-xl space-y-2 select-none">
@@ -6519,43 +6480,29 @@ function App() {
                         </div>
                       </div>
 
-                      <BuildStatus summary={buildSummary} busy={isGeneratingAssets} canContinue={canBuild}
-              reason={buildDisabledReason} error={generationError}
-              onContinue={() => handleBuildIATimeline('continue')} onPlanOnly={() => handleBuildIATimeline('plan-only')}
-              onCancel={handleCancelBuild} onPreview={handleStockPreview} onPlaybackPreview={handleStockPlaybackPreview}
-              onResolveStockReview={handleResolveStockReview} onReformulateSearch={handleReformulateStockSearch}
-              onReviewStockScene={handleReviewStockScene} />
                       {/* Build Timeline IA Button */}
                       {isGeneratingAssets ? (
                         <div className="flex flex-col items-center justify-center text-center p-6 space-y-4 bg-[#1C1C1E]/90 border border-[#3a3a3c] rounded-xl shadow-xl select-none">
                           <div className="w-8 h-8 rounded-full border-4 border-indigo-500/20 border-t-indigo-500 animate-spin flex items-center justify-center shadow-lg shadow-indigo-500/20" />
                           <div className="space-y-2 w-full">
-                            <p className="text-xs font-semibold text-indigo-300">Generando clips con IA local...</p>
-                            {generationProgress ? (
-                              <div className="space-y-1.5">
-                                <div className="flex justify-between text-[10px] text-slate-400 font-mono">
-                                  <span>Progreso: {generationProgress.current} de {generationProgress.total}</span>
-                                  <span className="capitalize text-indigo-400 font-bold">{generationProgress.type}</span>
-                                </div>
-                                <div className="h-1.5 w-full bg-[#0D0D0F] rounded-full overflow-hidden">
-                                  <div 
-                                    className="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300"
-                                    style={{ width: `${(generationProgress.current / generationProgress.total) * 100}%` }}
-                                  />
-                                </div>
-                                <p className="text-[9px] text-slate-500 italic truncate" title={generationProgress.paragraph}>
-                                  "{generationProgress.paragraph}"
-                                </p>
-                              </div>
-                            ) : (
-                              <p className="text-[10px] text-slate-500 font-mono">Analizando guion y preparando entorno...</p>
-                            )}
+                            <p className="text-xs font-semibold text-indigo-300">Construyendo el montaje…</p>
+                            {/* El mensaje VIVO del pase (director, búsqueda, stock) y el reloj:
+                              * lo mismo que cuenta la línea de progreso junto al botón principal. */}
+                            <p className="text-[10px] text-slate-400 font-mono truncate" title={visualsProgress?.message || ''}>
+                              {visualsProgress?.message || 'Preparando…'}
+                            </p>
+                            <p className="text-[9px] text-slate-500 tabular-nums">{segundosDeMontaje}s</p>
                           </div>
                         </div>
                       ) : (
                         <button 
-                          onClick={() => handleBuildIATimeline('new')}
-                          disabled={!canBuild} title={buildDisabledReason}
+                          onClick={() => void handleLocalMixBuild()}
+                          disabled={!activeProjectPath || isGeneratingAssets ||
+                            mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100}
+                          title={!activeProjectPath ? 'Abre un proyecto.'
+                            : mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100
+                              ? 'Original, Stock y Visuales deben sumar 100 %.'
+                              : 'Dirige, busca material y monta la línea de tiempo.'}
                           className="w-full bg-gradient-to-r from-indigo-600 to-violet-650 hover:from-indigo-500 hover:to-violet-550 text-white text-xs py-2.5 px-3 rounded-xl font-bold active:scale-95 transition-all shadow-lg shadow-indigo-600/10 cursor-pointer flex items-center justify-center space-x-2 border border-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <Sparkles className="h-3.5 w-3.5 text-indigo-250 animate-pulse" />
