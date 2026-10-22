@@ -125,6 +125,35 @@ test('soloConsultas guarda tambien los emparejamientos con el video original', a
   assert.equal(guardado.sourceMatches[1].sourceStart, -1);
 });
 
+// ── LAS IMÁGENES DE VISUALES TAMBIÉN VAN CON DEEPSEEK + RESERVA (política de John, 22-10) ────
+//
+// VISTO EN VIVO: el stock ya iba blindado, pero los visuales seguían verificando solo con el
+// proveedor del director; con las claves de Gemini muertas, el preflight murió en 2 s con
+// AUTH_FAILED y el pase quedó bloqueado al lado de un DeepSeek sano.
+
+test('con DEEPSEEK_API_KEY, las imágenes las verifica DeepSeek con el director de reserva', async () => {
+  const previa = process.env.DEEPSEEK_API_KEY;
+  process.env.DEEPSEEK_API_KEY = 'clave-de-prueba';
+  try {
+    const e = await montar();
+    const mensajes = [];
+    await orquestador({ ...e.comun, soloConsultas: true, onProgress: p => mensajes.push(String(p?.message || '')) });
+    assert.ok(mensajes.some(m => /las verifica DeepSeek \(reserva: ChatGPT\)/.test(m)),
+      'tiene que decir quién mira las imágenes; dijo: ' + mensajes.join(' | '));
+  } finally { if (previa !== undefined) process.env.DEEPSEEK_API_KEY = previa; else delete process.env.DEEPSEEK_API_KEY; }
+});
+
+test('sin DEEPSEEK_API_KEY todo sigue como siempre: verifica el proveedor del director', async () => {
+  const previa = process.env.DEEPSEEK_API_KEY;
+  delete process.env.DEEPSEEK_API_KEY;
+  try {
+    const e = await montar();
+    const mensajes = [];
+    await orquestador({ ...e.comun, soloConsultas: true, onProgress: p => mensajes.push(String(p?.message || '')) });
+    assert.ok(!mensajes.some(m => /DeepSeek/.test(m)), 'sin la clave no debe nombrar a DeepSeek: ' + mensajes.join(' | '));
+  } finally { if (previa !== undefined) process.env.DEEPSEEK_API_KEY = previa; }
+});
+
 test('no pisa los emparejamientos de escenas que esta pasada no toca', async () => {
   const e = await montar();
   const p = path.join(e.sourceProjectPath, 'project-state.json');

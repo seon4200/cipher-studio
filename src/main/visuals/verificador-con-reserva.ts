@@ -38,12 +38,14 @@ export function verificadorConReserva(o: {
         if (!o.reserva) throw e;
         const codigo = String((e as { code?: unknown })?.code || '');
         const motivo = String((e as Error)?.message || e).slice(0, 120);
+        // Sin prefijo "stock:": desde el 22-10-2026 este envoltorio sirve también a los
+        // VISUALES, y cada llamador ya pone su contexto en su propio parte.
         if (codigo === 'AUTH_FAILED' || codigo === 'USAGE_LIMIT') {
           caido = motivo;
-          o.avisar?.(`stock: ${nombreP} se cayó (${motivo}); se sigue verificando con ${nombreR}.`);
+          o.avisar?.(`${nombreP} se cayó (${motivo}); se sigue verificando con ${nombreR}.`);
         } else if (!avisadoPasajero) {
           avisadoPasajero = true;
-          o.avisar?.(`stock: ${nombreP} falló una llamada (${codigo || 'sin código'}); esa se mira con ${nombreR}.`);
+          o.avisar?.(`${nombreP} falló una llamada (${codigo || 'sin código'}); esa se mira con ${nombreR}.`);
         }
       }
     }

@@ -174,10 +174,34 @@ export async function directVisualsFromProject(options: {
     const verificarImagenes = options.verificarImagenes !== false;
     // Con Claude, el que MIRA las imagenes es un modelo aparte del que dirige: ver el comentario
     // de `conClaude` arriba. Con ChatGPT se sigue usando el mismo, como hasta hoy.
-    const verificar = options.verificador ?? (conClaude
+    const delDirector = async () => conClaude
       ? (await import('./verificador-claude')).crearVerificadorClaude()
       : conGemini ? (await import('./verificador-gemini')).crearVerificadorGemini()
-      : (entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal));
+      : (entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal);
+    // ── LA MISMA POLITICA QUE EL STOCK (eleccion de John, 22-10-2026) ─────────────────────────
+    //
+    // Con DEEPSEEK_API_KEY, las imagenes las mira DeepSeek y el proveedor del director queda de
+    // RESERVA. VISTO EN VIVO el mismo dia: el stock ya iba blindado asi, pero los visuales
+    // seguian atados a Gemini -- 5 claves muertas en el .env -- y el preflight murio en 2 s con
+    // AUTH_FAILED: pase bloqueado y montaje con "Faltan 49,5 segundos" al lado de un DeepSeek
+    // perfectamente sano.
+    const verificar = options.verificador ?? await (async () => {
+      if (process.env.DEEPSEEK_API_KEY) {
+        try {
+          const avisa = (m: string) => options.onProgress?.({ stage: 'director', message: m });
+          const principal = (await import('./verificador-deepseek')).crearVerificadorDeepseek({ avisar: avisa });
+          const nombreReserva = conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT';
+          const reserva = await delDirector().catch(() => undefined);
+          avisa('Las imágenes las verifica DeepSeek' + (reserva ? ' (reserva: ' + nombreReserva + ')' : '') + '.');
+          return (await import('./verificador-con-reserva')).verificadorConReserva({
+            principal, reserva, avisar: avisa, nombrePrincipal: 'DeepSeek', nombreReserva });
+        } catch (e) {
+          options.onProgress?.({ stage: 'director', message: 'DeepSeek no está disponible ('
+            + String((e as Error)?.message || e).slice(0, 120) + '); las imágenes las verifica el proveedor del director.' });
+        }
+      }
+      return delDirector();
+    })();
     // ANTES DE GASTAR NI UN MINUTO: comprobar que el modelo sabe mirar imagenes y que su respuesta cumple el contrato.
     if (verificarImagenes) {
       options.onProgress?.({ stage: 'director', message: 'Comprobando que el modelo puede verificar imágenes.' });
