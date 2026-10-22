@@ -80,12 +80,12 @@ Las líneas se mueven con los commits; el ancla fiable es el nombre de la consta
 |---|---|---|
 | G1 | C2 viejo (8 min) < A2+A3 (director legítimo hasta 20 min) → el stock se rendía con el director trabajando (visto en vivo "+480 s"); y si el director MORÍA, el stock esperaba el tope entero | **Arreglado hoy** (`esperar-consultas.ts` + corte desde el renderer) |
 | G2 | A5 (2ª consulta de stock GENÉRICA a propósito) vs C5 (verificador anti-relleno) → en frases abstractas se miran decenas de miniaturas que se rechazan | Tensión DISEÑADA, no bug: la genérica solo se busca si la precisa no dio (C3), y su coste con DeepSeek es 4–6 s. Se mantiene, documentada |
-| G3 | A8: el prompt del director DeepSeek NO pide `imageSearch`, ni `icons`, ni la pareja precisa/genérica, ni `sourceStart` −1 → si un día dirige DeepSeek, el stock pierde precisión y los diagramas pierden iconos | **Pendiente** (propuesta: compartir `INSTRUCCIONES_DIRECTOR`) |
-| G4 | B4/C1: mensajes dicen "ChatGPT" aunque verifique Gemini o DeepSeek (`mensajeFatal` en `imagenes-escena.ts:50–53`; `preparar-stock.ts:64` "conecta una cuenta ChatGPT") | **Pendiente** (texto neutro) |
-| G5 | E2: panel viejo visible ×2 con números de otro pipeline | **Pendiente** (quitarlo; John ya lo señaló) |
-| G6 | Etiqueta de progreso `stage: 'chatgpt'` aunque dirija Gemini | **Pendiente** (cosmético) |
+| G3 | A8: el prompt del director DeepSeek NO pide `imageSearch`, ni `icons`, ni la pareja precisa/genérica. OJO: ese director pertenece al pipeline VIEJO (visuales fuerza ChatGPT cuando DeepSeek está elegido), así que hoy no afecta al camino nuevo | **Pendiente con propuesta** (compartir `INSTRUCCIONES_DIRECTOR`; necesita OK porque toca el pipeline viejo) |
+| G4 | B4/C1: mensajes decían "ChatGPT" aunque verificara Gemini o DeepSeek | **Arreglado hoy** (texto neutro en `mensajeFatal` y en el omitido del stock) |
+| G5 | E2: panel viejo visible ×2 con números de otro pipeline — y sus botones LLAMAN al constructor viejo (`handleBuildIATimeline`), que está en la lista NO TOCAR | **Pendiente con propuesta** (necesita OK de John: ocultar el panel cuando dirige el mezclador nuevo, sin tocar el pipeline viejo) |
+| G6 | Etiqueta de progreso `stage: 'chatgpt'` aunque dirigiera Gemini | **Arreglado hoy** (`stage: 'director'`, 9 usos, ningún consumidor la distinguía) |
 | G7 | Cadena de decisión de fallos repartida en 4 capas (conReserva → conClaveGemini → verificadorSeguro → bandera del pase) | Coherente tras lo de hoy; el ORDEN queda escrito aquí como referencia única |
-| G8 | NO existe validación al arrancar una mezcla: una combinación imposible (stock>0 sin claves de proveedores de vídeo; visuals>0 sin biblioteca instalada; suma ≠ 100 se bloquea solo en el botón) se descubre a mitad de pasada | **Pendiente** (punto del encargo: `validarMezcla` al arrancar) |
+| G8 | NO existía validación al arrancar una mezcla: lo imposible se descubría a mitad de pasada | **Arreglado hoy** (`visuals/validar-mezcla.ts` en `stock-prepare` y `local-mix-build`: suma 100, stock>0 exige alguna clave de proveedor, original>0 exige vídeo importado) |
 
 ## H. El orden de prioridad ÚNICO (cómo se decide la fuente de cada escena)
 
