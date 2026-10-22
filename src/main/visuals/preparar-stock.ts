@@ -61,7 +61,7 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
   const cuota = Number((mix as Record<string, unknown>).stock) || 0;
   if (cuota <= 0) return { clips: [], pendientes: [], omitido: 'la mezcla no pide stock' };
   if (!verificar) return { clips: [], pendientes: [],
-    omitido: 'el stock solo se usa si cada plano se puede verificar mirándolo (conecta una cuenta ChatGPT con un modelo con visión); su cuota se reparte entre las otras fuentes' };
+    omitido: 'el stock solo se usa si cada plano se puede verificar mirándolo (hace falta un verificador con visión: DeepSeek, Gemini, ChatGPT o Claude); su cuota se reparte entre las otras fuentes' };
 
   const segmentos = state.localMixScenes?.length ? state.localMixScenes
     : state.newAudioSegments?.length ? state.newAudioSegments : state.transcriptSegments;

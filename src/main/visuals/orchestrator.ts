@@ -148,9 +148,9 @@ export async function directVisualsFromProject(options: {
       if (!process.env[clave]) throw Object.assign(new Error('Falta ' + clave + ' en el archivo .env para dirigir con ' + (conClaude ? 'Claude' : 'Gemini') + '.'), { code: 'CLAUDE_KEY_REQUIRED' });
       const { MODELO_DIRECTOR_POR_DEFECTO } = conClaude ? await import('../director/anthropic') : await import('../director/gemini');
       modelId = options.modelId.trim() || process.env[conClaude ? 'CIPHER_CLAUDE_MODELO_DIRECTOR' : 'CIPHER_GEMINI_MODELO_DIRECTOR'] || MODELO_DIRECTOR_POR_DEFECTO;
-      options.onProgress?.({ stage: 'chatgpt', message: (conClaude ? 'Claude' : 'Gemini') + ' dirige con ' + modelId + '.' });
+      options.onProgress?.({ stage: 'director', message: (conClaude ? 'Claude' : 'Gemini') + ' dirige con ' + modelId + '.' });
     } else {
-      options.onProgress?.({ stage: 'chatgpt', message: 'Comprobando cuenta y catálogo de modelos ChatGPT.' });
+      options.onProgress?.({ stage: 'director', message: 'Comprobando cuenta y catálogo de modelos ChatGPT.' });
       const authState = await options.siwc.getState();
       profileId = authState.activeProfileId || '';
       const profile = profileId && authState.profiles.find(item => item.id === profileId && item.connected && item.planUsageEnabled);
@@ -169,7 +169,7 @@ export async function directVisualsFromProject(options: {
       modelId = pedido || (models[0]?.slug ?? '');
       if (!modelId || !models.some(model => model.slug === modelId))
         throw Object.assign(new Error('Elige en Cipher un modelo ChatGPT disponible para la cuenta activa.'), { code: 'CHATGPT_MODEL_REQUIRED' });
-      if (!pedido) options.onProgress?.({ stage: 'chatgpt', message: 'Sin modelo elegido: se usa ' + modelId + '.' });
+      if (!pedido) options.onProgress?.({ stage: 'director', message: 'Sin modelo elegido: se usa ' + modelId + '.' });
     }
     const verificarImagenes = options.verificarImagenes !== false;
     // Con Claude, el que MIRA las imagenes es un modelo aparte del que dirige: ver el comentario
@@ -180,7 +180,7 @@ export async function directVisualsFromProject(options: {
       : (entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal));
     // ANTES DE GASTAR NI UN MINUTO: comprobar que el modelo sabe mirar imagenes y que su respuesta cumple el contrato.
     if (verificarImagenes) {
-      options.onProgress?.({ stage: 'chatgpt', message: 'Comprobando que el modelo puede verificar imágenes.' });
+      options.onProgress?.({ stage: 'director', message: 'Comprobando que el modelo puede verificar imágenes.' });
       await comprobarVerificacion(verificar);
     }
 
@@ -233,11 +233,11 @@ export async function directVisualsFromProject(options: {
     };
     const metadata: { actualModelId?: string; providerRequestId?: string; providerResponseId?: string } = {};
     const modelStarted = performance.now();
-    options.onProgress?.({ stage: 'chatgpt', message: `${conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT'} dirige ${segments.length} clips sin cambiar su segmentación.` });
+    options.onProgress?.({ stage: 'director', message: `${conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT'} dirige ${segments.length} clips sin cambiar su segmentación.` });
     const director = conClaude ? (await import('../director/anthropic')).anthropicDirector({ modelo: modelId })
       : conGemini ? (await import('../director/gemini')).geminiDirector({ modelo: modelId,
           // Los reintentos y el cambio de modelo se VEN: si se dirigio con otro, hay que saberlo.
-          alProgreso: mensaje => options.onProgress?.({ stage: 'chatgpt', message: mensaje }) })
+          alProgreso: mensaje => options.onProgress?.({ stage: 'director', message: mensaje }) })
       : chatGPTDirector(options.siwc, profileId, modelId);
     // ── UN TECHO PARA CUALQUIER PROVEEDOR ──────────────────────────────────────────────────
     //
@@ -318,10 +318,10 @@ export async function directVisualsFromProject(options: {
       estadoPrevio.sourceMatchesFrom = sourceTranscript?.length ? 'emparejado' : 'tiempos-propios';
       await writeJson(statePath, estadoPrevio);
       record.consultasGuardadas = { escenas: decisions.length, en: new Date().toISOString() };
-      options.onProgress?.({ stage: 'chatgpt', message: 'Consultas y emparejamientos guardados: el stock y el vídeo original ya pueden usarse.' });
+      options.onProgress?.({ stage: 'director', message: 'Consultas y emparejamientos guardados: el stock y el vídeo original ya pueden usarse.' });
     } catch (e: any) {
       // Que esto falle no puede tumbar la pasada: el stock se quedaria sin buscar, como antes.
-      options.onProgress?.({ stage: 'chatgpt', message: 'No se pudieron guardar las consultas para el stock: ' + String(e?.message || e).slice(0, 120) });
+      options.onProgress?.({ stage: 'director', message: 'No se pudieron guardar las consultas para el stock: ' + String(e?.message || e).slice(0, 120) });
     }
     // ── SE PARA AQUI CUANDO EL MONTAJE NO LLEVA VISUALES ──────────────────────────────────
     //
@@ -332,7 +332,7 @@ export async function directVisualsFromProject(options: {
       record.status = 'solo-consultas';
       record.metrics.totalMs = Math.round(performance.now() - totalStarted);
       await save();
-      options.onProgress?.({ stage: 'chatgpt', message: 'Consultas listas: el stock ya puede buscar (no se renderizan visuales).' });
+      options.onProgress?.({ stage: 'director', message: 'Consultas listas: el stock ya puede buscar (no se renderizan visuales).' });
       return { success: true, simulated: false, projectPath, directedClips: decisions.length,
         visualsRendered: 0, visualsTotal: 0, persistedTo: statePath,
         modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId,

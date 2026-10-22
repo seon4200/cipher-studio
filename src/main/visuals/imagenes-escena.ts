@@ -47,9 +47,11 @@ export function verificadorSeguro(verificar: (i: VerificacionImagenesInput) => P
     }
   };
 }
+// Los mensajes hablan DEL VERIFICADOR, no de ChatGPT: desde el 22-10-2026 verifican tambien
+// Gemini y DeepSeek, y culpar siempre a ChatGPT mandaba a mirar donde no era.
 const mensajeFatal = (codigo: string, detalle: string) => codigo === 'IMAGE_UNSUPPORTED'
-  ? 'El modelo elegido o la cuenta no aceptan imágenes, y sin mirar las imágenes Cipher no puede asegurar que concuerden con lo que se dice. Elige otro modelo ChatGPT con visión.'
-  : codigo === 'USAGE_LIMIT' ? 'ChatGPT alcanzó su límite de uso mientras se verificaban las imágenes. La pasada se detuvo para no colocar imágenes sin comprobar.'
+  ? 'El verificador elegido no acepta imágenes, y sin mirarlas Cipher no puede asegurar que concuerden con lo que se dice. Elige un modelo con visión.'
+  : codigo === 'USAGE_LIMIT' ? 'El verificador de imágenes alcanzó su límite de uso. La pasada se detuvo para no colocar imágenes sin comprobar.'
   : 'La verificación visual de imágenes no está disponible (' + codigo + '): ' + detalle;
 
 // ── LA PRUEBA INICIAL: ¿el modelo sabe MIRAR? ───────────────────────────────────────────────────

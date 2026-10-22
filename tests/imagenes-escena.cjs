@@ -48,7 +48,7 @@ test('dos fallos seguidos paran la pasada: no se sigue sin verificar', async () 
 });
 
 test('un error FATAL (el modelo no acepta imagenes) no se reintenta y explica que hacer', async () => {
-  for (const [codigo, texto] of [['IMAGE_UNSUPPORTED', /modelo ChatGPT con visión/], ['USAGE_LIMIT', /límite de uso/], ['SESSION_EXPIRED', /no está disponible/]]) {
+  for (const [codigo, texto] of [['IMAGE_UNSUPPORTED', /modelo con visión/], ['USAGE_LIMIT', /límite de uso/], ['SESSION_EXPIRED', /no está disponible/]]) {
     let n = 0;
     const v = m.verificadorSeguro(async () => { n++; throw Object.assign(new Error('x'), { code: codigo }); });
     await assert.rejects(v(entrada), e => e.fatalVerificacion === true && e.causa === codigo && texto.test(e.message), codigo);
