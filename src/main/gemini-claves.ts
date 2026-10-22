@@ -151,13 +151,34 @@ export async function conClaveGemini<T>(o: {
   clavesFijas?: string[];
 }): Promise<T> {
   cargarRegistro();
+  // Una clave FIJA no toca el estado compartido: ni consulta el registro de apartadas, ni escribe
+  // en el, ni mueve el turno del grupo. Quien la pasa quiere ESA clave, cada vez -- y antes de
+  // esto, un fallo de credenciales con una fija la marcaba "rechazada para siempre" en el registro
+  // de las del entorno, y su llamada reseteaba la rotacion del grupo a la primera cuenta.
+  const fijas = !!o.clavesFijas;
   const todas = o.clavesFijas ?? clavesGemini(o.entorno);
   if (!todas.length) throw Object.assign(new Error('Falta GEMINI_API_KEY en el entorno.'), { code: 'AUTH_FAILED' });
   const ahora = Date.now();
-  const usables = todas.filter(c => disponible(c, ahora));
-  // Si TODAS estan descansando se prueba igualmente con la primera: es mejor intentarlo y que
-  // Gemini decida que rendirse sin preguntar, sobre todo si el descanso esta a punto de acabar.
-  const libres = usables.length ? usables : todas.slice(0, 1);
+  const usables = fijas ? [...todas] : todas.filter(c => disponible(c, ahora));
+  // ── CUANDO NO QUEDA NINGUNA DISPONIBLE ────────────────────────────────────────────────────
+  //
+  // Antes se probaba "la primera de todas", sin mirar COMO estaba apartada. MEDIDO en una
+  // simulacion real con 5 claves rechazadas (401) y las vivas en pausa por 429: esa primera era
+  // una rechazada, el 401 salia en 0,3 s, se escapaba como AUTH_FAILED y `verificadorSeguro` lo
+  // trata como fatal: mataba el pase de stock ENTERO con una escena ya cubierta. En la pantalla,
+  // "se omite el stock" y "Faltan 49,5 segundos".
+  //
+  // Una clave RECHAZADA no mejora nunca: no se vuelve a probar. Una EN PAUSA si: se elige la que
+  // antes salga de su descanso -- es mejor intentarlo y que Gemini decida, que rendirse. Y si las
+  // nueve estan rechazadas, se dice con todas sus letras, porque eso ya no lo arregla reintentar.
+  const enPausa = todas
+    .map(c => ({ c, hasta: apartadas.get(c) ?? apartadas.get('#' + huellaDe(c)) }))
+    .filter(x => x.hasta !== undefined && x.hasta !== Infinity)
+    .sort((x, y) => (x.hasta as number) - (y.hasta as number));
+  if (!usables.length && !enPausa.length)
+    throw Object.assign(new Error('Las ' + todas.length + ' cuentas de Gemini están rechazadas (401). '
+      + 'Revisa en Google AI Studio si las claves siguen activas; reintentar no lo arregla.'), { code: 'AUTH_FAILED' });
+  const libres = usables.length ? usables : [enPausa[0].c];
 
   // ── SE EMPIEZA POR UNA DISTINTA CADA VEZ ─────────────────────────────────────────────────
   //
@@ -175,7 +196,7 @@ export async function conClaveGemini<T>(o: {
   // Con el turno rotatorio cada cuenta recibe una de cada nueve llamadas, que es justo el ritmo
   // para el que esta calculado el freno.
   const cola = libres.map((_, i) => libres[(siguienteClave + i) % libres.length]);
-  siguienteClave = (siguienteClave + 1) % libres.length;
+  if (!fijas) siguienteClave = (siguienteClave + 1) % libres.length;
 
   let ultimo: unknown;
   for (let i = 0; i < cola.length; i++) {
@@ -185,9 +206,11 @@ export async function conClaveGemini<T>(o: {
       ultimo = error;
       const codigo = o.codigoDe(error);
       if (!culpaDeLaClave(codigo)) throw error;
-      // La clave invalida no mejora esperando; la agotada, puede que si.
-      apartadas.set(cola[i], codigo === 'USAGE_LIMIT' ? Date.now() + DESCANSO_MS : Infinity);
-      guardarRegistro(todas);                    // la marca tiene que sobrevivir al reinicio
+      if (!fijas) {
+        // La clave invalida no mejora esperando; la agotada, puede que si.
+        apartadas.set(cola[i], codigo === 'USAGE_LIMIT' ? Date.now() + DESCANSO_MS : Infinity);
+        guardarRegistro(todas);                  // la marca tiene que sobrevivir al reinicio
+      }
       const queda = cola.length - i - 1;
       const motivo = codigo === 'USAGE_LIMIT' ? 'agotó su límite' : 'fue rechazada';
       o.avisar?.(queda

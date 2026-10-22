@@ -229,3 +229,75 @@ test('con una sola cuenta el turno no cambia nada', async () => {
       tarea: async k => { usadas.push(k); return 'ok'; } });
   assert.deepEqual(usadas, ['unica', 'unica', 'unica']);
 });
+
+// ── LA RESERVA DE EMERGENCIA NO ELIGE UNA CLAVE MUERTA ───────────────────────────────────────
+//
+// MEDIDO en una simulación real (22-10-2026, 5 claves rechazadas con 401 y las vivas en pausa por
+// 429): cuando no quedaba ninguna disponible se probaba "la primera de todas" sin mirar CÓMO
+// estaba apartada. Esa primera era una RECHAZADA: el 401 salía en 0,3 s, se escapaba como
+// AUTH_FAILED y el verificador lo trata como fatal — mataba el pase de stock ENTERO con una
+// escena ya cubierta. En pantalla: "se omite el stock" y "Faltan 49,5 segundos".
+
+const huellaDe = clave =>
+  require('node:crypto').createHash('sha256').update(clave).digest('hex').slice(0, 16);
+
+test('si todas descansan, la reserva es una EN PAUSA, jamás una rechazada', async () => {
+  configurarRegistroClaves(null);
+  const entorno = { GEMINI_API_KEY: 'rechazada', GEMINI_API_KEY_2: 'en-pausa' };
+  await conClaveGemini({ entorno, codigoDe, tarea: async k => {
+    throw fallo(k === 'rechazada' ? 'AUTH_FAILED' : 'USAGE_LIMIT');
+  } }).catch(() => {});
+  // Ya no queda ninguna disponible. La vieja reserva cogía "la primera de todas": la rechazada.
+  const usadas = [];
+  await conClaveGemini({ entorno, codigoDe, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['en-pausa'], 'una rechazada no mejora nunca: no se reintenta');
+});
+
+test('entre varias en pausa, la reserva es la que antes vuelve', async () => {
+  const fichero = path.join(temp, 'registro-reserva.json');
+  const entorno = { GEMINI_API_KEY: 'tarda', GEMINI_API_KEY_2: 'pronto', GEMINI_API_KEY_3: 'muerta' };
+  // El registro en disco permite fijar CUÁNTO le queda a cada pausa, cosa que en memoria siempre
+  // sería el mismo cuarto de hora para todas.
+  fs.writeFileSync(fichero, JSON.stringify({
+    [huellaDe('tarda')]: { hasta: Date.now() + 10 * 60_000 },
+    [huellaDe('pronto')]: { hasta: Date.now() + 60_000 },
+    [huellaDe('muerta')]: { hasta: null },
+  }));
+  configurarRegistroClaves(fichero);
+  const usadas = [];
+  await conClaveGemini({ entorno, codigoDe, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['pronto'], 'la que antes sale del descanso es la mejor apuesta');
+});
+
+test('una clave FIJA no toca el estado compartido: ni registro ni turno', async () => {
+  configurarRegistroClaves(null);
+  // El banco del director inyecta siempre `apiKey: 'x'`: si un fallo de credenciales la marcara
+  // "rechazada para siempre", el SIGUIENTE test fallaría en seco sin haber llamado a nadie.
+  const fija = { entorno: {}, codigoDe, clavesFijas: ['fija'] };
+  await conClaveGemini({ ...fija, tarea: async () => { throw fallo('AUTH_FAILED'); } }).catch(() => {});
+  const usadas = [];
+  await conClaveGemini({ ...fija, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['fija'], 'quien pasa una clave concreta quiere ESA, cada vez');
+
+  // Y su llamada tampoco puede resetear la rotación del grupo del entorno a la primera cuenta.
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b', GEMINI_API_KEY_3: 'c' };
+  const turno = [];
+  const delGrupo = () => conClaveGemini({ entorno, codigoDe, tarea: async k => { turno.push(k); return 'ok'; } });
+  await delGrupo();
+  await conClaveGemini({ ...fija, tarea: async () => 'ok' });
+  await delGrupo();
+  assert.deepEqual(turno, ['a', 'b'], 'la clave fija de en medio no puede devolver el turno a la nº 1');
+});
+
+test('con TODAS rechazadas se dice con todas sus letras, sin llamar a nadie', async () => {
+  configurarRegistroClaves(null);
+  const entorno = { GEMINI_API_KEY: 'AIza-muerta-1', GEMINI_API_KEY_2: 'AIza-muerta-2' };
+  await conClaveGemini({ entorno, codigoDe, tarea: async () => { throw fallo('AUTH_FAILED'); } }).catch(() => {});
+  let llamadas = 0;
+  const e = await conClaveGemini({ entorno, codigoDe, tarea: async () => { llamadas++; return 'ok'; } }).catch(x => x);
+  assert.equal(llamadas, 0, 'con todas rechazadas no hay a quién llamar');
+  assert.equal(codigoDe(e), 'AUTH_FAILED');
+  assert.match(String(e.message), /2 cuentas .* rechazadas/);
+  assert.match(String(e.message), /Google AI Studio/, 'tiene que decir dónde se arregla');
+  assert.ok(!String(e.message).includes('AIza-'), 'el error llevaba una clave');
+});
