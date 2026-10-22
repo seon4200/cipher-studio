@@ -217,3 +217,59 @@ test('con verificador recorre las escenas con consultas (precisas primero) y no 
     assert.equal(r.pendientes[0].sceneId, '0');
   } finally { if (claves.p !== undefined) process.env.PIXABAY_API_KEY = claves.p; if (claves.c !== undefined) process.env.COVERR_API_KEY = claves.c; }
 });
+
+// ── NO BAJAR MAS DE LO QUE HACE FALTA ────────────────────────────────────────────────────────
+//
+// El stock pasó de tardar minutos a tardar más del doble de lo que dura el vídeo. La causa no era
+// Gemini -- 2,2 s por llamada, medido -- sino tres reglas nuestras, y la peor era bajar siempre el
+// fichero MAS GRANDE: MEDIDO en un clip real de 10 s de Pexels, 8,2 MB en 2160x3840 frente a
+// 2,7 MB en 1080x1920, para acabar escalándolo a 1080 igual. Y cada candidato que la verificación
+// rechazaba tiraba esos 8,2 MB enteros.
+
+// `stock` se carga en `before()`, así que se llama a través de él, no desestructurado arriba.
+const mejorFichero = (...a) => stock.mejorFichero(...a);
+const menorFichero = (...a) => stock.menorFichero(...a);
+
+const TAMANOS = [
+  { width: 2160, height: 3840, link: '4k' },
+  { width: 1440, height: 2560, link: '1440' },
+  { width: 1080, height: 1920, link: '1080' },
+  { width: 720, height: 1280, link: '720' },
+  { width: 360, height: 640, link: '360' },
+];
+
+test('se baja el MAS PEQUEÑO que cubra la salida, no el más grande', () => {
+  // La salida es 1080x1920: de 4K no se gana nada y se pagan tres veces los bytes.
+  assert.equal(mejorFichero(TAMANOS, true).link, '1080');
+});
+
+test('si ninguno llega al tamaño de salida, se coge el mayor que haya', () => {
+  // Ampliar un poco es mejor que dejar la escena sin plano.
+  const pobres = TAMANOS.filter(t => t.width < 1080);
+  assert.equal(mejorFichero(pobres, true).link, '720');
+});
+
+test('la orientación manda sobre el tamaño: un plano horizontal no sirve para vertical', () => {
+  const mezcla = [{ width: 1920, height: 1080, link: 'horizontal-grande' }, ...TAMANOS];
+  assert.equal(mejorFichero(mezcla, true).link, '1080', 'en vertical no puede ganar uno horizontal');
+  assert.equal(mejorFichero(mezcla, false).link, 'horizontal-grande');
+});
+
+test('CIPHER_STOCK_LADO_MINIMO baja el listón para poder medir', () => {
+  const antes = process.env.CIPHER_STOCK_LADO_MINIMO;
+  try {
+    process.env.CIPHER_STOCK_LADO_MINIMO = '540';
+    assert.equal(mejorFichero(TAMANOS, true).link, '720', 'el más pequeño que cubre 540 es el de 720');
+    // Un valor absurdo no se obedece: se vuelve al de siempre.
+    process.env.CIPHER_STOCK_LADO_MINIMO = '10';
+    assert.equal(mejorFichero(TAMANOS, true).link, '1080');
+  } finally {
+    if (antes === undefined) delete process.env.CIPHER_STOCK_LADO_MINIMO;
+    else process.env.CIPHER_STOCK_LADO_MINIMO = antes;
+  }
+});
+
+test('la copia de PRUEBA es la más pequeña: mirar un plano no puede costar lo mismo que usarlo', () => {
+  assert.equal(menorFichero(TAMANOS).link, '360');
+  assert.equal(menorFichero([]), undefined);
+});

@@ -41,8 +41,21 @@ import { clavesGemini, conClaveGemini } from '../gemini-claves';
  */
 export const MODELO_VISION_POR_DEFECTO = 'gemini-3.5-flash-lite';
 
-/** Hueco minimo entre llamadas; el nivel gratuito limita por minuto y no dice cuanto. */
-const ESPERA_MS = 1_200;
+/**
+ * HUECO MINIMO ENTRE LLAMADAS, Y POR QUE SE REPARTE ENTRE LAS CUENTAS.
+ *
+ * El nivel gratuito limita por minuto y no dice cuanto, asi que se deja un hueco. Pero ese hueco
+ * se puso cuando habia UNA sola cuenta: el limite es por cuenta, asi que con nueve se puede ir
+ * nueve veces mas rapido sin acercarse mas al limite de ninguna. Con una sola clave esto da
+ * exactamente los 1.200 ms de siempre.
+ *
+ * El suelo de 150 ms no es por el limite, es por educacion con el servidor.
+ */
+const ESPERA_UNA_CUENTA_MS = 1_200;
+const ESPERA_MINIMA_MS = 150;
+function esperaSegunCuentas(cuantas: number): number {
+  return Math.max(ESPERA_MINIMA_MS, Math.round(ESPERA_UNA_CUENTA_MS / Math.max(1, cuantas)));
+}
 const REINTENTOS_429 = 3;
 
 const ESQUEMA = {
@@ -101,7 +114,7 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
     throw Object.assign(new Error('Falta GEMINI_API_KEY para verificar las imágenes con Gemini.'), { code: 'AUTH_FAILED' });
   const hacerCliente = (apiKey: string) => o.cliente
     ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
-  const esperaMs = o.esperaMs ?? (o.cliente ? 0 : ESPERA_MS);
+  const esperaMs = o.esperaMs ?? (o.cliente ? 0 : esperaSegunCuentas(clavesGemini().length));
   let ultima = 0;
 
   return async function verificarConGemini(input: VerificacionImagenesInput): Promise<VerificacionImagenesResult> {

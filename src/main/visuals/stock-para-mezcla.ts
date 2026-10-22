@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { cutMedia } from '../build/media';
 import { revisarTramo } from './fotogramas-stock';
+import { conConcurrencia } from './concurrencia';
 import { assessStockCandidate } from '../build/stock-selection';
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan';
 import { bajarDataUrl, verificadorSeguro } from './imagenes-escena';
@@ -56,7 +57,9 @@ export interface ClipStock {
 }
 
 type Candidato = { proveedor: string; id: string; url: string; title: string; tags: string[];
-  width: number; height: number; duracion: number; pagina?: string; autor?: string; miniatura?: string };
+  width: number; height: number; duracion: number; pagina?: string; autor?: string; miniatura?: string;
+  /** La copia MAS PEQUEÑA del mismo plano, para mirarlo antes de bajarlo entero (ver abajo). */
+  urlPrueba?: string };
 
 /**
  * LAS CONSULTAS LARGAS NO ENCUENTRAN NADA, Y ESTA MEDIDO.
@@ -83,6 +86,82 @@ function escalones(consultas: string[]): string[] {
   return [...new Set([...directas, ...recortes])];
 }
 
+/**
+ * CUANTO SE BAJA DE CADA PLANO.
+ *
+ * El montaje sale a 1080x1920, asi que bajar 4K es tirar bytes. MEDIDO en un clip real de 10 s de
+ * Pexels: 8,2 MB en 2160x3840 frente a 2,7 MB en 1080x1920 -- tres veces mas -- para acabar
+ * escalandolo al mismo sitio. Y como la verificacion rechaza candidatos DESPUES de bajarlos, cada
+ * rechazo tiraba esos 8 MB enteros.
+ *
+ * Se elige el fichero MAS PEQUEÑO que todavia cubra el lado corto de la salida. Por debajo de ese
+ * lado el plano se AMPLIA, y la falta de nitidez se nota al lado de los textos de Canvas, que van
+ * a 1080 nativo.
+ *
+ * `CIPHER_STOCK_LADO_MINIMO` sirve para medir otra cosa: a 540 son otros ~3x menos bytes, con el
+ * plano ampliado al doble. No es el valor por defecto a proposito.
+ */
+function ladoMinimoStock(): number {
+  const v = Number(process.env.CIPHER_STOCK_LADO_MINIMO);
+  return Number.isFinite(v) && v >= 240 ? v : 1080;
+}
+
+/**
+ * De los tamaños que ofrece un proveedor, el que conviene bajar.
+ *
+ * Primero la orientacion que toca; dentro de esa, el MAS PEQUEÑO que cubra el lado minimo. Si
+ * ninguno llega -- un video que solo existe en 720 --, el mayor de los que hay: ampliar un poco es
+ * mejor que no tener plano.
+ */
+/** La copia mas pequeña que ofrece el proveedor: la que se baja solo para MIRARLA. */
+export function menorFichero<T extends { width?: unknown; height?: unknown }>(archivos: readonly T[]): T | undefined {
+  const corto = (f: T) => Math.min(Number(f.width) || 0, Number(f.height) || 0) || Infinity;
+  return [...archivos].sort((a, b) => corto(a) - corto(b))[0];
+}
+
+export function mejorFichero<T extends { width?: unknown; height?: unknown }>(archivos: readonly T[], vertical: boolean): T | undefined {
+  const lado = ladoMinimoStock();
+  const corto = (f: T) => Math.min(Number(f.width) || 0, Number(f.height) || 0);
+  const esVertical = (f: T) => (Number(f.height) || 0) > (Number(f.width) || 0);
+  const orienta = (f: T) => Math.abs(Number(esVertical(f)) - Number(vertical));
+  return [...archivos].sort((a, b) =>
+    orienta(a) - orienta(b)
+    || Number(corto(b) >= lado) - Number(corto(a) >= lado)
+    || (corto(a) >= lado ? corto(a) - corto(b) : corto(b) - corto(a)))[0];
+}
+
+/**
+ * Baja la copia pequeña de un plano, la recorta como se montaria y mira sus tres fotogramas.
+ *
+ * Devuelve `encaja`, `no-encaja` o `no-se-pudo`. Lo ultimo NO descarta nada: si la copia pequeña
+ * no se puede bajar o recortar, se sigue por el camino de siempre y se mira la buena. Esto es un
+ * ATAJO para ahorrar descargas, no una puerta nueva por la que se pierdan planos.
+ */
+async function miraEnPequeno(o: {
+  url: string; fetcher: typeof fetch; carpeta: string; escena: EscenaStock; consulta: string;
+  ffmpeg: string; aspectRatio: string;
+  verificar: (i: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>;
+}): Promise<'encaja' | 'no-encaja' | 'no-se-pudo'> {
+  const base = path.join(o.carpeta, '.prueba-' + createHash('sha256').update(o.url).digest('hex').slice(0, 12));
+  const crudo = base + '-crudo.mp4';
+  const corte = base + '.mp4';
+  try {
+    const r = await o.fetcher(o.url, { signal: AbortSignal.timeout(45_000) });
+    if (!r.ok) return 'no-se-pudo';
+    const bytes = Buffer.from(await r.arrayBuffer());
+    if (bytes.length < 16 * 1024) return 'no-se-pudo';
+    await fs.writeFile(crudo, bytes);
+    await cutMedia(crudo, corte, 0, Math.round(o.escena.durationSeconds * 30),
+      o.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES);
+    const revision = await revisarTramo({ ffmpeg: o.ffmpeg, fichero: corte,
+      inicio: 0, duracion: o.escena.durationSeconds,
+      necesidad: { ...o.escena.contexto!, escenaId: o.escena.id, consulta: o.consulta },
+      verificar: o.verificar });
+    return revision.acepta ? 'encaja' : 'no-encaja';
+  } catch { return 'no-se-pudo'; }
+  finally { await fs.rm(crudo, { force: true }); await fs.rm(corte, { force: true }); }
+}
+
 async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
   if (!process.env.PIXABAY_API_KEY) return [];
   try {
@@ -92,13 +171,13 @@ async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeo
     if (!r.ok) { aviso?.('pixabay respondió ' + r.status + ': no se pudo buscar'); return []; }
     const d: any = await r.json();
     return (d.hits || []).map((h: any) => {
-      // Pixabay entrega varios tamaños; se prefiere el que case con la orientacion del video.
+      // Pixabay entrega varios tamaños: se baja el mas pequeño que cubra la salida.
       const vs: any[] = Object.values(h.videos || {});
-      const elegido = vs.filter(v => v?.url)
-        .sort((a, b) => Math.abs(Number(a.height > a.width) - Number(vertical)) -
-          Math.abs(Number(b.height > b.width) - Number(vertical)) || b.width - a.width)[0];
+      const elegido = mejorFichero(vs.filter(v => v?.url), vertical);
       if (!elegido) return null;
+      const prueba = menorFichero(vs.filter(v => v?.url));
       return { proveedor: 'pixabay', id: String(h.id), url: String(elegido.url),
+        ...(prueba && prueba !== elegido && (prueba as any).url ? { urlPrueba: String((prueba as any).url) } : {}),
         title: '', tags: String(h.tags || '').split(',').map((s: string) => s.trim()).filter(Boolean),
         width: Number(elegido.width) || 0, height: Number(elegido.height) || 0,
         duracion: Number(h.duration) || 0, pagina: h.pageURL, autor: h.user,
@@ -155,13 +234,13 @@ async function buscarPexels(consulta: string, vertical: boolean, fetcher: typeof
     if (!r.ok) { aviso?.('pexels respondió ' + r.status + ': no se pudo buscar'); return []; }
     const d: any = await r.json();
     return ((d.videos || []) as any[]).map(v => {
-      // Varios tamaños por video; se prefiere el que case con la orientacion y, dentro, el mayor.
+      // Varios tamaños por video: se baja el mas pequeño que cubra la salida (ver `mejorFichero`).
       const files: any[] = (v.video_files || []).filter((f: any) => f?.link && /mp4/i.test(String(f.file_type || 'mp4')));
-      const elegido = files.sort((a, b) =>
-        Math.abs(Number(a.height > a.width) - Number(vertical)) - Math.abs(Number(b.height > b.width) - Number(vertical))
-        || (b.width || 0) - (a.width || 0))[0];
+      const elegido = mejorFichero(files, vertical);
       if (!elegido) return null;
+      const prueba = menorFichero(files);
       return { proveedor: 'pexels', id: String(v.id), url: String(elegido.link),
+        ...(prueba && prueba !== elegido && prueba.link ? { urlPrueba: String(prueba.link) } : {}),
         // Sin etiquetas NI titulo: es lo que tiene Pexels, y por eso aqui manda lo que se VE.
         title: '', tags: [],
         width: Number(elegido.width) || 0, height: Number(elegido.height) || 0,
@@ -234,12 +313,19 @@ export async function traerStockParaEscenas(opciones: {
   const avisados = new Set<string>();
   const aviso = (m: string) => { if (!avisados.has(m)) { avisados.add(m); opciones.onProgress?.('stock: ' + m); } };
 
-  for (const escena of opciones.escenas) {
+  // ── LAS ESCENAS, A LA VEZ ───────────────────────────────────────────────────────────────
+  //
+  // Iban UNA DETRAS DE OTRA, y cada una es buscar en tres sitios, bajar un video, recortarlo y
+  // mirarlo: minutos. Catorce escenas en fila eran media hora para un video de un minuto. Los
+  // visuales ya se buscaban en paralelo con este mismo ayudante; el stock no lo habia recibido.
+  //
+  // Cada escena devuelve LO SUYO en vez de empujarlo a una lista compartida: asi el orden del
+  // resultado no depende de cual termine antes, que con varias a la vez cambia en cada pasada.
+  const porEscena = await conConcurrencia(opciones.escenas, async escena => {
+    const mios: ClipStock[] = [];
     const peldanos = escalones(escena.consultas);
-    if (!peldanos.length) {
-      pendientes.push({ sceneId: escena.id, motivo: 'la escena no tiene consultas del director' });
-      continue;
-    }
+    if (!peldanos.length)
+      return { clips: mios, pendiente: { sceneId: escena.id, motivo: 'la escena no tiene consultas del director' } };
     let puesto = false;
     let ultimoFallo: string | null = null;
     for (const consulta of peldanos) {
@@ -282,9 +368,45 @@ export async function traerStockParaEscenas(opciones: {
           ? 'ninguno muestra lo que dice la frase' : 'ninguno respaldado por sus metadatos'));
 
       for (const { c, a, ve } of verdes) {
+        // ── SE RESERVA ANTES DE BAJARLO, NO DESPUES ───────────────────────────────────────
+        //
+        // Con las escenas en paralelo, entre elegir un plano y terminar de prepararlo caben
+        // minutos, y en ese hueco otra escena lo elegiria tambien: el mismo plano saldria dos
+        // veces en el video, que se nota y parece un error. Reservando aqui, la segunda escena
+        // ya no lo ve. Si luego falla o no encaja, se suelta mas abajo para que otra lo pueda
+        // aprovechar -- menos cuando es el PLANO el que no vale, que entonces no vale para nadie.
+        const reserva = c.proveedor + ':' + c.id;
+        if (usados.has(reserva)) continue;
+        usados.add(reserva);
         try {
+          // ── SE MIRA EN UNA COPIA PEQUEÑA ANTES DE BAJAR LA BUENA ───────────────────────
+          //
+          // La comprobacion de los tres fotogramas es la que mas tiempo quito al stock, y no por
+          // lo que cuesta en si -- una llamada de 2,2 s -- sino por lo que tira: un plano
+          // rechazado se habia bajado ENTERO para nada. MEDIDO en un clip real de 10 s de
+          // Pexels: 8,2 MB en 4K, 2,7 MB en 1080 y 0,4 MB en 360.
+          //
+          // Asi que primero se baja la copia pequeña y se miran AHI los fotogramas: el contenido
+          // es el mismo, se ve igual de bien si el plano se va a otra cosa a mitad, y un rechazo
+          // cuesta 0,4 MB en vez de 2,7. Solo si pasa se baja la buena.
+          //
+          // Cuando pasa, se baja dos veces (0,4 + 2,7): un 15% mas. Compensa en cuanto una de
+          // cada siete se rechaza, y se rechazan muchas mas.
+          let yaMirado = false;
+          if (c.urlPrueba && opciones.ffmpeg && opciones.verificar && escena.contexto) {
+            const previo = await miraEnPequeno({
+              url: c.urlPrueba, fetcher, carpeta: opciones.carpeta, escena,
+              consulta, ffmpeg: opciones.ffmpeg, verificar: opciones.verificar,
+              aspectRatio: opciones.aspectRatio,
+            });
+            if (previo === 'no-encaja') {
+              opciones.onProgress?.('stock: ' + escena.id + ' descarta ' + c.proveedor + ' sin bajarlo entero');
+              continue;                                   // la reserva se queda: el plano no vale
+            }
+            yaMirado = previo === 'encaja';                // 'no-se-pudo' deja que lo mire luego
+          }
           const r = await fetcher(c.url, { signal: AbortSignal.timeout(90000) });
-          if (!r.ok) continue;
+          if (!r.ok) { usados.delete(reserva); continue; }
           const bytes = Buffer.from(await r.arrayBuffer());
           if (bytes.length < 16 * 1024) continue;
           const sha = createHash('sha256').update(bytes).digest('hex');
@@ -312,20 +434,20 @@ export async function traerStockParaEscenas(opciones: {
           // otra cosa, y el espectador se queda mirando algo que no viene a cuento media escena.
           // Se queda con el PEOR de los tres fotogramas, no con la media.
           let revision: Awaited<ReturnType<typeof revisarTramo>> | undefined;
-          if (opciones.ffmpeg && opciones.verificar && escena.contexto) {
+          if (!yaMirado && opciones.ffmpeg && opciones.verificar && escena.contexto) {
             revision = await revisarTramo({ ffmpeg: opciones.ffmpeg, fichero: destino,
               inicio: 0, duracion: escena.durationSeconds,
               necesidad: { ...escena.contexto, escenaId: escena.id, consulta },
               verificar: opciones.verificar });
             if (!revision.acepta) {
               await fs.rm(destino, { force: true });
-              usados.add(c.proveedor + ':' + c.id);          // no volver a probarlo en este video
+              // La reserva SE QUEDA: el plano no muestra lo que dice la frase, asi que tampoco
+              // valdria para otra escena. Soltarlo seria invitar a bajarlo otra vez.
               opciones.onProgress?.('stock: ' + escena.id + ' descarta ' + c.proveedor + ': ' + revision.motivo);
               continue;                                      // se prueba el siguiente candidato
             }
           }
-          usados.add(c.proveedor + ':' + c.id);
-          clips.push({ id: 'stock-' + escena.id + '-' + sha.slice(0, 8), sceneId: escena.id,
+          mios.push({ id: 'stock-' + escena.id + '-' + sha.slice(0, 8), sceneId: escena.id,
             path: destino, startSeconds: escena.startSeconds, durationSeconds: escena.durationSeconds,
             proveedor: c.proveedor, consulta, puntuacion: a.score,
             sha256: createHash('sha256').update(await fs.readFile(destino)).digest('hex'),
@@ -341,16 +463,35 @@ export async function traerStockParaEscenas(opciones: {
           // metadatos" cuando la verdad era que el recorte fallaba por un tope de 3 segundos en
           // `validateMedia`. El motivo del fallo se dice, aunque se siga probando el siguiente.
           ultimoFallo = String((error as Error)?.message || error).slice(0, 120);
+          // Aqui fallo la MAQUINA (descarga, recorte), no el plano: se suelta la reserva por si
+          // a otra escena le sirve.
+          usados.delete(reserva);
           opciones.onProgress?.('stock:   ' + c.proveedor + ' descartado: ' + ultimoFallo);
         }
       }
     }
     // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
     // distintos y antes se confundian en el mismo mensaje.
-    if (!puesto) pendientes.push({ sceneId: escena.id,
+    return { clips: mios, pendiente: puesto ? null : { sceneId: escena.id,
+      // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
+      // distintos y antes se confundian en el mismo mensaje.
       motivo: ultimoFallo
         ? 'habia candidatos pero ninguno se pudo preparar; ultimo fallo: ' + ultimoFallo
-        : 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' });
+        : 'ningun resultado de ' + peldanos.length + ' consulta(s) quedo respaldado por sus metadatos' } };
+  });
+
+  for (const [i, r] of porEscena.resultados.entries()) {
+    const error = porEscena.errores[i];
+    if (error) {
+      // Que una escena reviente no puede llevarse las demas: con todo en serie, esto paraba el
+      // pase entero y el montaje se quedaba sin stock.
+      pendientes.push({ sceneId: String(opciones.escenas[i]?.id ?? i),
+        motivo: 'falló al preparar: ' + String((error as Error)?.message || error).slice(0, 120) });
+      continue;
+    }
+    if (!r) continue;
+    clips.push(...r.clips);
+    if (r.pendiente) pendientes.push(r.pendiente);
   }
   return { clips, pendientes };
 }
