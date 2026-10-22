@@ -167,13 +167,57 @@ async function miraEnPequeno(o: {
   finally { await fs.rm(crudo, { force: true }); await fs.rm(corte, { force: true }); }
 }
 
+/**
+ * CUANTOS RESULTADOS PIDE CADA BUSQUEDA, Y POR QUE NO SON OCHO.
+ *
+ * Pedia 8, que es justo lo que el verificador mira (`MAX_CANDIDATAS_POR_LLAMADA`). Parecia
+ * coherente y era un desperdicio: `seleccionarVerificados` ORDENA POR AFINIDAD y se queda con
+ * los 8 mejores, asi que pedir mas no descarga ni una miniatura de mas ni gasta un token de
+ * mas -- solo da mas donde elegir dentro de la MISMA peticion.
+ *
+ * Y la peticion es el recurso escaso de verdad. MEDIDO el 23-10-2026 con un video de 37
+ * escenas: ~150 busquedas en un pase, Pexels respondiendo 429 "Throttle limit exceeded" y
+ * Coverr 403; el pase acabo con 1 escena cubierta de 37 por quedarse solo con Pixabay. A 60
+ * videos al dia ese muro llega siempre, asi que lo que hay que bajar es el NUMERO de llamadas
+ * por candidato util, no la exigencia de concordancia.
+ *
+ * Los topes son los de cada API: Pixabay admite hasta 200 por pagina y Pexels hasta 80; Coverr
+ * no documenta tope alto, asi que se le piden 50.
+ */
+const POR_PAGINA_PIXABAY = 80;
+const POR_PAGINA_PEXELS = 80;
+const POR_PAGINA_COVERR = 50;
+
+/**
+ * UN PROVEEDOR AGOTADO NO SE VUELVE A LLAMAR EN ESTA PASADA.
+ *
+ * El aviso ya decia "no se usa en esta pasada" y era MENTIRA: se le seguia preguntando en cada
+ * consulta. MEDIDO el 23-10-2026 en un video de 40 escenas: Coverr contesto 403 "Exceeded query
+ * limit" y Pexels 429 "Throttle limit exceeded" en la primera decena, y aun asi recibieron las
+ * ~160 peticiones restantes cada uno -- todas con la misma respuesta, cada una con su espera.
+ *
+ * Un 429 (vas muy rapido) o un 403/401 (cuota o clave) no cambian a mitad de pasada, asi que la
+ * fuente se aparta y las demas siguen. Cada pase empieza con la lista limpia: el limite de
+ * Pexels es por HORA, asi que mañana -- o dentro de un rato -- vuelve a servir.
+ */
+const AGOTADOS = new Set<string>();
+export function olvidarProveedoresAgotados(): void { AGOTADOS.clear(); }
+function apartar(nombre: string, estado: number): boolean {
+  if (estado === 429 || estado === 403 || estado === 401) { AGOTADOS.add(nombre); return true; }
+  return false;
+}
+
 async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (!process.env.PIXABAY_API_KEY) return [];
+  if (!process.env.PIXABAY_API_KEY || AGOTADOS.has('pixabay')) return [];
   try {
     const r = await fetcher('https://pixabay.com/api/videos/?key=' +
       encodeURIComponent(process.env.PIXABAY_API_KEY) + '&q=' + encodeURIComponent(consulta) +
-      '&per_page=8&safesearch=true&lang=en&video_type=all&order=popular', { signal: AbortSignal.timeout(20000) });
-    if (!r.ok) { aviso?.('pixabay respondió ' + r.status + ': no se pudo buscar'); return []; }
+      '&per_page=' + POR_PAGINA_PIXABAY + '&safesearch=true&lang=en&video_type=all&order=popular', { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) {
+      const fin = apartar('pixabay', r.status);
+      aviso?.('pixabay respondió ' + r.status + (fin ? '; no se le vuelve a preguntar en esta pasada' : ': no se pudo buscar'));
+      return [];
+    }
     const d: any = await r.json();
     return (d.hits || []).map((h: any) => {
       // Pixabay entrega varios tamaños: se baja el mas pequeño que cubra la salida.
@@ -192,15 +236,16 @@ async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeo
 }
 
 async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (!process.env.COVERR_API_KEY) return [];
+  if (!process.env.COVERR_API_KEY || AGOTADOS.has('coverr')) return [];
   try {
     const r = await fetcher('https://api.coverr.co/videos?query=' + encodeURIComponent(consulta) +
-      '&page_size=8&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
+      '&page_size=' + POR_PAGINA_COVERR + '&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
       signal: AbortSignal.timeout(20000) });
     // UN PROVEEDOR CON LA CUOTA AGOTADA NO ES "SIN RESULTADOS". Coverr respondia 403 "Exceeded query limit" y el pase
     // lo trataba como una busqueda vacia: el stock salia solo de Pixabay y nadie lo sabia.
     if (!r.ok) {
       const cuerpo: any = await r.json().catch(() => ({}));
+      apartar('coverr', r.status);
       aviso?.('coverr respondió ' + r.status + (cuerpo?.message ? ': ' + String(cuerpo.message).slice(0, 80) : '') + '; no se usa en esta pasada');
       return [];
     }
@@ -231,12 +276,16 @@ async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m:
  * Por eso solo entra cuando hay verificacion: sin ella volveria a no tener nada que juzgar.
  */
 async function buscarPexels(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (!process.env.PEXELS_API_KEY) return [];
+  if (!process.env.PEXELS_API_KEY || AGOTADOS.has('pexels')) return [];
   try {
     const r = await fetcher('https://api.pexels.com/videos/search?query=' + encodeURIComponent(consulta) +
-      '&per_page=8&orientation=' + (vertical ? 'portrait' : 'landscape'),
+      '&per_page=' + POR_PAGINA_PEXELS + '&orientation=' + (vertical ? 'portrait' : 'landscape'),
       { headers: { Authorization: process.env.PEXELS_API_KEY, 'User-Agent': 'CipherStudio/1.0' }, signal: AbortSignal.timeout(20000) });
-    if (!r.ok) { aviso?.('pexels respondió ' + r.status + ': no se pudo buscar'); return []; }
+    if (!r.ok) {
+      const fin = apartar('pexels', r.status);
+      aviso?.('pexels respondió ' + r.status + (fin ? '; no se le vuelve a preguntar en esta pasada' : ': no se pudo buscar'));
+      return [];
+    }
     const d: any = await r.json();
     return ((d.videos || []) as any[]).map(v => {
       // Varios tamaños por video: se baja el mas pequeño que cubra la salida (ver `mejorFichero`).
@@ -308,6 +357,7 @@ export async function traerStockParaEscenas(opciones: {
   verificar?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>;
 }): Promise<{ clips: ClipStock[]; pendientes: { sceneId: string; motivo: string }[] }> {
   const fetcher = opciones.fetcher || fetch;
+  olvidarProveedoresAgotados();                  // el limite de Pexels es por HORA: cada pase reintenta
   const vertical = opciones.aspectRatio === '9:16' || opciones.aspectRatio === 'vertical';
   await fs.mkdir(opciones.carpeta, { recursive: true });
   const clips: ClipStock[] = [];

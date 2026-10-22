@@ -361,3 +361,51 @@ test('los clips de stock se AÑADEN a los que ya hubiera, no los reemplazan', as
   const fin = JSON.parse(await fs.readFile(estado, 'utf8'));
   assert.deepEqual(fin.timelineVideoClips.map(c => c.id), ['viejo', 'stock-0']);
 });
+
+// ── UN PROVEEDOR AGOTADO NO SE VUELVE A LLAMAR EN ESTA PASADA ────────────────────────────────
+//
+// El aviso decía "no se usa en esta pasada" y era MENTIRA: se le seguía preguntando en cada
+// consulta. MEDIDO el 23-10-2026 en un vídeo de 40 escenas: Coverr contestó 403 "Exceeded query
+// limit" y Pexels 429 en la primera decena, y aun así recibieron las ~160 peticiones restantes
+// cada uno — todas con la misma respuesta, cada una con su espera.
+test('tras un 429 o un 403, a ese proveedor no se le vuelve a preguntar', async () => {
+  const claves = { x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, p: process.env.PEXELS_API_KEY, t: process.env.CIPHER_CONCURRENCIA };
+  process.env.PIXABAY_API_KEY = 'clave'; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  process.env.CIPHER_CONCURRENCIA = '1';
+  try {
+    const dir = await fs.mkdtemp(path.join(temp, 'agotado-'));
+    let llamadas = 0;
+    const fetcher = async () => { llamadas++; return { ok: false, status: 429, headers: { get: () => '' }, json: async () => ({}) }; };
+    const avisos = [];
+    // Tres escenas con varias consultas cada una: sin apartar, serían muchas peticiones.
+    const escenas = ['A', 'B', 'C'].map(id => escena({ id, consultas: ['uno dos tres cuatro', 'cinco seis siete ocho'] }));
+    await stock.traerStockParaEscenas({ escenas, carpeta: dir, aspectRatio: '9:16', fetcher,
+      verificar: async () => { throw new Error('no debería llegar a verificar'); },
+      onProgress: m => avisos.push(m) });
+
+    assert.equal(llamadas, 1, 'un 429 aparta al proveedor: solo la primera petición, no una por consulta');
+    assert.ok(avisos.some(m => /no se le vuelve a preguntar en esta pasada/.test(m)),
+      'el parte tiene que decir que se aparta: ' + avisos.join(' | '));
+    // Y el siguiente pase vuelve a intentarlo: el límite de Pexels es por HORA, no para siempre.
+    llamadas = 0;
+    await stock.traerStockParaEscenas({ escenas: [escena({ id: 'D', consultas: ['uno dos tres cuatro'] })],
+      carpeta: dir, aspectRatio: '9:16', fetcher, verificar: async () => { throw new Error('x'); }, onProgress: () => {} });
+    assert.equal(llamadas, 1, 'cada pase empieza con la lista limpia');
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p], ['CIPHER_CONCURRENCIA', claves.t]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
+test('las páginas que se piden aprovechan la petición, que es el recurso escaso', () => {
+  // MEDIDO: una consulta real de un vídeo del usuario devuelve 8 de 500 disponibles con
+  // per_page=8 y 80 con per_page=80, en la MISMA petición. `seleccionarVerificados` ordena por
+  // afinidad y se queda con 8, así que no se descarga ni una miniatura de más.
+  const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/stock-para-mezcla.ts'), 'utf8');
+  for (const [nombre, minimo] of [['POR_PAGINA_PIXABAY', 50], ['POR_PAGINA_PEXELS', 50], ['POR_PAGINA_COVERR', 20]]) {
+    const m = new RegExp(nombre + String.raw`\s*=\s*(\d+)`).exec(src);
+    assert.ok(m, nombre + ' tiene que existir');
+    assert.ok(Number(m[1]) >= minimo, `${nombre} = ${m[1]}: pedir poco desperdicia la petición`);
+  }
+  assert.ok(!/per_page=8[^0-9]/.test(src), 'quedó una página de 8 sin actualizar');
+});
