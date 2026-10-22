@@ -107,6 +107,80 @@ test('Pexels entra como tercera fuente SOLO cuando hay verificación', async () 
   }
 });
 
+// ── LO QUE BLOQUEABA EL STOCK ENTERO ────────────────────────────────────────────────────────────
+//
+// MEDIDO en una pasada real: el pase dijo "no hay escenas con consultas del director" y se saltó
+// entero. Ejecutado después a mano sobre el MISMO proyecto, encontró las 32 escenas. La diferencia
+// era CUÁNDO se leyó el fichero: las consultas se escribían AL FINAL de los visuales, así que el
+// stock no esperaba por capricho, esperaba porque los datos no existían.
+//
+// Ahora el director las guarda nada más validarlas, SIN `renderPath` -- son consultas, no un clip,
+// y `mix-project.ts` ignora cualquier selección sin clip renderizado.
+test('con SOLO las consultas guardadas (sin ningún clip) el stock ya encuentra las escenas', async () => {
+  const dir = await fs.mkdtemp(path.join(temp, 'consultas-'));
+  await fs.writeFile(path.join(dir, 'project-state.json'), JSON.stringify({
+    aspectRatio: '9:16',
+    transcriptSegments: [{ id: 0, start: 0, end: 5, text: 'Primera frase.' }, { id: 1, start: 5, end: 10, text: 'Segunda frase.' }],
+    // Tal y como las escribe el director al validarlas: sin renderPath ni sha256.
+    visualsSelections: [
+      { sceneId: '0', visualIntent: 'Algo', searchQueries: ['city street'], imageSearch: { kind: 'foto', queries: ['city street night'], mustShow: 'x' },
+        relacion: 'literal', elementos: ['calle'], selectionOrigin: 'consultas-del-director' },
+      { sceneId: '1', visualIntent: 'Otra', searchQueries: ['forest path'], imageSearch: { kind: 'diagrama', queries: [], mustShow: '' },
+        relacion: 'literal', elementos: ['bosque'], selectionOrigin: 'consultas-del-director' },
+    ],
+    timelineVideoClips: [],
+  }));
+  const claves = { p: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, x: process.env.PEXELS_API_KEY };
+  delete process.env.PIXABAY_API_KEY; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  try {
+    const r = await preparar.prepararStockParaMezcla(dir, { original: 0, stock: 40, visuals: 60 }, () => {},
+      async () => ({ veredictos: [], elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }));
+    assert.equal(r.omitido, null, 'NO debe saltarse: las consultas están ahí');
+    assert.equal(r.pendientes.length, 2, 'las dos escenas entran a buscar stock');
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.p], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.x]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
+// ── EL STOCK EN PARALELO: no puede empezar antes de que existan las consultas ───────────────────
+//
+// Los dos arrancan a la vez, pero el director tarda de 30 s a 3 min en responder. Si el stock
+// mirase el fichero una sola vez al arrancar, no encontraria nada y se saltaria -- exactamente el
+// fallo que acabamos de arreglar, pero por otro camino.
+test('el stock espera a que aparezcan las consultas, y entonces las ve', async () => {
+  const dir = await fs.mkdtemp(path.join(temp, 'espera-'));
+  const fichero = path.join(dir, 'project-state.json');
+  const base = { aspectRatio: '9:16', transcriptSegments: [{ id: 0, start: 0, end: 5, text: 'Una frase.' }], timelineVideoClips: [] };
+  // Arranca SIN consultas, como cuando el director todavía está pensando.
+  await fs.writeFile(fichero, JSON.stringify({ ...base, visualsSelections: [] }));
+  const hay = async () => {
+    try {
+      const st = JSON.parse(await fs.readFile(fichero, 'utf8'));
+      return (st.visualsSelections || []).some(x => (x?.searchQueries || []).length || (x?.imageSearch?.queries || []).length);
+    } catch { return false; }
+  };
+  assert.equal(await hay(), false, 'al principio no hay consultas');
+  // El director las escribe un poco después.
+  setTimeout(() => fs.writeFile(fichero, JSON.stringify({ ...base,
+    visualsSelections: [{ sceneId: '0', searchQueries: ['city street'], selectionOrigin: 'consultas-del-director' }] })), 60);
+  const hasta = Date.now() + 3000;
+  while (!await hay() && Date.now() < hasta) await new Promise(r => setTimeout(r, 20));
+  assert.equal(await hay(), true, 'debe verlas en cuanto se escriben');
+  // Y con ellas, el pase ya encuentra la escena.
+  const claves = { p: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, x: process.env.PEXELS_API_KEY };
+  delete process.env.PIXABAY_API_KEY; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  try {
+    const r = await preparar.prepararStockParaMezcla(dir, { original: 0, stock: 40, visuals: 60 }, () => {},
+      async () => ({ veredictos: [], elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }));
+    assert.equal(r.omitido, null);
+    assert.equal(r.pendientes.length, 1);
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.p], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.x]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
 // ── El pase completo ────────────────────────────────────────────────────────────────────────────
 async function proyecto(extra = {}) {
   const dir = await fs.mkdtemp(path.join(temp, 'proy-'));

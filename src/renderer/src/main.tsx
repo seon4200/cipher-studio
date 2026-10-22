@@ -2473,10 +2473,27 @@ function App() {
         // por Visuales y cada uno trae su modelo. Con DeepSeek se sigue forzando ChatGPT.
         const porClave = directorProviderId === 'anthropic' || directorProviderId === 'gemini';
         const modeloVisuales = porClave || directorProviderId === 'chatgpt' ? directorModelId : '';
+        // ── EL STOCK ARRANCA A LA VEZ, NO DESPUÉS ──────────────────────────────────────────
+        //
+        // El stock solo necesita las consultas del director, que se guardan nada más validarlas
+        // (los primeros 30 s a 3 min). Lo demás -- buscar planos, mirarlos, descargar y recortar --
+        // no depende de los visuales para nada, y son minutos. Esperarlos era tiempo regalado.
+        //
+        // `prepareStock` espera por su cuenta a que las consultas existan, así que puede lanzarse
+        // ya. Si falla, la mezcla sigue: el stock es un complemento, no un requisito.
+        const stockEnMarcha = mezclaDeFuentes.stock > 0
+          ? window.electronAPI.prepareStock({ projectPath: project, mix: mezclaDeFuentes })
+              .catch((e: any) => ({ success: false, error: String(e?.message || e) }))
+          : null;
         const direction = await window.electronAPI.runVisualsAutomatic({
           providerId: porClave ? directorProviderId : 'chatgpt', modelId: modeloVisuales });
         if (activeProjectPathRef.current !== project) return;
         if (!direction.success) directionError = direction.error || 'Selección Visuales pendiente.';
+        // Se espera AQUÍ, antes de mezclar: el montaje necesita los clips de stock ya puestos.
+        if (stockEnMarcha) {
+          const s = await stockEnMarcha;
+          if (!s.success) directionError = [directionError, 'Stock: ' + (s.error || 'no se pudo preparar')].filter(Boolean).join(' ');
+        }
       }
       const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: mezclaDeFuentes });
       if (activeProjectPathRef.current !== project) return;

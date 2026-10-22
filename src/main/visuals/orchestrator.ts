@@ -242,6 +242,43 @@ export async function directVisualsFromProject(options: {
       requestId: metadata.providerRequestId || null, responseId: metadata.providerResponseId || null,
       durationMs: record.metrics.modelInferenceMs };
     record.decisions = decisions;
+
+    // ═══ LAS CONSULTAS SE GUARDAN YA, SIN ESPERAR AL RENDER ════════════════════════════════
+    //
+    // MEDIDO en una pasada real: el pase de stock dijo "no hay escenas con consultas del
+    // director" y se salto entero. Ejecutado despues a mano sobre el MISMO proyecto, encontro las
+    // 32 escenas. La diferencia era CUANDO se leyo el fichero: el stock lee `visualsSelections`
+    // del disco, y hasta ahora eso se escribia AL FINAL de los visuales.
+    //
+    // Asi que el stock no esperaba por capricho: esperaba porque los datos no existian. Esto no es
+    // solo velocidad -- que tambien, porque permite lanzarlo en paralelo --, es que sin esto el
+    // stock NO FUNCIONA aunque vaya despues.
+    //
+    // ES SEGURO ESCRIBIRLAS A MEDIAS. `mix-project.ts` solo acepta una seleccion que traiga
+    // `renderPath` y `sha256`, es decir, el clip ya renderizado; una entrada sin eso la ignora por
+    // completo. Y al final de la pasada estas mismas entradas se reemplazan por las definitivas.
+    try {
+      const estadoPrevio = await readJson(statePath);
+      const previas = Array.isArray(estadoPrevio.visualsSelections) ? estadoPrevio.visualsSelections as JsonRecord[] : [];
+      const conRender = new Map(previas.filter(x => x.renderPath).map(x => [String(x.sceneId), x]));
+      estadoPrevio.visualsSelections = decisions.map(d => {
+        // Si una escena YA tenia un clip renderizado de una pasada anterior, no se pisa: el
+        // montaje lo esta usando.
+        const hecha = conRender.get(String(d.id));
+        if (hecha) return hecha;
+        const e = escenaImagenes(String(d.id));
+        return { sceneId: String(d.id), visualIntent: d.visualIntent, searchQueries: [...(d.searchQueries || [])],
+          imageSearch: d.imageSearch ?? null, relacion: e.relacion, elementos: e.elementos,
+          // Sin `renderPath` a proposito: esto son las CONSULTAS, no un clip. El mezclador la ignora.
+          selectionOrigin: 'consultas-del-director' };
+      });
+      await writeJson(statePath, estadoPrevio);
+      record.consultasGuardadas = { escenas: decisions.length, en: new Date().toISOString() };
+      options.onProgress?.({ stage: 'chatgpt', message: 'Consultas del director guardadas: el stock ya puede buscar.' });
+    } catch (e: any) {
+      // Que esto falle no puede tumbar la pasada: el stock se quedaria sin buscar, como antes.
+      options.onProgress?.({ stage: 'chatgpt', message: 'No se pudieron guardar las consultas para el stock: ' + String(e?.message || e).slice(0, 120) });
+    }
     const selectionStarted = performance.now();
     // EL FORMATO CANONICO, UNA VEZ. El proyecto dice 'vertical' y el indice de plantillas
     // '9:16'; `resolveOutputFormat` traduce y es la que usa el planificador.

@@ -2834,6 +2834,95 @@ ipcMain.handle('get-visuals-readiness', async (event) => {
     return { success: false, error: String(error?.message || error) };
   }
 });
+/**
+ * EL PASE DE STOCK, APARTE PARA PODER LANZARLO EN PARALELO.
+ *
+ * MEDIDO: el stock tarda minutos (buscar, verificar mirando, descargar y recortar cada plano) y no
+ * necesita NADA de los visuales salvo las consultas del director, que ahora se guardan nada mas
+ * validarlas. Esperar a que terminen los visuales era tiempo regalado.
+ *
+ * `esperarConsultas` existe porque los dos arrancan a la vez: el director tarda entre 30 s y 3 min
+ * en responder, y hasta entonces el fichero no tiene consultas. Se mira cada 2 s en vez de
+ * coordinar eventos entre procesos, que seria mas fragil por muy poco a cambio.
+ */
+async function esperarConsultas(projectPath: string, maximoMs: number, avisar?: (m: string) => void): Promise<boolean> {
+  const hasta = Date.now() + maximoMs;
+  let dicho = false;
+  for (;;) {
+    try {
+      const st = JSON.parse(await fs.promises.readFile(path.join(projectPath, 'project-state.json'), 'utf8'));
+      const hay = (st.visualsSelections || []).some((x: any) =>
+        (x?.searchQueries || []).length || (x?.imageSearch?.queries || []).length);
+      if (hay) return true;
+    } catch { /* el proyecto puede estar escribiendose: se reintenta */ }
+    if (Date.now() >= hasta) return false;
+    if (!dicho) { avisar?.('stock: esperando a que el director escriba las consultas…'); dicho = true; }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
+
+async function pasarStock(projectPath: string, mix: any, avisar: (m: string) => void) {
+  // EL STOCK SOLO SE USA SI SE PUEDE VERIFICAR MIRANDOLO. El verificador sale del proveedor con el
+  // que se dirigio el proyecto; sin el no hay stock y se dice por que.
+  let verificar: ((i: any) => Promise<any>) | undefined;
+  try {
+    const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(projectPath, 'project-state.json'), 'utf8'));
+    const modelo = typeof estadoProyecto.directorModelId === 'string' ? estadoProyecto.directorModelId : '';
+    if (estadoProyecto.directorProviderId === 'anthropic' || estadoProyecto.directorProviderId === 'gemini') {
+      const conClaude = estadoProyecto.directorProviderId === 'anthropic';
+      const clave = conClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
+      if (!process.env[clave]) avisar('falta ' + clave + ', así que no se puede verificar el stock; se omite');
+      else {
+        const candidato = conClaude
+          ? (await import('./visuals/verificador-claude')).crearVerificadorClaude()
+          : (await import('./visuals/verificador-gemini')).crearVerificadorGemini();
+        await comprobarVerificacion(candidato);
+        verificar = candidato;
+      }
+    } else {
+      const auth = await siwc.getState();
+      const perfil = auth.activeProfileId;
+      if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
+          auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled)) {
+        const candidato = (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
+        await comprobarVerificacion(candidato);
+        verificar = candidato;
+      } else avisar('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
+    }
+  } catch (error: any) {
+    avisar('la verificación visual no está disponible (' + String(error?.message || error).slice(0, 160) + '); se omite el stock');
+  }
+  // La ruta de ffmpeg sale de la biblioteca de Visuales, que la tiene verificada en su informe.
+  // Con ella, cada clip se mira en TRES FOTOGRAMAS del tramo que se va a montar.
+  const ffmpegStock = await (async () => {
+    try { return (await (await import('./visuals/demo')).resolveLibrary(app.getPath('userData'))).ffmpegPath; }
+    catch { return undefined; }
+  })();
+  const prep = await prepararStockParaMezcla(projectPath, mix, avisar, verificar, ffmpegStock);
+  if (prep.omitido) console.log('[stock] omitido: ' + prep.omitido);
+  return prep;
+}
+
+ipcMain.handle('stock-prepare', async (event, params) => {
+  try {
+    requireCipherWindow(event);
+    requireBuildProject(params.projectPath);
+    loadEnv();
+    const avisar = (mensaje: string) => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje }); };
+    const comenzado = Date.now();
+    // Hasta 8 minutos: el director tarda de 30 s a 3 min, y una saturacion con reintentos mas.
+    if (!await esperarConsultas(params.projectPath, 8 * 60_000, avisar)) {
+      avisar('stock: el director no dejó consultas a tiempo; se omite');
+      return { success: true, clips: [], omitido: 'sin consultas del director' };
+    }
+    const prep = await pasarStock(params.projectPath, params.mix, avisar);
+    return { success: true, clips: prep.clips, pendientes: prep.pendientes, omitido: prep.omitido,
+      durationMs: Date.now() - comenzado };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+
 ipcMain.handle('local-mix-build', async (event, params) => {
   try {
     requireCipherWindow(event);
