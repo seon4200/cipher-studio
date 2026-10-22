@@ -78,6 +78,25 @@ export async function sacarFotogramas(ffmpeg: string, fichero: string, segundos:
  * miniatura, que es como se decidio descargarlo. Esto AÑADE una comprobacion, no sustituye a la
  * anterior, y un ffmpeg que falla no es motivo para tirar un plano que ya estaba aprobado.
  */
+/**
+ * EL SEGUNDO FILTRO PIDE UN PUNTO MENOS QUE EL PRIMERO, Y NO ES UN CAPRICHO.
+ *
+ * Un plano de stock pasa DOS puertas: su miniatura (8/10, la que decide si CONCUERDA con la
+ * frase) y, ya descargado y recortado, el PEOR de tres fotogramas del tramo que se va a montar.
+ * La segunda no vuelve a preguntar "¿es la imagen correcta?" -- eso ya se decidio --, sino "¿se
+ * mantiene durante toda la escena?", y un fotograma suelto de un video en movimiento --
+ * encuadre a medias, un parpadeo, una transicion -- puntua por debajo de su propia portada sin
+ * que el plano deje de valer.
+ *
+ * MEDIDO en una pasada real del usuario (22-10-2026): de 2 candidatos aprobados por miniatura,
+ * 1 se cayo en esta segunda puerta; el video acabo con 1 clip de stock en 14 escenas. Con 7 la
+ * puerta sigue cerrada a lo que no viene a cuento -- un distractor saca 0-3, no 7 -- y deja de
+ * tirar planos que su propia miniatura ya habia dado por buenos.
+ *
+ * LA PRIMERA PUERTA NO SE TOCA: la concordancia se decide ahi, y sigue en 8.
+ */
+export const UMBRAL_TRAMO = UMBRAL_ENCAJE - 1;
+
 export async function revisarTramo(o: {
   ffmpeg: string; fichero: string; inicio: number; duracion: number;
   necesidad: VerificacionImagenesInput['necesidad'];
@@ -85,7 +104,7 @@ export async function revisarTramo(o: {
   umbral?: number;
   sacar?: typeof sacarFotogramas;
 }): Promise<RevisionTramo> {
-  const umbral = o.umbral ?? UMBRAL_ENCAJE;
+  const umbral = o.umbral ?? UMBRAL_TRAMO;
   const segundos = instantesDelTramo(o.inicio, o.duracion);
   const imagenes = await (o.sacar ?? sacarFotogramas)(o.ffmpeg, o.fichero, segundos);
   if (imagenes.length < 2)

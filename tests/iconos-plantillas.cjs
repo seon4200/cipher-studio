@@ -204,6 +204,72 @@ test('lo que el director no dio deja la ranura vacía, no la rellena con otra co
   assert.deepEqual(emparejarIconos(ranurasDe('R31'), { sujeto: 'eye' }), {});
 });
 
+// ── UNA PLANTILLA NO PUEDE QUEDARSE MUDA TENIENDO ICONOS DEL TEMA A MANO ─────────────────────
+//
+// VISTO EN PANTALLA (pasada real del 22-10-2026, escena 0): R48 pide `opcion1..3` y el director
+// había dado `sujeto: plug` y `meta: bot` — dos iconos buenos, del tema —, así que las tres
+// ranuras quedaron vacías y la plantilla pintó su ESTRELLA de siempre, que es el relleno
+// decorativo prohibido: vale para cualquier guion y por eso no vale para ninguno.
+test('si NINGUNA ranura encuentra su función, entra lo que hay antes que la estrella', () => {
+  const r = emparejarIconos(ranurasDe('R48'), { sujeto: 'plug', meta: 'bot' });
+  assert.deepEqual(r, { opcion1: 'plug', opcion2: 'bot' },
+    'con las tres ranuras vacías, un icono del tema habla de la frase; la estrella no');
+  // Lo que el director dio manda SIEMPRE que encaje: el respaldo no lo pisa.
+  assert.deepEqual(emparejarIconos(ranurasDe('R48'), { opcion1: 'microscope', sujeto: 'plug' }),
+    { opcion1: 'microscope' }, 'teniendo su función, la ranura no coge otra');
+  // Y sin nada que repartir se queda como estaba.
+  assert.deepEqual(emparejarIconos(ranurasDe('R48'), {}), {});
+});
+
+test('el respaldo NO reparte cuando la plantilla ya recibió su icono', () => {
+  // R46 dibuja estímulo -> respuesta. Poner la `meta` en el hueco de la respuesta afirmaría que
+  // la meta es la reacción al estímulo, y eso el director no lo dijo: peor que una ranura lisa.
+  assert.deepEqual(emparejarIconos(ranurasDe('R46'), { sujeto: 'alarm-clock', meta: 'graduation-cap' }),
+    { estimulo: 'alarm-clock' });
+});
+
+test('un icono no se repite dentro de la misma plantilla', () => {
+  // Dos piezas iguales se leen como un error de montaje.
+  const r = emparejarIconos(ranurasDe('R48'), { sujeto: 'plug', meta: 'plug', contrario: 'bot' });
+  assert.deepEqual(Object.values(r), [...new Set(Object.values(r))]);
+});
+
+// ── EL bindingKey TIENE QUE LEERLO EL MOTOR ──────────────────────────────────────────────────
+//
+// MEDIDO (22-10-2026, escena 6): R26 declaraba `pieza1..pieza4` mientras su motor dibujaba
+// leyendo `sujeto`, `contrario`, `meta` y `opcion1`. El emparejamiento rellenaba `pieza1`, el
+// motor miraba `sujeto`, y el puzzle salía LISO en todos los vídeos — con dos iconos ya
+// emparejados. Una ranura muerta no se nota: no falla nada, simplemente no se dibuja nunca.
+test('cada bindingKey del índice la lee de verdad el motor de su paquete',
+  { skip: raizActiva() ? false : 'sin biblioteca instalada' }, () => {
+  const raiz = raizActiva();
+  const idx = JSON.parse(fs.readFileSync(path.join(raiz, 'metadata', 'indice-plantillas.json'), 'utf8'));
+  const lee = {};
+  for (const paq of fs.readdirSync(path.join(raiz, 'packages'))) {
+    const js = path.join(raiz, 'packages', paq, 'scene.js');
+    if (!fs.existsSync(js)) continue;
+    const src = fs.readFileSync(js, 'utf8');
+    const claves = new Set([...src.matchAll(/\bicon?\('([a-zA-Z0-9_]+)'/g)].map(m => m[1]));
+    // `icon('opcion' + (i + 1), …)`: las tres alternativas de R48 se nombran al vuelo.
+    if (/icon\('opcion'\s*\+/.test(src)) for (const n of [1, 2, 3]) claves.add('opcion' + n);
+    lee[paq] = claves;
+  }
+  const paqueteDe = id => {
+    const n = Number(String(id).replace(/\D/g, ''));
+    return Object.keys(lee).find(p => {
+      const [a, b] = p.split('-').map(x => Number(x.replace(/\D/g, '')));
+      return Number.isFinite(a) && Number.isFinite(b) && n >= a && n <= b;
+    });
+  };
+  const muertas = [];
+  for (const t of idx.templates)
+    for (const r of t.iconSlots || []) {
+      const paq = paqueteDe(t.id);
+      if (paq && !lee[paq].has(r.bindingKey)) muertas.push(`${t.id}.${r.bindingKey} (motor ${paq})`);
+    }
+  assert.deepEqual(muertas, [], 'ranuras que el motor no dibuja jamás: ' + muertas.join(', '));
+});
+
 test('todas las funciones que declara el catálogo las produce el director', () => {
   // Si una ranura pidiera una función que `validate.ts` nunca escribe, se quedaría vacía en TODOS
   // los vídeos y nadie se enteraría: una ranura muerta no es un error visible.

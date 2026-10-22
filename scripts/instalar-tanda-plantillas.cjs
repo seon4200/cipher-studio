@@ -348,13 +348,29 @@ function etiquetaDe(asset, maxChars = 14) {
   corto = corto.replace(/\s+(y|e|o|u|de|del|la|el|los|las|en|con|para|a|al)$/i, "").trim();
   return corto.toUpperCase();
 }
+var ORDEN_FUNCIONES2 = ["sujeto", "meta", "contrario", "opcion1", "opcion2", "opcion3"];
 function emparejarIconos(ranuras, porFuncion) {
   const iconos = {};
   if (!porFuncion) return iconos;
+  const gastados = /* @__PURE__ */ new Set();
+  const pendientes = [];
   for (const r of ranuras) {
     const clave = typeof r.bindingKey === "string" ? r.bindingKey : "";
+    if (!clave) continue;
     const nombre = porFuncion[String(r.funcion ?? "")] || porFuncion[String(r.respaldo ?? "")] || "";
-    if (clave && typeof nombre === "string" && nombre) iconos[clave] = nombre;
+    if (nombre) {
+      iconos[clave] = nombre;
+      gastados.add(nombre);
+    } else pendientes.push(clave);
+  }
+  if (pendientes.length && !gastados.size) {
+    const sobrantes = [...new Set(ORDEN_FUNCIONES2.map((f) => porFuncion[f]).filter((n) => !!n && !gastados.has(n)))];
+    for (const clave of pendientes) {
+      const nombre = sobrantes.shift();
+      if (!nombre) break;
+      iconos[clave] = nombre;
+      gastados.add(nombre);
+    }
   }
   return iconos;
 }

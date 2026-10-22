@@ -112,10 +112,15 @@ RANURAS = {
  'R18': [('sujeto', 'aquello sobre lo que se pregunta', 'sujeto')],
  'R22': [('sujeto', 'de qué trata la historia que se cuenta', 'sujeto')],
  'R25': [('sujeto', 'el concepto que la tarjeta subraya', 'sujeto')],
- 'R26': [('pieza1', 'una de las partes que completan el resultado', 'sujeto'),
-         ('pieza2', 'otra de las partes, distinta de la primera', 'contrario'),
-         ('pieza3', 'la parte que falta para llegar al resultado', 'meta'),
-         ('pieza4', 'la pieza que entra al final y lo completa', 'opcion1')],
+ # EL bindingKey ES LA CLAVE QUE LEE EL MOTOR, no un nombre bonito. Estuvo como `pieza1..4`
+ # mientras el motor dibujaba `ico('sujeto')`, `ico('contrario')`, `ico('meta')` y
+ # `ico('opcion1')` (lineas de R26 mas abajo): el emparejamiento rellenaba `pieza1` y el motor
+ # miraba `sujeto`, asi que las cuatro piezas salian LISAS en todos los videos. VISTO en una
+ # pasada real del 22-10-2026, escena 6: dos iconos emparejados y un puzzle vacio en pantalla.
+ 'R26': [('sujeto', 'una de las partes que completan el resultado', 'sujeto'),
+         ('contrario', 'otra de las partes, distinta de la primera', 'contrario'),
+         ('meta', 'la parte que falta para llegar al resultado', 'meta'),
+         ('opcion1', 'la pieza que entra al final y lo completa', 'opcion1')],
  'R27': [('meta', 'el resultado que se proyecta hacia delante', 'meta')],
 }
 

@@ -369,14 +369,52 @@ function etiquetaDe(asset: JsonRecord, maxChars = 14): string {
  *
  * Una ranura sin icono NO es un fallo: se dibuja la figura de siempre.
  */
+/**
+ * Orden de importancia cuando hay que echar mano de otra funcion: lo que mas dice de la frase
+ * primero. Es el mismo criterio que usa `iconosParaHuecos` para el suelo de iconos.
+ */
+const ORDEN_FUNCIONES = ['sujeto', 'meta', 'contrario', 'opcion1', 'opcion2', 'opcion3'] as const;
+
 export function emparejarIconos(ranuras: readonly JsonRecord[],
   porFuncion?: Readonly<Record<string, string>>): Record<string, string> {
   const iconos: Record<string, string> = {};
   if (!porFuncion) return iconos;
+  // ── PRIMERA VUELTA: cada ranura con LO SUYO ────────────────────────────────────────────────
+  const gastados = new Set<string>();
+  const pendientes: string[] = [];
   for (const r of ranuras) {
     const clave = typeof r.bindingKey === 'string' ? r.bindingKey : '';
+    if (!clave) continue;
     const nombre = porFuncion[String(r.funcion ?? '')] || porFuncion[String(r.respaldo ?? '')] || '';
-    if (clave && typeof nombre === 'string' && nombre) iconos[clave] = nombre;
+    if (nombre) { iconos[clave] = nombre; gastados.add(nombre); }
+    else pendientes.push(clave);
+  }
+  // ── SEGUNDA VUELTA, SOLO SI LA PLANTILLA SE QUEDA MUDA DEL TODO ────────────────────────────
+  //
+  // El director contesta mirando la frase, sin saber que plantilla tocara, y cada plantilla pide
+  // funciones distintas. MEDIDO en una pasada real (22-10-2026), escena 0: R48 pide `opcion1..3`
+  // y el director habia dado `sujeto: plug` y `meta: bot` -- dos iconos buenos, del tema --, asi
+  // que las tres ranuras quedaron vacias y la plantilla pinto su ESTRELLA de siempre. Esa
+  // estrella es justo el relleno decorativo que la regla de la tanda prohibe: vale para
+  // cualquier guion y por eso no vale para ninguno.
+  //
+  // SOLO cuando NO entro ni un icono. Si la plantilla ya recibio el suyo, las demas ranuras se
+  // quedan vacias como siempre: mover el icono de la `meta` al hueco del `contrario` afirmaria
+  // algo que el director no dijo -- en R46, que la meta es la reaccion al estimulo --, y eso es
+  // peor que una ranura lisa. Aqui no hay nada que contradecir: o entra un icono del tema, o
+  // entra la estrella de todos los videos.
+  if (pendientes.length && !gastados.size) {
+    // Sin repetir: el director puede nombrar el MISMO icono en dos funciones ("plug" como sujeto
+    // y como meta), y dos piezas iguales en la misma plantilla se leen como un error de montaje.
+    const sobrantes = [...new Set(ORDEN_FUNCIONES
+      .map(f => porFuncion[f])
+      .filter((n): n is string => !!n && !gastados.has(n)))];
+    for (const clave of pendientes) {
+      const nombre = sobrantes.shift();
+      if (!nombre) break;                          // sin iconos que repartir: ranura vacia, como antes
+      iconos[clave] = nombre;
+      gastados.add(nombre);
+    }
   }
   return iconos;
 }
