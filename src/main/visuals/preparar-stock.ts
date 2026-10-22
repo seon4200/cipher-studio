@@ -31,7 +31,9 @@ import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../.
  */
 export async function prepararStockParaMezcla(projectPath: string, mix: SourceMix,
   onProgress?: (mensaje: string) => void,
-  verificar?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>) {
+  verificar?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>,
+  /** Para mirar tres fotogramas del clip ya recortado. Sin ruta, esa comprobacion se salta. */
+  ffmpeg?: string) {
   const statePath = path.join(projectPath, 'project-state.json');
   const state = JSON.parse(await fs.readFile(statePath, 'utf8'));
   const cuota = Number((mix as Record<string, unknown>).stock) || 0;
@@ -85,7 +87,7 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
   onProgress?.('stock: ' + escenas.length + ' escenas a cubrir, verificando cada plano mirándolo (cuota ' + cuota + '%)');
   const r = await traerStockParaEscenas({
     escenas, carpeta: path.join(projectPath, 'materiales', 'stock'),
-    aspectRatio: String(state.aspectRatio || '9:16'), onProgress, verificar,
+    aspectRatio: String(state.aspectRatio || '9:16'), onProgress, verificar, ffmpeg,
   });
 
   if (r.clips.length) {

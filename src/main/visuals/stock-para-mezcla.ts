@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { cutMedia } from '../build/media';
+import { revisarTramo } from './fotogramas-stock';
 import { assessStockCandidate } from '../build/stock-selection';
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan';
 import { bajarDataUrl, verificadorSeguro } from './imagenes-escena';
@@ -132,6 +133,44 @@ async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m:
   } catch { return []; }
 }
 
+/**
+ * PEXELS VUELVE, PORQUE EL MOTIVO DE SU EXCLUSION YA NO EXISTE.
+ *
+ * Estaba fuera por algo MEDIDO y cierto en su momento: su API de video devuelve `tags: []` y no
+ * trae `title`, asi que el evaluador POR METADATOS no recibia nada que juzgar y todo caia a
+ * `pending-review`. No era un filtro duro: es que Pexels no da metadatos de video.
+ *
+ * Pero ya no se juzga por metadatos, se juzga MIRANDO la imagen, y Pexels SI trae portada (`image`).
+ * Con la verificacion visual su falta de etiquetas es irrelevante. MEDIDO el 2026-10-21: responde en
+ * 0,4 s y devuelve portada en todos los resultados.
+ *
+ * Por eso solo entra cuando hay verificacion: sin ella volveria a no tener nada que juzgar.
+ */
+async function buscarPexels(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
+  if (!process.env.PEXELS_API_KEY) return [];
+  try {
+    const r = await fetcher('https://api.pexels.com/videos/search?query=' + encodeURIComponent(consulta) +
+      '&per_page=8&orientation=' + (vertical ? 'portrait' : 'landscape'),
+      { headers: { Authorization: process.env.PEXELS_API_KEY, 'User-Agent': 'CipherStudio/1.0' }, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) { aviso?.('pexels respondió ' + r.status + ': no se pudo buscar'); return []; }
+    const d: any = await r.json();
+    return ((d.videos || []) as any[]).map(v => {
+      // Varios tamaños por video; se prefiere el que case con la orientacion y, dentro, el mayor.
+      const files: any[] = (v.video_files || []).filter((f: any) => f?.link && /mp4/i.test(String(f.file_type || 'mp4')));
+      const elegido = files.sort((a, b) =>
+        Math.abs(Number(a.height > a.width) - Number(vertical)) - Math.abs(Number(b.height > b.width) - Number(vertical))
+        || (b.width || 0) - (a.width || 0))[0];
+      if (!elegido) return null;
+      return { proveedor: 'pexels', id: String(v.id), url: String(elegido.link),
+        // Sin etiquetas NI titulo: es lo que tiene Pexels, y por eso aqui manda lo que se VE.
+        title: '', tags: [],
+        width: Number(elegido.width) || 0, height: Number(elegido.height) || 0,
+        duracion: Number(v.duration) || 0, pagina: v.url, autor: v.user?.name,
+        miniatura: v.image ? String(v.image) : undefined };
+    }).filter(Boolean) as Candidato[];
+  } catch { return []; }
+}
+
 const palabras = (v: string) => new Set(String(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
 
 /**
@@ -173,6 +212,11 @@ export async function traerStockParaEscenas(opciones: {
   fetcher?: typeof fetch;
   onProgress?: (mensaje: string) => void;
   /**
+   * Para mirar TRES FOTOGRAMAS del clip ya recortado, que es lo que se vera de verdad. Sin ruta de
+   * ffmpeg esa comprobacion se salta y vale lo que aprobo la miniatura, como hasta ahora.
+   */
+  ffmpeg?: string;
+  /**
    * VERIFICACION VISUAL DE CADA PLANO. Con ella, un plano se acepta solo si su miniatura, MIRADA junto a la
    * frase, llega a UMBRAL_ENCAJE; y se deja de aprobar por etiquetas. Sin ella (o sin `contexto` en la escena)
    * se usa la aprobacion por metadatos de siempre.
@@ -201,8 +245,18 @@ export async function traerStockParaEscenas(opciones: {
     for (const consulta of peldanos) {
       if (puesto) break;
       opciones.onProgress?.('stock: buscando "' + consulta + '"');
-      const candidatos = [...await buscarPixabay(consulta, vertical, fetcher, aviso),
-        ...await buscarCoverr(consulta, fetcher, aviso)];
+      // LAS TRES A LA VEZ, no una detras de otra: cada una tarda ~0,5 s y esperarlas en fila
+      // multiplicaba por tres el coste de cada consulta sin ganar nada.
+      //
+      // PEXELS SOLO CON VERIFICACION: no da etiquetas ni titulo, asi que sin alguien que MIRE el
+      // plano no hay nada que juzgar y todo caeria a revision. Con verificacion, su falta de
+      // metadatos da igual. Coverr volvio a responder (tuvo la cuota agotada varios dias).
+      const [dePixabay, deCoverr, dePexels] = await Promise.all([
+        buscarPixabay(consulta, vertical, fetcher, aviso),
+        buscarCoverr(consulta, fetcher, aviso),
+        opciones.verificar ? buscarPexels(consulta, vertical, fetcher, aviso) : Promise.resolve([] as Candidato[]),
+      ]);
+      const candidatos = [...dePixabay, ...deCoverr, ...dePexels];
       // LA PUERTA, antes de descargar: no se gasta ancho de banda en lo que no vale.
       const verdesPorMetadatos = candidatos
         .filter(c => !usados.has(c.proveedor + ':' + c.id))
@@ -251,12 +305,33 @@ export async function traerStockParaEscenas(opciones: {
           await cutMedia(crudo, destino, 0, Math.round(escena.durationSeconds * 30),
             opciones.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES);
           await fs.rm(crudo, { force: true });
+          // ── Y AHORA SE MIRA EL CLIP YA RECORTADO ──────────────────────────────────────────
+          //
+          // La miniatura decidio que valia la pena bajarlo; esto comprueba que el TROZO que se va
+          // a montar sigue mostrando lo que dice la frase. Un plano puede empezar bien y acabar en
+          // otra cosa, y el espectador se queda mirando algo que no viene a cuento media escena.
+          // Se queda con el PEOR de los tres fotogramas, no con la media.
+          let revision: Awaited<ReturnType<typeof revisarTramo>> | undefined;
+          if (opciones.ffmpeg && opciones.verificar && escena.contexto) {
+            revision = await revisarTramo({ ffmpeg: opciones.ffmpeg, fichero: destino,
+              inicio: 0, duracion: escena.durationSeconds,
+              necesidad: { ...escena.contexto, escenaId: escena.id, consulta },
+              verificar: opciones.verificar });
+            if (!revision.acepta) {
+              await fs.rm(destino, { force: true });
+              usados.add(c.proveedor + ':' + c.id);          // no volver a probarlo en este video
+              opciones.onProgress?.('stock: ' + escena.id + ' descarta ' + c.proveedor + ': ' + revision.motivo);
+              continue;                                      // se prueba el siguiente candidato
+            }
+          }
           usados.add(c.proveedor + ':' + c.id);
           clips.push({ id: 'stock-' + escena.id + '-' + sha.slice(0, 8), sceneId: escena.id,
             path: destino, startSeconds: escena.startSeconds, durationSeconds: escena.durationSeconds,
             proveedor: c.proveedor, consulta, puntuacion: a.score,
             sha256: createHash('sha256').update(await fs.readFile(destino)).digest('hex'),
-            autor: c.autor, pagina: c.pagina, ...(ve ? { verificacion: ve } : {}) });
+            autor: c.autor, pagina: c.pagina, ...(ve ? { verificacion: ve } : {}),
+            // Que se vio en el tramo, segundo a segundo: la prueba de por que este plano entro.
+            ...(revision?.fotogramas.length ? { fotogramas: revision.fotogramas, peorFotograma: revision.peor } : {}) });
           opciones.onProgress?.('stock: ' + escena.id + ' cubierta por ' + c.proveedor +
             ' (puntuacion ' + a.score.toFixed(2) + (ve ? '; se ve: ' + ve.ve : '') + ')');
           puesto = true;

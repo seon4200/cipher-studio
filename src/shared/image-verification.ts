@@ -80,8 +80,16 @@ export const INSTRUCCIONES_VERIFICACION =
   'ESCALA de "encaja", entero de 0 a 10: 10 = muestra exactamente el sujeto, lugar, fenómeno o acción de la frase y quien oye la frase ' +
   'diría "eso es de lo que hablan"; 8-9 = es claramente eso, con algún detalle menor distinto; 6-7 = el tema general es correcto pero NO lo ' +
   'concreto (por ejemplo, un desierto cualquiera cuando la frase habla de una depresión concreta); 3-5 = relación vaga o solo decorativa; ' +
-  '0-2 = nada que ver. PENALIZA con fuerza: el sujeto equivocado aunque se le parezca (otro lugar, otro animal, otra persona, otra época), ' +
-  'imágenes genéricas de banco de fotos que servirían para cualquier tema, personas posando sin relación con la frase, texto superpuesto, ' +
+  '0-2 = nada que ver. ' +
+  'LA PRUEBA DEL RELLENO, Y ES LA MÁS IMPORTANTE: antes de poner una nota alta, pregúntate si esa MISMA imagen valdría igual de bien para ' +
+  'OTRA frase distinta de otro vídeo. Si la respuesta es sí, NO PUEDE PASAR DE 5, por muy bien que ilustre la palabra. ' +
+  'MEDIDO en un vídeo real que salió mal: para "Megumi lo tiene todo" se aceptó un hombre con un trofeo (9/10), para "se vuelve de los más ' +
+  'fuertes" un señor en el gimnasio (8/10) y para "su mayor fortaleza" alguien con un taladro (9/10). Las tres ilustran la palabra y las tres ' +
+  'son fotos de banco que servirían para cualquier otro guion: debieron sacar 4 o 5. Un trofeo no es Megumi; una mancuerna no es "ser fuerte". ' +
+  'PENALIZA con fuerza: el sujeto equivocado aunque se le parezca (otro lugar, otro animal, otra persona, otra época), ' +
+  'imágenes genéricas de banco de fotos que servirían para cualquier tema, una persona cualquiera puesta en lugar de la persona CONCRETA que ' +
+  'nombra la frase, un objeto que solo representa la idea por asociación (una bombilla para "idea", un reloj para "tiempo", unas pesas para ' +
+  '"fuerza"), personas posando sin relación con la frase, texto superpuesto, ' +
   'marcas de agua o logotipos que distraen, collages, baja calidad o recortes que cortan el sujeto. ' +
   'Si la intención del director es METAFÓRICA, juzga si la imagen transmite ESA metáfora de forma que se entienda al oír la frase; si la ' +
   'intención es LITERAL, juzga si se ve lo literal. Usa el contexto (frases vecinas) para entender de qué se habla. ' +

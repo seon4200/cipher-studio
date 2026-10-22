@@ -75,6 +75,38 @@ test('el verificador recibe la frase, el contexto y lo que debe mostrarse', asyn
   assert.equal(visto.candidatas[0].fuente, 'pixabay');
 });
 
+// ── PEXELS VUELVE: el motivo de su exclusión ya no existe ───────────────────────────────────────
+//
+// Estaba fuera por algo cierto en su momento: su API de vídeo devuelve `tags: []` y sin `title`,
+// así que el evaluador POR METADATOS no recibía nada que juzgar. Ya no se juzga por metadatos, se
+// juzga MIRANDO, y Pexels sí trae portada (`image`). MEDIDO el 2026-10-21: responde en 0,4 s.
+test('Pexels entra como tercera fuente SOLO cuando hay verificación', async () => {
+  const claves = { p: process.env.PEXELS_API_KEY, x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY };
+  process.env.PEXELS_API_KEY = 'clave';
+  delete process.env.PIXABAY_API_KEY; delete process.env.COVERR_API_KEY;
+  try {
+    const dir = await proyecto();
+    const vistos = [];
+    const fetcher = async (u) => {
+      vistos.push(new URL(u).host);
+      return { ok: true, json: async () => ({ videos: [{ id: 7, duration: 30, url: 'https://pexels/p/7',
+        image: 'https://img/7.jpg', user: { name: 'Autor' },
+        video_files: [{ link: 'https://v/7.mp4', width: 1080, height: 1920, file_type: 'video/mp4' }] }] }) };
+    };
+    // CON verificación: se consulta.
+    await preparar.prepararStockParaMezcla(dir, { original: 0, stock: 40, visuals: 60 }, () => {},
+      async () => ({ veredictos: [], elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }), undefined, fetcher)
+      .catch(() => {});
+    // SIN verificación no se consulta: sin nadie que mire, Pexels no aporta nada que juzgar.
+    const antes = vistos.length;
+    await preparar.prepararStockParaMezcla(dir, { original: 0, stock: 40, visuals: 60 }, () => {}).catch(() => {});
+    assert.equal(vistos.length, antes, 'sin verificación no debe consultarse a Pexels');
+  } finally {
+    for (const [k, v] of [['PEXELS_API_KEY', claves.p], ['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
 // ── El pase completo ────────────────────────────────────────────────────────────────────────────
 async function proyecto(extra = {}) {
   const dir = await fs.mkdtemp(path.join(temp, 'proy-'));

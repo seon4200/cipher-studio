@@ -2878,7 +2878,15 @@ ipcMain.handle('local-mix-build', async (event, params) => {
       } catch (error: any) {
         avisar('la verificación visual no está disponible (' + String(error?.message || error).slice(0, 160) + '); se omite el stock');
       }
-      const prep = await prepararStockParaMezcla(params.projectPath, params.mix, avisar, verificar);
+      // LA RUTA DE FFMPEG SALE DE LA BIBLIOTECA DE VISUALES, que es la que la tiene verificada en
+      // su informe de instalación. Con ella, cada clip de stock se mira en tres fotogramas DEL
+      // TRAMO que se va a montar, no solo en la portada del proveedor. Si no se puede resolver, esa
+      // comprobación se salta y vale lo que aprobó la miniatura.
+      const ffmpegStock = await (async () => {
+        try { return (await (await import('./visuals/demo')).resolveLibrary(app.getPath('userData'))).ffmpegPath; }
+        catch { return undefined; }
+      })();
+      const prep = await prepararStockParaMezcla(params.projectPath, params.mix, avisar, verificar, ffmpegStock);
       if (prep.omitido) console.log('[local-mix-build] stock omitido: ' + prep.omitido);
     } catch (error: any) {
       console.warn('[local-mix-build] el pase de stock fallo, se mezcla sin el: ' + String(error?.message || error));
