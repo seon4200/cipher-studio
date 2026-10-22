@@ -323,6 +323,7 @@ export async function traerStockParaEscenas(opciones: {
   // resultado no depende de cual termine antes, que con varias a la vez cambia en cada pasada.
   const porEscena = await conConcurrencia(opciones.escenas, async escena => {
     const mios: ClipStock[] = [];
+    const empezoEscena = Date.now();
     const peldanos = escalones(escena.consultas);
     if (!peldanos.length)
       return { clips: mios, pendiente: { sceneId: escena.id, motivo: 'la escena no tiene consultas del director' } };
@@ -363,9 +364,20 @@ export async function traerStockParaEscenas(opciones: {
       let verdes: Array<{ c: Candidato; a: { score: number }; ve?: { encaja: number; ve: string } }> = verdesPorMetadatos;
       if (opciones.verificar && escena.contexto)
         verdes = await seleccionarVerificados({ escena, consulta, candidatos, usados, verificar: opciones.verificar, fetcher });
-      if (candidatos.length && !verdes.length)
-        opciones.onProgress?.('stock:   ' + candidatos.length + ' resultados, ' + (opciones.verificar && escena.contexto
-          ? 'ninguno muestra lo que dice la frase' : 'ninguno respaldado por sus metadatos'));
+      // ── EL PARTE DE CADA CONSULTA, SIEMPRE, NO SOLO CUANDO NO QUEDA NADA ──────────────
+      //
+      // Antes solo se hablaba si no sobrevivia ninguno, asi que una escena que tardaba minutos
+      // en descartar candidato tras candidato no decia NADA. Ahora cada consulta cuenta cuantos
+      // trajo y por que se cayeron: sin esos numeros, "va lento" no se puede diagnosticar.
+      const cortosDeDuracion = candidatos.filter(c => c.duracion && c.duracion < escena.durationSeconds).length;
+      const yaUsados = candidatos.filter(c => usados.has(c.proveedor + ':' + c.id)).length;
+      opciones.onProgress?.(`stock:   ${escena.id}: ${candidatos.length} resultados, `
+        + `${verdes.length} aprobados`
+        + (cortosDeDuracion ? `, ${cortosDeDuracion} cortos para ${escena.durationSeconds.toFixed(1)}s` : '')
+        + (yaUsados ? `, ${yaUsados} ya usados` : '')
+        + (!verdes.length && candidatos.length
+          ? (opciones.verificar && escena.contexto ? ' — ninguno muestra lo que dice la frase'
+            : ' — ninguno respaldado por sus metadatos') : ''));
 
       for (const { c, a, ve } of verdes) {
         // ── SE RESERVA ANTES DE BAJARLO, NO DESPUES ───────────────────────────────────────
@@ -472,6 +484,7 @@ export async function traerStockParaEscenas(opciones: {
     }
     // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
     // distintos y antes se confundian en el mismo mensaje.
+    opciones.onProgress?.(`stock: ${escena.id} ${puesto ? 'cubierta' : 'SIN plano'} en ${Math.round((Date.now() - empezoEscena) / 1000)}s`);
     return { clips: mios, pendiente: puesto ? null : { sceneId: escena.id,
       // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
       // distintos y antes se confundian en el mismo mensaje.

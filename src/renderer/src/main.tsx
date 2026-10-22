@@ -123,6 +123,9 @@ function App() {
   const [visualsDemoResult, setVisualsDemoResult] = useState<VisualsDemoResult | null>(null)
   const [visualsAutomaticResult, setVisualsAutomaticResult] = useState<VisualsAutomaticResult | null>(null)
   const [visualsProgress, setVisualsProgress] = useState<VisualsProgress | null>(null)
+  // Segundos desde que empezo el montaje. Sin un numero que avance, una pantalla quieta durante
+  // minutos parece un cuelgue aunque todo vaya bien.
+  const [segundosDeMontaje, setSegundosDeMontaje] = useState(0)
   const [visualsBusy, setVisualsBusy] = useState(false)
   const [visualsAccountBusy, setVisualsAccountBusy] = useState(false)
   const [visualsStudioError, setVisualsStudioError] = useState<string | null>(null)
@@ -1665,6 +1668,12 @@ function App() {
     } finally { setVisualsBusy(false) }
   }
   useEffect(() => window.electronAPI.onVisualsProgress(progress => setVisualsProgress(progress)), [])
+  useEffect(() => {
+    if (!isGeneratingAssets) { setSegundosDeMontaje(0); return }
+    const desde = Date.now()
+    const reloj = setInterval(() => setSegundosDeMontaje(Math.round((Date.now() - desde) / 1000)), 1000)
+    return () => clearInterval(reloj)
+  }, [isGeneratingAssets])
   const [iaStyle, setIaStyle] = useState<'cartoon' | 'bw' | 'normal'>('normal')
 
   // Hub de IA — estados
@@ -4396,6 +4405,23 @@ function App() {
                   </div>
                 </div>
               </>
+            )}
+            {/* ── QUE ESTA HACIENDO AHORA MISMO ──────────────────────────────────────────────
+                Un montaje son varios minutos en los que no se mueve nada en pantalla: el stock
+                puede pasar minutos buscando y descartando sin llegar a bajar un solo fichero.
+                Sin esta linea, "sigue cargando" es indistinguible de "se colgo". */}
+            {isGeneratingAssets && (
+              <div className="w-full mt-2 p-2 bg-slate-900/60 border border-slate-700/60 rounded-xl" role="status" aria-live="polite">
+                <div className="h-1 overflow-hidden rounded-full bg-slate-800">
+                  <div className="h-full w-1/3 animate-pulse rounded-full bg-emerald-400" />
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                  <span className="text-[9px] text-slate-300 truncate">
+                    {visualsProgress?.message || 'Preparando…'}
+                  </span>
+                  <span className="text-[9px] tabular-nums text-slate-500 flex-shrink-0">{segundosDeMontaje}s</span>
+                </div>
+              </div>
             )}
             {generationError && (
               <div className="w-full mt-2 p-2 bg-red-950/20 border border-red-900/50 rounded-xl text-[9px] text-red-400 font-medium text-center select-text leading-relaxed">

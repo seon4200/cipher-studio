@@ -2863,6 +2863,26 @@ ipcMain.handle('get-visuals-readiness', async (event) => {
  * en responder, y hasta entonces el fichero no tiene consultas. Se mira cada 2 s en vez de
  * coordinar eventos entre procesos, que seria mas fragil por muy poco a cambio.
  */
+/**
+ * LO QUE HACE EL PASE DE STOCK, DICHO EN LA PANTALLA **Y** EN LA CONSOLA.
+ *
+ * Estos mensajes solo iban a la pantalla. Desde fuera -- mirando ficheros -- lo unico que se ve es
+ * que aparecen clips, y entre uno y otro pueden pasar minutos en los que el pase esta buscando y
+ * descartando sin tocar el disco: una escena cuyas ocho miniaturas rechaza el verificador no deja
+ * NI UN fichero.
+ *
+ * Esa ceguera costo tres diagnosticos equivocados en un mismo dia: dos veces "esta colgado"
+ * cuando trabajaba, y una "esta descargando" cuando no. Con el segundo delante no vuelve a pasar.
+ */
+function avisadorDeStock(event: Electron.IpcMainInvokeEvent): (mensaje: string) => void {
+  const arrancado = Date.now();
+  return mensaje => {
+    const seg = Math.round((Date.now() - arrancado) / 1000);
+    console.log(`[stock +${String(seg).padStart(4)}s] ${mensaje}`);
+    if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje });
+  };
+}
+
 async function esperarConsultas(projectPath: string, maximoMs: number, avisar?: (m: string) => void): Promise<boolean> {
   const hasta = Date.now() + maximoMs;
   let dicho = false;
@@ -2926,7 +2946,7 @@ ipcMain.handle('stock-prepare', async (event, params) => {
     requireCipherWindow(event);
     requireBuildProject(params.projectPath);
     loadEnv();
-    const avisar = (mensaje: string) => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje }); };
+    const avisar = avisadorDeStock(event);
     const comenzado = Date.now();
     // Hasta 8 minutos: el director tarda de 30 s a 3 min, y una saturacion con reintentos mas.
     if (!await esperarConsultas(params.projectPath, 8 * 60_000, avisar)) {
@@ -2954,7 +2974,7 @@ ipcMain.handle('local-mix-build', async (event, params) => {
       // EL STOCK SOLO SE USA SI SE PUEDE VERIFICAR MIRANDOLO. El verificador sale de la cuenta ChatGPT activa y del
       // modelo con el que se dirigio el proyecto; sin cuenta, modelo con vision o con la prueba inicial fallida, no
       // hay stock (la cuota la reparte el planificador entre las otras fuentes) y se dice por que.
-      const avisar = (mensaje: string) => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje }); };
+      const avisar = avisadorDeStock(event);
       let verificar: ((i: any) => Promise<any>) | undefined;
       try {
         const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
@@ -3036,7 +3056,11 @@ ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: str
       // Un montaje 100% stock solo necesita las consultas del director; renderizar visuales que
       // nadie va a usar costaria minutos y llamadas al modelo para tirarlas despues.
       soloConsultas: params?.soloConsultas === true,
-      onProgress: progress => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', progress); },
+      onProgress: progress => {
+        // Tambien por consola, por lo mismo que el stock: desde fuera solo se ven clips aparecer.
+        console.log(`[visuales ${progress.stage}] ${progress.message}`);
+        if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', progress);
+      },
     });
   } catch (error: any) {
     return { success: false, simulated: false, code: 'VISUALS_DIRECTOR_FAILED', error: String(error?.message || error) };
