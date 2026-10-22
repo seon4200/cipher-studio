@@ -15,6 +15,7 @@ import { DirectorSettingsPanel, type DirectorAvailability } from './components/D
 import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPreference, type DirectorProviderId } from '../../shared/director-provider'
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
+import { COLORES_DE_FUENTE, colorDeClip } from './utils/colores-fuente'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 // LocalMixPanel YA NO SE PINTA: duplicaba los porcentajes del panel canonico y, al activarse,
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
@@ -4109,7 +4110,7 @@ function App() {
             <div className="space-y-2.5">
               {/* Slider 1: Original */}
               <div className="flex items-center space-x-2.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.original.punto} flex-shrink-0`} />
                 <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">Original</span>
                 <input 
                   type="range" 
@@ -4117,17 +4118,17 @@ function App() {
                   max="100" 
                   value={timelineWeights[0]} disabled={isGeneratingAssets}
                   onChange={(e) => handleWeightChange(0, parseInt(e.target.value))}
-                  className="flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer accent-emerald-500 transition-all outline-none" 
+                  className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.original.acento} transition-all outline-none`} 
                   style={{
                     background: `linear-gradient(to right, rgb(16, 185, 129) ${timelineWeights[0]}%, rgb(30, 41, 59) 0%)`
                   }}
                 />
-                <span className="font-mono text-[10px] text-emerald-400 font-bold w-8 text-right select-none">{timelineWeights[0]}%</span>
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.original.texto} font-bold w-8 text-right select-none`}>{timelineWeights[0]}%</span>
               </div>
 
               {/* Slider 2: Stock */}
               <div className="flex items-center space-x-2.5">
-                <span className="w-2 h-2 rounded-full bg-sky-500 flex-shrink-0" />
+                <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.stock.punto} flex-shrink-0`} />
                 <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">Stock</span>
                 <input 
                   type="range" 
@@ -4135,17 +4136,17 @@ function App() {
                   max="100" 
                   value={timelineWeights[1]} disabled={isGeneratingAssets}
                   onChange={(e) => handleWeightChange(1, parseInt(e.target.value))}
-                  className="flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer accent-sky-500 transition-all outline-none" 
+                  className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.stock.acento} transition-all outline-none`} 
                   style={{
                     background: `linear-gradient(to right, rgb(14, 165, 233) ${timelineWeights[1]}%, rgb(30, 41, 59) 0%)`
                   }}
                 />
-                <span className="font-mono text-[10px] text-sky-400 font-bold w-8 text-right select-none">{timelineWeights[1]}%</span>
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.stock.texto} font-bold w-8 text-right select-none`}>{timelineWeights[1]}%</span>
               </div>
 
               {/* Slider 3: IA */}
               <div className="flex items-center space-x-2.5">
-                <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
+                <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.ia.punto} flex-shrink-0`} />
                 <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">IA</span>
                 <input
                   type="range"
@@ -4153,18 +4154,18 @@ function App() {
                   max="100"
                   value={timelineWeights[2]} disabled={isGeneratingAssets}
                   onChange={(e) => handleWeightChange(2, parseInt(e.target.value))}
-                  className="flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer accent-amber-500 transition-all outline-none"
+                  className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.ia.acento} transition-all outline-none`}
                   style={{
                     background: `linear-gradient(to right, rgb(245, 158, 11) ${timelineWeights[2]}%, rgb(30, 41, 59) 0%)`
                   }}
                 />
-                <span className="font-mono text-[10px] text-amber-400 font-bold w-8 text-right select-none">{timelineWeights[2]}%</span>
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.ia.texto} font-bold w-8 text-right select-none`}>{timelineWeights[2]}%</span>
               </div>
 
               {/* Slider 4: Visuales. Va DESPUES de IA y no en su sitio: la ranura de IA
                   conserva los planes historicos y no se reinterpreta. */}
               <div className="flex items-center space-x-2.5">
-                <span className="w-2 h-2 rounded-full bg-slate-300 flex-shrink-0" />
+                <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.visuals.punto} flex-shrink-0`} />
                 <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">Visuales</span>
                 <input
                   type="range"
@@ -4172,12 +4173,12 @@ function App() {
                   max="100"
                   value={timelineWeights[VISUALES] ?? 0} disabled={isGeneratingAssets}
                   onChange={(e) => handleWeightChange(VISUALES, parseInt(e.target.value))}
-                  className="flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer accent-slate-300 transition-all outline-none"
+                  className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.visuals.acento} transition-all outline-none`}
                   style={{
                     background: `linear-gradient(to right, rgb(203, 213, 225) ${timelineWeights[VISUALES] ?? 0}%, rgb(30, 41, 59) 0%)`
                   }}
                 />
-                <span className="font-mono text-[10px] text-slate-300 font-bold w-8 text-right select-none">{timelineWeights[VISUALES] ?? 0}%</span>
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.visuals.texto} font-bold w-8 text-right select-none`}>{timelineWeights[VISUALES] ?? 0}%</span>
               </div>
 
               {/* EL TOTAL, A LA VISTA. Un reparto que no suma 100 es el fallo que este panel
@@ -4403,9 +4404,10 @@ function App() {
               </div>
               <div className='space-y-2.5'>
                 {[
-                  {label:'Original', dot:'bg-sky-500', accent:'accent-sky-500', text:'text-sky-400'},
-                  {label:'Stock', dot:'bg-emerald-500', accent:'accent-emerald-500', text:'text-emerald-400'},
-                  {label:'IA', dot:'bg-slate-400', accent:'accent-slate-400', text:'text-slate-400'}
+                  // Estaban CRUZADOS respecto al panel "Mix del montaje" y respecto al timeline.
+                  {label:'Original', dot:COLORES_DE_FUENTE.original.punto, accent:COLORES_DE_FUENTE.original.acento, text:COLORES_DE_FUENTE.original.texto},
+                  {label:'Stock', dot:COLORES_DE_FUENTE.stock.punto, accent:COLORES_DE_FUENTE.stock.acento, text:COLORES_DE_FUENTE.stock.texto},
+                  {label:'IA', dot:COLORES_DE_FUENTE.ia.punto, accent:COLORES_DE_FUENTE.ia.acento, text:COLORES_DE_FUENTE.ia.texto}
                 ].map(({label, dot, accent, text}, i) => (
                   <div key={label} className='flex items-center space-x-2.5'>
                     <span className={`w-2 h-2 rounded-full ${dot} flex-shrink-0`} />
@@ -6940,25 +6942,17 @@ function App() {
                   )}
                   {timelineVideoClips
                     .filter(tClip => tClip.type !== 'audio' && tClip.type !== 'graphic' && tClip.category !== 'v2_overlay')
-                    .map((tClip, index) => {
+                    .map(tClip => {
                       const leftPercent = (tClip.startSeconds / totalDuration) * 100;
                       const widthPercent = (tClip.durationSeconds / totalDuration) * 100;
                       
-                      const cat = tClip.category ? tClip.category.toLowerCase() : '';
-                      let bgClass = 'bg-slate-500/20 border-slate-400/50 text-slate-300 hover:bg-slate-500/30';
-                      if (cat === 'original' || cat === 'originales') {
-                        bgClass = perfectSyncMode
-                          ? 'bg-sky-500/25 border-sky-400/50 text-sky-300 hover:bg-sky-500/35'
-                          : 'bg-emerald-500/25 border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/35';
-                      } else if (cat === 'stock') {
-                        bgClass = 'bg-sky-500/25 border-sky-400/50 text-sky-300 hover:bg-sky-500/35';
-                      } else if (cat === 'ia') {
-                        bgClass = 'bg-amber-600/25 border-amber-500/50 text-amber-300 hover:bg-amber-600/35';
-                      } else {
-                        bgClass = index % 2 === 0 
-                          ? 'bg-sky-500/20 border-sky-400/50 text-sky-300 hover:bg-sky-500/30' 
-                          : 'bg-violet-500/20 border-violet-400/50 text-violet-300 hover:bg-violet-500/30';
-                      }
+                      // EL MISMO COLOR QUE SU PORCENTAJE, SIEMPRE: tabla única en
+                      // `utils/colores-fuente.ts`. Antes `visuals` no tenía rama y caía a un
+                      // `else` que alternaba azul o violeta según la posición par o impar del
+                      // clip, así que salía con el color del stock; y el original cambiaba a
+                      // azul -- el del stock -- cuando estaba activa la sincronización.
+                      const bgClass = (colorDeClip(tClip.category) ?? { clip:
+                        'bg-slate-500/20 border-slate-400/50 text-slate-300 hover:bg-slate-500/30' }).clip;
                       
                       return (
                         <div 
