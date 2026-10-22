@@ -2853,15 +2853,8 @@ ipcMain.handle('get-visuals-readiness', async (event) => {
   }
 });
 /**
- * EL PASE DE STOCK, APARTE PARA PODER LANZARLO EN PARALELO.
- *
- * MEDIDO: el stock tarda minutos (buscar, verificar mirando, descargar y recortar cada plano) y no
- * necesita NADA de los visuales salvo las consultas del director, que ahora se guardan nada mas
- * validarlas. Esperar a que terminen los visuales era tiempo regalado.
- *
- * `esperarConsultas` existe porque los dos arrancan a la vez: el director tarda entre 30 s y 3 min
- * en responder, y hasta entonces el fichero no tiene consultas. Se mira cada 2 s en vez de
- * coordinar eventos entre procesos, que seria mas fragil por muy poco a cambio.
+ * EL PASE DE STOCK, APARTE PARA PODER LANZARLO EN PARALELO. La espera de las consultas del
+ * director (con su tope y su forma de cortarla) vive en `visuals/esperar-consultas.ts`.
  */
 /**
  * LO QUE HACE EL PASE DE STOCK, DICHO EN LA PANTALLA **Y** EN LA CONSOLA.
@@ -2881,22 +2874,6 @@ function avisadorDeStock(event: Electron.IpcMainInvokeEvent): (mensaje: string) 
     console.log(`[stock +${String(seg).padStart(4)}s] ${mensaje}`);
     if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', { stage: 'stock', message: mensaje });
   };
-}
-
-async function esperarConsultas(projectPath: string, maximoMs: number, avisar?: (m: string) => void): Promise<boolean> {
-  const hasta = Date.now() + maximoMs;
-  let dicho = false;
-  for (;;) {
-    try {
-      const st = JSON.parse(await fs.promises.readFile(path.join(projectPath, 'project-state.json'), 'utf8'));
-      const hay = (st.visualsSelections || []).some((x: any) =>
-        (x?.searchQueries || []).length || (x?.imageSearch?.queries || []).length);
-      if (hay) return true;
-    } catch { /* el proyecto puede estar escribiendose: se reintenta */ }
-    if (Date.now() >= hasta) return false;
-    if (!dicho) { avisar?.('stock: esperando a que el director escriba las consultas…'); dicho = true; }
-    await new Promise(r => setTimeout(r, 2000));
-  }
 }
 
 /**
@@ -2983,14 +2960,28 @@ ipcMain.handle('stock-prepare', async (event, params) => {
     loadEnv();
     const avisar = avisadorDeStock(event);
     const comenzado = Date.now();
-    // Hasta 8 minutos: el director tarda de 30 s a 3 min, y una saturacion con reintentos mas.
-    if (!await esperarConsultas(params.projectPath, 8 * 60_000, avisar)) {
+    // El tope cubre el del director con margen (antes eran 8 min y el director puede tardar mas
+    // LEGITIMAMENTE: visto en vivo "[stock +480s] ... se omite" con el director aun trabajando).
+    const { esperarConsultas, ESPERA_CONSULTAS_MS } = await import('./visuals/esperar-consultas');
+    if (!await esperarConsultas(params.projectPath, ESPERA_CONSULTAS_MS, avisar)) {
       avisar('stock: el director no dejó consultas a tiempo; se omite');
       return { success: true, clips: [], omitido: 'sin consultas del director' };
     }
     const prep = await pasarStock(params.projectPath, params.mix, avisar);
     return { success: true, clips: prep.clips, pendientes: prep.pendientes, omitido: prep.omitido,
       durationMs: Date.now() - comenzado };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+
+// El renderer espera al director ANTES que al stock: cuando sabe que termino sin dejar
+// consultas, corta la espera del stock aqui en vez de dejarla agotar su tope entero.
+ipcMain.handle('stock-desistir', async (event, params) => {
+  try {
+    requireCipherWindow(event);
+    (await import('./visuals/esperar-consultas')).desistirDeConsultas(String(params?.projectPath || ''));
+    return { success: true };
   } catch (error: any) {
     return { success: false, error: String(error?.message || error) };
   }

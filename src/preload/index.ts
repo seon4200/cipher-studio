@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getVisualsReadiness: () => ipcRenderer.invoke('get-visuals-readiness'),
   buildLocalMix: (params: any) => ipcRenderer.invoke('local-mix-build', params),
   prepareStock: (params: any) => ipcRenderer.invoke('stock-prepare', params),
+  abandonStockWait: (params: any) => ipcRenderer.invoke('stock-desistir', params),
   runVisualsDemo: () => ipcRenderer.invoke('visuals-run-demo'),
   getVisualsDemoState: () => ipcRenderer.invoke('visuals-demo-state'),
   editVisualsDemoText: (params: { sceneId: string; text: string }) => ipcRenderer.invoke('visuals-demo-edit-text', params),

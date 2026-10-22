@@ -2508,8 +2508,13 @@ function App() {
         const direction = await window.electronAPI.runVisualsAutomatic({
           providerId: porClave ? directorProviderId : 'chatgpt', modelId: modeloVisuales, soloConsultas });
         if (activeProjectPathRef.current !== project) return;
-        if (!direction.success) directionError = direction.error
-          || (soloConsultas ? 'El director no dejó consultas para el stock.' : 'Selección Visuales pendiente.');
+        if (!direction.success) {
+          directionError = direction.error
+            || (soloConsultas ? 'El director no dejó consultas para el stock.' : 'Selección Visuales pendiente.');
+          // El stock estaria esperando unas consultas que ya no van a llegar: se le corta la
+          // espera en vez de dejarle agotar su tope (que cubre los 20 min del director).
+          if (stockEnMarcha) void window.electronAPI.abandonStockWait({ projectPath: project }).catch(() => {});
+        }
         // Se espera AQUÍ, antes de mezclar: el montaje necesita los clips de stock ya puestos.
         if (stockEnMarcha) {
           const s = await stockEnMarcha;
