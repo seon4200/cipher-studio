@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+
 /**
  * VARIAS CUENTAS DE GEMINI, Y SE PASA SOLA A LA SIGUIENTE CUANDO UNA SE AGOTA.
  *
@@ -34,6 +37,52 @@ const DESCANSO_MS = 15 * 60_000;
 /** Fin del descanso por clave; `Infinity` cuando la clave no sirve y no va a servir. */
 const apartadas = new Map<string, number>();
 
+/**
+ * EL APARTADO SOBREVIVE AL REINICIO.
+ *
+ * Sin esto, cerrar y abrir Cipher olvidaba que una cuenta estaba agotada y la primera peticion
+ * del dia siguiente volvia a chocar contra ella. Con nueve cuentas eso son nueve choques antes de
+ * acertar, cada uno con su espera.
+ *
+ * LO QUE SE GUARDA NO ES LA CLAVE, SINO SU HUELLA (sha256 recortado). Sirve para reconocerla
+ * entre las demas y no sirve para nada mas: del fichero no se puede sacar ninguna clave.
+ */
+let ficheroRegistro: string | null = null;
+let cargado = false;
+
+/** Se llama una vez al arrancar. `null` vuelve al comportamiento de solo memoria. */
+export function configurarRegistroClaves(fichero: string | null): void {
+  ficheroRegistro = fichero;
+  cargado = false;
+}
+
+const huellaDe = (clave: string) => createHash('sha256').update(clave).digest('hex').slice(0, 16);
+
+function cargarRegistro(): void {
+  if (cargado || !ficheroRegistro) return;
+  cargado = true;
+  try {
+    const datos = JSON.parse(readFileSync(ficheroRegistro, 'utf8')) as Record<string, { hasta: number | null }>;
+    for (const [huella, v] of Object.entries(datos || {})) {
+      const hasta = v?.hasta === null ? Infinity : Number(v?.hasta);
+      if (hasta === Infinity || (Number.isFinite(hasta) && hasta > Date.now())) apartadas.set('#' + huella, hasta);
+    }
+  } catch { /* no haberlo es lo normal la primera vez */ }
+}
+
+function guardarRegistro(claves: readonly string[]): void {
+  if (!ficheroRegistro) return;
+  try {
+    const datos: Record<string, { hasta: number | null; desde: string }> = {};
+    const ahora = new Date().toISOString();
+    for (const c of claves) {
+      const hasta = apartadas.get(c) ?? apartadas.get('#' + huellaDe(c));
+      if (hasta !== undefined) datos[huellaDe(c)] = { hasta: hasta === Infinity ? null : hasta, desde: ahora };
+    }
+    writeFileSync(ficheroRegistro, JSON.stringify(datos, null, 2), 'utf8');
+  } catch { /* que no se pueda escribir no puede tumbar una pasada */ }
+}
+
 /** Las claves del entorno, en orden de preferencia y sin repetir. */
 export function clavesGemini(entorno: NodeJS.ProcessEnv = process.env): string[] {
   const crudas: string[] = [];
@@ -60,10 +109,12 @@ export function clavesGemini(entorno: NodeJS.ProcessEnv = process.env): string[]
 
 /** ¿Esta clave puede usarse ahora mismo? */
 function disponible(clave: string, ahora: number): boolean {
-  const hasta = apartadas.get(clave);
+  // La clave entera cuando el apartado es de esta sesion; su huella cuando viene del fichero.
+  const hasta = apartadas.get(clave) ?? apartadas.get('#' + huellaDe(clave));
   if (hasta === undefined) return true;
   if (hasta === Infinity || hasta > ahora) return false;
   apartadas.delete(clave);                       // se le paso el descanso: vuelve a la rueda
+  apartadas.delete('#' + huellaDe(clave));
   return true;
 }
 
@@ -96,6 +147,7 @@ export async function conClaveGemini<T>(o: {
    */
   clavesFijas?: string[];
 }): Promise<T> {
+  cargarRegistro();
   const todas = o.clavesFijas ?? clavesGemini(o.entorno);
   if (!todas.length) throw Object.assign(new Error('Falta GEMINI_API_KEY en el entorno.'), { code: 'AUTH_FAILED' });
   const ahora = Date.now();
@@ -114,6 +166,7 @@ export async function conClaveGemini<T>(o: {
       if (!culpaDeLaClave(codigo)) throw error;
       // La clave invalida no mejora esperando; la agotada, puede que si.
       apartadas.set(cola[i], codigo === 'USAGE_LIMIT' ? Date.now() + DESCANSO_MS : Infinity);
+      guardarRegistro(todas);                    // la marca tiene que sobrevivir al reinicio
       const queda = cola.length - i - 1;
       const motivo = codigo === 'USAGE_LIMIT' ? 'agotó su límite' : 'fue rechazada';
       o.avisar?.(queda
@@ -127,4 +180,22 @@ export async function conClaveGemini<T>(o: {
 /** Para las pruebas: deja el registro de claves apartadas como estaba al arrancar. */
 export function olvidarApartadas(): void {
   apartadas.clear();
+  cargado = false;
+}
+
+/** El estado de cada cuenta, para enseñarlo o registrarlo. Nunca lleva la clave, solo su huella. */
+export function estadoClaves(entorno: NodeJS.ProcessEnv = process.env): {
+  posicion: number; huella: string; estado: 'disponible' | 'en pausa' | 'rechazada'; hasta: string | null;
+}[] {
+  cargarRegistro();
+  const ahora = Date.now();
+  return clavesGemini(entorno).map((c, i) => {
+    const hasta = apartadas.get(c) ?? apartadas.get('#' + huellaDe(c));
+    if (hasta === undefined || (hasta !== Infinity && hasta <= ahora))
+      return { posicion: i + 1, huella: huellaDe(c).slice(0, 8), estado: 'disponible' as const, hasta: null };
+    if (hasta === Infinity)
+      return { posicion: i + 1, huella: huellaDe(c).slice(0, 8), estado: 'rechazada' as const, hasta: null };
+    return { posicion: i + 1, huella: huellaDe(c).slice(0, 8), estado: 'en pausa' as const,
+      hasta: new Date(hasta).toISOString() };
+  });
 }

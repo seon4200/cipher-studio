@@ -22,6 +22,7 @@ import { directVisualsFromProject } from './visuals/orchestrator'
 import { buildLocalMix, validateLocalMixExport } from './visuals/mix-project'
 import { prepararStockParaMezcla } from './visuals/preparar-stock'
 import { comprobarVerificacion } from './visuals/imagenes-escena'
+import { configurarRegistroClaves, estadoClaves } from './gemini-claves'
 import { JevClient } from './visuals/jev'
 import { JevKeyStore } from './visuals/jev-key-store'
 import { cutMedia, probe } from './build/media'
@@ -90,6 +91,23 @@ function loadEnv(force = false) {
     console.warn(`[loadEnv] Advertencia: No se pudo encontrar ningún archivo .env en las rutas buscadas.`)
   }
   envLoaded = true
+  // ── LAS CUENTAS DE GEMINI, Y CUALES ESTAN EN PAUSA ───────────────────────────────────────
+  //
+  // Cipher usa varias cuentas y pasa sola a la siguiente cuando una agota su límite. La marca se
+  // guarda en `userData` para que un reinicio no vuelva a chocar contra la agotada: con nueve
+  // cuentas eso serían nueve choques, con su espera cada uno, antes de acertar.
+  //
+  // En el fichero va la HUELLA de cada clave, nunca la clave. Aquí tampoco se imprime ninguna.
+  try {
+    configurarRegistroClaves(path.join(app.getPath('userData'), 'gemini-claves.json'))
+    const estado = estadoClaves()
+    if (estado.length) {
+      const enPausa = estado.filter(c => c.estado !== 'disponible')
+      console.log(`[gemini] ${estado.length} cuenta(s) configurada(s); `
+        + (enPausa.length ? `${enPausa.length} en pausa: ` + enPausa.map(c => `#${c.posicion} (${c.estado})`).join(', ')
+          : 'todas disponibles'))
+    }
+  } catch { /* saber esto es util, pero nunca puede impedir que la aplicacion arranque */ }
 }
 
 async function exists(p: string): Promise<boolean> {

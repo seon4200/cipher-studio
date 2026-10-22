@@ -18,7 +18,8 @@ const path = require('node:path');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cipher-claves-'));
 require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/main/gemini-claves.ts')],
   bundle: true, platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'c.cjs') });
-const { clavesGemini, conClaveGemini, culpaDeLaClave, olvidarApartadas } = require(path.join(temp, 'c.cjs'));
+const { clavesGemini, conClaveGemini, culpaDeLaClave, olvidarApartadas,
+  configurarRegistroClaves, estadoClaves } = require(path.join(temp, 'c.cjs'));
 process.on('exit', () => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch {} });
 
 beforeEach(() => olvidarApartadas());
@@ -126,4 +127,69 @@ test('cuando se acaban las claves se lanza el ÚLTIMO error de Gemini, no uno in
     .catch(x => x);
   assert.equal(codigoDe(e), 'USAGE_LIMIT');
   assert.match(String(e.message), /se acabó la cuota/);
+});
+
+// ── LA MARCA SOBREVIVE AL REINICIO ───────────────────────────────────────────────────────────
+//
+// Sin esto, cerrar y abrir Cipher olvidaba que una cuenta estaba agotada y la primera peticion
+// volvia a chocar contra ella. Con nueve cuentas eso son nueve choques, con su espera cada uno,
+// antes de acertar. Lo pidio John con estas palabras: "dejarla marcada y pasar a la siguiente".
+
+test('una cuenta agotada sigue marcada despues de reiniciar', async () => {
+  const fichero = path.join(temp, 'registro-' + Date.now() + '.json');
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b' };
+  configurarRegistroClaves(fichero);
+  await conClaveGemini({ entorno, codigoDe,
+    tarea: async k => { if (k === 'a') throw fallo('USAGE_LIMIT'); return 'ok'; } });
+  assert.ok(fs.existsSync(fichero), 'tenía que dejar constancia en disco');
+
+  // Esto es el reinicio: se borra todo lo que había en memoria y se vuelve a leer el fichero.
+  olvidarApartadas();
+  configurarRegistroClaves(fichero);
+  const usadas = [];
+  await conClaveGemini({ entorno, codigoDe, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['b'], 'tras reiniciar no debería volver a chocar con la agotada');
+});
+
+test('EL FICHERO NO PUEDE CONTENER NINGUNA CLAVE, solo su huella', () => {
+  const fichero = path.join(temp, 'registro-secreto.json');
+  const entorno = { GEMINI_API_KEY: 'AIza-esta-no-puede-salir' };
+  configurarRegistroClaves(fichero);
+  return conClaveGemini({ entorno, codigoDe, tarea: async () => { throw fallo('AUTH_FAILED'); } })
+    .catch(() => {})
+    .then(() => {
+      const texto = fs.readFileSync(fichero, 'utf8');
+      assert.ok(!texto.includes('AIza-esta-no-puede-salir'), 'el registro llevaba la clave');
+      assert.ok(texto.length < 400, 'solo debería guardar huellas y fechas');
+    });
+});
+
+test('estadoClaves dice cuál está en pausa y cuál rechazada, sin revelar nada', async () => {
+  const fichero = path.join(temp, 'registro-estado.json');
+  const entorno = { GEMINI_API_KEY: 'AIza-uno', GEMINI_API_KEY_2: 'AIza-dos', GEMINI_API_KEY_3: 'AIza-tres' };
+  olvidarApartadas();
+  configurarRegistroClaves(fichero);
+  await conClaveGemini({ entorno, codigoDe,
+    tarea: async k => {
+      if (k === 'AIza-uno') throw fallo('USAGE_LIMIT');      // se agota: pausa temporal
+      if (k === 'AIza-dos') throw fallo('AUTH_FAILED');      // no sirve: apartada del todo
+      return 'ok';
+    } });
+  const e = estadoClaves(entorno);
+  assert.deepEqual(e.map(x => x.estado), ['en pausa', 'rechazada', 'disponible']);
+  assert.ok(e[0].hasta, 'la pausa tiene que decir hasta cuándo');
+  assert.equal(e[1].hasta, null, 'una rechazada no vuelve sola');
+  for (const x of e) {
+    assert.equal(x.huella.length, 8);
+    assert.ok(!JSON.stringify(x).includes('AIza-'), 'el estado llevaba una clave');
+  }
+});
+
+test('sin fichero configurado se comporta como siempre: solo memoria', async () => {
+  olvidarApartadas();
+  configurarRegistroClaves(null);
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b' };
+  await conClaveGemini({ entorno, codigoDe,
+    tarea: async k => { if (k === 'a') throw fallo('USAGE_LIMIT'); return 'ok'; } });
+  assert.deepEqual(estadoClaves(entorno).map(x => x.estado), ['en pausa', 'disponible']);
 });
