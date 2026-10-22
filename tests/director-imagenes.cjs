@@ -114,11 +114,23 @@ test('la instruccion del director pide DOS consultas precisas y prohibe la gener
   assert.match(runtime, /SÍ lleva nombres propios/);                                                    // lo contrario de lo que decia antes
   assert.match(runtime, /PROHIBIDO escribir una consulta que sirva para cualquier tema/);
   assert.match(runtime, /Si no se te ocurren dos consultas precisas, manda solo una/);
-  // Y la decisión previa: ¿de esto puede existir una fotografía?
+  // Y la decisión previa: ¿la frase NOMBRA algo fotografiable?
+  //
+  // LA PREGUNTA CAMBIÓ, y este test cambió con ella. Antes se preguntaba si podía existir una foto
+  // "de lo que dice la frase", y en la duda se marcaba "diagrama". MEDIDO en un vídeo real de 14
+  // escenas: 14 "diagrama", cero búsquedas, cero imágenes. Ahora se pregunta por lo que la frase
+  // NOMBRA -- un sujeto, un objeto, un lugar, un oficio, una acción -- y en la duda se intenta.
   assert.match(runtime, /ANTES DE ESCRIBIR NINGUNA CONSULTA, DECIDE `kind`/);
-  assert.match(runtime, /¿puede EXISTIR una fotografía de lo que dice esta frase\?/);
-  assert.match(runtime, /kind "diagrama" si la frase trata de algo que NO se puede fotografiar/);
-  assert.match(runtime, /No marques "foto" por si acaso/);
+  assert.match(runtime, /SINO SOBRE LO QUE LA FRASE NOMBRA/);
+  assert.match(runtime, /EN LA DUDA, "foto"/);
+  assert.match(runtime, /kind "diagrama" SOLO cuando lo que la frase nombra no se puede fotografiar/);
+  assert.match(runtime, /CALIBRACIÓN/);
+  // Soltar la regla NO es permitir el relleno: ese sigue prohibido con sus ejemplos medidos.
+  assert.match(runtime, /LO QUE SIGUE PROHIBIDO ES EL RELLENO/);
+  assert.match(runtime, /un hombre con un trofeo/);
+  // Y la regla vieja no puede volver sin que esto lo diga.
+  assert.doesNotMatch(runtime, /EN LA DUDA, "diagrama"/);
+  assert.doesNotMatch(runtime, /No marques "foto" por si acaso/);
   // La segunda consulta NO puede volver a ser una red de seguridad generica: eso era la causa 1 del relleno.
   assert.doesNotMatch(runtime, /MÁS ESPECÍFICA a la más general/);
 });
