@@ -2899,34 +2899,69 @@ async function esperarConsultas(projectPath: string, maximoMs: number, avisar?: 
   }
 }
 
-async function pasarStock(projectPath: string, mix: any, avisar: (m: string) => void) {
-  // EL STOCK SOLO SE USA SI SE PUEDE VERIFICAR MIRANDOLO. El verificador sale del proveedor con el
-  // que se dirigio el proyecto; sin el no hay stock y se dice por que.
-  let verificar: ((i: any) => Promise<any>) | undefined;
-  try {
-    const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(projectPath, 'project-state.json'), 'utf8'));
-    const modelo = typeof estadoProyecto.directorModelId === 'string' ? estadoProyecto.directorModelId : '';
+/**
+ * EL VERIFICADOR CON EL QUE SE MIRA EL STOCK.
+ *
+ * La politica la eligio John el 22-10-2026 ("automatico con reserva"): si hay DEEPSEEK_API_KEY,
+ * el stock verifica con DeepSeek -- MEDIDO: 4-6 s por lote de 8 miniaturas y cero errores en la
+ * prueba de flujo, frente a 21-168 s y 401 intermitentes de Gemini con las cuentas degradadas --
+ * y el proveedor con el que se dirigio el proyecto queda de RESERVA: un fallo definitivo de
+ * DeepSeek (sin saldo, clave rechazada) lo aparta la pasada entera; un bache manda solo esa
+ * llamada a la reserva. Sin DEEPSEEK_API_KEY todo sigue como siempre: verifica el proveedor del
+ * director, para que un video no mezcle criterios.
+ *
+ * Antes este bloque vivia COPIADO en `pasarStock` y en `local-mix-build`; ahora es uno.
+ */
+async function verificadorParaStock(estadoProyecto: any, avisar: (m: string) => void): Promise<((i: any) => Promise<any>) | undefined> {
+  const modelo = typeof estadoProyecto.directorModelId === 'string' ? estadoProyecto.directorModelId : '';
+  // El proveedor del director, el comportamiento de siempre. `hablar` va apagado cuando esto solo
+  // es la reserva: sus avisos de "falta tal clave; se omite" serian mentira con DeepSeek delante.
+  const delDirector = async (hablar?: (m: string) => void): Promise<((i: any) => Promise<any>) | undefined> => {
     if (estadoProyecto.directorProviderId === 'anthropic' || estadoProyecto.directorProviderId === 'gemini') {
       const conClaude = estadoProyecto.directorProviderId === 'anthropic';
       const clave = conClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
-      if (!process.env[clave]) avisar('falta ' + clave + ', así que no se puede verificar el stock; se omite');
-      else {
-        const candidato = conClaude
-          ? (await import('./visuals/verificador-claude')).crearVerificadorClaude()
-          : (await import('./visuals/verificador-gemini')).crearVerificadorGemini();
-        await comprobarVerificacion(candidato);
-        verificar = candidato;
-      }
-    } else {
-      const auth = await siwc.getState();
-      const perfil = auth.activeProfileId;
-      if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
-          auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled)) {
-        const candidato = (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
-        await comprobarVerificacion(candidato);
-        verificar = candidato;
-      } else avisar('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
+      if (!process.env[clave]) { hablar?.('falta ' + clave + ', así que no se puede verificar el stock; se omite'); return undefined; }
+      return conClaude
+        ? (await import('./visuals/verificador-claude')).crearVerificadorClaude()
+        : (await import('./visuals/verificador-gemini')).crearVerificadorGemini();
     }
+    const auth = await siwc.getState();
+    const perfil = auth.activeProfileId;
+    if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
+        auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled))
+      return (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
+    hablar?.('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
+    return undefined;
+  };
+
+  if (process.env.DEEPSEEK_API_KEY) {
+    try {
+      const principal = (await import('./visuals/verificador-deepseek')).crearVerificadorDeepseek({ avisar });
+      await comprobarVerificacion(principal);          // la prueba inicial, como a cualquier otro
+      const reserva = await delDirector().catch(() => undefined);
+      const nombreReserva = estadoProyecto.directorProviderId === 'anthropic' ? 'Claude'
+        : estadoProyecto.directorProviderId === 'chatgpt' ? 'ChatGPT' : 'Gemini';
+      avisar('stock: verifica DeepSeek' + (reserva ? ' (reserva: ' + nombreReserva + ')' : ''));
+      return (await import('./visuals/verificador-con-reserva')).verificadorConReserva({
+        principal, reserva, avisar, nombrePrincipal: 'DeepSeek', nombreReserva });
+    } catch (error: any) {
+      // DeepSeek caido ANTES de empezar (sin saldo, sin red): se dice y se sigue como siempre.
+      avisar('stock: DeepSeek no está disponible (' + String(error?.message || error).slice(0, 120) + '); se sigue con el proveedor del director');
+    }
+  }
+  const candidato = await delDirector(avisar);
+  if (!candidato) return undefined;
+  await comprobarVerificacion(candidato);
+  return candidato;
+}
+
+async function pasarStock(projectPath: string, mix: any, avisar: (m: string) => void) {
+  // EL STOCK SOLO SE USA SI SE PUEDE VERIFICAR MIRANDOLO. La eleccion del verificador (DeepSeek
+  // con reserva, o el proveedor del director) vive en `verificadorParaStock`.
+  let verificar: ((i: any) => Promise<any>) | undefined;
+  try {
+    const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(projectPath, 'project-state.json'), 'utf8'));
+    verificar = await verificadorParaStock(estadoProyecto, avisar);
   } catch (error: any) {
     avisar('la verificación visual no está disponible (' + String(error?.message || error).slice(0, 160) + '); se omite el stock');
   }
@@ -2975,33 +3010,12 @@ ipcMain.handle('local-mix-build', async (event, params) => {
       // modelo con el que se dirigio el proyecto; sin cuenta, modelo con vision o con la prueba inicial fallida, no
       // hay stock (la cuota la reparte el planificador entre las otras fuentes) y se dice por que.
       const avisar = avisadorDeStock(event);
+      // La eleccion del verificador (DeepSeek con reserva, o el proveedor del director) vive en
+      // `verificadorParaStock`: antes este bloque estaba copiado aqui y en `pasarStock`.
       let verificar: ((i: any) => Promise<any>) | undefined;
       try {
         const estadoProyecto = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
-        const modelo = typeof estadoProyecto.directorModelId === 'string' ? estadoProyecto.directorModelId : '';
-        // El stock se verifica con el MISMO proveedor con el que se dirigió el proyecto, para que un
-        // vídeo no mezcle criterios: sus planos se miran como se miraron sus imágenes.
-        if (estadoProyecto.directorProviderId === 'anthropic' || estadoProyecto.directorProviderId === 'gemini') {
-          const conClaude = estadoProyecto.directorProviderId === 'anthropic';
-          const clave = conClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
-          if (!process.env[clave]) avisar('falta ' + clave + ', así que no se puede verificar el stock; se omite');
-          else {
-            const candidato = conClaude
-              ? (await import('./visuals/verificador-claude')).crearVerificadorClaude()
-              : (await import('./visuals/verificador-gemini')).crearVerificadorGemini();
-            await comprobarVerificacion(candidato);
-            verificar = candidato;
-          }
-        } else {
-          const auth = await siwc.getState();
-          const perfil = auth.activeProfileId;
-          if (estadoProyecto.directorProviderId === 'chatgpt' && modelo && perfil &&
-              auth.profiles.some((p: any) => p.id === perfil && p.connected && p.planUsageEnabled)) {
-            const candidato = (entrada: any) => siwc.verifyImages(perfil, modelo, entrada, new AbortController().signal);
-            await comprobarVerificacion(candidato);
-            verificar = candidato;
-          } else avisar('sin una cuenta ChatGPT activa y el modelo con el que se dirigió el proyecto no se puede verificar el stock; se omite');
-        }
+        verificar = await verificadorParaStock(estadoProyecto, avisar);
       } catch (error: any) {
         avisar('la verificación visual no está disponible (' + String(error?.message || error).slice(0, 160) + '); se omite el stock');
       }
