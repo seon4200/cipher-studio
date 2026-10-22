@@ -104,9 +104,12 @@ test('malformed or partial proposals are rejected as a whole with a typed error'
     { scenes: [...valid, valid[0]] }, { scenes: [valid[0], valid[0]] },
     { scenes: [valid[0], { ...valid[1], id: 'another-plan' }] },
     { scenes: [valid[0], null] }];
-  for (const fields of [{ visualIntent: '' }, { visualIntent: 'a'.repeat(241) }, { searchQueries: [] },
-    { searchQueries: ['a', 'b', 'c'] }, { searchQueries: ['a'.repeat(101)] }, { searchQueries: ['same', ' SAME '] },
-    { keyword: 'different' },
+  // LO QUE NO SE PUEDE DEDUCIR SIN INVENTAR. Las faltas de FORMA -- una consulta repetida, una
+  // tercera de mas, un texto largo, un `keyword` que no cuadra -- ya NO tiran la propuesta: se
+  // arreglan quitando lo sobrante, porque tirarla costaba el video entero (medido: 50 escenas
+  // con Gemini y 35 con ChatGPT bloqueadas por una sola escena). Eso se fija en
+  // `director-imagenes.cjs`; aqui queda lo que sigue siendo fatal.
+  for (const fields of [{ visualIntent: '' }, { searchQueries: [] }, { searchQueries: ['  ', ''] },
     // `sourceStart: -1` YA NO ES INVALIDO: es la señal de "esta escena no corresponde a
     // ningun momento del video original", que hace falta para reutilizar material propio
     // cuando el guion se reescribe y se añaden cosas que el original no trataba.
@@ -119,6 +122,16 @@ test('malformed or partial proposals are rejected as a whole with a typed error'
     const direct = createSceneDirector({ id: 'invalid-test', propose: async () => result });
     await assert.rejects(direct(batch, spec(), signal()), e => e.code === 'PLAN_RESPONSE' && e.retryable);
     assert.equal(JSON.stringify(batch), before);
+  }
+});
+
+test('una falta de FORMA no tumba la pasada: se arregla y el vídeo sigue', async () => {
+  const valid = proposal().scenes;
+  for (const fields of [{ visualIntent: 'a'.repeat(241) }, { searchQueries: ['a', 'b', 'c'] },
+    { searchQueries: ['a'.repeat(101)] }, { searchQueries: ['same', ' SAME '] }, { keyword: 'different' }]) {
+    const direct = createSceneDirector({ id: 'recuperable-test',
+      propose: async () => ({ scenes: [valid[0], { ...valid[1], ...fields }] }) });
+    await direct(scenes(), spec(), signal());          // no lanza: se quedó con lo utilizable
   }
 });
 

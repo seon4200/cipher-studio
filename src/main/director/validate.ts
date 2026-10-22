@@ -15,22 +15,54 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
   for (const item of proposal.scenes) {
     if (!record(item) || typeof item.id !== 'string' || !expected.has(item.id) || decisions.has(item.id))
       throw new BuildFailure('PLAN_RESPONSE', 'La respuesta del director tiene IDs ajenos, ausentes o duplicados.', true);
-    const visualIntent = typeof item.visualIntent === 'string' ? item.visualIntent.trim() : '';
+    // ── LO QUE SE PUEDE ARREGLAR SE ARREGLA; SOLO SE RECHAZA LO QUE NO ───────────────────
+    //
+    // Esta comprobacion era un unico `if` gigante que tiraba EL VIDEO ENTERO -- las 35 o 50
+    // escenas -- en cuanto una sola fallaba, y el mensaje no decia ni cual ni por que: "El
+    // director devolvio una busqueda o intervalo invalido". MEDIDO: dos videos grandes
+    // seguidos bloqueados asi (50 escenas con Gemini, 35 con ChatGPT), sin manera de saber
+    // que escena lo provoco.
+    //
+    // La mayoria de esas faltas son de forma y no cuestan nada: dos consultas repetidas, una
+    // tercera consulta de mas, un `visualIntent` largo, un `keyword` que no coincide con la
+    // primera consulta. Arreglarlas NO es inventar nada -- no se añade contenido que el
+    // director no escribiera, solo se quita lo sobrante --, mientras que tirar el video si
+    // cuesta la pasada entera.
+    //
+    // Sigue siendo fatal lo que no se puede deducir sin inventar: una escena SIN ninguna
+    // consulta y sin intencion, o un `sourceStart` que no es un numero. Y entonces el error
+    // dice QUE escena y QUE regla, para poder mirarlo.
+    const visualIntent = (typeof item.visualIntent === 'string' ? item.visualIntent.trim() : '').slice(0, 240);
     const searchQueries = Array.isArray(item.searchQueries) ? item.searchQueries :
       (typeof item.keyword === 'string' ? [item.keyword] : []);
-    const queries = searchQueries.map(query => typeof query === 'string' ? query.trim() : '');
-    const keyword = typeof item.keyword === 'string' ? item.keyword.trim() : (queries[0] || '');
-    if (!visualIntent || visualIntent.length > 240 || !queries.length || queries.length > 2 ||
-        queries.some(query => !query || query.length > 100) ||
-        new Set(queries.map(query => query.toLocaleLowerCase())).size !== queries.length ||
-        (item.keyword !== undefined && keyword !== queries[0]) ||
-        // EL -1 ES UNA RESPUESTA VALIDA: significa "esta escena no corresponde a ningun
-        // momento del video original". Hace falta porque al reescribir el guion se añaden
-        // cosas que el original no trataba, y emparejarlas a la fuerza pondria un clip del
-        // momento equivocado. Cualquier otro negativo sigue siendo un error.
-        typeof item.sourceStart !== 'number' || !Number.isFinite(item.sourceStart) ||
-        (item.sourceStart < 0 && item.sourceStart !== -1))
-      throw new BuildFailure('PLAN_RESPONSE', 'El director devolvió una búsqueda o intervalo inválido.', true);
+    const vistas = new Set<string>();
+    const queries = searchQueries
+      .map(query => typeof query === 'string' ? query.trim().slice(0, 100) : '')
+      .filter(query => {
+        // Repetida (el director a veces escribe la misma dos veces) o vacia: se cae sola.
+        const clave = query.toLocaleLowerCase();
+        if (!query || vistas.has(clave)) return false;
+        vistas.add(clave);
+        return true;
+      })
+      .slice(0, 2);                                  // una tercera consulta sobra, no estorba
+    // `keyword` es historico y debe ir SIEMPRE con la primera consulta: antes se rechazaba la
+    // escena cuando el director mandaba uno distinto, y es dato derivable, no una decision.
+    const sourceStart = typeof item.sourceStart === 'number' ? item.sourceStart : NaN;
+    const falta = !visualIntent ? 'la escena no trae `visualIntent`'
+      : !queries.length ? 'la escena no trae ninguna consulta utilizable'
+      : !Number.isFinite(sourceStart)
+        ? '`sourceStart` no es un número: ' + JSON.stringify(item.sourceStart)
+      // EL -1 ES UNA RESPUESTA VALIDA: significa "esta escena no corresponde a ningun
+      // momento del video original". Hace falta porque al reescribir el guion se añaden
+      // cosas que el original no trataba, y emparejarlas a la fuerza pondria un clip del
+      // momento equivocado. Cualquier otro negativo sigue siendo un error.
+      : (sourceStart < 0 && sourceStart !== -1)
+        ? '`sourceStart` es negativo y no es -1: ' + sourceStart
+      : '';
+    if (falta)
+      throw new BuildFailure('PLAN_RESPONSE',
+        'El director falló en la escena "' + item.id + '": ' + falta + '.', true);
     const rawVisual = record(item.visualProposal) ? item.visualProposal : null;
     const stringList = (value: unknown, minimum: number, maximum: number): string[] | null => {
       if (!Array.isArray(value) || value.length < minimum || value.length > maximum ||
@@ -130,7 +162,7 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
     decisions.set(item.id, { id: item.id, visualIntent, visualProposal, searchQueries: queries,
       ...(imageSearch ? { imageSearch } : {}),
       ...(Object.keys(icons).length ? { icons } : {}),
-      keyword: queries[0], sourceStart: item.sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
+      keyword: queries[0], sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
   }
   return input.scenes.map(scene => decisions.get(scene.id)!);
 }

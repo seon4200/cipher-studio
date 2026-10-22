@@ -98,10 +98,48 @@ test('mustShow ausente o invalido se guarda vacio, sin tumbar la busqueda', () =
   assert.equal(decision({ imageSearch: { queries: ['Saharan dust plume'], mustShow: 12 } }).imageSearch.mustShow, '');
 });
 
-test('searchQueries conserva su contrato estricto: ni imageSearch lo relaja', () => {
+// UNA FALTA DE FORMA NO PUEDE TIRAR EL VÍDEO ENTERO.
+//
+// Este `if` rechazaba la propuesta COMPLETA -- 35 o 50 escenas -- en cuanto una sola traía una
+// consulta repetida, una tercera de más o un texto largo, y el mensaje no decía ni cuál ni por
+// qué: "El director devolvió una búsqueda o intervalo inválido". MEDIDO: dos vídeos grandes
+// seguidos bloqueados así (50 escenas con Gemini, 35 con ChatGPT).
+//
+// Quitar lo sobrante no es inventar: no añade nada que el director no escribiera. Lo que no se
+// puede deducir sin inventar -- una escena sin ninguna consulta, un `sourceStart` que no es un
+// número -- sigue siendo fatal, y ahora el error dice QUÉ escena y QUÉ regla.
+test('lo recuperable se arregla en vez de tirar el vídeo: repetidas, sobrantes y texto largo', () => {
   const extra = { imageSearch: { queries: ['a', 'b', 'c'], mustShow: '' } };
-  for (const malo of [{ searchQueries: ['a', 'b', 'c'] }, { searchQueries: [] }, { searchQueries: ['same', ' SAME '] }, { searchQueries: ['x'.repeat(101)] }])
-    assert.throws(() => validar(entrada, escena({ ...malo, ...extra })), e => e.code === 'PLAN_RESPONSE');
+  // Una tercera consulta sobra: se queda con dos.
+  assert.deepEqual(validar(entrada, escena({ searchQueries: ['uno', 'dos', 'tres'], ...extra }))[0].searchQueries,
+    ['uno', 'dos']);
+  // Repetida (el director a veces escribe la misma dos veces): se cae sola.
+  assert.deepEqual(validar(entrada, escena({ searchQueries: ['same', ' SAME '], ...extra }))[0].searchQueries,
+    ['same']);
+  // Texto larguísimo: se recorta, no se tira.
+  const larga = validar(entrada, escena({ searchQueries: ['x'.repeat(101)], ...extra }))[0];
+  assert.equal(larga.searchQueries[0].length, 100);
+  // Y `keyword` va SIEMPRE con la primera consulta, aunque el director mande otro.
+  assert.equal(validar(entrada, escena({ searchQueries: ['uno', 'dos'], keyword: 'otro', ...extra }))[0].keyword, 'uno');
+});
+
+test('lo que NO se puede deducir sin inventar sigue siendo fatal, y dice qué escena', () => {
+  const extra = { imageSearch: { queries: ['a'], mustShow: '' } };
+  for (const [malo, texto] of [
+    [{ searchQueries: [] }, /no trae ninguna consulta utilizable/],
+    [{ searchQueries: ['  ', ''] }, /no trae ninguna consulta utilizable/],
+    [{ visualIntent: '' }, /no trae .?visualIntent/],
+    [{ sourceStart: 'ayer' }, /no es un número/],
+    [{ sourceStart: -7 }, /negativo y no es -1/],
+  ]) {
+    const e = (() => { try { validar(entrada, escena({ ...malo, ...extra })); return null; } catch (x) { return x; } })();
+    assert.ok(e, 'tenía que fallar con ' + JSON.stringify(malo));
+    assert.equal(e.code, 'PLAN_RESPONSE');
+    assert.match(e.message, texto);
+    assert.match(e.message, /escena "/, 'el error tiene que decir QUÉ escena: ' + e.message);
+  }
+  // El -1 es una respuesta válida: "el original no trata esto".
+  assert.equal(validar(entrada, escena({ sourceStart: -1, ...extra }))[0].sourceStart, -1);
 });
 
 // La instruccion vive en `shared/director-instrucciones.ts` desde que Claude tambien dirige: la
