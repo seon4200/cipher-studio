@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { UMBRAL_ENCAJE, type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
+import { type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
 
 /**
  * MIRAR EL TROZO QUE DE VERDAD SE VA A USAR, NO LA PORTADA DEL PROVEEDOR.
@@ -79,23 +79,31 @@ export async function sacarFotogramas(ffmpeg: string, fichero: string, segundos:
  * anterior, y un ffmpeg que falla no es motivo para tirar un plano que ya estaba aprobado.
  */
 /**
- * EL SEGUNDO FILTRO PIDE UN PUNTO MENOS QUE EL PRIMERO, Y NO ES UN CAPRICHO.
+ * LA SEGUNDA PUERTA NO REPITE EL EXAMEN: SOLO BUSCA QUE EL PLANO SE VAYA A OTRA COSA.
  *
- * Un plano de stock pasa DOS puertas: su miniatura (8/10, la que decide si CONCUERDA con la
- * frase) y, ya descargado y recortado, el PEOR de tres fotogramas del tramo que se va a montar.
- * La segunda no vuelve a preguntar "¿es la imagen correcta?" -- eso ya se decidio --, sino "¿se
- * mantiene durante toda la escena?", y un fotograma suelto de un video en movimiento --
- * encuadre a medias, un parpadeo, una transicion -- puntua por debajo de su propia portada sin
- * que el plano deje de valer.
+ * Un plano de stock pasa dos puertas. La PRIMERA es su miniatura, y es la que decide si
+ * CONCUERDA con la frase: 8/10, y ahi no se toca nada. La segunda mira tres fotogramas del
+ * tramo que se va a montar, y durante un tiempo hizo LA MISMA PREGUNTA con material peor: la
+ * portada la elige el proveedor -- nitida, representativa -- mientras que un fotograma suelto
+ * de un video en movimiento trae desenfoque, un encuadre a medias o una transicion.
  *
- * MEDIDO en una pasada real del usuario (22-10-2026): de 2 candidatos aprobados por miniatura,
- * 1 se cayo en esta segunda puerta; el video acabo con 1 clip de stock en 14 escenas. Con 7 la
- * puerta sigue cerrada a lo que no viene a cuento -- un distractor saca 0-3, no 7 -- y deja de
- * tirar planos que su propia miniatura ya habia dado por buenos.
+ * MEDIDO en pasadas reales del usuario (22 y 23-10-2026), estos son rechazos literales:
+ *     6/10  "Formulario web BORROSO con campo de tarjeta de credito"
+ *     5/10  "Pantalla BORROSA con campos de tarjeta de credito"
+ * El contenido era exactamente el que pedia la escena. Se tiraban por estar borrosos en ese
+ * instante, y el primer fotograma se toma al 10% del clip, donde suele haber entrada de
+ * movimiento. De 2 candidatos aprobados por miniatura, 1 se caia aqui.
  *
- * LA PRIMERA PUERTA NO SE TOCA: la concordancia se decide ahi, y sigue en 8.
+ * JOHN LO ZANJO ASI: "si un clip esta borroso tambien sirve, no hay problema para nada; no
+ * tiene sentido buscar y rechazar tantos". Y tiene razon: la concordancia ya esta decidida.
+ *
+ * Por eso el suelo es 4 y no 7. En la escala del verificador, 0-3 es "esto no tiene que ver con
+ * la frase" (es el mismo corte que usa `SIN_ESPERANZA` al buscar imagenes) y de 4 para arriba
+ * es "es lo que se pidio, mejor o peor visto". Un plano que empieza en un teclado y acaba en un
+ * paisaje da 0-3 en ese fotograma y SIGUE CAYENDO, que es justo lo que esta puerta existe para
+ * cazar; uno borroso o a medio encuadre pasa, porque muestra lo que dice la frase.
  */
-export const UMBRAL_TRAMO = UMBRAL_ENCAJE - 1;
+export const UMBRAL_TRAMO = 4;
 
 export async function revisarTramo(o: {
   ffmpeg: string; fichero: string; inicio: number; duracion: number;
@@ -121,5 +129,5 @@ export async function revisarTramo(o: {
   const peor = Math.min(...fotogramas.map(f => f.encaja));
   const flojo = fotogramas.find(f => f.encaja === peor)!;
   return { peor, fotogramas, acepta: peor >= umbral,
-    motivo: peor >= umbral ? '' : `en el segundo ${flojo.segundo.toFixed(1)} el plano se va a otra cosa (${peor}/10: ${flojo.ve})` };
+    motivo: peor >= umbral ? '' : `en el segundo ${flojo.segundo.toFixed(1)} el plano ya no muestra lo que dice la frase (${peor}/10: ${flojo.ve})` };
 }

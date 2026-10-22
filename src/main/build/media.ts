@@ -102,9 +102,26 @@ export async function cutMedia(source: string, output: string, requestedStart: n
    * El tope de duracion del recorte. Por defecto el de siempre, 3 segundos, para no cambiar el
    * camino de construccion; Visuales pasa el suyo porque sus escenas duran lo que la frase.
    */
-  maximumFrames = MAX_CLIP_FRAMES) {
+  maximumFrames = MAX_CLIP_FRAMES,
+  /**
+   * UN PLANO MAS CORTO QUE LA ESCENA SE REPITE EN BUCLE EN VEZ DE TIRARSE.
+   *
+   * Exigir que el plano cubriera la escena ENTERA descartaba candidatos buenos antes siquiera
+   * de mirarlos: en pasadas reales del usuario, "14 cortos para 6,3 s" y "8 cortos para 4,3 s"
+   * en una sola consulta. Con los proveedores dando ocho resultados utiles, tirar catorce por
+   * durar cuatro segundos en vez de seis es el descarte que mas material cuesta.
+   *
+   * John lo aprobo asi: "un clip de 4 s para una escena de 6,3 s entra y se repite en bucle
+   * hasta cubrirla; el bucle en un plano ambiente no se nota".
+   *
+   * Apagado por defecto: el camino de construccion viejo no cambia.
+   */
+  permitirBucle = false) {
   const meta = await probe(source, signal);
   const duration = frames / BUILD_FPS;
+  // MEDIO FOTOGRAMA DE TOLERANCIA (ver abajo): asi se decide si hay que repetir la fuente.
+  const seQuedaCorto = meta.duration + 0.5 / BUILD_FPS < duration;
+  const enBucle = seQuedaCorto && permitirBucle && meta.duration > 0;
   if (!Number.isInteger(frames) || frames < minimumFrames || frames > maximumFrames ||
       !Number.isFinite(requestedStart) || requestedStart < 0 ||
       // MEDIO FOTOGRAMA DE TOLERANCIA, NO UNA MILLONESIMA.
@@ -114,9 +131,10 @@ export async function cutMedia(source: string, output: string, requestedStart: n
       // clip de 71 fotogramas reales -- contados con ffprobe -- informa 2,366016s cuando 71/30
       // son 2,3666667s. Con la tolerancia de 0,000001 el recorte se rechazaba con
       // "El video fuente no permite un recorte valido", teniendo el material entero al lado.
-      meta.duration + 0.5 / BUILD_FPS < duration)
+      (seQuedaCorto && !enBucle))
     throw new BuildFailure('SOURCE_INTERVAL', 'El vídeo fuente no permite un recorte válido de esta duración.');
-  const sourceStart = Math.max(0, Math.min(requestedStart, meta.duration - duration));
+  // En bucle se empieza por el principio: `-ss` sobre una fuente repetida no tiene sentido.
+  const sourceStart = enBucle ? 0 : Math.max(0, Math.min(requestedStart, meta.duration - duration));
   const vertical = aspectRatio === '9:16' || aspectRatio === 'vertical';
   const square = aspectRatio === '1:1' || aspectRatio === 'square';
   const width = outputWidth || (vertical || square ? 1080 : 1920);
@@ -131,7 +149,9 @@ export async function cutMedia(source: string, output: string, requestedStart: n
   await fs.mkdir(path.dirname(output), { recursive: true });
   const partial = `${output}.${randomUUID()}.part.mp4`;
   try {
-    await command('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-ss', String(sourceStart), '-i', source,
+    await command('ffmpeg', ['-v', 'error', '-nostdin', '-y',
+      // `-stream_loop` va ANTES del `-i` al que afecta; `-frames:v` corta donde toque.
+      ...(enBucle ? ['-stream_loop', '-1'] : []), '-ss', String(sourceStart), '-i', source,
       '-map', '0:v:0', '-an', '-vf',
       `fps=${BUILD_FPS},${cropFilter}`,
       '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',

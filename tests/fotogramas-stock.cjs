@@ -53,8 +53,22 @@ test('se decide por el PEOR fotograma, no por la media', async () => {
     verificar: ver([10, 9, 2]), sacar: async () => [IMG, IMG, IMG] });
   assert.equal(r.peor, 2);
   assert.equal(r.acepta, false);
-  assert.match(r.motivo, /se va a otra cosa/);
+  assert.match(r.motivo, /ya no muestra lo que dice la frase/);
   assert.equal(r.fotogramas.length, 3);
+});
+
+// UN FOTOGRAMA BORROSO NO ES UN PLANO EQUIVOCADO.
+//
+// MEDIDO en pasadas reales (22 y 23-10-2026), rechazos literales: 6/10 "Formulario web BORROSO
+// con campo de tarjeta de credito" y 5/10 "Pantalla BORROSA con campos de tarjeta". El
+// contenido era el que pedia la escena; se tiraban por el desenfoque del movimiento, y el
+// primer fotograma se toma al 10% del clip, donde suele haber entrada de camara.
+// John: "si un clip esta borroso tambien sirve, no hay problema para nada".
+test('un fotograma borroso del mismo tema NO tira el plano: la concordancia ya la decidió la portada', async () => {
+  const r = await fot.revisarTramo({ ffmpeg: 'ffmpeg', fichero: '/v.mp4', inicio: 0, duracion: 6, necesidad,
+    verificar: ver([5, 8, 7]), sacar: async () => [IMG, IMG, IMG] });
+  assert.equal(r.acepta, true, 'un 5/10 es "lo pedido, mal visto"; solo 0-3 es "otra cosa"');
+  assert.equal(r.peor, 5);
 });
 
 test('si los tres muestran lo que dice la frase, el plano entra', async () => {

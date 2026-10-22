@@ -48,13 +48,24 @@ test('si ninguno llega, no hay plano: mejor sin stock que con un relleno', async
   assert.deepEqual(r, []);
 });
 
-test('se descartan los repetidos, los que no dan para la escena entera y los que no traen miniatura', async () => {
+// UN PLANO MÁS CORTO QUE LA ESCENA YA NO SE TIRA: SE REPITE.
+//
+// Exigir que cubriera la escena ENTERA descartaba candidatos buenos antes de mirarlos: en
+// pasadas reales, "14 cortos para 6,3 s" y "8 cortos para 4,3 s" en una sola consulta. Ahora
+// entra y `cutMedia` lo repite (`permitirBucle`). El suelo son 2 s: por debajo el bucle canta.
+test('se descartan los repetidos y los que no traen miniatura; un plano CORTO entra y se repetirá', async () => {
   let enviadas;
   const r = await stock.seleccionarVerificados({ escena: escena({ durationSeconds: 7.2 }), consulta: 'desert', usados: new Set(['pixabay:usado']), fetcher: imagen,
-    candidatos: [cand('usado', 'desert one'), cand('corto', 'desert two', { duracion: 3 }), cand('sinmini', 'desert three', { miniatura: undefined }), cand('ok', 'desert four')],
-    verificar: async input => { enviadas = input.candidatas.map(c => c.titulo); return resultado({ 'desert four': 9 })(input); } });
-  assert.deepEqual(enviadas, ['desert four']);                           // solo uno llega siquiera al verificador
-  assert.deepEqual(r.map(x => x.c.id), ['ok']);
+    candidatos: [cand('usado', 'desert one'), cand('corto', 'desert two', { duracion: 3 }),
+      cand('sinmini', 'desert three', { miniatura: undefined }), cand('ok', 'desert four'),
+      cand('brevisimo', 'desert five', { duracion: 1 })],
+    verificar: async input => { enviadas = input.candidatas.map(c => c.titulo); return resultado({ 'desert four': 9, 'desert two': 9 })(input); } });
+  assert.ok(enviadas.includes('desert two'), 'un plano de 3 s para una escena de 7,2 s ahora se mira: se repetirá');
+  assert.ok(enviadas.includes('desert four'));
+  assert.ok(!enviadas.includes('desert one'), 'el ya usado sigue fuera');
+  assert.ok(!enviadas.includes('desert three'), 'sin miniatura no hay nada que mirar');
+  assert.ok(!enviadas.includes('desert five'), 'un plano de 1 s repetido siete veces se lee como un error');
+  assert.deepEqual(r.map(x => x.c.id).sort(), ['corto', 'ok']);
 });
 
 test('lo que no se puede mirar no se verifica ni se acepta', async () => {

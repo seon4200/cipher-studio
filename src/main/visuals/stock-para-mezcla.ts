@@ -152,7 +152,7 @@ async function miraEnPequeno(o: {
     if (bytes.length < 16 * 1024) return 'no-se-pudo';
     await fs.writeFile(crudo, bytes);
     await cutMedia(crudo, corte, 0, Math.round(o.escena.durationSeconds * 30),
-      o.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES);
+      o.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES, true);
     const revision = await revisarTramo({ ffmpeg: o.ffmpeg, fichero: corte,
       inicio: 0, duracion: o.escena.durationSeconds,
       necesidad: { ...o.escena.contexto!, escenaId: o.escena.id, consulta: o.consulta },
@@ -187,6 +187,20 @@ async function miraEnPequeno(o: {
 const POR_PAGINA_PIXABAY = 80;
 const POR_PAGINA_PEXELS = 80;
 const POR_PAGINA_COVERR = 50;
+
+/**
+ * LO MINIMO QUE PUEDE DURAR UN PLANO QUE SE VA A REPETIR.
+ *
+ * Antes se exigia que el plano cubriera la escena ENTERA y se tiraba todo lo demas ANTES de
+ * mirarlo: en pasadas reales del usuario, "14 cortos para 6,3 s" y "8 cortos para 4,3 s" en
+ * una sola consulta. Con los proveedores dando ocho candidatos utiles, ese era el descarte mas
+ * caro de todos, y caia sobre planos que podian ser perfectos.
+ *
+ * Ahora un plano corto entra y se repite hasta cubrir la escena (ver `permitirBucle` en
+ * `cutMedia`). El suelo esta en dos segundos porque por debajo el bucle SI canta: un plano de
+ * un segundo repetido seis veces se lee como un error, no como ambiente.
+ */
+const MINIMO_PARA_REPETIR_S = 2;
 
 /**
  * UN PROVEEDOR AGOTADO NO SE VUELVE A LLAMAR EN ESTA PASADA.
@@ -318,7 +332,7 @@ export async function seleccionarVerificados(o: { escena: EscenaStock; consulta:
   const pedido = [...palabras(o.consulta)];
   const afinidad = (c: Candidato) => { const t = palabras(c.title + ' ' + c.tags.join(' ')); return pedido.length ? pedido.filter(p => t.has(p)).length / pedido.length : 0; };
   const validos = o.candidatos
-    .filter(c => !o.usados.has(c.proveedor + ':' + c.id) && c.miniatura && (!c.duracion || c.duracion >= o.escena.durationSeconds))
+    .filter(c => !o.usados.has(c.proveedor + ':' + c.id) && c.miniatura && (!c.duracion || c.duracion >= Math.min(o.escena.durationSeconds, MINIMO_PARA_REPETIR_S)))
     .sort((a, b) => afinidad(b) - afinidad(a));
   // ── LAS OCHO PLAZAS SE REPARTEN ENTRE PROVEEDORES, NO SE ADJUDICAN POR METADATOS ──────────
   //
@@ -453,7 +467,7 @@ export async function traerStockParaEscenas(opciones: {
         .filter(x => x.a.decision === 'metadata-supported' ||
           (x.a.reasons.length === 1 && /generado por IA/i.test(x.a.reasons[0])))
         // El plano tiene que dar para la escena entera; si no, al recortar se queda corto.
-        .filter(x => !x.c.duracion || x.c.duracion >= escena.durationSeconds)
+        .filter(x => !x.c.duracion || x.c.duracion >= Math.min(escena.durationSeconds, MINIMO_PARA_REPETIR_S))
         .sort((a, b) => b.a.score - a.a.score);
       // CON VERIFICACION se decide mirando cada plano; los metadatos solo ayudan a ordenar.
       let verdes: Array<{ c: Candidato; a: { score: number }; ve?: { encaja: number; ve: string } }> = verdesPorMetadatos;
@@ -473,7 +487,7 @@ export async function traerStockParaEscenas(opciones: {
       // Antes solo se hablaba si no sobrevivia ninguno, asi que una escena que tardaba minutos
       // en descartar candidato tras candidato no decia NADA. Ahora cada consulta cuenta cuantos
       // trajo y por que se cayeron: sin esos numeros, "va lento" no se puede diagnosticar.
-      const cortosDeDuracion = candidatos.filter(c => c.duracion && c.duracion < escena.durationSeconds).length;
+      const cortosDeDuracion = candidatos.filter(c => c.duracion && c.duracion < Math.min(escena.durationSeconds, MINIMO_PARA_REPETIR_S)).length;
       const yaUsados = candidatos.filter(c => usados.has(c.proveedor + ':' + c.id)).length;
       opciones.onProgress?.(`stock:   ${escena.id}: ${candidatos.length} resultados, `
         + `${verdes.length} aprobados`
@@ -540,8 +554,9 @@ export async function traerStockParaEscenas(opciones: {
           //
           // El encuadre se recorta al centro llenando el cuadro, no se mete con barras negras:
           // 'center' usa scale=increase + crop, mientras que 'fit' rellenaria con negro.
+          // `true`: un plano mas corto que la escena se repite en vez de tirarse.
           await cutMedia(crudo, destino, 0, Math.round(escena.durationSeconds * 30),
-            opciones.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES);
+            opciones.aspectRatio, undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES, true);
           await fs.rm(crudo, { force: true });
           // ── Y AHORA SE MIRA EL CLIP YA RECORTADO ──────────────────────────────────────────
           //
