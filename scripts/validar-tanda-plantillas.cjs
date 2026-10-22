@@ -25,21 +25,21 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 ));
 
 // scripts/validar-tanda-cli.ts
-var import_promises3 = __toESM(require("node:fs/promises"));
-var import_node_path3 = __toESM(require("node:path"));
+var import_promises4 = __toESM(require("node:fs/promises"));
+var import_node_path4 = __toESM(require("node:path"));
 
 // src/main/visuals/validar-tanda.ts
-var import_promises2 = __toESM(require("node:fs/promises"));
+var import_promises3 = __toESM(require("node:fs/promises"));
 var import_node_fs = __toESM(require("node:fs"));
-var import_node_path2 = __toESM(require("node:path"));
+var import_node_path3 = __toESM(require("node:path"));
 var import_node_os = __toESM(require("node:os"));
 var import_node_crypto2 = require("node:crypto");
 var import_node_child_process2 = require("node:child_process");
-var import_node_module = require("node:module");
+var import_node_module2 = require("node:module");
 
 // src/main/visuals/demo.ts
-var import_promises = __toESM(require("node:fs/promises"));
-var import_node_path = __toESM(require("node:path"));
+var import_promises2 = __toESM(require("node:fs/promises"));
+var import_node_path2 = __toESM(require("node:path"));
 var import_node_child_process = require("node:child_process");
 var import_node_crypto = require("node:crypto");
 var import_node_perf_hooks = require("node:perf_hooks");
@@ -60,6 +60,85 @@ function contratoDeclarado(impl) {
 function familiaDeMotor(impl) {
   const contrato = impl ? contratoDeclarado(impl) : null;
   return contrato ? CONTRATOS[contrato] : null;
+}
+
+// src/main/visuals/icono-png.ts
+var import_promises = __toESM(require("node:fs/promises"));
+var import_node_path = __toESM(require("node:path"));
+var import_node_module = require("node:module");
+var COLOR_POR_DEFECTO = "#39474e";
+var LADO_PNG = 640;
+var PROPORCION = 0.55;
+var cache = /* @__PURE__ */ new Map();
+async function herramientas(templateRoot) {
+  if (cache.has(templateRoot)) return cache.get(templateRoot);
+  let salida = null;
+  try {
+    const paquetes = await import_promises.default.readdir(import_node_path.default.join(templateRoot, "packages"));
+    for (const p of paquetes) {
+      const dir = import_node_path.default.join(templateRoot, "packages", p);
+      const cat = import_node_path.default.join(dir, "iconos.json");
+      const dib = import_node_path.default.join(dir, "dibujar-icono.js");
+      if (!await import_promises.default.stat(cat).catch(() => null) || !await import_promises.default.stat(dib).catch(() => null)) continue;
+      const requerir = (0, import_node_module.createRequire)(import_node_path.default.join(dir, "x.js"));
+      const { dibujarIcono } = requerir(dib);
+      const { createCanvas, Path2D } = requerir(import_node_path.default.join(templateRoot, "node_modules", "@napi-rs", "canvas"));
+      if (typeof dibujarIcono !== "function" || typeof createCanvas !== "function" || !Path2D) continue;
+      salida = {
+        catalogo: JSON.parse(await import_promises.default.readFile(cat, "utf8")),
+        dibujar: dibujarIcono,
+        crearCanvas: createCanvas,
+        Path2D
+      };
+      break;
+    }
+  } catch {
+    salida = null;
+  }
+  cache.set(templateRoot, salida);
+  return salida;
+}
+async function escribirIconoPng(o) {
+  const nombre = String(o.nombre || "").trim();
+  if (!nombre) return false;
+  const h = await herramientas(o.templateRoot);
+  if (!h) return false;
+  if (await import_promises.default.stat(o.destino).catch(() => null)) return true;
+  try {
+    const lienzo = h.crearCanvas(LADO_PNG, LADO_PNG);
+    const ctx = lienzo.getContext("2d");
+    const lado = Math.round(LADO_PNG * PROPORCION);
+    const pintado = h.dibujar(
+      ctx,
+      h.Path2D,
+      h.catalogo,
+      nombre,
+      (LADO_PNG - lado) / 2,
+      (LADO_PNG - lado) / 2,
+      lado,
+      { color: o.color || COLOR_POR_DEFECTO, grosor: 1.1 }
+    );
+    if (!pintado) return false;
+    await import_promises.default.mkdir(import_node_path.default.dirname(o.destino), { recursive: true });
+    await import_promises.default.writeFile(o.destino, lienzo.toBuffer("image/png"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+var ORDEN_FUNCIONES = ["sujeto", "contrario", "meta", "opcion1", "opcion2", "opcion3"];
+function iconosParaHuecos(cuantos, porFuncion) {
+  if (!porFuncion || cuantos <= 0) return [];
+  const vistos = /* @__PURE__ */ new Set();
+  const salida = [];
+  for (const f of ORDEN_FUNCIONES) {
+    if (salida.length >= cuantos) break;
+    const n = String(porFuncion[f] || "").trim();
+    if (!n || vistos.has(n)) continue;
+    vistos.add(n);
+    salida.push(n);
+  }
+  return salida;
 }
 
 // src/main/visuals/demo.ts
@@ -97,17 +176,17 @@ function pngTransparente(lado = 2) {
     trozo("IEND", Buffer.alloc(0))
   ]);
 }
-var readJson = async (file) => JSON.parse(await import_promises.default.readFile(file, "utf8"));
+var readJson = async (file) => JSON.parse(await import_promises2.default.readFile(file, "utf8"));
 var writeJson = async (file, value) => {
   const temp = `${file}.${(0, import_node_crypto.randomUUID)()}.tmp`;
-  await import_promises.default.writeFile(temp, JSON.stringify(value, null, 2), "utf8");
-  await import_promises.default.rename(temp, file);
+  await import_promises2.default.writeFile(temp, JSON.stringify(value, null, 2), "utf8");
+  await import_promises2.default.rename(temp, file);
 };
 var inside = (root, candidate) => {
-  const relative = import_node_path.default.relative(root, candidate);
-  return !!relative && !relative.startsWith("..") && !import_node_path.default.isAbsolute(relative);
+  const relative = import_node_path2.default.relative(root, candidate);
+  return !!relative && !relative.startsWith("..") && !import_node_path2.default.isAbsolute(relative);
 };
-var hashFile = async (file) => (0, import_node_crypto.createHash)("sha256").update(await import_promises.default.readFile(file)).digest("hex");
+var hashFile = async (file) => (0, import_node_crypto.createHash)("sha256").update(await import_promises2.default.readFile(file)).digest("hex");
 function runCommand(binary, args, cwd, env, timeoutMs = 18e4) {
   const started = import_node_perf_hooks.performance.now();
   return new Promise((resolve, reject) => {
@@ -129,19 +208,19 @@ function runCommand(binary, args, cwd, env, timeoutMs = 18e4) {
       clearTimeout(timer);
       const durationMs = Math.round(import_node_perf_hooks.performance.now() - started);
       if (code === 0) resolve({ durationMs, stdout, stderr });
-      else reject(new Error(`${import_node_path.default.basename(binary)} termin\xF3 con c\xF3digo ${String(code)}: ${stderr.trim().slice(-1400) || stdout.trim().slice(-1400)}`));
+      else reject(new Error(`${import_node_path2.default.basename(binary)} termin\xF3 con c\xF3digo ${String(code)}: ${stderr.trim().slice(-1400) || stdout.trim().slice(-1400)}`));
     });
   });
 }
 async function resourcePathForCode(library, code, packageRoot) {
   const asset = library.assets.get(code);
   if (!asset || !["hero-core", "support"].includes(asset.category)) throw new Error(`El recurso local ${code} no existe en el cat\xE1logo activo.`);
-  const file = import_node_path.default.resolve(library.resourceRoot, asset.imagePath);
+  const file = import_node_path2.default.resolve(library.resourceRoot, asset.imagePath);
   if (!inside(library.resourceRoot, file)) throw new Error(`Ruta de recurso insegura: ${code}`);
   const actual = await hashFile(file);
   const expected = asset.integrity?.catalogRuntimeExpectedSha256;
   if (typeof expected !== "string" || actual !== expected.toLowerCase()) throw new Error(`El recurso ${code} no coincide con su hash de cat\xE1logo.`);
-  return { asset, file, relativePath: import_node_path.default.relative(packageRoot, file).replace(/\\/g, "/") };
+  return { asset, file, relativePath: import_node_path2.default.relative(packageRoot, file).replace(/\\/g, "/") };
 }
 function splitTitle(value) {
   const normalized = value.trim().replace(/\s+/g, " ");
@@ -227,7 +306,7 @@ function sirveParaElHueco(hueco, esRecorte) {
 }
 async function esRecorteConAlfa(file) {
   try {
-    const fh = await import_promises.default.open(file, "r");
+    const fh = await import_promises2.default.open(file, "r");
     try {
       const buf = Buffer.alloc(26);
       await fh.read(buf, 0, 26, 0);
@@ -265,13 +344,13 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
   const template = library.templates.find((item) => item.id === templateId);
   if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el \xEDndice activo.`);
   const implementation = template.implementation;
-  const packageRoot = import_node_path.default.resolve(library.templateRoot, implementation.package);
+  const packageRoot = import_node_path2.default.resolve(library.templateRoot, implementation.package);
   if (!inside(library.templateRoot, packageRoot)) throw new Error(`Paquete de plantilla inseguro: ${templateId}`);
-  const presetPath = import_node_path.default.resolve(library.templateRoot, implementation.preset);
+  const presetPath = import_node_path2.default.resolve(library.templateRoot, implementation.preset);
   const preset = await readJson(presetPath);
   let config;
   if (familiaDeMotor(implementation) === "R") {
-    const base = await readJson(import_node_path.default.join(packageRoot, "config-marca-blanca.json"));
+    const base = await readJson(import_node_path2.default.join(packageRoot, "config-marca-blanca.json"));
     const scene2 = structuredClone(preset.scenes?.[0]);
     if (!scene2) throw new Error(`El preset ${templateId} no contiene escena.`);
     scene2.duration = segundos;
@@ -350,11 +429,11 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
   for (const externa of imagenesExternas || []) {
     const h = huecos.find((x) => String(x.path) === externa.slot);
     if (!h || colocadas.some((c) => c.slot === externa.slot)) continue;
-    const destino = import_node_path.default.join(packageRoot, "externas", import_node_path.default.basename(externa.file));
-    await import_promises.default.mkdir(import_node_path.default.dirname(destino), { recursive: true });
-    await import_promises.default.copyFile(externa.file, destino);
-    const rel = import_node_path.default.relative(packageRoot, destino).split(import_node_path.default.sep).join("/");
-    const codigoExterno = "ext-" + import_node_path.default.basename(externa.file, import_node_path.default.extname(externa.file)).slice(0, 12);
+    const destino = import_node_path2.default.join(packageRoot, "externas", import_node_path2.default.basename(externa.file));
+    await import_promises2.default.mkdir(import_node_path2.default.dirname(destino), { recursive: true });
+    await import_promises2.default.copyFile(externa.file, destino);
+    const rel = import_node_path2.default.relative(packageRoot, destino).split(import_node_path2.default.sep).join("/");
+    const codigoExterno = "ext-" + import_node_path2.default.basename(externa.file, import_node_path2.default.extname(externa.file)).slice(0, 12);
     const valorExterno = esR ? rel : codigoExterno;
     if (!esR) config.assets = { ...config.assets || {}, [codigoExterno]: rel };
     if (fijarEnHueco(scene, externa.slot, valorExterno)) {
@@ -374,14 +453,33 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
       });
     }
   }
+  const iconosEnHuecos = [];
   if (imagenesElegidas !== void 0 && vacios.length) {
-    const blanco = import_node_path.default.join(packageRoot, "externas", "_vacio.png");
-    await import_promises.default.mkdir(import_node_path.default.dirname(blanco), { recursive: true });
-    await import_promises.default.writeFile(blanco, pngTransparente());
-    const relBlanco = import_node_path.default.relative(packageRoot, blanco).split(import_node_path.default.sep).join("/");
+    const nombres = iconosParaHuecos(vacios.length, extras?.iconosPorFuncion);
+    const blanco = import_node_path2.default.join(packageRoot, "externas", "_vacio.png");
+    await import_promises2.default.mkdir(import_node_path2.default.dirname(blanco), { recursive: true });
+    await import_promises2.default.writeFile(blanco, pngTransparente());
+    const relBlanco = import_node_path2.default.relative(packageRoot, blanco).split(import_node_path2.default.sep).join("/");
     if (!esR) config.assets = { ...config.assets || {}, _vacio: relBlanco };
-    for (const v of vacios)
-      if (v.slot) fijarEnHueco(scene, String(v.slot), esR ? relBlanco : "_vacio");
+    for (let i = 0; i < vacios.length; i++) {
+      const v = vacios[i];
+      if (!v.slot) continue;
+      const nombre = nombres[i];
+      if (nombre) {
+        const fichero = import_node_path2.default.join(packageRoot, "externas", "icono-" + nombre + ".png");
+        if (await escribirIconoPng({ templateRoot: library.templateRoot, destino: fichero, nombre })) {
+          const rel = import_node_path2.default.relative(packageRoot, fichero).split(import_node_path2.default.sep).join("/");
+          const codigo = "icono-" + nombre;
+          if (!esR) config.assets = { ...config.assets || {}, [codigo]: rel };
+          if (fijarEnHueco(scene, String(v.slot), esR ? rel : codigo)) {
+            if (scene.fit && typeof scene.fit === "object") scene.fit[String(v.slot).split(".").pop()] = "contain";
+            iconosEnHuecos.push({ slot: String(v.slot), icono: nombre });
+            continue;
+          }
+        }
+      }
+      fijarEnHueco(scene, String(v.slot), esR ? relBlanco : "_vacio");
+    }
   }
   const sourceCodes = [.../* @__PURE__ */ new Set([...resourceCodes, ...colocadas.map((c) => c.code)])].filter((code) => library.assets.has(code));
   const usedAssets = [];
@@ -407,22 +505,25 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
     vacios,
     huecos: huecos.length,
     iconos,
-    ranurasIcono: ranurasIcono.length
+    ranurasIcono: ranurasIcono.length,
+    // Que huecos de FOTO acabaron con un icono en vez de vacios: es la medida de cuanto trabaja
+    // este suelo, y lo que hay que mirar para saber si la busqueda esta fallando demasiado.
+    iconosEnHuecos
   };
 }
 async function renderOne(library, configInfo, outputPath, previewPath, progress) {
   const { renderer } = configInfo.implementation;
-  const rendererPath = import_node_path.default.resolve(library.templateRoot, renderer);
+  const rendererPath = import_node_path2.default.resolve(library.templateRoot, renderer);
   if (!inside(library.templateRoot, rendererPath)) throw new Error("La ruta del renderer sale de la biblioteca.");
   const env = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: "1",
-    PATH: `${import_node_path.default.dirname(library.ffmpegPath)}${import_node_path.default.delimiter}${process.env.PATH || ""}`
+    PATH: `${import_node_path2.default.dirname(library.ffmpegPath)}${import_node_path2.default.delimiter}${process.env.PATH || ""}`
   };
-  await import_promises.default.mkdir(import_node_path.default.dirname(outputPath), { recursive: true });
+  await import_promises2.default.mkdir(import_node_path2.default.dirname(outputPath), { recursive: true });
   progress?.("Canvas prepara la escena");
   const render = await runCommand(process.execPath, [rendererPath, configInfo.configPath, "video", outputPath], configInfo.packageRoot, env);
-  const outputStat = await import_promises.default.stat(outputPath);
+  const outputStat = await import_promises2.default.stat(outputPath);
   if (outputStat.size < 1024) throw new Error(`El motor ${configInfo.template.id} produjo un archivo vac\xEDo.`);
   progress?.("Canvas valida el video");
   const validationStarted = import_node_perf_hooks.performance.now();
@@ -479,18 +580,18 @@ var tieneLetras = (v) => new RegExp("\\p{L}", "u").test(v);
 var pareceFrase = (v) => new RegExp("\\p{L}{2,}\\s+\\p{L}{2,}", "u").test(v);
 var leerJson = async (file) => {
   try {
-    return JSON.parse(await import_promises2.default.readFile(file, "utf8"));
+    return JSON.parse(await import_promises3.default.readFile(file, "utf8"));
   } catch {
     return null;
   }
 };
-var existe = async (file) => !!await import_promises2.default.stat(file).catch(() => null);
-var sha256 = async (file) => (0, import_node_crypto2.createHash)("sha256").update(await import_promises2.default.readFile(file)).digest("hex");
+var existe = async (file) => !!await import_promises3.default.stat(file).catch(() => null);
+var sha256 = async (file) => (0, import_node_crypto2.createHash)("sha256").update(await import_promises3.default.readFile(file)).digest("hex");
 var rutaSegura = (raiz, rel) => {
-  if (typeof rel !== "string" || !rel || import_node_path2.default.isAbsolute(rel) || rel.split(/[\\/]/).some((p) => p === ".." || p === ".")) return null;
-  const f = import_node_path2.default.resolve(raiz, rel);
-  const r = import_node_path2.default.relative(raiz, f);
-  return r && !r.startsWith("..") && !import_node_path2.default.isAbsolute(r) ? f : null;
+  if (typeof rel !== "string" || !rel || import_node_path3.default.isAbsolute(rel) || rel.split(/[\\/]/).some((p) => p === ".." || p === ".")) return null;
+  const f = import_node_path3.default.resolve(raiz, rel);
+  const r = import_node_path3.default.relative(raiz, f);
+  return r && !r.startsWith("..") && !import_node_path3.default.isAbsolute(r) ? f : null;
 };
 var cadenas = (v, salida = []) => {
   if (typeof v === "string") salida.push(v);
@@ -499,7 +600,7 @@ var cadenas = (v, salida = []) => {
   return salida;
 };
 async function cargarIndice(raiz) {
-  const indice = await leerJson(import_node_path2.default.join(raiz, "metadata", "indice-plantillas.json"));
+  const indice = await leerJson(import_node_path3.default.join(raiz, "metadata", "indice-plantillas.json"));
   if (!indice || !Array.isArray(indice.templates))
     throw new Error("No encuentro `metadata/indice-plantillas.json` con una lista `templates` en " + raiz);
   return indice.templates;
@@ -570,9 +671,9 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
       err(id, "ARCHIVO_AUSENTE", `No existe el paquete \`${String(impl.package)}\`.`);
       continue;
     }
-    if (archivos.engine && !import_node_path2.default.resolve(archivos.engine).startsWith(paquete + import_node_path2.default.sep))
+    if (archivos.engine && !import_node_path3.default.resolve(archivos.engine).startsWith(paquete + import_node_path3.default.sep))
       err(id, "MOTOR_FUERA_DEL_PAQUETE", "El motor debe estar dentro de `implementation.package`.");
-    const pkg = await leerJson(import_node_path2.default.join(paquete, "package.json"));
+    const pkg = await leerJson(import_node_path3.default.join(paquete, "package.json"));
     if (pkg?.dependencies?.["@napi-rs/canvas"] !== CANVAS_EXACTO)
       err(id, "PAQUETE_SIN_CANVAS", `\`${String(impl.package)}/package.json\` debe declarar exactamente "@napi-rs/canvas": "${CANVAS_EXACTO}" (sin ^ ni ~).`);
     if (archivos.engine) {
@@ -584,7 +685,7 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
           err(id, "HASH_MOTOR", `El sha256 del motor no coincide (declarado ${esperado.slice(0, 12)}\u2026, real ${cacheHash.get(archivos.engine).slice(0, 12)}\u2026). Recalc\xFAlalo tras cada cambio del motor.`);
       }
     }
-    const baseR = familia === "R" ? await leerJson(import_node_path2.default.join(paquete, "config-marca-blanca.json")) : null;
+    const baseR = familia === "R" ? await leerJson(import_node_path3.default.join(paquete, "config-marca-blanca.json")) : null;
     if (familia === "R" && !baseR)
       err(id, "BASE_R_AUSENTE", "Un paquete R debe traer `config-marca-blanca.json`: Cipher lo usa como base de cada escena (createTestConfig lo lee del paquete).");
     if (baseR) {
@@ -607,7 +708,7 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
     if (preset.audio) aviso(id, "PRESET_CON_AUDIO", "El preset trae `audio`: Cipher lo elimina porque la narraci\xF3n va aparte; qu\xEDtalo.");
     if (familia === "P" && (!preset.assets || typeof preset.assets !== "object"))
       err(id, "PRESET_INVALIDO", "Un preset P necesita el mapa `assets` (c\xF3digo -> ruta): sus escenas guardan c\xF3digos.");
-    for (const a of [...new Set([...cadenas(preset), ...familia === "R" ? cadenas(await leerJson(import_node_path2.default.join(paquete, "config-marca-blanca.json"))) : []].filter((v) => v.startsWith("assets/")))]) {
+    for (const a of [...new Set([...cadenas(preset), ...familia === "R" ? cadenas(await leerJson(import_node_path3.default.join(paquete, "config-marca-blanca.json"))) : []].filter((v) => v.startsWith("assets/")))]) {
       const f2 = rutaSegura(paquete, a);
       if (!f2 || !await existe(f2)) err(id, "ASSET_AUSENTE", `El preset usa \`${a}\` y no existe en el paquete.`);
     }
@@ -629,7 +730,7 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
         err(id, "TEXTS_VALOR_REAL", `\`texts["${k}"]\` vale "${v}". El valor por defecto debe ser un marcador "ETIQUETA n" (Cipher lo rellena o lo vac\xEDa) o un s\xEDmbolo sin letras ni cifras ("\u2260", "?"). Una palabra real SOBREVIVE en pantalla cuando no hay r\xF3tulo.`);
       }
     }
-    if (!cacheMotor.has(archivos.engine || "")) cacheMotor.set(archivos.engine || "", archivos.engine ? await import_promises2.default.readFile(archivos.engine, "utf8") : null);
+    if (!cacheMotor.has(archivos.engine || "")) cacheMotor.set(archivos.engine || "", archivos.engine ? await import_promises3.default.readFile(archivos.engine, "utf8") : null);
     const motor = cacheMotor.get(archivos.engine || "") || "";
     for (const [k, v] of Object.entries(escena)) {
       if (CLAVES_ESTRUCTURALES.has(k)) continue;
@@ -711,8 +812,8 @@ async function inspeccionarVideo(ffmpeg, mp4) {
   };
 }
 async function crearFixtures(canvasDir, carpeta) {
-  const { createCanvas } = (0, import_node_module.createRequire)(import_node_path2.default.join(canvasDir, "x.js"))("@napi-rs/canvas");
-  await import_promises2.default.mkdir(carpeta, { recursive: true });
+  const { createCanvas } = (0, import_node_module2.createRequire)(import_node_path3.default.join(canvasDir, "x.js"))("@napi-rs/canvas");
+  await import_promises3.default.mkdir(carpeta, { recursive: true });
   const foto = createCanvas(1200, 1500);
   const c = foto.getContext("2d");
   const g = c.createLinearGradient(0, 0, 1200, 1500);
@@ -736,10 +837,10 @@ async function crearFixtures(canvasDir, carpeta) {
   r.beginPath();
   r.arc(450, 420, 120, 0, Math.PI * 2);
   r.fill();
-  const fotoFile = import_node_path2.default.join(carpeta, "foto-prueba.jpg");
-  const recFile = import_node_path2.default.join(carpeta, "recorte-prueba.png");
-  await import_promises2.default.writeFile(fotoFile, foto.toBuffer("image/jpeg"));
-  await import_promises2.default.writeFile(recFile, recorte.toBuffer("image/png"));
+  const fotoFile = import_node_path3.default.join(carpeta, "foto-prueba.jpg");
+  const recFile = import_node_path3.default.join(carpeta, "recorte-prueba.png");
+  await import_promises3.default.writeFile(fotoFile, foto.toBuffer("image/jpeg"));
+  await import_promises3.default.writeFile(recFile, recorte.toBuffer("image/png"));
   return { foto: fotoFile, recorte: recFile };
 }
 var ROTULOS = ["EXPLICACI\xD3N COMPLETA", "MAGNITUDES 14C", "ENERG\xCDA ALTA", "TIERRA FIRME", "PLACAS ACTIVAS", "FRICCI\xD3N"];
@@ -749,9 +850,9 @@ async function validarConRender(raiz, entradas, opciones2) {
   const resultados = [];
   const err = (id, codigo, mensaje) => hallazgos.push({ id, nivel: "error", codigo, mensaje });
   const aviso = (id, codigo, mensaje) => hallazgos.push({ id, nivel: "aviso", codigo, mensaje });
-  await import_promises2.default.mkdir(opciones2.trabajo, { recursive: true });
-  await import_promises2.default.mkdir(import_node_path2.default.join(opciones2.salida, "hojas"), { recursive: true });
-  const fx = await crearFixtures(opciones2.canvasDir, import_node_path2.default.join(opciones2.trabajo, "fixtures"));
+  await import_promises3.default.mkdir(opciones2.trabajo, { recursive: true });
+  await import_promises3.default.mkdir(import_node_path3.default.join(opciones2.salida, "hojas"), { recursive: true });
+  const fx = await crearFixtures(opciones2.canvasDir, import_node_path3.default.join(opciones2.trabajo, "fixtures"));
   const biblioteca = {
     libraryRoot: raiz,
     resourceRoot: raiz,
@@ -761,11 +862,11 @@ async function validarConRender(raiz, entradas, opciones2) {
     templates: entradas,
     ffmpegPath: opciones2.ffmpeg
   };
-  process.env.NODE_PATH = [opciones2.canvasDir, process.env.NODE_PATH].filter(Boolean).join(import_node_path2.default.delimiter);
+  process.env.NODE_PATH = [opciones2.canvasDir, process.env.NODE_PATH].filter(Boolean).join(import_node_path3.default.delimiter);
   const paquetes = [...new Set(entradas.map((t) => rutaSegura(raiz, t?.implementation?.package)).filter((p) => !!p))];
   const antes = /* @__PURE__ */ new Map();
   for (const p of paquetes) {
-    const ext = import_node_path2.default.join(p, "externas");
+    const ext = import_node_path3.default.join(p, "externas");
     antes.set(p, import_node_fs.default.existsSync(ext) ? new Set(import_node_fs.default.readdirSync(ext)) : null);
   }
   const procesar = async (t) => {
@@ -774,10 +875,10 @@ async function validarConRender(raiz, entradas, opciones2) {
     const previas = [];
     const huecos = Array.isArray(t.imageSlots) ? t.imageSlots : [];
     for (const [i, esc] of ESCENARIOS.entries()) {
-      const dir = import_node_path2.default.join(opciones2.trabajo, id, String(i));
-      await import_promises2.default.mkdir(dir, { recursive: true });
-      const mp4 = import_node_path2.default.join(dir, "c.mp4");
-      const jpg = import_node_path2.default.join(dir, "p.jpg");
+      const dir = import_node_path3.default.join(opciones2.trabajo, id, String(i));
+      await import_promises3.default.mkdir(dir, { recursive: true });
+      const mp4 = import_node_path3.default.join(dir, "c.mp4");
+      const jpg = import_node_path3.default.join(dir, "p.jpg");
       const ini = Date.now();
       const out = { nombre: esc.nombre, ok: false, ms: 0, frames: null };
       try {
@@ -785,7 +886,7 @@ async function validarConRender(raiz, entradas, opciones2) {
         const info = await createTestConfig(
           biblioteca,
           id,
-          import_node_path2.default.join(dir, "cfg.json"),
+          import_node_path3.default.join(dir, "cfg.json"),
           [],
           TITULO,
           // `imagenesElegidas` presente es lo que activa la neutralizacion de huecos vacios, igual que en produccion.
@@ -824,7 +925,7 @@ async function validarConRender(raiz, entradas, opciones2) {
     const lento = res.escenarios.find((e) => e.nombre === "lleno 3 s");
     if (lento && lento.ok && lento.ms > 4e4) aviso(id, "RENDER_LENTO", `Un clip de 3 s tard\xF3 ${(lento.ms / 1e3).toFixed(0)} s. Con 110 escenas por v\xEDdeo el coste se multiplica; las R actuales tardan ~4 s.`);
     if (previas.length) {
-      const hoja = import_node_path2.default.join(opciones2.salida, "hojas", `${id}.jpg`);
+      const hoja = import_node_path3.default.join(opciones2.salida, "hojas", `${id}.jpg`);
       const r = await ejecutar(opciones2.ffmpeg, [
         "-v",
         "error",
@@ -855,10 +956,10 @@ async function validarConRender(raiz, entradas, opciones2) {
     }
   }));
   for (const p of paquetes) {
-    const ext = import_node_path2.default.join(p, "externas");
+    const ext = import_node_path3.default.join(p, "externas");
     const previo = antes.get(p);
     if (!import_node_fs.default.existsSync(ext)) continue;
-    for (const nombre of import_node_fs.default.readdirSync(ext)) if (!previo?.has(nombre)) import_node_fs.default.rmSync(import_node_path2.default.join(ext, nombre), { recursive: true, force: true });
+    for (const nombre of import_node_fs.default.readdirSync(ext)) if (!previo?.has(nombre)) import_node_fs.default.rmSync(import_node_path3.default.join(ext, nombre), { recursive: true, force: true });
     if (previo === null && !import_node_fs.default.readdirSync(ext).length) import_node_fs.default.rmdirSync(ext);
   }
   resultados.sort((a, b) => a.id.localeCompare(b.id));
@@ -867,12 +968,12 @@ async function validarConRender(raiz, entradas, opciones2) {
 async function localizarCanvas(raiz, explicito) {
   const candidatos = [
     explicito,
-    import_node_path2.default.join(raiz, "node_modules"),
-    import_node_path2.default.join(raiz, "..", "node_modules"),
-    ...process.env.NODE_PATH ? process.env.NODE_PATH.split(import_node_path2.default.delimiter) : []
-  ].filter((x) => !!x).map((x) => import_node_path2.default.resolve(x));
+    import_node_path3.default.join(raiz, "node_modules"),
+    import_node_path3.default.join(raiz, "..", "node_modules"),
+    ...process.env.NODE_PATH ? process.env.NODE_PATH.split(import_node_path3.default.delimiter) : []
+  ].filter((x) => !!x).map((x) => import_node_path3.default.resolve(x));
   for (const dir of candidatos) {
-    const p = await leerJson(import_node_path2.default.join(dir, "@napi-rs", "canvas", "package.json"));
+    const p = await leerJson(import_node_path3.default.join(dir, "@napi-rs", "canvas", "package.json"));
     if (p?.version === CANVAS_EXACTO) return { dir, version: p.version, probados: candidatos };
   }
   return { dir: null, version: null, probados: candidatos };
@@ -889,7 +990,7 @@ function informeMarkdown(datos) {
   const avisos = datos.hallazgos.filter((x) => x.nivel === "aviso");
   const L = [];
   L.push(
-    `# Validaci\xF3n de la tanda \`${import_node_path2.default.basename(datos.tanda)}\``,
+    `# Validaci\xF3n de la tanda \`${import_node_path3.default.basename(datos.tanda)}\``,
     "",
     `Fecha: ${datos.fecha}`,
     "",
@@ -921,7 +1022,7 @@ function informeMarkdown(datos) {
   );
   return L.join("\n") + "\n";
 }
-var trabajoTemporal = () => import_node_path2.default.join(import_node_os.default.tmpdir(), "validar-tanda-" + Date.now());
+var trabajoTemporal = () => import_node_path3.default.join(import_node_os.default.tmpdir(), "validar-tanda-" + Date.now());
 
 // scripts/validar-tanda-cli.ts
 var AYUDA = `
@@ -964,8 +1065,8 @@ async function main() {
     console.log(AYUDA);
     return o.ayuda ? 0 : 2;
   }
-  const raiz = import_node_path3.default.resolve(pos[0]);
-  if (!(await import_promises3.default.stat(raiz).catch(() => null))?.isDirectory()) {
+  const raiz = import_node_path4.default.resolve(pos[0]);
+  if (!(await import_promises4.default.stat(raiz).catch(() => null))?.isDirectory()) {
     console.error("No existe la carpeta de la tanda: " + raiz);
     return 2;
   }
@@ -987,21 +1088,21 @@ async function main() {
   let catalogo;
   if (typeof o.catalogo === "string" && o.catalogo) {
     try {
-      catalogo = await cargarIndice(import_node_path3.default.resolve(o.catalogo));
+      catalogo = await cargarIndice(import_node_path4.default.resolve(o.catalogo));
     } catch (e) {
       console.error("--catalogo: " + e.message);
       return 2;
     }
   }
-  const salida = import_node_path3.default.resolve(typeof o.salida === "string" && o.salida ? o.salida : "validacion-" + import_node_path3.default.basename(raiz));
-  await import_promises3.default.mkdir(salida, { recursive: true });
+  const salida = import_node_path4.default.resolve(typeof o.salida === "string" && o.salida ? o.salida : "validacion-" + import_node_path4.default.basename(raiz));
+  await import_promises4.default.mkdir(salida, { recursive: true });
   console.log(`
 \u25B8 ${entradas.length} plantillas en ${raiz}`);
   console.log("\u25B8 Comprobaciones est\xE1ticas\u2026");
   const hallazgos = await validarEstatico(raiz, entradas, { catalogo });
   let render = null;
   if (!o.sinRender) {
-    const ffmpeg = typeof o.ffmpeg === "string" && o.ffmpeg ? import_node_path3.default.resolve(o.ffmpeg) : "ffmpeg";
+    const ffmpeg = typeof o.ffmpeg === "string" && o.ffmpeg ? import_node_path4.default.resolve(o.ffmpeg) : "ffmpeg";
     const canvas = await localizarCanvas(raiz, typeof o.canvas === "string" ? o.canvas : void 0);
     if (!canvas.dir) {
       console.error(`
@@ -1032,8 +1133,8 @@ Indica la carpeta node_modules que lo contiene con --canvas <carpeta>, o ejecuta
   }
   const ids = entradas.map((t) => String(t.id));
   const fecha = (/* @__PURE__ */ new Date()).toISOString();
-  await import_promises3.default.writeFile(import_node_path3.default.join(salida, "informe.md"), informeMarkdown({ tanda: raiz, fecha, hallazgos, ids, render }), "utf8");
-  await import_promises3.default.writeFile(import_node_path3.default.join(salida, "informe.json"), JSON.stringify({
+  await import_promises4.default.writeFile(import_node_path4.default.join(salida, "informe.md"), informeMarkdown({ tanda: raiz, fecha, hallazgos, ids, render }), "utf8");
+  await import_promises4.default.writeFile(import_node_path4.default.join(salida, "informe.json"), JSON.stringify({
     tanda: raiz,
     fecha,
     plantillas: ids.length,
@@ -1054,7 +1155,7 @@ Indica la carpeta node_modules que lo contiene con --canvas <carpeta>, o ejecuta
   }
   console.log(`
 ${errores.length ? "\u2718 NO ENTREGAR" : "\u2714 SIN ERRORES"}: ${ids.length} plantillas \xB7 ${errores.length} errores \xB7 ${avisos.length} avisos`);
-  console.log("Informe: " + import_node_path3.default.join(salida, "informe.md") + (render ? "\nMire las hojas de contacto en: " + import_node_path3.default.join(salida, "hojas") : ""));
+  console.log("Informe: " + import_node_path4.default.join(salida, "informe.md") + (render ? "\nMire las hojas de contacto en: " + import_node_path4.default.join(salida, "hojas") : ""));
   return errores.length ? 1 : 0;
 }
 main().then((code) => process.exit(code), (e) => {

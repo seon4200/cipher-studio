@@ -214,3 +214,87 @@ test('todas las funciones que declara el catálogo las produce el director', () 
       if (r.respaldo) assert.ok(DEL_DIRECTOR.has(r.respaldo), `${t.id}.${r.bindingKey}: respaldo "${r.respaldo}" imposible`);
     }
 });
+
+// ── EL SUELO: UN HUECO DE FOTO VACÍO LLEVA ICONO, NO UN AGUJERO ──────────────────────────────
+//
+// Cuando el director marca una escena como `foto` y la búsqueda no encuentra nada que concuerde
+// con la frase, el hueco se rellenaba con un PNG transparente y quedaba una tarjeta vacía.
+// MEDIDO en dos pasadas reales: 8 de 26 escenas marcadas `foto` acabaron así en una, y 7 de 22 en
+// otra. Ni foto ni dibujo.
+//
+// El icono entra COMO IMAGEN, por el mismo camino que entraría la foto, así que vale para los tres
+// motores sin tocar ninguno. Lo que se fija aquí es el orden en que se gastan y que un fallo
+// nunca rompa el render.
+
+const icono = (() => {
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cipher-icopng-'));
+  require('esbuild').buildSync({ entryPoints: [path.join(RAIZ, 'src/main/visuals/icono-png.ts')], bundle: true,
+    platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'i.cjs') });
+  const m = require(path.join(temp, 'i.cjs'));
+  process.on('exit', () => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch {} });
+  return m;
+})();
+
+test('los iconos se gastan por orden de importancia, sin repetir', () => {
+  const d = { sujeto: 'server', contrario: 'monitor-x', meta: 'landmark', opcion1: 'users' };
+  assert.deepEqual(icono.iconosParaHuecos(1, d), ['server'], 'con un solo hueco manda el sujeto');
+  assert.deepEqual(icono.iconosParaHuecos(3, d), ['server', 'monitor-x', 'landmark']);
+  // Dos huecos con el MISMO dibujo se leen como un fallo de montaje.
+  assert.deepEqual(icono.iconosParaHuecos(3, { sujeto: 'server', contrario: 'server', meta: 'landmark' }),
+    ['server', 'landmark']);
+  assert.deepEqual(icono.iconosParaHuecos(4, { sujeto: 'server' }), ['server'], 'no se inventa lo que no dio');
+});
+
+test('sin iconos del director no se devuelve nada: se vuelve al PNG transparente', () => {
+  assert.deepEqual(icono.iconosParaHuecos(2, undefined), []);
+  assert.deepEqual(icono.iconosParaHuecos(2, {}), []);
+  assert.deepEqual(icono.iconosParaHuecos(0, { sujeto: 'server' }), []);
+});
+
+test('escribirIconoPng dice que NO en vez de romper, cuando no puede dibujar', async () => {
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cipher-suelo-'));
+  try {
+    // Una biblioteca que no existe: no hay catálogo ni canvas que valgan.
+    assert.equal(await icono.escribirIconoPng({ templateRoot: path.join(temp, 'no-existe'),
+      destino: path.join(temp, 'a.png'), nombre: 'server' }), false);
+    assert.equal(fs.existsSync(path.join(temp, 'a.png')), false, 'no puede dejar un fichero a medias');
+    // Un nombre vacío tampoco escribe nada.
+    assert.equal(await icono.escribirIconoPng({ templateRoot: RAIZ, destino: path.join(temp, 'b.png'), nombre: '  ' }), false);
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+});
+
+/**
+ * La raíz de la versión ACTIVA, que es la única que importa aquí.
+ *
+ * No vale «la primera versión que tenga canvas»: en disco conviven varias y las viejas no traen el
+ * catálogo de iconos, así que esa búsqueda daba un falso negativo.
+ */
+function raizActiva() {
+  const lib = path.join(process.env.APPDATA || '', 'cipher-studio', 'visuals-library');
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(lib, 'active-resources.json'), 'utf8'));
+    const raiz = path.join(lib, String(p.templatePath || '').split('/').join(path.sep));
+    return fs.existsSync(path.join(raiz, 'packages')) ? raiz : null;
+  } catch { return null; }
+}
+
+test('en la biblioteca instalada sí dibuja, y un nombre inventado no', { skip: raizActiva() ? false : 'sin biblioteca instalada' }, async () => {
+  const raizPlantillas = raizActiva();
+  const temp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cipher-suelo2-'));
+  try {
+    const destino = path.join(temp, 'icono.png');
+    const ok = await icono.escribirIconoPng({ templateRoot: raizPlantillas, destino, nombre: 'landmark' });
+    assert.equal(ok, true, 'la biblioteca instalada debería traer el catálogo de iconos');
+    const png = fs.readFileSync(destino);
+    assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG');
+    assert.ok(png.length > 2000, 'un PNG tan pequeño estaría en blanco');
+    // Se reutiliza: el mismo icono sale en varias escenas del mismo vídeo.
+    const antes = fs.statSync(destino).mtimeMs;
+    await icono.escribirIconoPng({ templateRoot: raizPlantillas, destino, nombre: 'landmark' });
+    assert.equal(fs.statSync(destino).mtimeMs, antes, 'no debería reescribirlo');
+    // Un nombre que no existe NO deja un fichero: quien llama vuelve al PNG transparente.
+    const malo = path.join(temp, 'malo.png');
+    assert.equal(await icono.escribirIconoPng({ templateRoot: raizPlantillas, destino: malo, nombre: 'no-existe-esto' }), false);
+    assert.equal(fs.existsSync(malo), false);
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
+});

@@ -743,6 +743,13 @@ export async function directVisualsFromProject(options: {
           // intencion, no lo que se ve. Estas estan en ingles y las escribio quien dirigio.
           searchQueries: (decisions.find(d => d.id === scene.id)?.searchQueries || []) as string[],
           imagesPlaced: info.colocadas,
+          // EL SUELO, POR ESCRITO. `iconos` son las ranuras propias de la plantilla; `iconosEnHuecos`
+          // son huecos de FOTO que se quedaron sin imagen y los cubrió un icono; `huecosVacios` es lo
+          // que ni siquiera eso pudo tapar. Esos tres números son los que dicen si de verdad no queda
+          // ninguna escena en blanco, y cuánto está fallando la búsqueda.
+          iconos: info.iconos,
+          iconosEnHuecos: info.iconosEnHuecos,
+          huecosVacios: info.vacios.length - info.iconosEnHuecos.length,
           verificacionImagenes: scene.verificacionImagenes ?? null,
           replanificada: scene.replanificada ?? null,
           // Lo que el pase de stock necesita para VERIFICAR cada plano contra la frase: que debe verse, y las consultas precisas.

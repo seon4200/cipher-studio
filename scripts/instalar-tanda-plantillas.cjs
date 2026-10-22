@@ -26,26 +26,26 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 
 // scripts/instalar-tanda-cli.ts
 var import_node_os2 = __toESM(require("node:os"));
-var import_node_path5 = __toESM(require("node:path"));
+var import_node_path6 = __toESM(require("node:path"));
 
 // src/main/visuals/instalar-tanda.ts
-var import_promises4 = __toESM(require("node:fs/promises"));
-var import_node_path4 = __toESM(require("node:path"));
+var import_promises5 = __toESM(require("node:fs/promises"));
+var import_node_path5 = __toESM(require("node:path"));
 var import_node_os = __toESM(require("node:os"));
 var import_node_crypto4 = require("node:crypto");
 var import_node_child_process3 = require("node:child_process");
 
 // src/main/visuals/validar-tanda.ts
-var import_promises2 = __toESM(require("node:fs/promises"));
+var import_promises3 = __toESM(require("node:fs/promises"));
 var import_node_fs = __toESM(require("node:fs"));
-var import_node_path2 = __toESM(require("node:path"));
+var import_node_path3 = __toESM(require("node:path"));
 var import_node_crypto2 = require("node:crypto");
 var import_node_child_process2 = require("node:child_process");
-var import_node_module = require("node:module");
+var import_node_module2 = require("node:module");
 
 // src/main/visuals/demo.ts
-var import_promises = __toESM(require("node:fs/promises"));
-var import_node_path = __toESM(require("node:path"));
+var import_promises2 = __toESM(require("node:fs/promises"));
+var import_node_path2 = __toESM(require("node:path"));
 var import_node_child_process = require("node:child_process");
 var import_node_crypto = require("node:crypto");
 var import_node_perf_hooks = require("node:perf_hooks");
@@ -79,6 +79,85 @@ function contratoDeMotor(impl) {
   const paquete = nombreDelPaquete(impl);
   if (contrato && paquete) return `${contrato}:${paquete}`;
   return `unknown:${typeof impl.engine === "string" ? impl.engine : ""}`;
+}
+
+// src/main/visuals/icono-png.ts
+var import_promises = __toESM(require("node:fs/promises"));
+var import_node_path = __toESM(require("node:path"));
+var import_node_module = require("node:module");
+var COLOR_POR_DEFECTO = "#39474e";
+var LADO_PNG = 640;
+var PROPORCION = 0.55;
+var cache = /* @__PURE__ */ new Map();
+async function herramientas(templateRoot) {
+  if (cache.has(templateRoot)) return cache.get(templateRoot);
+  let salida = null;
+  try {
+    const paquetes = await import_promises.default.readdir(import_node_path.default.join(templateRoot, "packages"));
+    for (const p of paquetes) {
+      const dir = import_node_path.default.join(templateRoot, "packages", p);
+      const cat = import_node_path.default.join(dir, "iconos.json");
+      const dib = import_node_path.default.join(dir, "dibujar-icono.js");
+      if (!await import_promises.default.stat(cat).catch(() => null) || !await import_promises.default.stat(dib).catch(() => null)) continue;
+      const requerir = (0, import_node_module.createRequire)(import_node_path.default.join(dir, "x.js"));
+      const { dibujarIcono } = requerir(dib);
+      const { createCanvas, Path2D } = requerir(import_node_path.default.join(templateRoot, "node_modules", "@napi-rs", "canvas"));
+      if (typeof dibujarIcono !== "function" || typeof createCanvas !== "function" || !Path2D) continue;
+      salida = {
+        catalogo: JSON.parse(await import_promises.default.readFile(cat, "utf8")),
+        dibujar: dibujarIcono,
+        crearCanvas: createCanvas,
+        Path2D
+      };
+      break;
+    }
+  } catch {
+    salida = null;
+  }
+  cache.set(templateRoot, salida);
+  return salida;
+}
+async function escribirIconoPng(o) {
+  const nombre = String(o.nombre || "").trim();
+  if (!nombre) return false;
+  const h = await herramientas(o.templateRoot);
+  if (!h) return false;
+  if (await import_promises.default.stat(o.destino).catch(() => null)) return true;
+  try {
+    const lienzo = h.crearCanvas(LADO_PNG, LADO_PNG);
+    const ctx = lienzo.getContext("2d");
+    const lado = Math.round(LADO_PNG * PROPORCION);
+    const pintado = h.dibujar(
+      ctx,
+      h.Path2D,
+      h.catalogo,
+      nombre,
+      (LADO_PNG - lado) / 2,
+      (LADO_PNG - lado) / 2,
+      lado,
+      { color: o.color || COLOR_POR_DEFECTO, grosor: 1.1 }
+    );
+    if (!pintado) return false;
+    await import_promises.default.mkdir(import_node_path.default.dirname(o.destino), { recursive: true });
+    await import_promises.default.writeFile(o.destino, lienzo.toBuffer("image/png"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+var ORDEN_FUNCIONES = ["sujeto", "contrario", "meta", "opcion1", "opcion2", "opcion3"];
+function iconosParaHuecos(cuantos, porFuncion) {
+  if (!porFuncion || cuantos <= 0) return [];
+  const vistos = /* @__PURE__ */ new Set();
+  const salida = [];
+  for (const f of ORDEN_FUNCIONES) {
+    if (salida.length >= cuantos) break;
+    const n = String(porFuncion[f] || "").trim();
+    if (!n || vistos.has(n)) continue;
+    vistos.add(n);
+    salida.push(n);
+  }
+  return salida;
 }
 
 // src/main/visuals/demo.ts
@@ -116,17 +195,17 @@ function pngTransparente(lado = 2) {
     trozo("IEND", Buffer.alloc(0))
   ]);
 }
-var readJson = async (file) => JSON.parse(await import_promises.default.readFile(file, "utf8"));
+var readJson = async (file) => JSON.parse(await import_promises2.default.readFile(file, "utf8"));
 var writeJson = async (file, value) => {
   const temp = `${file}.${(0, import_node_crypto.randomUUID)()}.tmp`;
-  await import_promises.default.writeFile(temp, JSON.stringify(value, null, 2), "utf8");
-  await import_promises.default.rename(temp, file);
+  await import_promises2.default.writeFile(temp, JSON.stringify(value, null, 2), "utf8");
+  await import_promises2.default.rename(temp, file);
 };
 var inside = (root, candidate) => {
-  const relative = import_node_path.default.relative(root, candidate);
-  return !!relative && !relative.startsWith("..") && !import_node_path.default.isAbsolute(relative);
+  const relative = import_node_path2.default.relative(root, candidate);
+  return !!relative && !relative.startsWith("..") && !import_node_path2.default.isAbsolute(relative);
 };
-var hashFile = async (file) => (0, import_node_crypto.createHash)("sha256").update(await import_promises.default.readFile(file)).digest("hex");
+var hashFile = async (file) => (0, import_node_crypto.createHash)("sha256").update(await import_promises2.default.readFile(file)).digest("hex");
 function runCommand(binary, args, cwd, env, timeoutMs = 18e4) {
   const started = import_node_perf_hooks.performance.now();
   return new Promise((resolve, reject) => {
@@ -148,19 +227,19 @@ function runCommand(binary, args, cwd, env, timeoutMs = 18e4) {
       clearTimeout(timer);
       const durationMs = Math.round(import_node_perf_hooks.performance.now() - started);
       if (code === 0) resolve({ durationMs, stdout, stderr });
-      else reject(new Error(`${import_node_path.default.basename(binary)} termin\xF3 con c\xF3digo ${String(code)}: ${stderr.trim().slice(-1400) || stdout.trim().slice(-1400)}`));
+      else reject(new Error(`${import_node_path2.default.basename(binary)} termin\xF3 con c\xF3digo ${String(code)}: ${stderr.trim().slice(-1400) || stdout.trim().slice(-1400)}`));
     });
   });
 }
 async function resourcePathForCode(library, code, packageRoot) {
   const asset = library.assets.get(code);
   if (!asset || !["hero-core", "support"].includes(asset.category)) throw new Error(`El recurso local ${code} no existe en el cat\xE1logo activo.`);
-  const file = import_node_path.default.resolve(library.resourceRoot, asset.imagePath);
+  const file = import_node_path2.default.resolve(library.resourceRoot, asset.imagePath);
   if (!inside(library.resourceRoot, file)) throw new Error(`Ruta de recurso insegura: ${code}`);
   const actual = await hashFile(file);
   const expected = asset.integrity?.catalogRuntimeExpectedSha256;
   if (typeof expected !== "string" || actual !== expected.toLowerCase()) throw new Error(`El recurso ${code} no coincide con su hash de cat\xE1logo.`);
-  return { asset, file, relativePath: import_node_path.default.relative(packageRoot, file).replace(/\\/g, "/") };
+  return { asset, file, relativePath: import_node_path2.default.relative(packageRoot, file).replace(/\\/g, "/") };
 }
 function splitTitle(value) {
   const normalized = value.trim().replace(/\s+/g, " ");
@@ -246,7 +325,7 @@ function sirveParaElHueco(hueco, esRecorte) {
 }
 async function esRecorteConAlfa(file) {
   try {
-    const fh = await import_promises.default.open(file, "r");
+    const fh = await import_promises2.default.open(file, "r");
     try {
       const buf = Buffer.alloc(26);
       await fh.read(buf, 0, 26, 0);
@@ -284,13 +363,13 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
   const template = library.templates.find((item) => item.id === templateId);
   if (!template?.implementation) throw new Error(`Plantilla ${templateId} no existe en el \xEDndice activo.`);
   const implementation = template.implementation;
-  const packageRoot = import_node_path.default.resolve(library.templateRoot, implementation.package);
+  const packageRoot = import_node_path2.default.resolve(library.templateRoot, implementation.package);
   if (!inside(library.templateRoot, packageRoot)) throw new Error(`Paquete de plantilla inseguro: ${templateId}`);
-  const presetPath = import_node_path.default.resolve(library.templateRoot, implementation.preset);
+  const presetPath = import_node_path2.default.resolve(library.templateRoot, implementation.preset);
   const preset = await readJson(presetPath);
   let config;
   if (familiaDeMotor(implementation) === "R") {
-    const base = await readJson(import_node_path.default.join(packageRoot, "config-marca-blanca.json"));
+    const base = await readJson(import_node_path2.default.join(packageRoot, "config-marca-blanca.json"));
     const scene2 = structuredClone(preset.scenes?.[0]);
     if (!scene2) throw new Error(`El preset ${templateId} no contiene escena.`);
     scene2.duration = segundos;
@@ -369,11 +448,11 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
   for (const externa of imagenesExternas || []) {
     const h = huecos.find((x) => String(x.path) === externa.slot);
     if (!h || colocadas.some((c) => c.slot === externa.slot)) continue;
-    const destino = import_node_path.default.join(packageRoot, "externas", import_node_path.default.basename(externa.file));
-    await import_promises.default.mkdir(import_node_path.default.dirname(destino), { recursive: true });
-    await import_promises.default.copyFile(externa.file, destino);
-    const rel = import_node_path.default.relative(packageRoot, destino).split(import_node_path.default.sep).join("/");
-    const codigoExterno = "ext-" + import_node_path.default.basename(externa.file, import_node_path.default.extname(externa.file)).slice(0, 12);
+    const destino = import_node_path2.default.join(packageRoot, "externas", import_node_path2.default.basename(externa.file));
+    await import_promises2.default.mkdir(import_node_path2.default.dirname(destino), { recursive: true });
+    await import_promises2.default.copyFile(externa.file, destino);
+    const rel = import_node_path2.default.relative(packageRoot, destino).split(import_node_path2.default.sep).join("/");
+    const codigoExterno = "ext-" + import_node_path2.default.basename(externa.file, import_node_path2.default.extname(externa.file)).slice(0, 12);
     const valorExterno = esR ? rel : codigoExterno;
     if (!esR) config.assets = { ...config.assets || {}, [codigoExterno]: rel };
     if (fijarEnHueco(scene, externa.slot, valorExterno)) {
@@ -393,14 +472,33 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
       });
     }
   }
+  const iconosEnHuecos = [];
   if (imagenesElegidas !== void 0 && vacios.length) {
-    const blanco = import_node_path.default.join(packageRoot, "externas", "_vacio.png");
-    await import_promises.default.mkdir(import_node_path.default.dirname(blanco), { recursive: true });
-    await import_promises.default.writeFile(blanco, pngTransparente());
-    const relBlanco = import_node_path.default.relative(packageRoot, blanco).split(import_node_path.default.sep).join("/");
+    const nombres = iconosParaHuecos(vacios.length, extras?.iconosPorFuncion);
+    const blanco = import_node_path2.default.join(packageRoot, "externas", "_vacio.png");
+    await import_promises2.default.mkdir(import_node_path2.default.dirname(blanco), { recursive: true });
+    await import_promises2.default.writeFile(blanco, pngTransparente());
+    const relBlanco = import_node_path2.default.relative(packageRoot, blanco).split(import_node_path2.default.sep).join("/");
     if (!esR) config.assets = { ...config.assets || {}, _vacio: relBlanco };
-    for (const v of vacios)
-      if (v.slot) fijarEnHueco(scene, String(v.slot), esR ? relBlanco : "_vacio");
+    for (let i = 0; i < vacios.length; i++) {
+      const v = vacios[i];
+      if (!v.slot) continue;
+      const nombre = nombres[i];
+      if (nombre) {
+        const fichero = import_node_path2.default.join(packageRoot, "externas", "icono-" + nombre + ".png");
+        if (await escribirIconoPng({ templateRoot: library.templateRoot, destino: fichero, nombre })) {
+          const rel = import_node_path2.default.relative(packageRoot, fichero).split(import_node_path2.default.sep).join("/");
+          const codigo = "icono-" + nombre;
+          if (!esR) config.assets = { ...config.assets || {}, [codigo]: rel };
+          if (fijarEnHueco(scene, String(v.slot), esR ? rel : codigo)) {
+            if (scene.fit && typeof scene.fit === "object") scene.fit[String(v.slot).split(".").pop()] = "contain";
+            iconosEnHuecos.push({ slot: String(v.slot), icono: nombre });
+            continue;
+          }
+        }
+      }
+      fijarEnHueco(scene, String(v.slot), esR ? relBlanco : "_vacio");
+    }
   }
   const sourceCodes = [.../* @__PURE__ */ new Set([...resourceCodes, ...colocadas.map((c) => c.code)])].filter((code) => library.assets.has(code));
   const usedAssets = [];
@@ -426,22 +524,25 @@ async function createTestConfig(library, templateId, configPath, resourceCodes, 
     vacios,
     huecos: huecos.length,
     iconos,
-    ranurasIcono: ranurasIcono.length
+    ranurasIcono: ranurasIcono.length,
+    // Que huecos de FOTO acabaron con un icono en vez de vacios: es la medida de cuanto trabaja
+    // este suelo, y lo que hay que mirar para saber si la busqueda esta fallando demasiado.
+    iconosEnHuecos
   };
 }
 async function renderOne(library, configInfo, outputPath, previewPath, progress) {
   const { renderer } = configInfo.implementation;
-  const rendererPath = import_node_path.default.resolve(library.templateRoot, renderer);
+  const rendererPath = import_node_path2.default.resolve(library.templateRoot, renderer);
   if (!inside(library.templateRoot, rendererPath)) throw new Error("La ruta del renderer sale de la biblioteca.");
   const env = {
     ...process.env,
     ELECTRON_RUN_AS_NODE: "1",
-    PATH: `${import_node_path.default.dirname(library.ffmpegPath)}${import_node_path.default.delimiter}${process.env.PATH || ""}`
+    PATH: `${import_node_path2.default.dirname(library.ffmpegPath)}${import_node_path2.default.delimiter}${process.env.PATH || ""}`
   };
-  await import_promises.default.mkdir(import_node_path.default.dirname(outputPath), { recursive: true });
+  await import_promises2.default.mkdir(import_node_path2.default.dirname(outputPath), { recursive: true });
   progress?.("Canvas prepara la escena");
   const render = await runCommand(process.execPath, [rendererPath, configInfo.configPath, "video", outputPath], configInfo.packageRoot, env);
-  const outputStat = await import_promises.default.stat(outputPath);
+  const outputStat = await import_promises2.default.stat(outputPath);
   if (outputStat.size < 1024) throw new Error(`El motor ${configInfo.template.id} produjo un archivo vac\xEDo.`);
   progress?.("Canvas valida el video");
   const validationStarted = import_node_perf_hooks.performance.now();
@@ -498,18 +599,18 @@ var tieneLetras = (v) => new RegExp("\\p{L}", "u").test(v);
 var pareceFrase = (v) => new RegExp("\\p{L}{2,}\\s+\\p{L}{2,}", "u").test(v);
 var leerJson = async (file) => {
   try {
-    return JSON.parse(await import_promises2.default.readFile(file, "utf8"));
+    return JSON.parse(await import_promises3.default.readFile(file, "utf8"));
   } catch {
     return null;
   }
 };
-var existe = async (file) => !!await import_promises2.default.stat(file).catch(() => null);
-var sha256 = async (file) => (0, import_node_crypto2.createHash)("sha256").update(await import_promises2.default.readFile(file)).digest("hex");
+var existe = async (file) => !!await import_promises3.default.stat(file).catch(() => null);
+var sha256 = async (file) => (0, import_node_crypto2.createHash)("sha256").update(await import_promises3.default.readFile(file)).digest("hex");
 var rutaSegura = (raiz, rel) => {
-  if (typeof rel !== "string" || !rel || import_node_path2.default.isAbsolute(rel) || rel.split(/[\\/]/).some((p) => p === ".." || p === ".")) return null;
-  const f = import_node_path2.default.resolve(raiz, rel);
-  const r = import_node_path2.default.relative(raiz, f);
-  return r && !r.startsWith("..") && !import_node_path2.default.isAbsolute(r) ? f : null;
+  if (typeof rel !== "string" || !rel || import_node_path3.default.isAbsolute(rel) || rel.split(/[\\/]/).some((p) => p === ".." || p === ".")) return null;
+  const f = import_node_path3.default.resolve(raiz, rel);
+  const r = import_node_path3.default.relative(raiz, f);
+  return r && !r.startsWith("..") && !import_node_path3.default.isAbsolute(r) ? f : null;
 };
 var cadenas = (v, salida = []) => {
   if (typeof v === "string") salida.push(v);
@@ -518,7 +619,7 @@ var cadenas = (v, salida = []) => {
   return salida;
 };
 async function cargarIndice(raiz) {
-  const indice = await leerJson(import_node_path2.default.join(raiz, "metadata", "indice-plantillas.json"));
+  const indice = await leerJson(import_node_path3.default.join(raiz, "metadata", "indice-plantillas.json"));
   if (!indice || !Array.isArray(indice.templates))
     throw new Error("No encuentro `metadata/indice-plantillas.json` con una lista `templates` en " + raiz);
   return indice.templates;
@@ -589,9 +690,9 @@ async function validarEstatico(raiz, entradas, opciones = {}) {
       err(id, "ARCHIVO_AUSENTE", `No existe el paquete \`${String(impl.package)}\`.`);
       continue;
     }
-    if (archivos.engine && !import_node_path2.default.resolve(archivos.engine).startsWith(paquete + import_node_path2.default.sep))
+    if (archivos.engine && !import_node_path3.default.resolve(archivos.engine).startsWith(paquete + import_node_path3.default.sep))
       err(id, "MOTOR_FUERA_DEL_PAQUETE", "El motor debe estar dentro de `implementation.package`.");
-    const pkg = await leerJson(import_node_path2.default.join(paquete, "package.json"));
+    const pkg = await leerJson(import_node_path3.default.join(paquete, "package.json"));
     if (pkg?.dependencies?.["@napi-rs/canvas"] !== CANVAS_EXACTO)
       err(id, "PAQUETE_SIN_CANVAS", `\`${String(impl.package)}/package.json\` debe declarar exactamente "@napi-rs/canvas": "${CANVAS_EXACTO}" (sin ^ ni ~).`);
     if (archivos.engine) {
@@ -603,7 +704,7 @@ async function validarEstatico(raiz, entradas, opciones = {}) {
           err(id, "HASH_MOTOR", `El sha256 del motor no coincide (declarado ${esperado.slice(0, 12)}\u2026, real ${cacheHash.get(archivos.engine).slice(0, 12)}\u2026). Recalc\xFAlalo tras cada cambio del motor.`);
       }
     }
-    const baseR = familia === "R" ? await leerJson(import_node_path2.default.join(paquete, "config-marca-blanca.json")) : null;
+    const baseR = familia === "R" ? await leerJson(import_node_path3.default.join(paquete, "config-marca-blanca.json")) : null;
     if (familia === "R" && !baseR)
       err(id, "BASE_R_AUSENTE", "Un paquete R debe traer `config-marca-blanca.json`: Cipher lo usa como base de cada escena (createTestConfig lo lee del paquete).");
     if (baseR) {
@@ -626,7 +727,7 @@ async function validarEstatico(raiz, entradas, opciones = {}) {
     if (preset.audio) aviso(id, "PRESET_CON_AUDIO", "El preset trae `audio`: Cipher lo elimina porque la narraci\xF3n va aparte; qu\xEDtalo.");
     if (familia === "P" && (!preset.assets || typeof preset.assets !== "object"))
       err(id, "PRESET_INVALIDO", "Un preset P necesita el mapa `assets` (c\xF3digo -> ruta): sus escenas guardan c\xF3digos.");
-    for (const a of [...new Set([...cadenas(preset), ...familia === "R" ? cadenas(await leerJson(import_node_path2.default.join(paquete, "config-marca-blanca.json"))) : []].filter((v) => v.startsWith("assets/")))]) {
+    for (const a of [...new Set([...cadenas(preset), ...familia === "R" ? cadenas(await leerJson(import_node_path3.default.join(paquete, "config-marca-blanca.json"))) : []].filter((v) => v.startsWith("assets/")))]) {
       const f2 = rutaSegura(paquete, a);
       if (!f2 || !await existe(f2)) err(id, "ASSET_AUSENTE", `El preset usa \`${a}\` y no existe en el paquete.`);
     }
@@ -648,7 +749,7 @@ async function validarEstatico(raiz, entradas, opciones = {}) {
         err(id, "TEXTS_VALOR_REAL", `\`texts["${k}"]\` vale "${v}". El valor por defecto debe ser un marcador "ETIQUETA n" (Cipher lo rellena o lo vac\xEDa) o un s\xEDmbolo sin letras ni cifras ("\u2260", "?"). Una palabra real SOBREVIVE en pantalla cuando no hay r\xF3tulo.`);
       }
     }
-    if (!cacheMotor.has(archivos.engine || "")) cacheMotor.set(archivos.engine || "", archivos.engine ? await import_promises2.default.readFile(archivos.engine, "utf8") : null);
+    if (!cacheMotor.has(archivos.engine || "")) cacheMotor.set(archivos.engine || "", archivos.engine ? await import_promises3.default.readFile(archivos.engine, "utf8") : null);
     const motor = cacheMotor.get(archivos.engine || "") || "";
     for (const [k, v] of Object.entries(escena)) {
       if (CLAVES_ESTRUCTURALES.has(k)) continue;
@@ -730,8 +831,8 @@ async function inspeccionarVideo(ffmpeg, mp4) {
   };
 }
 async function crearFixtures(canvasDir, carpeta) {
-  const { createCanvas } = (0, import_node_module.createRequire)(import_node_path2.default.join(canvasDir, "x.js"))("@napi-rs/canvas");
-  await import_promises2.default.mkdir(carpeta, { recursive: true });
+  const { createCanvas } = (0, import_node_module2.createRequire)(import_node_path3.default.join(canvasDir, "x.js"))("@napi-rs/canvas");
+  await import_promises3.default.mkdir(carpeta, { recursive: true });
   const foto = createCanvas(1200, 1500);
   const c = foto.getContext("2d");
   const g = c.createLinearGradient(0, 0, 1200, 1500);
@@ -755,10 +856,10 @@ async function crearFixtures(canvasDir, carpeta) {
   r.beginPath();
   r.arc(450, 420, 120, 0, Math.PI * 2);
   r.fill();
-  const fotoFile = import_node_path2.default.join(carpeta, "foto-prueba.jpg");
-  const recFile = import_node_path2.default.join(carpeta, "recorte-prueba.png");
-  await import_promises2.default.writeFile(fotoFile, foto.toBuffer("image/jpeg"));
-  await import_promises2.default.writeFile(recFile, recorte.toBuffer("image/png"));
+  const fotoFile = import_node_path3.default.join(carpeta, "foto-prueba.jpg");
+  const recFile = import_node_path3.default.join(carpeta, "recorte-prueba.png");
+  await import_promises3.default.writeFile(fotoFile, foto.toBuffer("image/jpeg"));
+  await import_promises3.default.writeFile(recFile, recorte.toBuffer("image/png"));
   return { foto: fotoFile, recorte: recFile };
 }
 var ROTULOS = ["EXPLICACI\xD3N COMPLETA", "MAGNITUDES 14C", "ENERG\xCDA ALTA", "TIERRA FIRME", "PLACAS ACTIVAS", "FRICCI\xD3N"];
@@ -768,9 +869,9 @@ async function validarConRender(raiz, entradas, opciones) {
   const resultados = [];
   const err = (id, codigo, mensaje) => hallazgos.push({ id, nivel: "error", codigo, mensaje });
   const aviso = (id, codigo, mensaje) => hallazgos.push({ id, nivel: "aviso", codigo, mensaje });
-  await import_promises2.default.mkdir(opciones.trabajo, { recursive: true });
-  await import_promises2.default.mkdir(import_node_path2.default.join(opciones.salida, "hojas"), { recursive: true });
-  const fx = await crearFixtures(opciones.canvasDir, import_node_path2.default.join(opciones.trabajo, "fixtures"));
+  await import_promises3.default.mkdir(opciones.trabajo, { recursive: true });
+  await import_promises3.default.mkdir(import_node_path3.default.join(opciones.salida, "hojas"), { recursive: true });
+  const fx = await crearFixtures(opciones.canvasDir, import_node_path3.default.join(opciones.trabajo, "fixtures"));
   const biblioteca = {
     libraryRoot: raiz,
     resourceRoot: raiz,
@@ -780,11 +881,11 @@ async function validarConRender(raiz, entradas, opciones) {
     templates: entradas,
     ffmpegPath: opciones.ffmpeg
   };
-  process.env.NODE_PATH = [opciones.canvasDir, process.env.NODE_PATH].filter(Boolean).join(import_node_path2.default.delimiter);
+  process.env.NODE_PATH = [opciones.canvasDir, process.env.NODE_PATH].filter(Boolean).join(import_node_path3.default.delimiter);
   const paquetes = [...new Set(entradas.map((t) => rutaSegura(raiz, t?.implementation?.package)).filter((p) => !!p))];
   const antes = /* @__PURE__ */ new Map();
   for (const p of paquetes) {
-    const ext = import_node_path2.default.join(p, "externas");
+    const ext = import_node_path3.default.join(p, "externas");
     antes.set(p, import_node_fs.default.existsSync(ext) ? new Set(import_node_fs.default.readdirSync(ext)) : null);
   }
   const procesar = async (t) => {
@@ -793,10 +894,10 @@ async function validarConRender(raiz, entradas, opciones) {
     const previas = [];
     const huecos = Array.isArray(t.imageSlots) ? t.imageSlots : [];
     for (const [i, esc] of ESCENARIOS.entries()) {
-      const dir = import_node_path2.default.join(opciones.trabajo, id, String(i));
-      await import_promises2.default.mkdir(dir, { recursive: true });
-      const mp4 = import_node_path2.default.join(dir, "c.mp4");
-      const jpg = import_node_path2.default.join(dir, "p.jpg");
+      const dir = import_node_path3.default.join(opciones.trabajo, id, String(i));
+      await import_promises3.default.mkdir(dir, { recursive: true });
+      const mp4 = import_node_path3.default.join(dir, "c.mp4");
+      const jpg = import_node_path3.default.join(dir, "p.jpg");
       const ini = Date.now();
       const out = { nombre: esc.nombre, ok: false, ms: 0, frames: null };
       try {
@@ -804,7 +905,7 @@ async function validarConRender(raiz, entradas, opciones) {
         const info = await createTestConfig(
           biblioteca,
           id,
-          import_node_path2.default.join(dir, "cfg.json"),
+          import_node_path3.default.join(dir, "cfg.json"),
           [],
           TITULO,
           // `imagenesElegidas` presente es lo que activa la neutralizacion de huecos vacios, igual que en produccion.
@@ -843,7 +944,7 @@ async function validarConRender(raiz, entradas, opciones) {
     const lento = res.escenarios.find((e) => e.nombre === "lleno 3 s");
     if (lento && lento.ok && lento.ms > 4e4) aviso(id, "RENDER_LENTO", `Un clip de 3 s tard\xF3 ${(lento.ms / 1e3).toFixed(0)} s. Con 110 escenas por v\xEDdeo el coste se multiplica; las R actuales tardan ~4 s.`);
     if (previas.length) {
-      const hoja = import_node_path2.default.join(opciones.salida, "hojas", `${id}.jpg`);
+      const hoja = import_node_path3.default.join(opciones.salida, "hojas", `${id}.jpg`);
       const r = await ejecutar(opciones.ffmpeg, [
         "-v",
         "error",
@@ -874,10 +975,10 @@ async function validarConRender(raiz, entradas, opciones) {
     }
   }));
   for (const p of paquetes) {
-    const ext = import_node_path2.default.join(p, "externas");
+    const ext = import_node_path3.default.join(p, "externas");
     const previo = antes.get(p);
     if (!import_node_fs.default.existsSync(ext)) continue;
-    for (const nombre of import_node_fs.default.readdirSync(ext)) if (!previo?.has(nombre)) import_node_fs.default.rmSync(import_node_path2.default.join(ext, nombre), { recursive: true, force: true });
+    for (const nombre of import_node_fs.default.readdirSync(ext)) if (!previo?.has(nombre)) import_node_fs.default.rmSync(import_node_path3.default.join(ext, nombre), { recursive: true, force: true });
     if (previo === null && !import_node_fs.default.readdirSync(ext).length) import_node_fs.default.rmdirSync(ext);
   }
   resultados.sort((a, b) => a.id.localeCompare(b.id));
@@ -886,12 +987,12 @@ async function validarConRender(raiz, entradas, opciones) {
 async function localizarCanvas(raiz, explicito) {
   const candidatos = [
     explicito,
-    import_node_path2.default.join(raiz, "node_modules"),
-    import_node_path2.default.join(raiz, "..", "node_modules"),
-    ...process.env.NODE_PATH ? process.env.NODE_PATH.split(import_node_path2.default.delimiter) : []
-  ].filter((x) => !!x).map((x) => import_node_path2.default.resolve(x));
+    import_node_path3.default.join(raiz, "node_modules"),
+    import_node_path3.default.join(raiz, "..", "node_modules"),
+    ...process.env.NODE_PATH ? process.env.NODE_PATH.split(import_node_path3.default.delimiter) : []
+  ].filter((x) => !!x).map((x) => import_node_path3.default.resolve(x));
   for (const dir of candidatos) {
-    const p = await leerJson(import_node_path2.default.join(dir, "@napi-rs", "canvas", "package.json"));
+    const p = await leerJson(import_node_path3.default.join(dir, "@napi-rs", "canvas", "package.json"));
     if (p?.version === CANVAS_EXACTO) return { dir, version: p.version, probados: candidatos };
   }
   return { dir: null, version: null, probados: candidatos };
@@ -905,12 +1006,12 @@ async function ffmpegDisponible(ffmpeg) {
 }
 
 // src/main/visuals/readiness.ts
-var import_promises3 = __toESM(require("node:fs/promises"));
-var import_node_path3 = __toESM(require("node:path"));
+var import_promises4 = __toESM(require("node:fs/promises"));
+var import_node_path4 = __toESM(require("node:path"));
 var import_node_crypto3 = require("node:crypto");
 var readJson2 = async (file) => {
   try {
-    const value = JSON.parse(await import_promises3.default.readFile(file, "utf8"));
+    const value = JSON.parse(await import_promises4.default.readFile(file, "utf8"));
     return value && typeof value === "object" && !Array.isArray(value) ? value : null;
   } catch {
     return null;
@@ -918,18 +1019,18 @@ var readJson2 = async (file) => {
 };
 var safeVersion = (value) => typeof value === "string" && /^[A-Za-z0-9._-]{1,80}$/.test(value) ? value : null;
 var isInside = (root, candidate) => {
-  const relative = import_node_path3.default.relative(root, candidate);
-  return !!relative && !relative.startsWith("..") && !import_node_path3.default.isAbsolute(relative);
+  const relative = import_node_path4.default.relative(root, candidate);
+  return !!relative && !relative.startsWith("..") && !import_node_path4.default.isAbsolute(relative);
 };
-var fileHash = async (file) => (0, import_node_crypto3.createHash)("sha256").update(await import_promises3.default.readFile(file)).digest("hex");
+var fileHash = async (file) => (0, import_node_crypto3.createHash)("sha256").update(await import_promises4.default.readFile(file)).digest("hex");
 async function getVisualsReadiness(options) {
-  const libraryRoot = import_node_path3.default.join(options.userDataPath, "visuals-library");
-  const pointer = await readJson2(import_node_path3.default.join(libraryRoot, "active-resources.json"));
+  const libraryRoot = import_node_path4.default.join(options.userDataPath, "visuals-library");
+  const pointer = await readJson2(import_node_path4.default.join(libraryRoot, "active-resources.json"));
   const version = safeVersion(pointer?.resourcesVersion);
   const resourceRelative = typeof pointer?.resourcesPath === "string" ? pointer.resourcesPath : "";
-  const versionRoot = import_node_path3.default.resolve(libraryRoot, resourceRelative);
-  const pointerIsSafe = !!version && isInside(libraryRoot, versionRoot) && import_node_path3.default.normalize(resourceRelative) === import_node_path3.default.join("versions", `resources-${version}`);
-  const resourceIndexPath = import_node_path3.default.join(versionRoot, "metadata", "resource-index.json");
+  const versionRoot = import_node_path4.default.resolve(libraryRoot, resourceRelative);
+  const pointerIsSafe = !!version && isInside(libraryRoot, versionRoot) && import_node_path4.default.normalize(resourceRelative) === import_node_path4.default.join("versions", `resources-${version}`);
+  const resourceIndexPath = import_node_path4.default.join(versionRoot, "metadata", "resource-index.json");
   const resourceIndex = pointerIsSafe ? await readJson2(resourceIndexPath) : null;
   const assets = Array.isArray(resourceIndex?.assets) ? resourceIndex.assets : [];
   const heroCore = assets.filter((asset) => asset?.category === "hero-core").length;
@@ -943,14 +1044,14 @@ async function getVisualsReadiness(options) {
         missingFiles++;
         continue;
       }
-      const file = import_node_path3.default.resolve(versionRoot, rel);
+      const file = import_node_path4.default.resolve(versionRoot, rel);
       if (!isInside(versionRoot, file)) {
         missingFiles++;
         continue;
       }
       const expectedHash = asset?.integrity?.catalogRuntimeExpectedSha256 || asset?.integrity?.catalogRuntimeActualSha256;
       try {
-        const stat = await import_promises3.default.stat(file);
+        const stat = await import_promises4.default.stat(file);
         const actualHash = await fileHash(file);
         if (stat.isFile() && stat.size >= 24 && typeof expectedHash === "string" && actualHash === expectedHash.toLowerCase())
           verifiedFiles++;
@@ -963,18 +1064,18 @@ async function getVisualsReadiness(options) {
   const templateVersion = safeVersion(pointer?.templateVersion);
   const hasSeparateTemplateVersion = !!templateVersion;
   const templateRelative = typeof pointer?.templatePath === "string" && pointer.templatePath ? pointer.templatePath : resourceRelative;
-  const templateRoot = import_node_path3.default.resolve(libraryRoot, templateRelative);
-  const templatePointerIsSafe = hasSeparateTemplateVersion ? isInside(libraryRoot, templateRoot) && import_node_path3.default.normalize(templateRelative) === import_node_path3.default.join("versions", `templates-${templateVersion}`) : pointerIsSafe && templateRoot === versionRoot;
-  const templateInstallReport = templatePointerIsSafe ? await readJson2(import_node_path3.default.join(templateRoot, "install-report.json")) : null;
-  const templateIndex = templatePointerIsSafe ? await readJson2(import_node_path3.default.join(templateRoot, "metadata", "indice-plantillas.json")) : null;
+  const templateRoot = import_node_path4.default.resolve(libraryRoot, templateRelative);
+  const templatePointerIsSafe = hasSeparateTemplateVersion ? isInside(libraryRoot, templateRoot) && import_node_path4.default.normalize(templateRelative) === import_node_path4.default.join("versions", `templates-${templateVersion}`) : pointerIsSafe && templateRoot === versionRoot;
+  const templateInstallReport = templatePointerIsSafe ? await readJson2(import_node_path4.default.join(templateRoot, "install-report.json")) : null;
+  const templateIndex = templatePointerIsSafe ? await readJson2(import_node_path4.default.join(templateRoot, "metadata", "indice-plantillas.json")) : null;
   const templates = Array.isArray(templateIndex?.templates) ? templateIndex.templates : [];
   const missingFilesSet = /* @__PURE__ */ new Set();
   const missingPackagesSet = /* @__PURE__ */ new Set();
   let referencesVerifiedCount = 0;
   let renderReadyCount = 0;
   const safeFile = (root, relativePath) => {
-    if (typeof relativePath !== "string" || !relativePath || import_node_path3.default.isAbsolute(relativePath) || relativePath.split(/[\\/]/).some((part) => part === ".." || part === ".")) return null;
-    const file = import_node_path3.default.resolve(root, relativePath);
+    if (typeof relativePath !== "string" || !relativePath || import_node_path4.default.isAbsolute(relativePath) || relativePath.split(/[\\/]/).some((part) => part === ".." || part === ".")) return null;
+    const file = import_node_path4.default.resolve(root, relativePath);
     return isInside(root, file) ? file : null;
   };
   const collectStrings = (value, output = []) => {
@@ -989,7 +1090,7 @@ async function getVisualsReadiness(options) {
     durationMs: Number.isFinite(item?.durationMs) ? Number(item.durationMs) : null,
     error: typeof item?.error === "string" ? item.error : null
   })) : [];
-  const canvasRuntime = await readJson2(import_node_path3.default.join(templateRoot, "node_modules", "@napi-rs", "canvas", "package.json"));
+  const canvasRuntime = await readJson2(import_node_path4.default.join(templateRoot, "node_modules", "@napi-rs", "canvas", "package.json"));
   const canvasDependencyVersion = typeof canvasRuntime?.version === "string" ? canvasRuntime.version : null;
   const expectedContracts = new Set(templates.map((template) => contratoDeMotor(template?.implementation)));
   const passedContracts = new Set(contractTests.filter((item) => item.passed).map((item) => item.contract));
@@ -998,7 +1099,7 @@ async function getVisualsReadiness(options) {
   let ffmpegAvailable = false;
   if (reportedFfmpeg) {
     try {
-      const stat = await import_promises3.default.stat(reportedFfmpeg);
+      const stat = await import_promises4.default.stat(reportedFfmpeg);
       ffmpegAvailable = stat.isFile();
     } catch {
     }
@@ -1023,7 +1124,7 @@ async function getVisualsReadiness(options) {
         continue;
       }
       try {
-        await import_promises3.default.access(file);
+        await import_promises4.default.access(file);
         checkedRefs.push(rel);
       } catch {
         ready = false;
@@ -1036,7 +1137,7 @@ async function getVisualsReadiness(options) {
       missingFilesSet.add(`${template?.id || "unknown"}:package`);
     }
     if (ready && packageRoot) {
-      const packageJsonPath = import_node_path3.default.join(packageRoot, "package.json");
+      const packageJsonPath = import_node_path4.default.join(packageRoot, "package.json");
       const packageJson = await readJson2(packageJsonPath);
       if (packageJson?.dependencies?.["@napi-rs/canvas"] !== "0.1.100") {
         ready = false;
@@ -1056,7 +1157,7 @@ async function getVisualsReadiness(options) {
             continue;
           }
           try {
-            await import_promises3.default.access(assetFile);
+            await import_promises4.default.access(assetFile);
           } catch {
             ready = false;
             missingFilesSet.add(`${packageName}/${assetPath}`);
@@ -1084,7 +1185,7 @@ async function getVisualsReadiness(options) {
   const chatgptConnected = !!directorState?.activeProfileId && !!directorState.profiles?.some((profile) => profile.id === directorState.activeProfileId && profile.connected && profile.planUsageEnabled);
   const environment = options.environment || process.env;
   const blockers = [];
-  const jevKeyStored = !!(await import_promises3.default.stat(import_node_path3.default.join(options.userDataPath, "jev", "key.bin")).catch(() => null))?.isFile();
+  const jevKeyStored = !!(await import_promises4.default.stat(import_node_path4.default.join(options.userDataPath, "jev", "key.bin")).catch(() => null))?.isFile();
   if (!assets.length || missingFiles || verifiedFiles !== assets.length)
     blockers.push("La biblioteca persistente no tiene todos los recursos instalados y validados.");
   if (!templates.length || referencesVerifiedCount !== templates.length)
@@ -1147,19 +1248,19 @@ var ErrorInstalacion = class extends Error {
     this.detalle = detalle;
   }
 };
-var leerJson2 = async (f) => JSON.parse(await import_promises4.default.readFile(f, "utf8"));
+var leerJson2 = async (f) => JSON.parse(await import_promises5.default.readFile(f, "utf8"));
 var escribirJson = async (f, v) => {
   const tmp = f + "." + process.pid + ".tmp";
-  await import_promises4.default.writeFile(tmp, JSON.stringify(v, null, 2) + "\n", "utf8");
-  await import_promises4.default.rename(tmp, f);
+  await import_promises5.default.writeFile(tmp, JSON.stringify(v, null, 2) + "\n", "utf8");
+  await import_promises5.default.rename(tmp, f);
 };
-var existe2 = async (f) => !!await import_promises4.default.stat(f).catch(() => null);
+var existe2 = async (f) => !!await import_promises5.default.stat(f).catch(() => null);
 var versionSegura = (v) => typeof v === "string" && /^[A-Za-z0-9._-]{1,80}$/.test(v);
-var sha2562 = async (f) => (0, import_node_crypto4.createHash)("sha256").update(await import_promises4.default.readFile(f)).digest("hex");
+var sha2562 = async (f) => (0, import_node_crypto4.createHash)("sha256").update(await import_promises5.default.readFile(f)).digest("hex");
 async function ficheros(raiz, rel = "") {
   const salida = [];
-  for (const e of await import_promises4.default.readdir(import_node_path4.default.join(raiz, rel), { withFileTypes: true })) {
-    const r = import_node_path4.default.join(rel, e.name);
+  for (const e of await import_promises5.default.readdir(import_node_path5.default.join(raiz, rel), { withFileTypes: true })) {
+    const r = import_node_path5.default.join(rel, e.name);
     if (e.isDirectory()) salida.push(...await ficheros(raiz, r));
     else salida.push(r);
   }
@@ -1169,7 +1270,7 @@ async function siguienteVersion(libraryRoot, fecha = /* @__PURE__ */ new Date())
   const dia = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
   for (let n = 1; n < 1e3; n++) {
     const v = `${dia}.${n}`;
-    if (!await existe2(import_node_path4.default.join(libraryRoot, "versions", `templates-${v}`))) return v;
+    if (!await existe2(import_node_path5.default.join(libraryRoot, "versions", `templates-${v}`))) return v;
   }
   throw new ErrorInstalacion("SIN_VERSION", "No encuentro un n\xFAmero de versi\xF3n libre para hoy.");
 }
@@ -1185,13 +1286,13 @@ function cipherAbierta() {
 async function humoReal(ctx) {
   const { biblioteca, plantilla, carpeta, ffmpeg } = ctx;
   const id = String(plantilla.id);
-  await import_promises4.default.mkdir(import_node_path4.default.join(carpeta, "clips"), { recursive: true });
-  await import_promises4.default.mkdir(import_node_path4.default.join(carpeta, "previews"), { recursive: true });
-  const salida = import_node_path4.default.join(carpeta, "clips", id + ".mp4");
-  const preview = import_node_path4.default.join(carpeta, "previews", id + ".jpg");
+  await import_promises5.default.mkdir(import_node_path5.default.join(carpeta, "clips"), { recursive: true });
+  await import_promises5.default.mkdir(import_node_path5.default.join(carpeta, "previews"), { recursive: true });
+  const salida = import_node_path5.default.join(carpeta, "clips", id + ".mp4");
+  const preview = import_node_path5.default.join(carpeta, "previews", id + ".jpg");
   const ini = Date.now();
   try {
-    const info = await createTestConfig(biblioteca, id, import_node_path4.default.join(carpeta, id + ".json"), [], void 0, void 0, void 0, 3);
+    const info = await createTestConfig(biblioteca, id, import_node_path5.default.join(carpeta, id + ".json"), [], void 0, void 0, void 0, 3);
     await renderOne(biblioteca, info, salida, preview);
     const v = await inspeccionarVideo(ffmpeg, salida);
     const ok = v.frames === 90 && v.ancho === 1080 && v.alto === 1920 && (v.fps === null || v.fps === 30) && !v.audio;
@@ -1224,24 +1325,24 @@ async function instalarTanda(o) {
   const dicho = o.alProgreso || (() => {
   });
   const avisos = [];
-  const libraryRoot = import_node_path4.default.join(o.userData, "visuals-library");
-  const punteroFile = import_node_path4.default.join(libraryRoot, "active-resources.json");
+  const libraryRoot = import_node_path5.default.join(o.userData, "visuals-library");
+  const punteroFile = import_node_path5.default.join(libraryRoot, "active-resources.json");
   if (!await existe2(punteroFile)) throw new ErrorInstalacion("SIN_BIBLIOTECA", `No hay biblioteca de Visuales en ${libraryRoot}.`);
   const puntero = await leerJson2(punteroFile);
   if (!versionSegura(puntero.templateVersion)) throw new ErrorInstalacion("PUNTERO_INVALIDO", "El puntero no tiene una versi\xF3n de plantillas v\xE1lida.");
-  const actualRel = import_node_path4.default.join("versions", `templates-${puntero.templateVersion}`);
-  if (import_node_path4.default.normalize(String(puntero.templatePath || "")) !== actualRel)
+  const actualRel = import_node_path5.default.join("versions", `templates-${puntero.templateVersion}`);
+  if (import_node_path5.default.normalize(String(puntero.templatePath || "")) !== actualRel)
     throw new ErrorInstalacion("PUNTERO_INVALIDO", `templatePath debe ser exactamente ${actualRel}.`);
-  const actualRoot = import_node_path4.default.join(libraryRoot, actualRel);
-  const indiceActual = await leerJson2(import_node_path4.default.join(actualRoot, "metadata", "indice-plantillas.json"));
-  const informeActual = await leerJson2(import_node_path4.default.join(actualRoot, "install-report.json"));
-  const nodeModules = import_node_path4.default.join(actualRoot, "node_modules");
+  const actualRoot = import_node_path5.default.join(libraryRoot, actualRel);
+  const indiceActual = await leerJson2(import_node_path5.default.join(actualRoot, "metadata", "indice-plantillas.json"));
+  const informeActual = await leerJson2(import_node_path5.default.join(actualRoot, "install-report.json"));
+  const nodeModules = import_node_path5.default.join(actualRoot, "node_modules");
   const canvas = await localizarCanvas(actualRoot, nodeModules);
   if (!canvas.dir) throw new ErrorInstalacion("SIN_CANVAS", `La versi\xF3n activa no tiene @napi-rs/canvas@${CANVAS_EXACTO}.`);
   const ffmpeg = o.ffmpeg || String(informeActual.ffmpegPath || "");
   const hayFfmpeg = o.dependencias?.ffmpegDisponible ?? ffmpegDisponible;
   if (!ffmpeg || !await hayFfmpeg(ffmpeg)) throw new ErrorInstalacion("SIN_FFMPEG", `No puedo ejecutar ffmpeg (${ffmpeg || "sin ruta"}).`);
-  const tanda = import_node_path4.default.resolve(o.tanda);
+  const tanda = import_node_path5.default.resolve(o.tanda);
   const nuevas = await cargarIndice(tanda);
   const idsInstalados = new Set(indiceActual.templates.map((t) => String(t.id)));
   const sustituidas = nuevas.filter((t) => idsInstalados.has(String(t.id))).map((t) => String(t.id));
@@ -1276,13 +1377,13 @@ async function instalarTanda(o) {
   );
   if (o.dependencias?.validarRender !== false) {
     dicho(`validaci\xF3n con render (${nuevas.length} plantillas \xD7 4 casos)\u2026`);
-    const trabajoVal = await import_promises4.default.mkdtemp(import_node_path4.default.join(import_node_os.default.tmpdir(), "instalar-val-"));
+    const trabajoVal = await import_promises5.default.mkdtemp(import_node_path5.default.join(import_node_os.default.tmpdir(), "instalar-val-"));
     try {
       const r = await validarConRender(tanda, nuevas, {
         canvasDir: canvas.dir,
         ffmpeg,
         trabajo: trabajoVal,
-        salida: import_node_path4.default.join(trabajoVal, "salida"),
+        salida: import_node_path5.default.join(trabajoVal, "salida"),
         paralelo: o.paralelo ?? 3
       });
       const e2 = r.hallazgos.filter((h) => h.nivel === "error");
@@ -1292,43 +1393,43 @@ async function instalarTanda(o) {
         e2.map((h) => `${h.id} ${h.codigo}: ${h.mensaje}`)
       );
     } finally {
-      await import_promises4.default.rm(trabajoVal, { recursive: true, force: true });
+      await import_promises5.default.rm(trabajoVal, { recursive: true, force: true });
     }
   }
   const version = o.version ?? await siguienteVersion(libraryRoot);
   if (!versionSegura(version)) throw new ErrorInstalacion("VERSION_INVALIDA", `Versi\xF3n no v\xE1lida: ${version}`);
-  const destino = import_node_path4.default.join(libraryRoot, "versions", `templates-${version}`);
+  const destino = import_node_path5.default.join(libraryRoot, "versions", `templates-${version}`);
   if (await existe2(destino)) throw new ErrorInstalacion("VERSION_EXISTE", `Ya existe ${destino}; una versi\xF3n instalada no se sobrescribe.`);
-  const trabajo = import_node_path4.default.join(libraryRoot, "versions", `.instalando-templates-${version}`);
-  await import_promises4.default.rm(trabajo, { recursive: true, force: true });
+  const trabajo = import_node_path5.default.join(libraryRoot, "versions", `.instalando-templates-${version}`);
+  await import_promises5.default.rm(trabajo, { recursive: true, force: true });
   dicho("copiando la versi\xF3n activa (sin las carpetas externas/)\u2026");
-  await import_promises4.default.cp(actualRoot, trabajo, { recursive: true, filter: (src) => {
-    const p = import_node_path4.default.relative(actualRoot, src).split(import_node_path4.default.sep);
+  await import_promises5.default.cp(actualRoot, trabajo, { recursive: true, filter: (src) => {
+    const p = import_node_path5.default.relative(actualRoot, src).split(import_node_path5.default.sep);
     return !(p[0] === "packages" && p[2] === "externas" && p.length > 3);
   } });
   try {
-    for (const dirPaquete of await import_promises4.default.readdir(import_node_path4.default.join(trabajo, "packages")))
-      await import_promises4.default.mkdir(import_node_path4.default.join(trabajo, "packages", dirPaquete, "externas"), { recursive: true });
+    for (const dirPaquete of await import_promises5.default.readdir(import_node_path5.default.join(trabajo, "packages")))
+      await import_promises5.default.mkdir(import_node_path5.default.join(trabajo, "packages", dirPaquete, "externas"), { recursive: true });
     dicho(o.actualiza ? "a\xF1adiendo la tanda (sustituyendo lo que ya estaba)\u2026" : "a\xF1adiendo la tanda\u2026");
     const ficherosTanda = [];
     const pisados = [];
     for (const rel of await ficheros(tanda)) {
-      const p = rel.split(import_node_path4.default.sep);
+      const p = rel.split(import_node_path5.default.sep);
       const esPaquete = p[0] === "packages" && p.length >= 3, esPreset = p[0] === "presets" && p.length === 2;
       if (!esPaquete && !esPreset) continue;
       if (esPaquete && p[2] === "externas") continue;
-      const dest = import_node_path4.default.join(trabajo, rel);
+      const dest = import_node_path5.default.join(trabajo, rel);
       if (await existe2(dest)) {
         if (!o.actualiza) throw new ErrorInstalacion("CONFLICTO", `${rel} ya existe en la versi\xF3n activa: una tanda no pisa archivos instalados.`);
-        pisados.push(rel.split(import_node_path4.default.sep).join("/"));
+        pisados.push(rel.split(import_node_path5.default.sep).join("/"));
       }
-      await import_promises4.default.mkdir(import_node_path4.default.dirname(dest), { recursive: true });
-      await import_promises4.default.copyFile(import_node_path4.default.join(tanda, rel), dest);
-      ficherosTanda.push({ path: rel.split(import_node_path4.default.sep).join("/"), sha256: await sha2562(dest), bytes: (await import_promises4.default.stat(dest)).size });
+      await import_promises5.default.mkdir(import_node_path5.default.dirname(dest), { recursive: true });
+      await import_promises5.default.copyFile(import_node_path5.default.join(tanda, rel), dest);
+      ficherosTanda.push({ path: rel.split(import_node_path5.default.sep).join("/"), sha256: await sha2562(dest), bytes: (await import_promises5.default.stat(dest)).size });
     }
-    for (const t2 of nuevas) await import_promises4.default.mkdir(import_node_path4.default.join(trabajo, String(t2.implementation.package), "externas"), { recursive: true });
+    for (const t2 of nuevas) await import_promises5.default.mkdir(import_node_path5.default.join(trabajo, String(t2.implementation.package), "externas"), { recursive: true });
     const ahora = (/* @__PURE__ */ new Date()).toISOString();
-    const nombreTanda = import_node_path4.default.basename(tanda);
+    const nombreTanda = import_node_path5.default.basename(tanda);
     const porId = new Map(nuevas.map((t2) => [String(t2.id), t2]));
     const templates = [
       ...indiceActual.templates.map((t2) => porId.get(String(t2.id)) ?? t2),
@@ -1350,8 +1451,8 @@ async function instalarTanda(o) {
       ],
       templates
     };
-    await escribirJson(import_node_path4.default.join(trabajo, "metadata", "indice-plantillas.json"), indice);
-    const jevFile = import_node_path4.default.join(trabajo, "metadata", "indice-jev.json");
+    await escribirJson(import_node_path5.default.join(trabajo, "metadata", "indice-plantillas.json"), indice);
+    const jevFile = import_node_path5.default.join(trabajo, "metadata", "indice-jev.json");
     const jevActual = await existe2(jevFile) ? await leerJson2(jevFile) : { rules: indiceActual.selectionRules || [] };
     await escribirJson(jevFile, {
       ...jevActual,
@@ -1368,11 +1469,11 @@ async function instalarTanda(o) {
         constraints: t2.constraints
       }))
     });
-    const carpetaHumo = import_node_path4.default.join(libraryRoot, "test-projects", `instalacion-${version}`);
-    await import_promises4.default.mkdir(carpetaHumo, { recursive: true });
+    const carpetaHumo = import_node_path5.default.join(libraryRoot, "test-projects", `instalacion-${version}`);
+    await import_promises5.default.mkdir(carpetaHumo, { recursive: true });
     const biblioteca = {
       libraryRoot,
-      resourceRoot: import_node_path4.default.resolve(libraryRoot, String(puntero.resourcesPath || "")),
+      resourceRoot: import_node_path5.default.resolve(libraryRoot, String(puntero.resourcesPath || "")),
       templateRoot: trabajo,
       pointer: puntero,
       assets: /* @__PURE__ */ new Map(),
@@ -1413,7 +1514,7 @@ async function instalarTanda(o) {
       "Una prueba de contrato fall\xF3 en la carpeta instalada; no se activa nada.",
       falladas.map((p) => `${p.contract} (${p.templateId}): ${p.error}`)
     );
-    await escribirJson(import_node_path4.default.join(trabajo, "install-report.json"), {
+    await escribirJson(import_node_path5.default.join(trabajo, "install-report.json"), {
       ...informeActual,
       catalogVersion: version,
       templateCount: indice.templates.length,
@@ -1428,7 +1529,7 @@ async function instalarTanda(o) {
       tandas: [...informeActual.tandas || [], { tanda: nombreTanda, ids: nuevas.map((t2) => t2.id), importedAt: ahora, files: ficherosTanda }],
       activated: false
     });
-    await import_promises4.default.rename(trabajo, destino);
+    await import_promises5.default.rename(trabajo, destino);
     dicho(`versi\xF3n ${version} creada`);
     const pruebasResumen = pruebas.map((p) => ({ contrato: p.contract, plantilla: p.templateId, ok: !!p.passed }));
     if (o.activar === false) {
@@ -1446,13 +1547,13 @@ async function instalarTanda(o) {
       };
     }
     if (cipherAbierta()) avisos.push("Parece que Cipher est\xE1 abierta. Ci\xE9rrala y vuelve a abrirla para que lea la versi\xF3n nueva.");
-    const anterior = import_node_path4.default.join(libraryRoot, "active-resources.previous.json");
+    const anterior = import_node_path5.default.join(libraryRoot, "active-resources.previous.json");
     await escribirJson(anterior, { ...puntero, guardadoEn: ahora, motivo: `antes de activar templates-${version}` });
-    await escribirJson(import_node_path4.default.join(libraryRoot, `active-resources.antes-de-${version}.json`), puntero);
+    await escribirJson(import_node_path5.default.join(libraryRoot, `active-resources.antes-de-${version}.json`), puntero);
     await escribirJson(punteroFile, {
       ...puntero,
       templateVersion: version,
-      templatePath: import_node_path4.default.join("versions", `templates-${version}`).split(import_node_path4.default.sep).join("/"),
+      templatePath: import_node_path5.default.join("versions", `templates-${version}`).split(import_node_path5.default.sep).join("/"),
       templateStatus: "validated-contract-samples",
       activatedAt: ahora
     });
@@ -1466,8 +1567,8 @@ async function instalarTanda(o) {
         [...t.missingFiles, ...t.missingPackages]
       );
     }
-    const informe = await leerJson2(import_node_path4.default.join(destino, "install-report.json"));
-    await escribirJson(import_node_path4.default.join(destino, "install-report.json"), { ...informe, activated: true });
+    const informe = await leerJson2(import_node_path5.default.join(destino, "install-report.json"));
+    await escribirJson(import_node_path5.default.join(destino, "install-report.json"), { ...informe, activated: true });
     return {
       version,
       ruta: destino,
@@ -1481,20 +1582,20 @@ async function instalarTanda(o) {
       avisos
     };
   } catch (e) {
-    if (!await existe2(destino)) await import_promises4.default.rm(trabajo, { recursive: true, force: true });
+    if (!await existe2(destino)) await import_promises5.default.rm(trabajo, { recursive: true, force: true });
     throw e;
   }
 }
 async function revertirTanda(userData) {
-  const libraryRoot = import_node_path4.default.join(userData, "visuals-library");
-  const anterior = import_node_path4.default.join(libraryRoot, "active-resources.previous.json");
+  const libraryRoot = import_node_path5.default.join(userData, "visuals-library");
+  const anterior = import_node_path5.default.join(libraryRoot, "active-resources.previous.json");
   if (!await existe2(anterior)) throw new ErrorInstalacion("SIN_COPIA", "No hay un puntero anterior guardado (active-resources.previous.json).");
   const guardado = await leerJson2(anterior);
-  const actual = await leerJson2(import_node_path4.default.join(libraryRoot, "active-resources.json"));
-  if (!versionSegura(guardado.templateVersion) || !await existe2(import_node_path4.default.join(libraryRoot, "versions", `templates-${guardado.templateVersion}`)))
+  const actual = await leerJson2(import_node_path5.default.join(libraryRoot, "active-resources.json"));
+  if (!versionSegura(guardado.templateVersion) || !await existe2(import_node_path5.default.join(libraryRoot, "versions", `templates-${guardado.templateVersion}`)))
     throw new ErrorInstalacion("SIN_VERSION", `La versi\xF3n anterior (${guardado.templateVersion}) ya no est\xE1 en disco.`);
   const { guardadoEn, motivo, ...limpio } = guardado;
-  await escribirJson(import_node_path4.default.join(libraryRoot, "active-resources.json"), { ...limpio, activatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+  await escribirJson(import_node_path5.default.join(libraryRoot, "active-resources.json"), { ...limpio, activatedAt: (/* @__PURE__ */ new Date()).toISOString() });
   return { restaurada: guardado.templateVersion, desde: actual.templateVersion };
 }
 
@@ -1545,7 +1646,7 @@ async function main() {
     console.log(AYUDA);
     return 0;
   }
-  const userData = import_node_path5.default.resolve(typeof o.userdata === "string" && o.userdata ? o.userdata : process.env.APPDATA ? import_node_path5.default.join(process.env.APPDATA, "cipher-studio") : import_node_path5.default.join(import_node_os2.default.homedir(), ".config", "cipher-studio"));
+  const userData = import_node_path6.default.resolve(typeof o.userdata === "string" && o.userdata ? o.userdata : process.env.APPDATA ? import_node_path6.default.join(process.env.APPDATA, "cipher-studio") : import_node_path6.default.join(import_node_os2.default.homedir(), ".config", "cipher-studio"));
   try {
     if (o.revertir) {
       const r2 = await revertirTanda(userData);
@@ -1559,7 +1660,7 @@ async function main() {
       return 2;
     }
     console.log(`
-Biblioteca: ${import_node_path5.default.join(userData, "visuals-library")}`);
+Biblioteca: ${import_node_path6.default.join(userData, "visuals-library")}`);
     const r = await instalarTanda({
       tanda: o.tanda,
       userData,

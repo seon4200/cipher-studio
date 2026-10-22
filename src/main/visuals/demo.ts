@@ -5,6 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { deflateSync } from 'node:zlib';
 import { familiaDeMotor } from './contrato-motor.ts';
+import { escribirIconoPng, iconosParaHuecos } from './icono-png.ts';
 import type { VisualsDemoResult, VisualsDemoScene, VisualsProgress } from '../../shared/visuals';
 
 type JsonRecord = Record<string, any>;
@@ -620,14 +621,47 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   // todo null): el ensayo de demostracion de las plantillas SI quiere ver sus imagenes de
   // ejemplo, y ahi no se toca. La lista `vacios` se queda tal cual, porque es lo que dispara
   // la busqueda externa; esto solo decide como se PINTA lo que no se encontro.
+  // ── Y SI NO HAY FOTO, UN ICONO ANTES QUE UN AGUJERO ─────────────────────────────────────
+  //
+  // Hasta ahora un hueco sin foto se llenaba con `_vacio.png` y en pantalla quedaba una tarjeta
+  // vacia. MEDIDO en dos pasadas reales: 8 de 26 escenas marcadas `foto` acabaron asi en una, y
+  // 7 de 22 en otra. Es el peor resultado posible: ni foto ni dibujo.
+  //
+  // Estas plantillas no declaran ranuras de icono -- ahi quien habla del tema es la foto --, asi
+  // que se usan los del director por orden de importancia (`sujeto` primero). El icono se escribe
+  // como IMAGEN y entra por el mismo camino que la foto, asi que no hay que tocar ningun motor.
+  //
+  // Si no hay icono, o la biblioteca no trae el catalogo, se vuelve al PNG transparente: esto
+  // AÑADE una salida, no sustituye a la que habia.
+  const iconosEnHuecos: { slot: string; icono: string }[] = [];
   if (imagenesElegidas !== undefined && vacios.length) {
+    const nombres = iconosParaHuecos(vacios.length, extras?.iconosPorFuncion);
     const blanco = path.join(packageRoot, 'externas', '_vacio.png');
     await fs.mkdir(path.dirname(blanco), { recursive: true });
     await fs.writeFile(blanco, pngTransparente());
     const relBlanco = path.relative(packageRoot, blanco).split(path.sep).join('/');
     if (!esR) config.assets = { ...(config.assets || {}), _vacio: relBlanco };
-    for (const v of vacios)
-      if (v.slot) fijarEnHueco(scene, String(v.slot), esR ? relBlanco : '_vacio');
+    for (let i = 0; i < vacios.length; i++) {
+      const v = vacios[i];
+      if (!v.slot) continue;
+      const nombre = nombres[i];
+      if (nombre) {
+        const fichero = path.join(packageRoot, 'externas', 'icono-' + nombre + '.png');
+        if (await escribirIconoPng({ templateRoot: library.templateRoot, destino: fichero, nombre })) {
+          const rel = path.relative(packageRoot, fichero).split(path.sep).join('/');
+          const codigo = 'icono-' + nombre;
+          if (!esR) config.assets = { ...(config.assets || {}), [codigo]: rel };
+          if (fijarEnHueco(scene, String(v.slot), esR ? rel : codigo)) {
+            // `contain` para que el icono se vea ENTERO: con `cover` un hueco alargado le corta
+            // los lados, y medio icono no se reconoce.
+            if (scene.fit && typeof scene.fit === 'object') (scene.fit as JsonRecord)[String(v.slot).split('.').pop()!] = 'contain';
+            iconosEnHuecos.push({ slot: String(v.slot), icono: nombre });
+            continue;
+          }
+        }
+      }
+      fijarEnHueco(scene, String(v.slot), esR ? relBlanco : '_vacio');
+    }
   }
 
   const sourceCodes = [...new Set([...resourceCodes, ...colocadas.map(c => c.code)])]
@@ -643,7 +677,10 @@ export async function createTestConfig(library: Awaited<ReturnType<typeof resolv
   }
   await writeJson(configPath, config);
   return { template, implementation, packageRoot, configPath, config, usedAssets, colocadas, rechazadas, externas, vacios,
-    huecos: huecos.length, iconos, ranurasIcono: ranurasIcono.length };
+    huecos: huecos.length, iconos, ranurasIcono: ranurasIcono.length,
+    // Que huecos de FOTO acabaron con un icono en vez de vacios: es la medida de cuanto trabaja
+    // este suelo, y lo que hay que mirar para saber si la busqueda esta fallando demasiado.
+    iconosEnHuecos };
 }
 
 export async function renderOne(library: Awaited<ReturnType<typeof resolveLibrary>>, configInfo: Awaited<ReturnType<typeof createTestConfig>>,
@@ -875,7 +912,8 @@ export async function editVisualsDemoText(userDataPath: string, sceneId: string,
     externas: [] as { slot: string; file: string }[],
     // Los iconos ya estan escritos en el config guardado: esta pasada solo reedita texto y no
     // los vuelve a emparejar, igual que no vuelve a enlazar las imagenes.
-    vacios: [] as JsonRecord[], huecos: 0, iconos: {} as Record<string, string>, ranurasIcono: 0 };
+    vacios: [] as JsonRecord[], huecos: 0, iconos: {} as Record<string, string>, ranurasIcono: 0,
+    iconosEnHuecos: [] as { slot: string; icono: string }[] };
   const edited = await renderOne(library, configInfo, scene.clipPath, scene.previewPath);
   const otherClipsUnchanged = await Promise.all([...beforeHashes].map(async ([id, hash]) => {
     const other = current.scenes.find((item: JsonRecord) => item.id === id);
