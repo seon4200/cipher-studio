@@ -149,3 +149,77 @@ test('la cuota que una fuente no pudo dar en una escena queda para la siguiente 
   assert.equal(p.pendingFrames, 0);
   assert.equal(stock, 100, 'su unica escena con material va entera a stock: es todo lo que puede dar');
 });
+
+// ── UNA ESCENA LARGA SE REPARTE EN PLANOS, NO SE DA ENTERA ───────────────────────────────────
+//
+// MEDIDO en un montaje real de John (35 escenas, mezcla 25/45/30): 17 de 35 trozos pasaban de
+// 3,5 s -- había de 4, 5, 6 y 8 -- y `rachas del mismo recurso: 0` confirmó que no eran planos
+// repetidos sino trozos LARGOS que `mix-project.ts` corta en la pista. En sus palabras: "muestra
+// 6 u 8 segundos seguidos de un mismo vídeo y la regla no se respeta".
+
+test('una escena de 8 s se reparte en planos que no pasan del techo', async () => {
+  const p = await planLocalMix([{ id: 'larga', startFrame: 0, frames: 240 }],
+    { original: 25, stock: 45, visuals: 30 }, resolver({ original: 240, stock: 240, visuals: 240 }));
+  const tr = p.scenes[0].placements;
+  assert.ok(tr.length >= 2, 'ocho segundos no pueden ser un solo plano: ' + JSON.stringify(tr.map(x => x.frames)));
+  for (const x of tr) {
+    assert.ok(x.frames <= 105, 'un plano de ' + (x.frames / 30).toFixed(1) + ' s pasa del techo de 3,5 s');
+    assert.ok(x.frames >= 60, 'un plano de ' + (x.frames / 30).toFixed(1) + ' s no llega al mínimo de 2 s');
+  }
+  assert.equal(tr.reduce((n, x) => n + x.frames, 0), 240, 'la escena tiene que quedar cubierta entera');
+});
+
+test('los planos de una escena NO se agrupan por fuente: se intercalan', async () => {
+  // Con una mezcla muy cargada, el stock se lleva DOS de los tres planos. Si fueran seguidos
+  // volverían a ser el mismo vídeo corriendo cinco segundos, que es lo que esto viene a romper.
+  const p = await planLocalMix([{ id: 'larga', startFrame: 0, frames: 270 }],
+    { original: 5, stock: 90, visuals: 5 }, resolver({ original: 270, stock: 270, visuals: 270 }));
+  const fuentes = p.scenes[0].placements.map(x => x.source);
+  assert.ok(fuentes.length >= 3, 'nueve segundos dan para tres planos: ' + fuentes.join(' '));
+  assert.ok(fuentes.filter(f => f === 'stock').length >= 2,
+    'con 90 % de stock debería llevarse más de un plano: ' + fuentes.join(' '));
+  assert.ok(new Set(fuentes).size >= 2, 'ninguna fuente puede llevarse TODOS los planos: ' + fuentes.join(' '));
+  for (let i = 1; i < fuentes.length; i++)
+    assert.notEqual(fuentes[i], fuentes[i - 1],
+      'dos planos seguidos de ' + fuentes[i] + ': ' + fuentes.join(' '));
+});
+
+test('una escena corta sigue yendo entera a una fuente', async () => {
+  // Repartir tres segundos dejaría esquirlas que no se leen: es la regla que NO se toca.
+  const p = await planLocalMix([{ id: 'corta', startFrame: 0, frames: 90 }],
+    { original: 25, stock: 45, visuals: 30 }, resolver({ original: 90, stock: 90, visuals: 90 }));
+  assert.equal(p.scenes[0].placements.length, 1, 'tres segundos no se parten');
+});
+
+test('el reparto en planos NO hunde la cuota de una fuente escasa', async () => {
+  // Es la diferencia entre repartir por CUOTA y repartir a partes iguales: medido, las partes
+  // iguales bajaban el stock del 41% al 30% con un 45% pedido, porque solo tiene material en
+  // 16 de 35 escenas y necesita quedarse la mayor parte de aquellas donde lo hay.
+  const escenas = Array.from({ length: 10 }, (_, i) => ({ id: 's' + i, startFrame: i * 240, frames: 240 }));
+  const p = await planLocalMix(escenas, { original: 20, stock: 60, visuals: 20 },
+    async (s, source) => [{ id: source + '-' + s.id, validated: true, compatible: true, capacityFrames: 240 }]);
+  const total = {};
+  for (const sc of p.scenes) for (const x of sc.placements) total[x.source] = (total[x.source] || 0) + x.frames;
+  const suma = Object.values(total).reduce((a, b) => a + b, 0);
+  const pct = Math.round(total.stock * 100 / suma);
+  assert.ok(pct >= 50, 'el stock pidió 60 % y se quedó en ' + pct + '%: el reparto en planos no puede hundirlo');
+});
+
+// ── Y SIN RACHAS DE LA MISMA FUENTE ──────────────────────────────────────────────────────────
+//
+// MEDIDO en el mismo montaje: rachas de hasta CUATRO escenas seguidas de la misma fuente y solo
+// 21 cambios en 34 transiciones. La elección por urgencia no miraba qué se usó en la anterior.
+test('con material parejo, las escenas enteras alternan de fuente', async () => {
+  // Con una fuente dominante (50 %) la urgencia la hace ganar una y otra vez: sin penalizar el
+  // repetir salen cuatro y cinco escenas seguidas del mismo color, que es lo que John veía.
+  const escenas = Array.from({ length: 12 }, (_, i) => ({ id: 's' + i, startFrame: i * 90, frames: 90 }));
+  const p = await planLocalMix(escenas, { original: 50, stock: 25, visuals: 25 },
+    async (s, source) => [{ id: source + '-' + s.id, validated: true, compatible: true, capacityFrames: 90 }]);
+  const fuentes = p.scenes.map(sc => sc.placements[0].source);
+  let racha = 1, peor = 1;
+  for (let i = 1; i < fuentes.length; i++) { racha = fuentes[i] === fuentes[i - 1] ? racha + 1 : 1; peor = Math.max(peor, racha); }
+  assert.ok(peor <= 3, 'racha de ' + peor + ' escenas seguidas de la misma fuente: ' + fuentes.join(' '));
+  // Y la fuente dominante sigue llevándose su parte: la variedad no puede costar la mezcla.
+  const suyas = fuentes.filter(f => f === 'original').length;
+  assert.ok(suyas >= 4, 'el 50 % pedido se quedó en ' + suyas + ' de 12 escenas');
+});

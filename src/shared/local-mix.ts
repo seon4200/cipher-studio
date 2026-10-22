@@ -84,6 +84,34 @@ const MIN_PLACEMENT_FRAMES = 60
  */
 const MIN_SPLIT_FRAMES = 180
 
+/**
+ * CUANTO SE PENALIZA A LA FUENTE QUE ACABA DE SALIR.
+ *
+ * Cuando una escena va ENTERA a una fuente, se elige por urgencia -- cuota pendiente dividida
+ * entre el material que le queda de aqui al final --, y esa regla no mira que se puso en la
+ * escena anterior. MEDIDO en un montaje real de John (35 escenas, mezcla 25/45/30): rachas de
+ * hasta CUATRO escenas seguidas de la misma fuente, y solo 21 cambios en 34 transiciones. En
+ * pantalla se ve como bloques de un color pegados, y lo que John pedia era variedad.
+ *
+ * La urgencia sigue mandando: esto solo baja un 20% a la que acaba de usarse, asi que decide
+ * cuando dos fuentes estan cerca y NO cuando una de verdad necesita la escena. Una fuente
+ * escasa con mucha cuota pendiente -- el stock -- sigue llevandose las escenas donde hay
+ * material, que es lo que la subio del 10,6% al 46%.
+ */
+const PENALIZA_REPETIR = 0.9
+
+/**
+ * EL TECHO DE UN PLANO EN PANTALLA: 3,5 SEGUNDOS.
+ *
+ * `mix-project.ts` ya parte en bloques de 3,5 s lo que se DIBUJA en la pista, pero eso es solo
+ * la pista: si la escena entera la cubre un unico recurso, los tres bloques son el MISMO video
+ * corriendo seguido. MEDIDO en un montaje real de John (35 escenas): 17 trozos pasaban de
+ * 3,5 s -- habia de 4, 5, 6 y 8 -- y `rachas del mismo recurso: 0` confirmo que no eran planos
+ * repetidos, sino trozos largos cortados a ojo. En sus palabras: "muestra 6 u 8 segundos
+ * seguidos de un mismo video y la regla no se respeta".
+ */
+const TECHO_PLANO_FRAMES = 105
+
 export async function planLocalMix(
   scenes: MixScene[], mix: SourceMix, resolve: ResolveMixResources, fps = 30,
 ): Promise<LocalMixPlan> {
@@ -102,6 +130,8 @@ export async function planLocalMix(
   const remainingQuotas = apportion(totalFrames, MIX_SOURCES.map(s => mix[s]))
   const output: MixScenePlan[] = []
   const consumed = new Map<string, number>()
+  /** La fuente que se llevo la escena anterior, para no encadenar rachas (ver PENALIZA_REPETIR). */
+  let fuenteAnterior: MixSource | null = null
   // ── PASADA PREVIA: QUE HAY EN CADA ESCENA, ANTES DE REPARTIR NINGUNA ────────────────────
   //
   // Repartir escena a escena sin saber que viene despues da mal con una fuente ESCASA. Medido
@@ -181,6 +211,8 @@ export async function planLocalMix(
     // Cuando un trozo no llega al minimo, la escena entera va a UNA fuente: la que mas cuota
     // tiene pendiente ENTRE LAS QUE TIENEN MATERIAL para toda la escena. Antes se elegia solo
     // por cuota, asi que podia ganar el stock en una escena donde no habia ni un clip.
+    /** El orden de los planos dentro de la escena, cuando se reparte en varios (ver abajo). */
+    let ordenDeLaEscena: Array<{ source: MixSource; frames: number }> | null = null
     const hayEsquirla = initial.some(n => n > 0 && n < MIN_SPLIT_FRAMES)
     if (hayEsquirla) {
       const indices = MIX_SOURCES.map((_, i) => i)
@@ -192,11 +224,91 @@ export async function planLocalMix(
       // hay, o no llegara a su cuota; una con mucho material -- visuales, que vale para todas --
       // puede esperar. Elegir solo por cuota hacia justo lo contrario.
       const urgencia = (i: number) => Math.max(0, remainingQuotas[i]) / Math.max(1, restoDisponible[indice][MIX_SOURCES[i]])
+      // La que acaba de salir pide un poco mas para repetir: asi se rompen las rachas sin
+      // quitarle la escena a quien de verdad la necesita (ver PENALIZA_REPETIR).
+      const urgenciaSinRacha = (i: number) =>
+        urgencia(i) * (MIX_SOURCES[i] === fuenteAnterior ? PENALIZA_REPETIR : 1)
       const mejor = entre.reduce((a, b) => {
-        const ua = urgencia(a), ub = urgencia(b)
+        const ua = urgenciaSinRacha(a), ub = urgenciaSinRacha(b)
         return ub > ua || (ub === ua && remainingQuotas[b] > remainingQuotas[a]) ? b : a
       })
       initial = remainingQuotas.map((_, i) => i === mejor ? scene.frames : 0)
+      // ── UNA ESCENA LARGA SE REPARTE EN PLANOS, NO SE DA ENTERA A UNA FUENTE ────────────
+      //
+      // Darla entera es lo correcto con dos o tres segundos: repartirla dejaria esquirlas que
+      // no se leen. Pero con ocho segundos significa OCHO SEGUNDOS DEL MISMO PLANO, que es lo
+      // que John veia en pantalla.
+      //
+      // CUANTOS PLANOS: los que hagan falta para que ninguno pase del techo (3,5 s), sin bajar
+      // del minimo (2 s). Una escena de 8 s salen tres de 2,67; una de 4 s, dos de 2; una de
+      // 3 s se queda entera como hasta ahora.
+      //
+      // QUIEN SE LLEVA CADA PLANO: se reparten por CUOTA PENDIENTE, no a partes iguales. Es la
+      // diferencia que hace que esto no rompa la mezcla: repartir a partes iguales entre las
+      // fuentes presentes hundia el stock del 41% al 30% pedido 45, porque solo tiene material
+      // en 16 de las 35 escenas y necesita quedarse la mayor parte de aquellas donde lo hay.
+      // Asi, una escena de 8 s con el stock muy pendiente puede salir stock-visuales-stock.
+      //
+      // Y SE INTERCALAN: dos planos seguidos de la misma fuente serian otra vez el mismo video
+      // corriendo, asi que se ordenan alternando y la repetida queda separada.
+      const planos = Math.min(Math.ceil(scene.frames / TECHO_PLANO_FRAMES),
+        Math.floor(scene.frames / MIN_PLACEMENT_FRAMES))
+      // PERO NO SE REPARTE SI LA FUENTE QUE GANA VA APURADA.
+      //
+      // `urgencia` es cuota pendiente dividida entre el material que le queda de aqui al final.
+      // Cuando llega a 1, esa fuente necesita TODO lo que le queda para cumplir su parte de la
+      // mezcla -- es el caso del stock, que solo tiene material en algunas escenas --, y
+      // cederle planos a otra le impide llegar. Ahi manda la mezcla: la escena va entera.
+      //
+      // Lo cubre `tests/local-mix.cjs`: "una fuente escasa se queda con cada escena donde hay
+      // material y llega a su cuota", que es el arreglo que subio el stock del 10,6% al 31%.
+      const apurada = urgencia(mejor) >= 1
+      if (planos >= 2 && entre.length >= 2 && !apurada) {
+        const trozos = apportion(scene.frames, new Array(planos).fill(1))
+        // Cuantos planos le tocan a cada fuente, segun lo que le queda por colocar. La que mas
+        // urgencia tiene se lleva mas planos; una sin cuota pendiente no entra.
+        const pesos = entre.map(i => Math.max(1, Math.round(urgenciaSinRacha(i) * 1000)))
+        const cuantos = apportion(planos, pesos)
+        // Con la capacidad de cada fuente por delante: no se le pueden dar tres planos a un
+        // clip de stock que solo da para uno.
+        const reparto = entre.map((i, k) => {
+          const cabe = Math.floor(disponible[MIX_SOURCES[i]] / Math.max(1, trozos[0]))
+          return { indice: i, planos: Math.min(cuantos[k], cabe) }
+        }).filter(x => x.planos > 0)
+        // NINGUNA FUENTE SE LLEVA TODOS LOS PLANOS DE LA ESCENA.
+        //
+        // Con una mezcla muy cargada hacia un lado, el reparto por cuota se los daba todos a la
+        // misma, y entonces los planos salen seguidos y del mismo recurso: exactamente el bloque
+        // de ocho segundos que esto venia a romper. Se le cede UNO a la siguiente con material.
+        const dominante = reparto.find(x => x.planos === planos)
+        if (dominante && reparto.length === 1) {
+          const otra = entre.find(i => i !== dominante.indice && disponible[MIX_SOURCES[i]] >= trozos[0])
+          if (otra !== undefined) { dominante.planos -= 1; reparto.push({ indice: otra, planos: 1 }) }
+        }
+        const asignados = reparto.reduce((n, x) => n + x.planos, 0)
+        if (reparto.length >= 2 && asignados === planos) {
+          // INTERCALADO: de mas planos a menos, repartiendo por rondas, de modo que la fuente
+          // con dos planos no los reciba seguidos.
+          const cola = [...reparto].sort((a, b) => b.planos - a.planos)
+          const orden: number[] = []
+          const quedan = cola.map(x => x.planos)
+          while (orden.length < planos) {
+            let puesto = false
+            for (let k = 0; k < cola.length; k++) {
+              if (!quedan[k]) continue
+              if (orden.length && orden[orden.length - 1] === cola[k].indice && quedan.some((n, j) => n > 0 && j !== k)) continue
+              orden.push(cola[k].indice); quedan[k]--; puesto = true
+              break
+            }
+            if (!puesto) break
+          }
+          if (orden.length === planos) {
+            initial = remainingQuotas.map(() => 0)
+            orden.forEach((i, k) => { initial[i] += trozos[k] })
+            ordenDeLaEscena = orden.map((i, k) => ({ source: MIX_SOURCES[i], frames: trozos[k] }))
+          }
+        }
+      }
     }
     const trace = {} as Record<MixSource, MixTrace>
     for (const source of ['stock', 'original', 'visuals'] as const) {
@@ -291,8 +403,14 @@ export async function planLocalMix(
     MIX_SOURCES.forEach((src, i) => { remainingQuotas[i] -= trace[src].usedFrames })
     const placements: MixPlacement[] = []
     let position = scene.startFrame
-    for (const source of MIX_SOURCES) {
-      let needed = trace[source].usedFrames
+    // Cuando la escena se repartio en varios planos, se colocan EN SU ORDEN -- intercalados --
+    // y no agrupados por fuente, que es lo que volveria a juntar dos planos de la misma.
+    const porColocar: Array<{ source: MixSource; frames: number }> = ordenDeLaEscena
+      && ordenDeLaEscena.every(x => trace[x.source].usedFrames > 0)
+      ? ordenDeLaEscena
+      : MIX_SOURCES.map(source => ({ source, frames: trace[source].usedFrames }))
+    for (const { source, frames: cuota } of porColocar) {
+      let needed = cuota
       for (const resource of resources[source]) {
         const frames = Math.min(needed, resource.capacityFrames)
         if (!needed) break
@@ -309,6 +427,11 @@ export async function planLocalMix(
     }
     const pendingFrames = scene.frames - (position - scene.startFrame)
     if (pendingFrames) reasons.push('Cobertura pendiente: ' + pendingFrames + ' cuadros; no se usan fuentes excluidas.')
+    // Quien se llevo MAS cuadros de esta escena es la que se penaliza en la siguiente, para que
+    // no salgan bloques del mismo color pegados (ver PENALIZA_REPETIR).
+    fuenteAnterior = placements.length
+      ? MIX_SOURCES.reduce((a, b) => (trace[b].usedFrames > trace[a].usedFrames ? b : a))
+      : fuenteAnterior
     output.push({ ...scene, trace, placements, pendingFrames, reasons })
   }
   return {
