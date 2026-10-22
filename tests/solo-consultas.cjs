@@ -34,7 +34,9 @@ const escena = (id, i) => ({
     essentialElements: ['uno'], optionalDetails: [] },
   searchQueries: ['browser automation', 'office desk'],
   imageSearch: { kind: 'foto', queries: ['automated browser click', 'online form filling'], mustShow: 'una pantalla' },
-  onScreenTitle: 'Título', onScreenLabels: ['UNO', 'DOS', 'TRES'], onScreenCaption: '', sourceStart: 0,
+  onScreenTitle: 'Título', onScreenLabels: ['UNO', 'DOS', 'TRES'], onScreenCaption: '',
+  // El -1 significa "el original no trata esto" y tiene que conservarse.
+  sourceStart: i === 0 ? 4.5 : -1,
 });
 
 /** Un proyecto minimo con dos frases, y un ChatGPT de mentira que devuelve una propuesta valida. */
@@ -99,4 +101,40 @@ test('sin soloConsultas NO se toma el atajo: la pasada sigue adelante', async ()
   const r = await orquestador({ ...e.comun }).catch(err => ({ code: String(err && err.code) }));
   assert.notEqual(r.code, 'VISUALS_QUERIES_ONLY',
     'sin la opción no puede devolver el atajo de solo-consultas');
+});
+
+// ── EL VIDEO ORIGINAL TAMBIEN NECESITA AL DIRECTOR ───────────────────────────────────────────
+//
+// `sourceMatches` dice, por escena, en que segundo del video original se habla de lo mismo. Lo
+// decide el director, asi que se sabe en cuanto responde; pero se guardaba solo AL FINAL, junto a
+// las selecciones renderizadas.
+//
+// Con la mezcla en visuales 0 -- por ejemplo original 30 / stock 70 -- el pase para en cuanto
+// escribe las consultas y nunca llegaba a esa linea. Y sin emparejamiento, con un guion
+// reescrito, el mezclador decide "el original no trata esto" y lo descarta: la fuente ORIGINAL se
+// quedaba sin aportar nada, igual que le pasaba al stock.
+test('soloConsultas guarda tambien los emparejamientos con el video original', async () => {
+  const e = await montar();
+  await orquestador({ ...e.comun, soloConsultas: true });
+  const guardado = JSON.parse(await fs.readFile(path.join(e.sourceProjectPath, 'project-state.json'), 'utf8'));
+
+  assert.ok(Array.isArray(guardado.sourceMatches), 'sin esto la fuente "original" no aporta nada');
+  assert.deepEqual(guardado.sourceMatches, [{ sceneId: 'c1', sourceStart: 4.5 }, { sceneId: 'c2', sourceStart: -1 }]);
+  // El -1 se CONSERVA: significa "el original no trata esto", y es lo que impide poner un clip
+  // propio donde no viene a cuento.
+  assert.equal(guardado.sourceMatches[1].sourceStart, -1);
+});
+
+test('no pisa los emparejamientos de escenas que esta pasada no toca', async () => {
+  const e = await montar();
+  const p = path.join(e.sourceProjectPath, 'project-state.json');
+  const antes = JSON.parse(await fs.readFile(p, 'utf8'));
+  antes.sourceMatches = [{ sceneId: 'otra', sourceStart: 99 }, { sceneId: 'c1', sourceStart: 0 }];
+  await fs.writeFile(p, JSON.stringify(antes));
+
+  await orquestador({ ...e.comun, soloConsultas: true });
+  const fin = JSON.parse(await fs.readFile(p, 'utf8'));
+  const porId = Object.fromEntries(fin.sourceMatches.map(x => [x.sceneId, x.sourceStart]));
+  assert.equal(porId.otra, 99, 'una escena ajena no puede perder su emparejamiento');
+  assert.equal(porId.c1, 4.5, 'la que sí se dirigió ahora debe actualizarse');
 });

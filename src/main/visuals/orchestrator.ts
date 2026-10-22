@@ -298,9 +298,27 @@ export async function directVisualsFromProject(options: {
           // Sin `renderPath` a proposito: esto son las CONSULTAS, no un clip. El mezclador la ignora.
           selectionOrigin: 'consultas-del-director' };
       });
+      // ── Y LOS EMPAREJAMIENTOS CON EL VIDEO ORIGINAL, QUE SON DEL DIRECTOR IGUAL ──────────
+      //
+      // `sourceMatches` dice, por escena, en que segundo del video original se habla de lo mismo.
+      // Lo decide el director (`sourceStart`), asi que se sabe YA; se guardaba solo al final, con
+      // las selecciones renderizadas.
+      //
+      // Eso dejaba la fuente ORIGINAL sin nada en cuanto los visuales no renderizaban: con la
+      // mezcla en visuales 0, el pase para en cuanto escribe las consultas y nunca llegaba a la
+      // linea de abajo. Y sin emparejamiento, con un guion reescrito, el mezclador decide "el
+      // original no trata esto" y descarta la escena. Es el mismo fallo que tenia el stock.
+      const deOtrasPasadas = Array.isArray(estadoPrevio.sourceMatches) ? estadoPrevio.sourceMatches as JsonRecord[] : [];
+      const ahoraEmparejadas = new Set(decisions.map(d => String(d.id)));
+      estadoPrevio.sourceMatches = [
+        ...deOtrasPasadas.filter(x => !ahoraEmparejadas.has(String(x.sceneId))),
+        ...(decisions as JsonRecord[]).map(d => ({ sceneId: String(d.id), sourceStart: Number(d.sourceStart) }))
+          .filter(x => Number.isFinite(x.sourceStart)),
+      ];
+      estadoPrevio.sourceMatchesFrom = sourceTranscript?.length ? 'emparejado' : 'tiempos-propios';
       await writeJson(statePath, estadoPrevio);
       record.consultasGuardadas = { escenas: decisions.length, en: new Date().toISOString() };
-      options.onProgress?.({ stage: 'chatgpt', message: 'Consultas del director guardadas: el stock ya puede buscar.' });
+      options.onProgress?.({ stage: 'chatgpt', message: 'Consultas y emparejamientos guardados: el stock y el vídeo original ya pueden usarse.' });
     } catch (e: any) {
       // Que esto falle no puede tumbar la pasada: el stock se quedaria sin buscar, como antes.
       options.onProgress?.({ stage: 'chatgpt', message: 'No se pudieron guardar las consultas para el stock: ' + String(e?.message || e).slice(0, 120) });
