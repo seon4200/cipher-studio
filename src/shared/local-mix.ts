@@ -409,12 +409,20 @@ export async function planLocalMix(
       && ordenDeLaEscena.every(x => trace[x.source].usedFrames > 0)
       ? ordenDeLaEscena
       : MIX_SOURCES.map(source => ({ source, frames: trace[source].usedFrames }))
+    // Los recursos ya colocados EN ESTA ESCENA: dos planos de la misma fuente deben venir de
+    // clips distintos cuando los haya, o serian el mismo video otra vez.
+    const yaEnLaEscena = new Set<string>()
     for (const { source, frames: cuota } of porColocar) {
       let needed = cuota
-      for (const resource of resources[source]) {
+      const disponiblesAqui = [
+        ...resources[source].filter(r => !yaEnLaEscena.has(source + ':' + r.id)),
+        ...resources[source].filter(r => yaEnLaEscena.has(source + ':' + r.id)),
+      ]
+      for (const resource of disponiblesAqui) {
         const frames = Math.min(needed, resource.capacityFrames)
         if (!needed) break
         if (!frames) continue
+        yaEnLaEscena.add(source + ':' + resource.id)
         placements.push({ source, resourceId: resource.id, startFrame: position, frames })
         trace[source].resourceIds.push(resource.id)
         if (!resource.reusable) {

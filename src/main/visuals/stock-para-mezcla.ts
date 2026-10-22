@@ -203,6 +203,22 @@ const POR_PAGINA_COVERR = 50;
 const MINIMO_PARA_REPETIR_S = 2;
 
 /**
+ * CUANTOS PLANOS SE TRAEN PARA UNA ESCENA LARGA.
+ *
+ * El pase paraba en el PRIMER plano aprobado de cada escena, asi que una escena de ocho
+ * segundos cubierta por stock era un unico video corriendo ocho segundos. MEDIDO en un montaje
+ * real de John: 17 de 35 trozos pasaban de 3,5 s, con `rachas del mismo recurso: 0` -- no eran
+ * planos repetidos, era UN plano estirado. El mezclador ya sabe repartir una escena larga en
+ * planos de 2 a 3,5 s (ver `local-mix.ts`), pero solo puede darle planos DISTINTOS si existen.
+ *
+ * El techo son dos por escena, y solo para las largas: cada plano de mas cuesta una descarga,
+ * un recorte y una llamada de verificacion, y el objetivo es romper el bloque, no llenar el
+ * video de cortes.
+ */
+const TOPE_PLANOS_POR_ESCENA = 2;
+const DURACION_PARA_SEGUNDO_PLANO_S = 4;
+
+/**
  * UN PROVEEDOR AGOTADO NO SE VUELVE A LLAMAR EN ESTA PASADA.
  *
  * El aviso ya decia "no se usa en esta pasada" y era MENTIRA: se le seguia preguntando en cada
@@ -436,10 +452,14 @@ export async function traerStockParaEscenas(opciones: {
     const peldanos = escalones(escena.consultas);
     if (!peldanos.length)
       return { clips: mios, pendiente: { sceneId: escena.id, motivo: 'la escena no tiene consultas del director' } };
-    let puesto = false;
+    // Una escena larga pide DOS planos para no quedarse en un bloque; una corta, uno.
+    const planosQueBusca = escena.durationSeconds >= DURACION_PARA_SEGUNDO_PLANO_S
+      ? TOPE_PLANOS_POR_ESCENA : 1;
+    /** Ya se trajeron todos los planos que esta escena pedia: deja de buscar. */
+    let completa = false;
     let ultimoFallo: string | null = null;
     for (const consulta of peldanos) {
-      if (puesto) break;
+      if (completa) break;
       opciones.onProgress?.('stock: buscando "' + consulta + '"');
       // LAS TRES A LA VEZ, no una detras de otra: cada una tarda ~0,5 s y esperarlas en fila
       // multiplicaba por tres el coste de cada consulta sin ganar nada.
@@ -589,8 +609,11 @@ export async function traerStockParaEscenas(opciones: {
             ...(revision?.fotogramas.length ? { fotogramas: revision.fotogramas, peorFotograma: revision.peor } : {}) });
           opciones.onProgress?.('stock: ' + escena.id + ' cubierta por ' + c.proveedor +
             ' (puntuacion ' + a.score.toFixed(2) + (ve ? '; se ve: ' + ve.ve : '') + ')');
-          puesto = true;
-          break;
+          completa = mios.length >= planosQueBusca;
+          if (completa) break;
+          // Queda otro plano por traer para esta escena: se sigue con el siguiente candidato,
+          // que ya esta verificado y descargado por el mismo camino.
+          continue;
         } catch (error) {
           // UN VERIFICADOR CAIDO NO ES UN CANDIDATO MALO: antes esto lo trataba como fallo de
           // maquina y seguia probando candidatos contra un verificador muerto, 401 tras 401.
@@ -613,8 +636,13 @@ export async function traerStockParaEscenas(opciones: {
     }
     // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
     // distintos y antes se confundian en el mismo mensaje.
-    opciones.onProgress?.(`stock: ${escena.id} ${puesto ? 'cubierta' : 'SIN plano'} en ${Math.round((Date.now() - empezoEscena) / 1000)}s`);
-    return { clips: mios, pendiente: puesto ? null : { sceneId: escena.id,
+    // Con UN plano la escena ya esta cubierta: el segundo es para que no sea un bloque, no un
+    // requisito. Confundirlos reportaria "SIN plano" una escena que si tiene material.
+    const cubierta = mios.length > 0;
+    opciones.onProgress?.(`stock: ${escena.id} ${cubierta ? 'cubierta' : 'SIN plano'}`
+      + (cubierta && mios.length > 1 ? ` con ${mios.length} planos` : '')
+      + ` en ${Math.round((Date.now() - empezoEscena) / 1000)}s`);
+    return { clips: mios, pendiente: cubierta ? null : { sceneId: escena.id,
       // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
       // distintos y antes se confundian en el mismo mensaje.
       motivo: verificacionCaida

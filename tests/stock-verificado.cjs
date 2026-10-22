@@ -453,3 +453,29 @@ test('con un solo proveedor se gastan las ocho plazas, y mandan las de más afin
   assert.equal(vistas.length, 8);
   assert.ok(!vistas.includes('city night lights'), 'el que no pega no debe quitar plaza a los que sí');
 });
+
+// ── UNA ESCENA LARGA PIDE DOS PLANOS, NO UNO ESTIRADO ────────────────────────────────────────
+//
+// El pase paraba en el PRIMER plano aprobado, así que una escena de ocho segundos cubierta por
+// stock era un único vídeo corriendo ocho segundos. MEDIDO en un montaje real de John: 17 de 35
+// trozos pasaban de 3,5 s con `rachas del mismo recurso: 0` — no eran planos repetidos, era un
+// plano estirado. El mezclador ya sabe repartir la escena en planos de 2 a 3,5 s, pero solo
+// puede darle planos distintos si existen.
+test('una escena larga pide DOS planos y una corta uno, y con uno solo YA está cubierta', () => {
+  // El camino completo no se puede recorrer aquí: sin ffmpeg ningún recorte llega a terminar,
+  // así que las dos escenas agotarían sus candidatos por igual y la prueba no distinguiría nada.
+  // Lo que sí se fija es el contrato que decide cuántos planos se buscan y, sobre todo, que
+  // traer solo uno de los dos NO convierte la escena en "SIN plano": eso reportaría como vacía
+  // una escena que sí tiene material.
+  const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/stock-para-mezcla.ts'), 'utf8');
+  const tope = Number((/TOPE_PLANOS_POR_ESCENA = (\d+)/.exec(src) || [])[1]);
+  const desde = Number((/DURACION_PARA_SEGUNDO_PLANO_S = (\d+)/.exec(src) || [])[1]);
+  assert.ok(tope >= 2, 'una escena larga tiene que poder traer más de un plano');
+  assert.ok(tope <= 3, 'cada plano de más cuesta descarga, recorte y verificación: ' + tope);
+  assert.ok(desde >= 3.5, 'por debajo del techo de un plano no hace falta un segundo: ' + desde);
+  assert.match(src, /const cubierta = mios\.length > 0;/,
+    'la escena está cubierta con UN plano; el segundo es para que no sea un bloque');
+  assert.match(src, /completa = mios\.length >= planosQueBusca;/,
+    'se deja de buscar al tener los planos que pedía la escena');
+  assert.ok(!/puesto/.test(src), 'quedó el indicador viejo, que confundía cubierta con completa');
+});
