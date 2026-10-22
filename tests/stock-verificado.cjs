@@ -409,3 +409,36 @@ test('las páginas que se piden aprovechan la petición, que es el recurso escas
   }
   assert.ok(!/per_page=8[^0-9]/.test(src), 'quedó una página de 8 sin actualizar');
 });
+
+// ── LAS OCHO PLAZAS SE REPARTEN ENTRE PROVEEDORES ────────────────────────────────────────────
+//
+// MEDIDO el 23-10-2026 con una consulta real ("hacker accessing computer"): 160 candidatos, 80
+// de Pixabay y 80 de Pexels, y los 8 finalistas salieron 8 de Pixabay y 0 de Pexels. No por
+// malos: la API de vídeo de Pexels no devuelve `title` ni `tags`, así que su afinidad por
+// metadatos es 0,000 POR DEFINICIÓN y jamás gana una plaza. El vídeo de 50 escenas terminó con
+// 2 clips de stock. Subir la página a 80 lo había agravado: con 8+8 alguno se colaba por azar.
+test('un proveedor sin metadatos NO puede quedarse fuera: las plazas se reparten', async () => {
+  // Pexels tal cual lo devuelve su API: sin título y sin etiquetas.
+  const sinMetadatos = n => Array.from({ length: n }, (_, i) => ({ ...cand('px' + i, ''), proveedor: 'pexels', title: '', tags: [] }));
+  const conMetadatos = n => Array.from({ length: n }, (_, i) => cand('pb' + i, 'desert chad sand dunes'));
+  let vistas = [];
+  await stock.seleccionarVerificados({
+    escena: escena(), consulta: 'Chad desert', usados: new Set(), fetcher: imagen,
+    candidatos: [...conMetadatos(80), ...sinMetadatos(80)],
+    verificar: async input => { vistas = input.candidatas.map(c => c.fuente); return resultado({})(input); } });
+
+  assert.equal(vistas.length, 8);
+  const porFuente = vistas.reduce((m, f) => ({ ...m, [f]: (m[f] || 0) + 1 }), {});
+  assert.ok(porFuente.pexels >= 3, 'Pexels tiene que llegar al verificador: ' + JSON.stringify(porFuente));
+  assert.ok(porFuente.pixabay >= 3, 'y Pixabay también: ' + JSON.stringify(porFuente));
+});
+
+test('con un solo proveedor se gastan las ocho plazas, y mandan las de más afinidad', async () => {
+  let vistas = [];
+  await stock.seleccionarVerificados({
+    escena: escena(), consulta: 'Chad desert', usados: new Set(), fetcher: imagen,
+    candidatos: [cand('malo', 'city night lights'), ...Array.from({ length: 9 }, (_, i) => cand('bueno' + i, 'chad desert dunes'))],
+    verificar: async input => { vistas = input.candidatas.map(c => c.titulo); return resultado({})(input); } });
+  assert.equal(vistas.length, 8);
+  assert.ok(!vistas.includes('city night lights'), 'el que no pega no debe quitar plaza a los que sí');
+});

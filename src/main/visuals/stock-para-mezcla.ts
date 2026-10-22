@@ -7,7 +7,7 @@ import { conConcurrencia } from './concurrencia';
 import { assessStockCandidate } from '../build/stock-selection';
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan';
 import { bajarDataUrl, verificadorSeguro } from './imagenes-escena';
-import { UMBRAL_ENCAJE, type NecesidadVisual, type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
+import { MAX_CANDIDATAS_POR_LLAMADA, UMBRAL_ENCAJE, type NecesidadVisual, type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
 
 /**
  * STOCK DE VIDEO PARA LA MEZCLA, SIN QUE NADIE TENGA QUE APROBAR CLIP A CLIP.
@@ -317,9 +317,35 @@ export async function seleccionarVerificados(o: { escena: EscenaStock; consulta:
 }): Promise<Array<{ c: Candidato; a: { score: number }; ve: { encaja: number; ve: string } }>> {
   const pedido = [...palabras(o.consulta)];
   const afinidad = (c: Candidato) => { const t = palabras(c.title + ' ' + c.tags.join(' ')); return pedido.length ? pedido.filter(p => t.has(p)).length / pedido.length : 0; };
-  const utiles = o.candidatos
+  const validos = o.candidatos
     .filter(c => !o.usados.has(c.proveedor + ':' + c.id) && c.miniatura && (!c.duracion || c.duracion >= o.escena.durationSeconds))
-    .sort((a, b) => afinidad(b) - afinidad(a)).slice(0, 8);
+    .sort((a, b) => afinidad(b) - afinidad(a));
+  // ── LAS OCHO PLAZAS SE REPARTEN ENTRE PROVEEDORES, NO SE ADJUDICAN POR METADATOS ──────────
+  //
+  // Ordenar por afinidad y cortar en 8 dejaba a PEXELS FUERA SIEMPRE, y no por malo: su API de
+  // video no devuelve `title` ni `tags` -- esta dicho tres funciones mas arriba --, asi que su
+  // afinidad es 0,000 por definicion y nunca gana una plaza a un Pixabay con etiquetas.
+  //
+  // MEDIDO el 23-10-2026 con una consulta real ("hacker accessing computer"): 160 candidatos,
+  // 80 de cada uno, y los 8 finalistas fueron 8 de Pixabay y 0 de Pexels. El video de 50
+  // escenas acabo con 2 clips de stock. Y subir la pagina a 80 lo habia AGRAVADO: con 8+8
+  // alguno de Pexels se colaba por puro azar; con 80+80, Pixabay copa las ocho.
+  //
+  // Repartiendo por turnos, cada fuente aporta sus mejores y el verificador -- que MIRA la
+  // imagen y no las etiquetas -- decide entre material de las tres. La afinidad sigue mandando
+  // DENTRO de cada proveedor, que es donde significa algo.
+  const porProveedor = new Map<string, Candidato[]>();
+  for (const c of validos) {
+    const lista = porProveedor.get(c.proveedor);
+    if (lista) lista.push(c); else porProveedor.set(c.proveedor, [c]);
+  }
+  const colas = [...porProveedor.values()];
+  const utiles: Candidato[] = [];
+  for (let vuelta = 0; utiles.length < MAX_CANDIDATAS_POR_LLAMADA && colas.some(q => q.length > vuelta); vuelta++)
+    for (const cola of colas) {
+      if (utiles.length >= MAX_CANDIDATAS_POR_LLAMADA) break;
+      if (cola.length > vuelta) utiles.push(cola[vuelta]);
+    }
   if (!utiles.length) return [];
   const bajadas = (await Promise.all(utiles.map(async c => ({ c, dataUrl: await bajarDataUrl([c.miniatura], o.fetcher) }))))
     .filter((x): x is { c: Candidato; dataUrl: string } => !!x.dataUrl);
