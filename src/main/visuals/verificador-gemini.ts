@@ -4,6 +4,7 @@ import {
   type VerificacionImagenesInput, type VerificacionImagenesResult,
 } from '../../shared/image-verification';
 import { partirDataUrl } from './verificador-claude';
+import { clavesGemini, conClaveGemini } from '../gemini-claves';
 
 /**
  * EL VERIFICADOR VISUAL, CON GEMINI.
@@ -87,13 +88,19 @@ export interface OpcionesVerificadorGemini {
   /** Para pruebas: sustituye al cliente real y quita las esperas. */
   cliente?: { interactions: { create: (p: any) => Promise<any> } };
   esperaMs?: number;
+  /** Para decir en voz alta que se cambio de cuenta de Gemini. Nunca lleva la clave. */
+  avisar?: (mensaje: string) => void;
 }
 
 export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
-  const apiKey = o.apiKey ?? process.env.GEMINI_API_KEY;
   const modelo = o.modelo || process.env.CIPHER_GEMINI_MODELO_VISION || MODELO_VISION_POR_DEFECTO;
-  if (!o.cliente && !apiKey) throw Object.assign(new Error('Falta GEMINI_API_KEY para verificar las imágenes con Gemini.'), { code: 'AUTH_FAILED' });
-  const cliente = o.cliente ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
+  // VARIAS CUENTAS: se gasta una y se sigue con la siguiente. Con una sola clave, el dia se para
+  // a medias -- sin verificador no hay stock ni imagenes --, y el nivel gratuito no da para 60
+  // videos diarios. Ver `gemini-claves.ts`.
+  if (!o.cliente && !o.apiKey && !clavesGemini().length)
+    throw Object.assign(new Error('Falta GEMINI_API_KEY para verificar las imágenes con Gemini.'), { code: 'AUTH_FAILED' });
+  const hacerCliente = (apiKey: string) => o.cliente
+    ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
   const esperaMs = o.esperaMs ?? (o.cliente ? 0 : ESPERA_MS);
   let ultima = 0;
 
@@ -119,8 +126,15 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
       entrada.push({ type: 'image', data: img.data, mime_type: img.media_type });
     }
 
-    let texto = '';
-    for (let intento = 0; ; intento++) {
+    // UNA CLAVE A LA VEZ, Y SI SE AGOTA SE SIGUE CON OTRA CUENTA. Dentro de cada clave se
+    // reintenta el 429 unas veces (puede ser "vas muy rapido este minuto"); solo si insiste se
+    // considera agotada y se pasa a la siguiente.
+    const texto = await conClaveGemini({ codigoDe, avisar: o.avisar,
+      // Con un cliente inyectado o una clave concreta no hay nada que rotar.
+      clavesFijas: o.cliente ? [''] : o.apiKey ? [o.apiKey] : undefined,
+      tarea: async apiKey => {
+      const cliente = hacerCliente(apiKey);
+      for (let intento = 0; ; intento++) {
       // El hueco se mide desde la llamada ANTERIOR, no desde esta: si la escena tardo en preparar
       // las miniaturas, no hay nada que esperar.
       const pendiente = esperaMs - (Date.now() - ultima);
@@ -134,16 +148,16 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
           // la frase?" se responde mirando, no deduciendo. (3.8-flash admite low, medium y high.)
           generation_config: { thinking_level: 'low' },
           response_format: { type: 'text', mime_type: 'application/json', schema: ESQUEMA } });
-        texto = String(r?.output_text ?? '');
-        break;
+        return String(r?.output_text ?? '');
       } catch (error) {
         const codigo = codigoDe(error);
         // El limite del nivel gratuito NO es un fallo definitivo: se espera mas y se vuelve a
-        // probar. Solo si insiste se trata como fatal, que es lo que para la pasada.
+        // probar. Si insiste, se propaga y `conClaveGemini` cambia de cuenta.
         if (codigo === 'USAGE_LIMIT' && intento < REINTENTOS_429) { await dormir(2_000 * (intento + 1)); continue; }
         throw Object.assign(new Error(error instanceof Error ? error.message : String(error)), { code: codigo });
       }
-    }
+      }
+    } });
 
     let crudo: unknown;
     try { crudo = JSON.parse(texto); }

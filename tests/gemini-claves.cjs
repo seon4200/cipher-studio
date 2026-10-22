@@ -1,0 +1,129 @@
+'use strict';
+// VARIAS CUENTAS DE GEMINI, Y SE PASA SOLA A LA SIGUIENTE CUANDO UNA SE AGOTA.
+//
+// El plan son 60 videos al dia, 1.800 al mes, y el nivel gratuito de Gemini se agota mucho antes.
+// Con una sola clave el dia se para a medias: sin director no hay guion visual, y sin verificador
+// no hay stock ni imagenes. No es que salga peor, es que no sale.
+//
+// Lo que se fija aqui: que rote por lo que SI es culpa de la clave y por nada mas, que una clave
+// invalida no vuelva nunca y una agotada si, y -- lo que mas importa -- que una clave no aparezca
+// JAMAS en un aviso ni en un error.
+
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cipher-claves-'));
+require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/main/gemini-claves.ts')],
+  bundle: true, platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'c.cjs') });
+const { clavesGemini, conClaveGemini, culpaDeLaClave, olvidarApartadas } = require(path.join(temp, 'c.cjs'));
+process.on('exit', () => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch {} });
+
+beforeEach(() => olvidarApartadas());
+
+const fallo = codigo => Object.assign(new Error('x'), { code: codigo });
+const codigoDe = e => String((e && e.code) || '');
+
+test('lee las claves en orden y sin repetir', () => {
+  assert.deepEqual(clavesGemini({ GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b', GEMINI_API_KEY_3: 'c' }), ['a', 'b', 'c']);
+  // También vale una lista separada por comas, y la repetida no cuenta dos veces.
+  assert.deepEqual(clavesGemini({ GEMINI_API_KEY: 'a', GEMINI_API_KEYS: ' b , a , c ' }), ['a', 'b', 'c']);
+  assert.deepEqual(clavesGemini({}), []);
+  // Un hueco en la numeración corta: `_4` sin `_3` es un despiste, y seguir leyendo haría que una
+  // clave pareciera cargada cuando en realidad se saltó una.
+  assert.deepEqual(clavesGemini({ GEMINI_API_KEY: 'a', GEMINI_API_KEY_4: 'd' }), ['a']);
+});
+
+test('con una sola clave se comporta igual que antes de existir este módulo', async () => {
+  const entorno = { GEMINI_API_KEY: 'a' };
+  const usadas = [];
+  const r = await conClaveGemini({ entorno, codigoDe, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.equal(r, 'ok');
+  assert.deepEqual(usadas, ['a']);
+});
+
+test('si la clave se agota, se pasa a la siguiente cuenta', async () => {
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b', GEMINI_API_KEY_3: 'c' };
+  const usadas = [], avisos = [];
+  const r = await conClaveGemini({ entorno, codigoDe, avisar: m => avisos.push(m),
+    tarea: async k => { usadas.push(k); if (k !== 'c') throw fallo('USAGE_LIMIT'); return 'ok'; } });
+  assert.equal(r, 'ok');
+  assert.deepEqual(usadas, ['a', 'b', 'c'], 'tiene que probarlas en orden');
+  assert.equal(avisos.length, 2);
+  assert.match(avisos[0], /clave 1 de 3/);
+  assert.match(avisos[1], /clave 2 de 3/);
+});
+
+test('UNA CLAVE NO PUEDE APARECER NUNCA en un aviso', async () => {
+  // Es lo más importante de este fichero: los avisos van al registro y a la pantalla.
+  const entorno = { GEMINI_API_KEY: 'AIza-secreta-uno', GEMINI_API_KEY_2: 'AIza-secreta-dos' };
+  const avisos = [];
+  await conClaveGemini({ entorno, codigoDe, avisar: m => avisos.push(m),
+    tarea: async () => { throw fallo('USAGE_LIMIT'); } }).catch(() => {});
+  assert.ok(avisos.length);
+  for (const m of avisos) {
+    assert.ok(!m.includes('AIza-secreta-uno'), 'un aviso llevaba la clave: ' + m);
+    assert.ok(!m.includes('AIza-secreta-dos'), 'un aviso llevaba la clave: ' + m);
+  }
+});
+
+test('lo que NO es culpa de la clave se propaga tal cual: no se gastan cuentas', async () => {
+  // Cambiar de cuenta no arregla un modelo que no existe, un corte de red ni un JSON ilegible.
+  for (const codigo of ['MODEL_UNAVAILABLE', 'NETWORK', 'RESPONSE_INVALID', 'PROVIDER_BUSY']) {
+    const usadas = [];
+    const e = await conClaveGemini({ entorno: { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b' }, codigoDe,
+      tarea: async k => { usadas.push(k); throw fallo(codigo); } }).catch(x => x);
+    assert.equal(codigoDe(e), codigo);
+    assert.deepEqual(usadas, ['a'], codigo + ' no debería probar la segunda cuenta');
+    olvidarApartadas();
+  }
+  assert.equal(culpaDeLaClave('USAGE_LIMIT'), true);
+  assert.equal(culpaDeLaClave('PROVIDER_BUSY'), false);
+});
+
+test('una clave agotada se aparta, pero vuelve; una rechazada no vuelve', async () => {
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b' };
+  // 'a' se agota: en la siguiente llamada ya no se prueba.
+  await conClaveGemini({ entorno, codigoDe,
+    tarea: async k => { if (k === 'a') throw fallo('USAGE_LIMIT'); return 'ok'; } });
+  const segunda = [];
+  await conClaveGemini({ entorno, codigoDe, tarea: async k => { segunda.push(k); return 'ok'; } });
+  assert.deepEqual(segunda, ['b'], 'la agotada no debería volver a intentarse enseguida');
+
+  // Una clave RECHAZADA (no es que no pueda más: es que no sirve) se aparta para siempre.
+  olvidarApartadas();
+  await conClaveGemini({ entorno, codigoDe,
+    tarea: async k => { if (k === 'a') throw fallo('AUTH_FAILED'); return 'ok'; } });
+  const tercera = [];
+  await conClaveGemini({ entorno, codigoDe, tarea: async k => { tercera.push(k); return 'ok'; } });
+  assert.deepEqual(tercera, ['b']);
+});
+
+test('si TODAS están descansando se intenta igual, en vez de rendirse sin preguntar', async () => {
+  const entorno = { GEMINI_API_KEY: 'a' };
+  await conClaveGemini({ entorno, codigoDe, tarea: async () => { throw fallo('USAGE_LIMIT'); } }).catch(() => {});
+  const usadas = [];
+  const r = await conClaveGemini({ entorno, codigoDe, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.equal(r, 'ok');
+  assert.deepEqual(usadas, ['a'], 'mejor preguntar a Gemini que decidir por él');
+});
+
+test('sin ninguna clave se dice claro, y con clavesFijas no se mira el entorno', async () => {
+  const e = await conClaveGemini({ entorno: {}, codigoDe, tarea: async () => 'ok' }).catch(x => x);
+  assert.equal(codigoDe(e), 'AUTH_FAILED');
+  // `clavesFijas` es lo que usan las pruebas y quien pasa una clave concreta: ahí no se rota.
+  const usadas = [];
+  await conClaveGemini({ entorno: { GEMINI_API_KEY: 'del-entorno' }, codigoDe, clavesFijas: [''],
+    tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['']);
+});
+
+test('cuando se acaban las claves se lanza el ÚLTIMO error de Gemini, no uno inventado', async () => {
+  const e = await conClaveGemini({ entorno: { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b' }, codigoDe,
+    tarea: async k => { throw Object.assign(new Error('se acabó la cuota de ' + k), { code: 'USAGE_LIMIT' }); } })
+    .catch(x => x);
+  assert.equal(codigoDe(e), 'USAGE_LIMIT');
+  assert.match(String(e.message), /se acabó la cuota/);
+});

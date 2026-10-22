@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import type { Director, DirectorInput, DirectorMetadataObserver } from '../../shared/director';
 import { INSTRUCCIONES_DIRECTOR } from '../../shared/director-instrucciones';
 import { BuildFailure } from '../build/media';
+import { clavesGemini, conClaveGemini } from '../gemini-claves';
 
 /**
  * EL DIRECTOR EDITORIAL, CON GEMINI.
@@ -37,10 +38,29 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
   return {
     id: 'gemini',
     async propose(input: DirectorInput, signal: AbortSignal, onMetadata?: DirectorMetadataObserver): Promise<unknown> {
-      const apiKey = opciones.apiKey ?? process.env.GEMINI_API_KEY;
-      if (!opciones.cliente && !apiKey) throw new BuildFailure('CREDENTIALS', 'Falta GEMINI_API_KEY para dirigir con Gemini.');
+      if (!opciones.cliente && !opciones.apiKey && !clavesGemini().length)
+        throw new BuildFailure('CREDENTIALS', 'Falta GEMINI_API_KEY para dirigir con Gemini.');
       const modelo = opciones.modelo || process.env.CIPHER_GEMINI_MODELO_DIRECTOR || MODELO_DIRECTOR_POR_DEFECTO;
-      const cliente = opciones.cliente ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
+      // ── VARIAS CUENTAS DE GEMINI ───────────────────────────────────────────────────────────
+      //
+      // Con una sola clave, el dia se para a medias en cuanto se agota el nivel gratuito, y 60
+      // videos diarios no caben en una cuenta. Si la clave en uso dice basta, `conClaveGemini`
+      // pasa a la siguiente y la escalera de modelos se repite entera con ella. Ver
+      // `gemini-claves.ts`; en los avisos se habla de "clave 2 de 3", nunca de su valor.
+      let cliente!: { interactions: { create: (p: any) => Promise<any> } };
+      return await conClaveGemini({
+        codigoDe: (e: any) => String(e?.code ?? ''),
+        avisar: opciones.alProgreso,
+        // Con un cliente inyectado o una clave concreta no hay nada que rotar.
+        clavesFijas: opciones.cliente ? [''] : opciones.apiKey ? [opciones.apiKey] : undefined,
+        tarea: async (apiKey: string) => {
+          cliente = opciones.cliente
+            ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
+          return await dirigirConLaClave();
+        },
+      });
+
+      async function dirigirConLaClave(): Promise<unknown> {
       // ── UN BACHE DE GOOGLE NO PUEDE TUMBAR LA PASADA ───────────────────────────────────────
       //
       // Dirigir es UNA llamada, y un 503 ("is currently experiencing high demand") significa
@@ -121,6 +141,7 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
       // CORTADO se sigue rechazando: completarlo aplicaria escenas que el director no decidio.
       try { return leerJsonDelModelo(texto); }
       catch { throw new BuildFailure('PLAN_RESPONSE', 'La propuesta de Gemini no es JSON válido. No se aplicó ninguna escena.'); }
+      }
       }
     },
   };

@@ -1,0 +1,130 @@
+/**
+ * VARIAS CUENTAS DE GEMINI, Y SE PASA SOLA A LA SIGUIENTE CUANDO UNA SE AGOTA.
+ *
+ * POR QUE EXISTE. El plan de John son 60 videos al dia, 1.800 al mes, y el nivel gratuito de
+ * Gemini se agota mucho antes. Con una sola clave, el dia se para a medias: el director deja de
+ * responder y el stock no puede verificar, asi que no es que salga peor, es que no sale.
+ *
+ * COMO SE USA. En el `.env`, una clave por cuenta:
+ *
+ *     GEMINI_API_KEY=...
+ *     GEMINI_API_KEY_2=...
+ *     GEMINI_API_KEY_3=...
+ *
+ * Tambien vale `GEMINI_API_KEYS` con varias separadas por comas. El orden es el de preferencia:
+ * se gasta la primera hasta que dice basta.
+ *
+ * QUE CUENTA COMO "AGOTADA". Solo dos cosas, y las dos son de la CLAVE, no de la peticion:
+ *   · el limite de uso (429, quota, resource exhausted) -- la cuenta no puede seguir ahora
+ *   · la clave rechazada (401, 403, api key, permission) -- esa clave no sirve
+ * Un modelo que no existe, un fallo de red o un JSON ilegible NO apartan la clave: cambiar de
+ * cuenta no arreglaria ninguno de los tres, y gastaria claves buenas.
+ *
+ * EL APARTADO CADUCA. Un 429 de Gemini puede ser "has gastado el dia" o "vas muy rapido este
+ * minuto", y por el mensaje no siempre se distinguen. Apartar para siempre una clave por ir
+ * deprisa un minuto seria tirar una cuenta entera, asi que se aparta durante `DESCANSO_MS` y
+ * vuelve a la rueda. Una clave invalida si se aparta del todo: esa no mejora esperando.
+ *
+ * NUNCA SE ESCRIBE UNA CLAVE. Ni en los avisos ni en los errores: se habla de "clave 2 de 3".
+ */
+
+/** Cuanto se aparta una clave que dijo que no puede mas. Vuelve sola pasado ese rato. */
+const DESCANSO_MS = 15 * 60_000;
+
+/** Fin del descanso por clave; `Infinity` cuando la clave no sirve y no va a servir. */
+const apartadas = new Map<string, number>();
+
+/** Las claves del entorno, en orden de preferencia y sin repetir. */
+export function clavesGemini(entorno: NodeJS.ProcessEnv = process.env): string[] {
+  const crudas: string[] = [];
+  const unica = entorno.GEMINI_API_KEY;
+  if (unica) crudas.push(unica);
+  // `GEMINI_API_KEY_2`, `_3`, … hasta que falte uno: un hueco en la numeracion es un despiste,
+  // y seguir leyendo mas alla haria que una clave numerada muy arriba pareciera no existir.
+  for (let i = 2; ; i++) {
+    const v = entorno['GEMINI_API_KEY_' + i];
+    if (!v) break;
+    crudas.push(v);
+  }
+  for (const v of String(entorno.GEMINI_API_KEYS || '').split(',')) crudas.push(v);
+  const vistas = new Set<string>();
+  const salida: string[] = [];
+  for (const c of crudas) {
+    const k = c.trim();
+    if (!k || vistas.has(k)) continue;
+    vistas.add(k);
+    salida.push(k);
+  }
+  return salida;
+}
+
+/** ¿Esta clave puede usarse ahora mismo? */
+function disponible(clave: string, ahora: number): boolean {
+  const hasta = apartadas.get(clave);
+  if (hasta === undefined) return true;
+  if (hasta === Infinity || hasta > ahora) return false;
+  apartadas.delete(clave);                       // se le paso el descanso: vuelve a la rueda
+  return true;
+}
+
+/** Codigos que significan "el problema es la CLAVE", no la peticion. */
+export function culpaDeLaClave(codigo: string): boolean {
+  return codigo === 'USAGE_LIMIT' || codigo === 'CREDENTIALS' || codigo === 'AUTH_FAILED';
+}
+
+/**
+ * Llama a `tarea` con una clave disponible y, si esa clave se agota, repite con la siguiente.
+ *
+ * `codigoDe` traduce el error del proveedor al vocabulario de Cipher (`USAGE_LIMIT`,
+ * `AUTH_FAILED`, …). Si el error no es culpa de la clave se propaga tal cual: reintentar con otra
+ * cuenta no arregla un modelo inexistente ni un corte de red.
+ *
+ * Si se acaban las claves se lanza el ULTIMO error, no uno inventado: asi el mensaje que ve el
+ * usuario sigue siendo el que dio Gemini.
+ */
+export async function conClaveGemini<T>(o: {
+  codigoDe: (error: unknown) => string;
+  tarea: (apiKey: string) => Promise<T>;
+  avisar?: (mensaje: string) => void;
+  entorno?: NodeJS.ProcessEnv;
+  /**
+   * Claves a usar EN LUGAR de las del entorno.
+   *
+   * Quien pasa un cliente ya construido -- las pruebas -- o una clave concreta no quiere que se
+   * le cambie por otra a mitad: ahi no hay nada que rotar. Con una sola clave esto se comporta
+   * igual que antes de que existiera este modulo.
+   */
+  clavesFijas?: string[];
+}): Promise<T> {
+  const todas = o.clavesFijas ?? clavesGemini(o.entorno);
+  if (!todas.length) throw Object.assign(new Error('Falta GEMINI_API_KEY en el entorno.'), { code: 'AUTH_FAILED' });
+  const ahora = Date.now();
+  const usables = todas.filter(c => disponible(c, ahora));
+  // Si TODAS estan descansando se prueba igualmente con la primera: es mejor intentarlo y que
+  // Gemini decida que rendirse sin preguntar, sobre todo si el descanso esta a punto de acabar.
+  const cola = usables.length ? usables : todas.slice(0, 1);
+
+  let ultimo: unknown;
+  for (let i = 0; i < cola.length; i++) {
+    try {
+      return await o.tarea(cola[i]);
+    } catch (error) {
+      ultimo = error;
+      const codigo = o.codigoDe(error);
+      if (!culpaDeLaClave(codigo)) throw error;
+      // La clave invalida no mejora esperando; la agotada, puede que si.
+      apartadas.set(cola[i], codigo === 'USAGE_LIMIT' ? Date.now() + DESCANSO_MS : Infinity);
+      const queda = cola.length - i - 1;
+      const motivo = codigo === 'USAGE_LIMIT' ? 'agotó su límite' : 'fue rechazada';
+      o.avisar?.(queda
+        ? `Gemini: la clave ${i + 1} de ${todas.length} ${motivo}; se pasa a la siguiente.`
+        : `Gemini: la clave ${i + 1} de ${todas.length} ${motivo} y no quedan más disponibles.`);
+    }
+  }
+  throw ultimo;
+}
+
+/** Para las pruebas: deja el registro de claves apartadas como estaba al arrancar. */
+export function olvidarApartadas(): void {
+  apartadas.clear();
+}
