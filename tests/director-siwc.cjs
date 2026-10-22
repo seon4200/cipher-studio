@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-let temp, SiwcRuntime, SiwcError, normalizeDirectorPreference;
+let temp, SiwcRuntime, SiwcError, normalizeDirectorPreference, leerJsonDelModelo;
 
 before(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'cipher-siwc-'));
@@ -17,7 +17,7 @@ before(async () => {
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
   process.env.NODE_PATH = path.resolve(__dirname, '..', 'node_modules');
   require('node:module').Module._initPaths();
-  ({ SiwcRuntime, SiwcError } = require(path.join(temp, 'compiled/main/siwc/runtime.js')));
+  ({ SiwcRuntime, SiwcError, leerJsonDelModelo } = require(path.join(temp, 'compiled/main/siwc/runtime.js')));
   ({ normalizeDirectorPreference } = require(path.join(temp, 'compiled/shared/director-provider.js')));
 });
 after(async () => { if (temp) await fs.rm(temp, { recursive: true, force: true }); });
@@ -383,4 +383,32 @@ test('disconnect revokes refresh token, removes local credentials and retains th
   assert.equal(reconnected.profiles[0].connected, true);
   assert.equal(f.state.authUrl.searchParams.get('client_id'), 'oaiapp_test_registration');
   assert.equal(f.state.authUrl.searchParams.get('ext_agent_host_id'), hostId);
+});
+
+// ── UNA LLAVE DE CIERRE DE MÁS NO PUEDE COSTAR EL VÍDEO ENTERO ───────────────────────────────
+//
+// VISTO EN UNA PASADA REAL de John (22-10-2026, gpt-6-luna, 27 escenas): el modelo cerró CADA
+// escena con dos llaves en vez de una — `..."sourceStart":0}}` seguido de `,{"id":"1"` —, 27
+// llaves sobrantes en 27.931 caracteres. Las 27 escenas estaban COMPLETAS, con sus consultas,
+// sus iconos y su `sourceStart`, y se perdió el vídeo entero por eso.
+test('un cierre sobrante se poda y se lee lo que el modelo sí escribió', () => {
+  const escena = n => '{"id":"' + n + '","visualIntent":"algo","searchQueries":["una","otra"],"sourceStart":0}';
+  const roto = '{"scenes":[' + [0, 1, 2].map(n => escena(n) + '}').join(',') + ']}';
+  assert.throws(() => JSON.parse(roto), 'el fixture tiene que ser JSON inválido de verdad');
+  const leido = leerJsonDelModelo(roto);
+  assert.equal(leido.scenes.length, 3);
+  assert.deepEqual(leido.scenes.map(s => s.id), ['0', '1', '2']);
+  assert.deepEqual(leido.scenes[1].searchQueries, ['una', 'otra'], 'no se puede perder nada por el camino');
+});
+
+test('un JSON CORTADO se sigue rechazando: completarlo inventaría escenas', () => {
+  for (const cortado of ['{"scenes":[{"id":"0","visualIntent":"algo"',
+                         '{"scenes":[{"id":"0","searchQueries":["una"',
+                         '{"scenes":['])
+    assert.throws(() => leerJsonDelModelo(cortado), /no contiene un JSON valido/);
+});
+
+test('lo que ya era válido se lee igual que siempre', () => {
+  assert.deepEqual(leerJsonDelModelo('{"scenes":[]}'), { scenes: [] });
+  assert.deepEqual(leerJsonDelModelo(['```json', '{"a":1}', '```'].join(String.fromCharCode(10))), { a: 1 });
 });

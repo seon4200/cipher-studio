@@ -135,6 +135,31 @@ export function leerJsonDelModelo(texto: string): unknown {
     if (!intento) continue;
     try { return JSON.parse(intento); } catch { /* se prueba el siguiente */ }
   }
+  // ── UNA LLAVE DE CIERRE DE MAS NO PUEDE COSTAR EL VIDEO ENTERO ────────────────────────────
+  //
+  // VISTO EN UNA PASADA REAL de John (22-10-2026, gpt-6-luna, 27 escenas): el modelo cerro CADA
+  // escena con dos llaves en vez de una -- `..."sourceStart":0}}` seguido de `,{"id":"1"` --, 27
+  // llaves sobrantes en 27.931 caracteres. Las 27 escenas estaban COMPLETAS: con sus consultas,
+  // sus iconos, sus rotulos y su `sourceStart`. Se perdio el video entero por eso.
+  //
+  // Se quita EXACTAMENTE el caracter que el analizador señala, y solo si es un cierre -- `}` o
+  // `]` -- que sobra donde esperaba una coma o el fin del array. No se añade nada: un JSON
+  // CORTADO sigue rechazandose, porque completarlo aplicaria escenas que el director no decidio.
+  // Si tras unas cuantas podas sigue sin leerse, se rinde igual que antes.
+  const PODAS = 64;
+  for (const intento of intentos) {
+    if (!intento) continue;
+    let texto = intento;
+    for (let n = 0; n < PODAS; n++) {
+      try { return JSON.parse(texto); } catch (error) {
+        const donde = /position (\d+)/.exec(String((error as Error)?.message || ''));
+        if (!donde) break;
+        const pos = Number(donde[1]);
+        if (!(texto[pos] === '}' || texto[pos] === ']')) break;
+        texto = texto.slice(0, pos) + texto.slice(pos + 1);
+      }
+    }
+  }
   throw new Error('la respuesta no contiene un JSON valido');
 }
 function errorForHttp(status: number, code: string): SiwcError {
