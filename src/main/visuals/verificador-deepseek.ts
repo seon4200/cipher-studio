@@ -1,0 +1,154 @@
+import {
+  INSTRUCCIONES_VERIFICACION, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
+  type VerificacionImagenesInput, type VerificacionImagenesResult,
+} from '../../shared/image-verification';
+import { partirDataUrl } from './verificador-claude';
+
+/**
+ * EL VERIFICADOR VISUAL, CON DEEPSEEK.
+ *
+ * Misma pregunta y mismo contrato que los de Gemini, ChatGPT y Claude: se le muestran hasta ocho
+ * miniaturas junto a la frase que se oye y puntua cada una de 0 a 10. La decision la sigue
+ * calculando Cipher con `leerVeredictos`, que trata la respuesta como dato NO confiable.
+ *
+ * POR QUE EXISTE. La creencia "DeepSeek no ve imagenes" quedo desmentida el 22-10-2026 con sondas
+ * directas a su API: acepta partes `image_url` (formato OpenAI), VALIDA la imagen en el servidor
+ * (base64 corrupto responde 400) y distingue de verdad (4/4 en rojo/azul con posiciones
+ * cruzadas). Con la pregunta real de Cipher y el lote de produccion de 8 miniaturas reales:
+ *
+ *     DeepSeek          3,5 s   contrato JSON a la primera, distractores a 0,
+ *                               "es una cria, no el adulto", "camina, no descansa"
+ *     Gemini flash-lite 4-6 s   sano; de 34 a 122 s con las cuentas degradadas
+ *     ChatGPT           17 s    y agoto su credito tres veces
+ *
+ * Y el dia que lo motivo: Google rechazo 5 de las 9 claves de Gemini (401) y estrangulo las
+ * vivas a 20 s por llamada trivial. Un verificador de pago, barato y de UNA cuenta es el plan B
+ * que no depende de que Google amanezca de buenas. Son ~3.100 tokens de entrada y ~430 de salida
+ * por llamada: centimos por video, con el saldo que John confirmo.
+ *
+ * SIN RODAJA DE CUENTAS: una sola clave (`DEEPSEEK_API_KEY`). Si se queda sin saldo o la
+ * rechazan, ese SI es un fallo definitivo y se declara con sus letras.
+ */
+export const MODELO_VISION_DEEPSEEK = 'deepseek-chat';
+
+const URL_DEEPSEEK = 'https://api.deepseek.com/chat/completions';
+const REINTENTOS_429 = 3;
+
+/**
+ * PLAZO POR LLAMADA: nunca carga infinita. MEDIDO: 3,5 s el lote de 8; el plazo va MUY por encima
+ * del peor exito visto, igual que en el verificador de Gemini (alli 180 s porque sus llamadas
+ * buenas llegaron a 122 s; aqui lo peor medido son esos 3,5 s y se deja margen de sobra).
+ */
+export const PLAZO_VISION_DEEPSEEK_MS = 120_000;
+
+/** La promesa, o PROVIDER_BUSY si vence el plazo. Mismo patron que el director y que Gemini. */
+async function conPlazo<T>(tarea: Promise<T>, ms: number, escena: string): Promise<T> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      tarea,
+      new Promise<never>((_, rechazar) => {
+        reloj = setTimeout(() => rechazar(Object.assign(
+          new Error(`DeepSeek no respondió en ${Math.round(ms / 1000)} s mirando las imágenes de ${escena}.`),
+          { code: 'PROVIDER_BUSY' })), ms);
+      }),
+    ]);
+  } finally { clearTimeout(reloj); }
+}
+
+/** Mismo vocabulario de codigos que los otros verificadores: `verificadorSeguro` decide con ellos. */
+function codigoDe(estado: number, cuerpo: string): string {
+  const m = cuerpo.toLowerCase();
+  // El ESTADO manda; el texto del cuerpo solo desempata cuando el estado no dice nada. Un 500
+  // cuyo cuerpo mencione "balance" sigue siendo un 500: culpar al saldo mandaria a mirar donde no es.
+  if (estado === 401 || estado === 403) return 'AUTH_FAILED';
+  // El 402 de DeepSeek es "sin saldo": no mejora reintentando, para la pasada con su motivo.
+  if (estado === 402 || estado === 429) return 'USAGE_LIMIT';
+  if (estado === 404) return 'MODEL_UNAVAILABLE';
+  if (estado >= 500) return 'NETWORK';
+  if (estado === 400) return /image|base64|multimodal/.test(m) ? 'IMAGE_UNSUPPORTED' : 'RESPONSE_INVALID';
+  if (/api key|authentication/.test(m)) return 'AUTH_FAILED';
+  if (/insufficient balance|rate limit|exceeded/.test(m)) return 'USAGE_LIMIT';
+  return 'RESPONSE_INVALID';
+}
+
+const dormir = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+export interface OpcionesVerificadorDeepseek {
+  apiKey?: string;
+  modelo?: string;
+  /** Para pruebas: sustituye a `fetch` y quita las esperas. */
+  fetcher?: typeof fetch;
+  plazoMs?: number;
+  /** Para avisar de reintentos por limite. Nunca lleva la clave. */
+  avisar?: (mensaje: string) => void;
+}
+
+export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
+  const modelo = o.modelo || process.env.CIPHER_DEEPSEEK_MODELO_VISION || MODELO_VISION_DEEPSEEK;
+  const apiKey = o.apiKey ?? process.env.DEEPSEEK_API_KEY;
+  if (!apiKey)
+    throw Object.assign(new Error('Falta DEEPSEEK_API_KEY para verificar las imágenes con DeepSeek.'), { code: 'AUTH_FAILED' });
+  const fetcher = o.fetcher ?? fetch;
+  const plazoMs = o.plazoMs ?? PLAZO_VISION_DEEPSEEK_MS;
+
+  return async function verificarConDeepseek(input: VerificacionImagenesInput): Promise<VerificacionImagenesResult> {
+    const comenzado = Date.now();
+    const evaluatedAt = new Date().toISOString();
+    const { necesidad, candidatas } = input;
+    if (!candidatas.length || candidatas.length > MAX_CANDIDATAS_POR_LLAMADA)
+      throw Object.assign(new Error('La verificación visual no contiene candidatas válidas.'), { code: 'RESPONSE_INVALID' });
+
+    // El MISMO contenido que reciben los otros verificadores, en el formato de partes de OpenAI.
+    const contenido: unknown[] = [{ type: 'text', text: INSTRUCCIONES_VERIFICACION }, { type: 'text', text: JSON.stringify({
+      sceneId: necesidad.escenaId, frase: necesidad.frase, contextoAntes: necesidad.contextoAntes,
+      contextoDespues: necesidad.contextoDespues, intencionDelDirector: necesidad.intencion,
+      relacion: necesidad.relacion, consultaUsada: necesidad.consulta,
+      ...(necesidad.debeMostrar ? { debeMostrarLiteralmente: necesidad.debeMostrar } : {}),
+      idsAPuntuar: candidatas.map(c => c.id),
+    }) }];
+    for (const c of candidatas) {
+      // Se comprueba que la imagen es legible ANTES de enviarla, como los demas verificadores; el
+      // data URL se manda tal cual, que es lo que DeepSeek espera en `image_url`.
+      if (!partirDataUrl(c.dataUrl))
+        throw Object.assign(new Error('Una candidata no trae una imagen legible.'), { code: 'RESPONSE_INVALID' });
+      contenido.push({ type: 'text', text: `Imagen ${c.id}. Fuente: ${c.fuente}. Título de la fuente (pista, puede ser errónea): ` +
+        `${c.titulo || '(sin título)'}.${c.descripcion ? ' Descripción de la fuente: ' + c.descripcion : ''} La siguiente imagen es ${c.id}.` });
+      contenido.push({ type: 'image_url', image_url: { url: c.dataUrl } });
+    }
+
+    let texto = '';
+    for (let intento = 0; ; intento++) {
+      const r = await conPlazo(fetcher(URL_DEEPSEEK, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
+        body: JSON.stringify({ model: modelo, max_tokens: 2_000,
+          // JSON garantizado por contrato; MEDIDO: lo cumple tambien sin esto, pero mejor atado.
+          response_format: { type: 'json_object' },
+          messages: [{ role: 'user', content: contenido }] }),
+      }), plazoMs, necesidad.escenaId);
+      const cuerpo = await r.text();
+      if (r.ok) {
+        try { texto = String(JSON.parse(cuerpo)?.choices?.[0]?.message?.content ?? ''); }
+        catch { throw Object.assign(new Error('DeepSeek no devolvió una respuesta legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
+        break;
+      }
+      const codigo = codigoDe(r.status, cuerpo);
+      // Un 429 de ritmo se reintenta con espera creciente; el resto se declara y que decida
+      // `verificadorSeguro`. El cuerpo del error nunca lleva la clave: es la respuesta HTTP.
+      if (r.status === 429 && intento < REINTENTOS_429) {
+        o.avisar?.('DeepSeek pide ir más despacio (429): se reintenta.');
+        await dormir(2_000 * (intento + 1));
+        continue;
+      }
+      throw Object.assign(new Error('DeepSeek respondió ' + r.status + ': ' + cuerpo.slice(0, 160)), { code: codigo });
+    }
+
+    let crudo: unknown;
+    try { crudo = JSON.parse(texto); }
+    catch { throw Object.assign(new Error('DeepSeek no devolvió un JSON legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
+
+    const leido = leerVeredictos(candidatas.map(c => c.id), necesidad.escenaId, crudo);
+    return { ...leido, requestedModelId: modelo, actualModelId: modelo, evaluatedAt, durationMs: Date.now() - comenzado };
+  };
+}
