@@ -104,6 +104,33 @@ test('sin clave no se construye el verificador, y se dice por qué', () => {
   finally { if (previo !== undefined) process.env.GEMINI_API_KEY = previo; }
 });
 
+// ── UNA LLAMADA DE VISIÓN QUE NO VUELVE NO PUEDE CARGAR PARA SIEMPRE ─────────────────────────
+//
+// Las llamadas de visión no tenían plazo NINGUNO (el director sí): una colgada dejaba el pase de
+// stock "cargando" sin error y sin pista, que es exactamente lo que se vio en pantalla. El vigía
+// de la simulación del 22-10-2026 midió llamadas BUENAS de 34 a 122 s con las cuentas degradadas,
+// así que el plazo tiene que ir por encima del peor éxito, no de la media.
+
+test('si la visión no responde, vence el plazo con motivo, en vez de cargar para siempre', async () => {
+  const v = verif.crearVerificadorGemini({ plazoMs: 50,
+    cliente: { interactions: { create: () => new Promise(() => {}) } } });   // colgada de verdad
+  const dormir = ms => new Promise(r => setTimeout(r, ms));
+  const e = await Promise.race([v(entrada()).catch(x => x), dormir(3_000).then(() => 'COLGADO')]);
+  assert.notEqual(e, 'COLGADO', 'sin plazo, la llamada se queda en vuelo para siempre');
+  assert.equal(e.code, 'PROVIDER_BUSY', 'el vencimiento no es culpa de la clave ni fatal: se reintenta');
+  assert.match(String(e.message), /no respondió en \d+ s/);
+  assert.match(String(e.message), /E8/, 'tiene que decir QUÉ escena estaba mirando');
+});
+
+test('el plazo de visión queda por encima del peor éxito medido, y no toca una llamada rápida', async () => {
+  // 122 s fue una llamada que TERMINÓ BIEN con las cuentas degradadas: cortarla sería inventarse
+  // un fallo. Y una respuesta normal tiene que pasar por el plazo sin notarlo.
+  assert.ok(verif.PLAZO_VISION_MS >= 150_000, 'el plazo cortaría llamadas que terminaron bien');
+  const v = verif.crearVerificadorGemini({ plazoMs: 5_000, cliente: { interactions: { create: async () => salida([
+    { id: 'c1', encaja: 2, ve: 'otra cosa', problema: 'no es' }, { id: 'c2', encaja: 9, ve: 'lo pedido', problema: '' }]) } } });
+  assert.equal((await v(entrada())).elegida, 'c2');
+});
+
 // ── La prueba inicial, que estaba calibrada contra UN modelo ─────────────────────────────────────
 //
 // Exigia que el cuadrado rojo llegara al umbral de produccion (8). MEDIDO: Gemini da 7 al rojo y 3

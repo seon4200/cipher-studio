@@ -58,6 +58,34 @@ function esperaSegunCuentas(cuantas: number): number {
 }
 const REINTENTOS_429 = 3;
 
+/**
+ * PLAZO POR LLAMADA DE VISION: nunca carga infinita.
+ *
+ * Estas llamadas no tenian plazo NINGUNO: una colgada dejaba el pase de stock "cargando" para
+ * siempre, sin error y sin pista. MEDIDO (simulacion del 22-10-2026, cuentas degradadas): las
+ * llamadas que TERMINARON BIEN tardaron de 34 a 122 s -- sanas, 4-6 s --, asi que el plazo va por
+ * encima del peor exito visto, no de la media. A los 180 s no se ha cortado jamas una llamada
+ * buena; una colgada se declara PROVIDER_BUSY, que no quema la clave, y `verificadorSeguro`
+ * reintenta una vez (la rotacion hara que toque OTRA cuenta). Al segundo vencimiento la pasada
+ * para con su motivo: a los 6 minutos, no nunca.
+ */
+export const PLAZO_VISION_MS = 180_000;
+
+/** La promesa, o PROVIDER_BUSY si vence el plazo. Mismo patron que el director. */
+async function conPlazoVision<T>(tarea: Promise<T>, ms: number, modelo: string, escena: string): Promise<T> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      tarea,
+      new Promise<never>((_, rechazar) => {
+        reloj = setTimeout(() => rechazar(Object.assign(
+          new Error(`Gemini no respondió en ${Math.round(ms / 1000)} s mirando las imágenes de ${escena} (${modelo}).`),
+          { code: 'PROVIDER_BUSY' })), ms);
+      }),
+    ]);
+  } finally { clearTimeout(reloj); }
+}
+
 const ESQUEMA = {
   type: 'object',
   properties: {
@@ -113,6 +141,7 @@ export interface OpcionesVerificadorGemini {
   /** Para pruebas: sustituye al cliente real y quita las esperas. */
   cliente?: { interactions: { create: (p: any) => Promise<any> } };
   esperaMs?: number;
+  plazoMs?: number;
   /** Para decir en voz alta que se cambio de cuenta de Gemini. Nunca lleva la clave. */
   avisar?: (mensaje: string) => void;
 }
@@ -127,6 +156,7 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
   const hacerCliente = (apiKey: string) => o.cliente
     ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
   const esperaMs = o.esperaMs ?? (o.cliente ? 0 : esperaSegunCuentas(clavesGemini().length));
+  const plazoMs = o.plazoMs ?? PLAZO_VISION_MS;
 
   return async function verificarConGemini(input: VerificacionImagenesInput): Promise<VerificacionImagenesResult> {
     const comenzado = Date.now();
@@ -165,16 +195,18 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
       if (pendiente > 0) await dormir(pendiente);
       ultimaLlamadaGlobal = Date.now();
       try {
-        const r = await cliente.interactions.create({ model: modelo, input: entrada,
+        const r = await conPlazoVision(cliente.interactions.create({ model: modelo, input: entrada,
           // RAZONAR POCO, A PROPOSITO. Los Flash razonan en nivel MEDIO por defecto, y eso para
           // puntuar ocho miniaturas es desproporcionado: MEDIDO con imagenes reales, una llamada
           // tardaba de 124 a 158 s, frente a los 17 s de ChatGPT. "¿Esta imagen muestra lo que dice
           // la frase?" se responde mirando, no deduciendo. (3.8-flash admite low, medium y high.)
           generation_config: { thinking_level: 'low' },
-          response_format: { type: 'text', mime_type: 'application/json', schema: ESQUEMA } });
+          response_format: { type: 'text', mime_type: 'application/json', schema: ESQUEMA } }),
+          plazoMs, modelo, necesidad.escenaId);
         return String(r?.output_text ?? '');
       } catch (error) {
-        const codigo = codigoDe(error);
+        // El vencimiento del plazo ya viene con su codigo; `codigoDe` lo confundiria con NETWORK.
+        const codigo = (error as any)?.code === 'PROVIDER_BUSY' ? 'PROVIDER_BUSY' : codigoDe(error);
         // El limite del nivel gratuito NO es un fallo definitivo: se espera mas y se vuelve a
         // probar. Si insiste, se propaga y `conClaveGemini` cambia de cuenta.
         if (codigo === 'USAGE_LIMIT' && intento < REINTENTOS_429) { await dormir(2_000 * (intento + 1)); continue; }
