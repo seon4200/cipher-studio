@@ -78,6 +78,18 @@ export async function directVisualsFromProject(options: {
    * medir con el flujo anterior (la primera imagen que pase un filtro de palabras).
    */
   verificarImagenes?: boolean;
+  /**
+   * SOLO LAS CONSULTAS: dirige y para, sin elegir plantilla ni renderizar nada.
+   *
+   * El stock busca con las consultas que escribe el director, pero el director solo corria dentro
+   * de la pasada de visuales. Con la mezcla en stock 100 / visuales 0 no arrancaba nadie, el pase
+   * de stock esperaba ocho minutos unas consultas que no iban a llegar, y el montaje acababa con
+   * "Faltan 49,533 segundos de recursos compatibles". MEDIDO en un proyecto real, y escrito tres
+   * veces en el registro: "stock omitido: no hay escenas con consultas del director".
+   *
+   * Para un video 100% stock no hace falta nada mas del pipeline de visuales.
+   */
+  soloConsultas?: boolean;
   /** Para pruebas: sustituye la llamada a ChatGPT. */
   verificador?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>;
   onProgress?: Progress;
@@ -279,6 +291,24 @@ export async function directVisualsFromProject(options: {
       // Que esto falle no puede tumbar la pasada: el stock se quedaria sin buscar, como antes.
       options.onProgress?.({ stage: 'chatgpt', message: 'No se pudieron guardar las consultas para el stock: ' + String(e?.message || e).slice(0, 120) });
     }
+    // ── SE PARA AQUI CUANDO EL MONTAJE NO LLEVA VISUALES ──────────────────────────────────
+    //
+    // Un video 100% stock necesita del director UNA cosa: las consultas, que acaban de quedar
+    // escritas. Elegir plantilla, buscar imagenes y renderizar catorce clips que nadie va a usar
+    // costaria varios minutos y unas cuantas llamadas al modelo para tirarlo todo despues.
+    if (options.soloConsultas) {
+      record.status = 'solo-consultas';
+      record.metrics.totalMs = Math.round(performance.now() - totalStarted);
+      await save();
+      options.onProgress?.({ stage: 'chatgpt', message: 'Consultas listas: el stock ya puede buscar (no se renderizan visuales).' });
+      return { success: true, simulated: false, projectPath, directedClips: decisions.length,
+        visualsRendered: 0, visualsTotal: 0, persistedTo: statePath,
+        modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId,
+          actualModel: metadata.actualModelId, durationMs: record.metrics.modelInferenceMs,
+          requestId: metadata.providerRequestId, responseId: metadata.providerResponseId },
+        code: 'VISUALS_QUERIES_ONLY', error: null } as any;
+    }
+
     const selectionStarted = performance.now();
     // EL FORMATO CANONICO, UNA VEZ. El proyecto dice 'vertical' y el indice de plantillas
     // '9:16'; `resolveOutputFormat` traduce y es la que usa el planificador.

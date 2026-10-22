@@ -3006,7 +3006,7 @@ ipcMain.handle('visuals-demo-edit-text', async (event, params: { sceneId?: strin
     return { ...await editVisualsDemoText(app.getPath('userData'), params.sceneId, params.text) };
   } catch (error: any) { return { success: false, code: error?.code || 'VISUALS_EDIT_FAILED', error: String(error?.message || error) }; }
 });
-ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: string; modelId?: string }) => {
+ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: string; modelId?: string; soloConsultas?: boolean }) => {
   try {
     requireCipherWindow(event);
     const providerId = params?.providerId === 'chatgpt' ? 'chatgpt'
@@ -3015,6 +3015,9 @@ ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: str
     return await directVisualsFromProject({
       userDataPath: app.getPath('userData'), sourceProjectPath: activeProjectPath,
       providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc, jev,
+      // Un montaje 100% stock solo necesita las consultas del director; renderizar visuales que
+      // nadie va a usar costaria minutos y llamadas al modelo para tirarlas despues.
+      soloConsultas: params?.soloConsultas === true,
       onProgress: progress => { if (!event.sender.isDestroyed()) event.sender.send('visuals-progress', progress); },
     });
   } catch (error: any) {

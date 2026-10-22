@@ -25,7 +25,7 @@ export interface IElectronAPI {
   runVisualsDemo: () => Promise<VisualsDemoResult>;
   getVisualsDemoState: () => Promise<{ success: boolean; data?: any; error?: string }>;
   editVisualsDemoText: (params: { sceneId: string; text: string }) => Promise<{ success: boolean; sceneId?: string; title?: string[]; clipPath?: string; renderMs?: number; otherClipsUnchanged?: boolean; error?: string; code?: string }>;
-  runVisualsAutomatic: (params: { providerId: DirectorProviderId; modelId: string }) => Promise<VisualsAutomaticResult>;
+  runVisualsAutomatic: (params: { providerId: DirectorProviderId; modelId: string; soloConsultas?: boolean }) => Promise<VisualsAutomaticResult>;
   onVisualsProgress: (callback: (progress: VisualsProgress) => void) => () => void;
   connectDirectorAccount: (profileId?: string) => Promise<{ success: boolean; state?: DirectorAuthState; code?: string; error?: string }>;
   cancelDirectorLogin: () => Promise<{ success: boolean; error?: string }>;

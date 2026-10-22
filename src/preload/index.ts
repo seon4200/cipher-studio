@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   runVisualsDemo: () => ipcRenderer.invoke('visuals-run-demo'),
   getVisualsDemoState: () => ipcRenderer.invoke('visuals-demo-state'),
   editVisualsDemoText: (params: { sceneId: string; text: string }) => ipcRenderer.invoke('visuals-demo-edit-text', params),
-  runVisualsAutomatic: (params: { providerId: string; modelId: string }) => ipcRenderer.invoke('visuals-run-automatic', params),
+  runVisualsAutomatic: (params: { providerId: string; modelId: string; soloConsultas?: boolean }) => ipcRenderer.invoke('visuals-run-automatic', params),
   onVisualsProgress: (callback: (progress: any) => void) => {
     const listener = (_event: any, value: any) => callback(value)
     ipcRenderer.on('visuals-progress', listener)

@@ -2457,7 +2457,14 @@ function App() {
     try {
       if (!await handleSaveProjectDirectly()) throw new Error('No se pudo guardar el proyecto antes del montaje.');
       let directionError = '';
-      if (mezclaDeFuentes.visuals > 0) {
+      // ── EL DIRECTOR TAMBIÉN CORRE CUANDO SOLO HAY STOCK ──────────────────────────────────
+      //
+      // El stock busca con las consultas que escribe el director, pero esto solo entraba si la
+      // mezcla pedía Visuales. Con stock 100 / visuales 0 no arrancaba nadie: `prepareStock`
+      // esperaba ocho minutos unas consultas que no iban a llegar y el montaje terminaba con
+      // "Faltan 49,533 segundos de recursos compatibles". MEDIDO en un proyecto real, y escrito
+      // tres veces en el registro: "stock omitido: no hay escenas con consultas del director".
+      if (mezclaDeFuentes.visuals > 0 || mezclaDeFuentes.stock > 0) {
         // VISUALES EXIGE CHATGPT Y NO ACEPTA SUSTITUTO (`orchestrator.ts:87`), pero el selector
         // arranca en DeepSeek (`DEFAULT_DIRECTOR_PROVIDER`). Resultado: el primer intento de
         // cada proyecto nuevo fallaba con CHATGPT_REQUIRED hasta que el usuario cambiaba el
@@ -2485,10 +2492,15 @@ function App() {
           ? window.electronAPI.prepareStock({ projectPath: project, mix: mezclaDeFuentes })
               .catch((e: any) => ({ success: false, error: String(e?.message || e) }))
           : null;
+        // Sin Visuales en la mezcla, el director dirige y PARA: lo único que hace falta son sus
+        // consultas. Elegir plantilla y renderizar clips que nadie va a usar costaría minutos y
+        // varias llamadas al modelo para tirarlo todo después.
+        const soloConsultas = mezclaDeFuentes.visuals === 0;
         const direction = await window.electronAPI.runVisualsAutomatic({
-          providerId: porClave ? directorProviderId : 'chatgpt', modelId: modeloVisuales });
+          providerId: porClave ? directorProviderId : 'chatgpt', modelId: modeloVisuales, soloConsultas });
         if (activeProjectPathRef.current !== project) return;
-        if (!direction.success) directionError = direction.error || 'Selección Visuales pendiente.';
+        if (!direction.success) directionError = direction.error
+          || (soloConsultas ? 'El director no dejó consultas para el stock.' : 'Selección Visuales pendiente.');
         // Se espera AQUÍ, antes de mezclar: el montaje necesita los clips de stock ya puestos.
         if (stockEnMarcha) {
           const s = await stockEnMarcha;
