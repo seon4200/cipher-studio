@@ -34,7 +34,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R29.json",
         "configContract": "r-scenes"
@@ -58,10 +58,29 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.regla",
+          "role": "el asunto del que habla la regla general",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "regla",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.excepcion",
+          "role": "lo que rompe esa regla o se sale de la norma",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "excepcion",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -96,7 +115,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R30.json",
         "configContract": "r-scenes"
@@ -120,10 +139,29 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.si",
+          "role": "lo que ocurre cuando la condición SÍ se cumple",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "si",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.no",
+          "role": "lo que ocurre cuando NO se cumple",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "no",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -158,7 +196,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R31.json",
         "configContract": "r-scenes"
@@ -194,10 +232,12 @@
           ]
         }
       ],
+      "iconSlots": [],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -232,7 +272,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R32.json",
         "configContract": "r-scenes"
@@ -279,10 +319,12 @@
           ]
         }
       ],
+      "iconSlots": [],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -317,7 +359,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R33.json",
         "configContract": "r-scenes"
@@ -341,10 +383,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.entra",
+          "role": "lo que llega en cantidad y hace cola ante el límite",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "entra",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -379,7 +432,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R34.json",
         "configContract": "r-scenes"
@@ -403,10 +456,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.carga",
+          "role": "la unidad que se va apilando hasta volverse pesada",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "carga",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -441,7 +505,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R35.json",
         "configContract": "r-scenes"
@@ -465,10 +529,37 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.foco",
+          "role": "aquello en lo que se estaba concentrado",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "foco",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.meta",
+          "role": "la meta hacia la que se avanzaba",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "meta",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.interrupcion",
+          "role": "lo que interrumpe y aparta del foco",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "interrupcion",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -503,7 +594,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R36.json",
         "configContract": "r-scenes"
@@ -527,10 +618,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.meta",
+          "role": "la meta hacia la que se corrige el rumbo",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "meta",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -565,7 +667,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R37.json",
         "configContract": "r-scenes"
@@ -601,10 +703,12 @@
           ]
         }
       ],
+      "iconSlots": [],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -639,7 +743,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R38.json",
         "configContract": "r-scenes"
@@ -675,10 +779,12 @@
           ]
         }
       ],
+      "iconSlots": [],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -713,7 +819,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R39.json",
         "configContract": "r-scenes"
@@ -737,10 +843,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.inicio",
+          "role": "el primer hecho que desencadena la cadena",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "inicio",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -775,7 +892,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R40.json",
         "configContract": "r-scenes"
@@ -799,10 +916,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.destino",
+          "role": "aquello a lo que se quiere entrar y que exige requisitos",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "destino",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -837,7 +965,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R41.json",
         "configContract": "r-scenes"
@@ -873,10 +1001,12 @@
           ]
         }
       ],
+      "iconSlots": [],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -911,7 +1041,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R42.json",
         "configContract": "r-scenes"
@@ -935,10 +1065,29 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.origen",
+          "role": "quien entrega o hace la primera parte",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "origen",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.relevo",
+          "role": "quien recoge y continúa",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "relevo",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -973,7 +1122,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R43.json",
         "configContract": "r-scenes"
@@ -997,10 +1146,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.presion",
+          "role": "lo que presiona de forma sostenida hasta que algo cede",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "presion",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -1035,7 +1195,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R44.json",
         "configContract": "r-scenes"
@@ -1059,10 +1219,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.objeto",
+          "role": "aquello que las dos fuerzas se disputan",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "objeto",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -1097,7 +1268,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R45.json",
         "configContract": "r-scenes"
@@ -1121,10 +1292,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.carga",
+          "role": "lo pesado o difícil que la palanca consigue mover",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "carga",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -1159,7 +1341,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R46.json",
         "configContract": "r-scenes"
@@ -1183,10 +1365,29 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.estimulo",
+          "role": "la señal que llega",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "estimulo",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.respuesta",
+          "role": "la reacción que provoca",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "respuesta",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -1221,7 +1422,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R47.json",
         "configContract": "r-scenes"
@@ -1245,10 +1446,21 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.habito",
+          "role": "el hábito o rutina que sigue girando por inercia",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "habito",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     },
@@ -1283,7 +1495,7 @@
       "implementation": {
         "package": "packages/r29-r48",
         "engine": "packages/r29-r48/scene.js",
-        "engineSHA256": "e973fe90e386b384a87e11575601a957a1fc52bf4ecfd43ce3430533a731702e",
+        "engineSHA256": "2118ba3789da528650dac5644c91bf05683ecd69fb9d67b938d03e68ccc38014",
         "renderer": "packages/r29-r48/render.cjs",
         "preset": "presets/R48.json",
         "configContract": "r-scenes"
@@ -1307,10 +1519,37 @@
         }
       ],
       "imageSlots": [],
+      "iconSlots": [
+        {
+          "path": "icons.opcion1",
+          "role": "el primer desenlace posible",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion1",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.opcion2",
+          "role": "el segundo desenlace posible",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion2",
+          "catalog": "lucide"
+        },
+        {
+          "path": "icons.opcion3",
+          "role": "el tercer desenlace posible",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "opcion3",
+          "catalog": "lucide"
+        }
+      ],
       "constraints": [
         "Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.",
         "Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.",
-        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes."
+        "Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
       ],
       "fixedElements": []
     }

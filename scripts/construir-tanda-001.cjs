@@ -65,7 +65,55 @@ const T = [
     ['posibilidades', 'alternativas', 'escenarios', 'desenlaces', 'opciones'], BLUE, ['Hay más de un', 'desenlace posible.'], ['POSIBILIDAD A', 'POSIBILIDAD B', 'POSIBILIDAD C'], []],
 ];
 
+// RANURAS DE ICONO (`icons.<clave>` en la escena).
+//
+// POR QUE EXISTEN. Las quince plantillas sin hueco de foto no lo tienen a proposito: hablan de
+// IDEAS -- una regla, un cuello de botella, dos fuerzas tirando -- y de una idea no hay
+// fotografia; buscarla produce relleno (un trofeo para "lo tiene todo", una mancuerna para "ser
+// fuerte"). Pero sin nada propio del tema dibujan siempre la misma geometria, hable el guion de
+// lo que hable. MEDIDO en un video real: 10 de 32 escenas fueron diagramas, descritos como
+// "genericos, no comunican nada".
+//
+// QUE ES UNA RANURA. Un sitio que el motor YA dibujaba -- una estrella generica, un disco, un
+// rectangulo vacio -- o un hueco muerto medido en la composicion. Son OPCIONALES: sin icono se
+// pinta lo de siempre y la escena sale identica al pixel a como salia antes (comprobado: 15/15).
+//
+// NO VAN EN LOS PRESETS. Un icono fijo en el preset seria un objeto fijo -- justo lo que la tanda
+// prohibe --: saldria el mismo dibujo en todos los videos. Los elige el director por escena.
+//
+// El `role` lo lee el director para ELEGIR el nombre, asi que dice QUE representa el sitio, no
+// como se ve. El nombre es de lucide: en ingles, minusculas y guiones (`graduation-cap`).
+const ICONOS = {
+  R29: [['regla', 'el asunto del que habla la regla general'], ['excepcion', 'lo que rompe esa regla o se sale de la norma']],
+  R30: [['si', 'lo que ocurre cuando la condición SÍ se cumple'], ['no', 'lo que ocurre cuando NO se cumple']],
+  R33: [['entra', 'lo que llega en cantidad y hace cola ante el límite']],
+  R34: [['carga', 'la unidad que se va apilando hasta volverse pesada']],
+  R35: [['foco', 'aquello en lo que se estaba concentrado'], ['meta', 'la meta hacia la que se avanzaba'],
+        ['interrupcion', 'lo que interrumpe y aparta del foco']],
+  R36: [['meta', 'la meta hacia la que se corrige el rumbo']],
+  R39: [['inicio', 'el primer hecho que desencadena la cadena']],
+  R40: [['destino', 'aquello a lo que se quiere entrar y que exige requisitos']],
+  R42: [['origen', 'quien entrega o hace la primera parte'], ['relevo', 'quien recoge y continúa']],
+  R43: [['presion', 'lo que presiona de forma sostenida hasta que algo cede']],
+  R44: [['objeto', 'aquello que las dos fuerzas se disputan']],
+  R45: [['carga', 'lo pesado o difícil que la palanca consigue mover']],
+  R46: [['estimulo', 'la señal que llega'], ['respuesta', 'la reacción que provoca']],
+  R47: [['habito', 'el hábito o rutina que sigue girando por inercia']],
+  R48: [['opcion1', 'el primer desenlace posible'], ['opcion2', 'el segundo desenlace posible'],
+        ['opcion3', 'el tercer desenlace posible']],
+};
+
 const escribir = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n'); };
+
+// El catalogo de iconos y su dibujante viven en `plantillas/comun/`, pero el motor los lee desde
+// SU propia carpeta: el instalador copia `packages/` y `presets/`, no `comun/`. Se copian aqui en
+// vez de a mano para que las dos copias no puedan separarse sin que nadie se entere.
+for (const f of ['iconos.json', 'dibujar-icono.js']) {
+  const origen = path.join(__dirname, '..', 'plantillas', 'comun', f);
+  if (!fs.existsSync(origen)) throw new Error('Falta ' + origen + ' (genéralo con scripts/construir-catalogo-iconos.cjs)');
+  fs.copyFileSync(origen, path.join(RAIZ, 'packages', PAQUETE, f));
+}
+
 const motor = path.join(RAIZ, 'packages', PAQUETE, 'scene.js');
 const sha = crypto.createHash('sha256').update(fs.readFileSync(motor)).digest('hex');
 
@@ -90,10 +138,15 @@ const plantillas = T.map(([id, name, family, description, tags, accent, title, l
     ],
     imageSlots: slots.map(([key, role]) => ({ path: 'images.' + key, role, kind: 'photo', required: true,
       bindingKey: key, fitModes: ['cover', 'contain'] })),
+    // Aparte de `imageSlots` a proposito: ese array es lo que dispara la busqueda de FOTOS en
+    // cinco sitios del codigo, y un icono no se busca ni se descarga ni se verifica.
+    iconSlots: (ICONOS[id] || []).map(([key, role]) => ({ path: 'icons.' + key, role, kind: 'icon',
+      required: false, bindingKey: key, catalog: 'lucide' })),
     constraints: [
       'Todo el texto es editable: `title` (2 líneas) y `labels` (≤14 caracteres). No hay texto fijo.',
       'Un rótulo vacío no dibuja su píldora; un hueco de imagen sin imagen muestra un marco neutro.',
       'Metáfora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.',
+      'Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre.',
     ],
     fixedElements: [],
   };
@@ -101,4 +154,10 @@ const plantillas = T.map(([id, name, family, description, tags, accent, title, l
 
 escribir(path.join(RAIZ, 'metadata', 'indice-plantillas.json'), {
   schemaVersion: '1.0.0', catalogId: 'cipher-animated-templates', catalogVersion: 'tanda-001', templates: plantillas });
-console.log(`tanda-001: ${plantillas.length} plantillas · motor sha256 ${sha.slice(0, 12)}… · huecos ${plantillas.reduce((n, t) => n + t.imageSlots.length, 0)}`);
+// Una clave de ICONOS que no corresponda a ninguna plantilla seria una ranura que nadie dibuja.
+const sinPlantilla = Object.keys(ICONOS).filter(id => !T.some(f => f[0] === id));
+if (sinPlantilla.length) throw new Error('ICONOS declara plantillas que no existen: ' + sinPlantilla.join(', '));
+
+console.log(`tanda-001: ${plantillas.length} plantillas · motor sha256 ${sha.slice(0, 12)}…`
+  + ` · huecos de foto ${plantillas.reduce((n, t) => n + t.imageSlots.length, 0)}`
+  + ` · ranuras de icono ${plantillas.reduce((n, t) => n + t.iconSlots.length, 0)}`);

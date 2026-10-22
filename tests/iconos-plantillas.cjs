@@ -1,0 +1,157 @@
+'use strict';
+// UN ICONO EN LUGAR DE UNA FIGURA GENERICA, Y NUNCA UN AGUJERO.
+//
+// Quince de las sesenta plantillas no llevan hueco de foto, y no deben llevarlo: hablan de ideas
+// -- una regla, un cuello de botella, dos fuerzas tirando -- y de una idea no hay fotografia.
+// Buscarla produce relleno. El precio era que dibujaban SIEMPRE la misma geometria, hablase el
+// guion de lo que hablase. MEDIDO en un video real: 10 de 32 escenas eran diagramas, descritos
+// como "genericos, no comunican nada".
+//
+// Un icono si alude al tema, no cuesta nada y siempre esta. Pero quien elige el nombre es un
+// MODELO, asi que va a pedir nombres que no existen y nombres que lucide renombro. Lo que se fija
+// aqui es que eso NUNCA deje un agujero: un nombre desconocido cae en la figura de siempre, y un
+// nombre viejo (`alert-triangle`) resuelve al nuevo en vez de no dibujarse.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const RAIZ = path.join(__dirname, '..');
+const PKG = path.join(RAIZ, 'plantillas', 'tanda-001', 'packages', 'r29-r48');
+const { dibujarIcono, nodosDe } = require(path.join(PKG, 'dibujar-icono.js'));
+const CAT = JSON.parse(fs.readFileSync(path.join(PKG, 'iconos.json'), 'utf8'));
+
+// ── Un lienzo de mentira que apunta lo que le piden ──────────────────────────────────────────
+// Asi se puede comprobar el dibujo sin @napi-rs/canvas, que no esta en el repo.
+function lienzoFalso() {
+  const hechos = [];
+  const apunta = n => (...a) => hechos.push([n, ...a]);
+  return {
+    hechos,
+    ctx: {
+      save: apunta('save'), restore: apunta('restore'), beginPath: apunta('beginPath'),
+      translate: apunta('translate'), scale: apunta('scale'), stroke: apunta('stroke'),
+      arc: apunta('arc'), ellipse: apunta('ellipse'), rect: apunta('rect'), roundRect: apunta('roundRect'),
+      moveTo: apunta('moveTo'), lineTo: apunta('lineTo'), closePath: apunta('closePath'),
+      arcTo: apunta('arcTo'), fill: apunta('fill'),
+      strokeStyle: '', fillStyle: '', lineWidth: 0, lineCap: '', lineJoin: '', globalAlpha: 1,
+    },
+    P2D: class { constructor(d) { this.d = d; } },
+  };
+}
+
+test('un nombre del catálogo se dibuja; uno inventado NO toca el lienzo', () => {
+  const a = lienzoFalso();
+  assert.equal(dibujarIcono(a.ctx, a.P2D, CAT, 'graduation-cap', 0, 0, 100), true);
+  assert.ok(a.hechos.some(h => h[0] === 'stroke'), 'un icono que no traza nada no se ve');
+
+  const b = lienzoFalso();
+  assert.equal(dibujarIcono(b.ctx, b.P2D, CAT, 'no-existe-este-icono', 0, 0, 100), false);
+  assert.equal(b.hechos.length, 0,
+    'si no hay icono no se puede haber tocado el lienzo: quien llama dibuja su figura de siempre');
+});
+
+test('save y restore cuadran: un icono no puede dejar el lienzo girado para el resto de la escena', () => {
+  const a = lienzoFalso();
+  dibujarIcono(a.ctx, a.P2D, CAT, 'bell', 10, 20, 80);
+  const saves = a.hechos.filter(h => h[0] === 'save').length;
+  const restores = a.hechos.filter(h => h[0] === 'restore').length;
+  assert.equal(saves, restores);
+  assert.equal(saves, 1);
+});
+
+test('el icono queda donde se pide y al tamaño que se pide', () => {
+  const a = lienzoFalso();
+  dibujarIcono(a.ctx, a.P2D, CAT, 'bell', 300, 400, 120);
+  assert.deepEqual(a.hechos.find(h => h[0] === 'translate'), ['translate', 300, 400]);
+  // lucide dibuja en una caja de 24; para 120 px el factor es 5.
+  assert.deepEqual(a.hechos.find(h => h[0] === 'scale'), ['scale', 5, 5]);
+});
+
+test('los nombres ANTIGUOS de lucide resuelven al nuevo en lugar de perderse', () => {
+  // lucide renombro 205 iconos y dejo el nombre viejo como alias. El director los pedira, porque
+  // es lo que aprendio: sin esto, `alert-triangle` no dibujaria nada y nadie se enteraria.
+  assert.ok(Object.keys(CAT.alias).length >= 200, 'faltan los alias en el catálogo');
+  for (const [viejo, nuevo] of [['alert-triangle', 'triangle-alert'], ['activity-square', 'square-activity']]) {
+    assert.deepEqual(nodosDe(CAT, viejo), nodosDe(CAT, nuevo), viejo + ' debería resolver a ' + nuevo);
+  }
+  // Un alias nunca puede apuntar a un icono que no existe.
+  for (const destino of Object.values(CAT.alias)) assert.ok(CAT.iconos[destino], 'alias roto: ' + destino);
+});
+
+test('están los iconos corrientes que el extractor anterior se dejaba', () => {
+  // El catálogo se sacaba con una expresión regular y perdía los iconos que lucide escribe en UNA
+  // línea. Faltaba `check` -- el icono de "sí" -- sin que nada avisara.
+  for (const n of ['check', 'x', 'plus', 'minus', 'clock', 'eye', 'bell', 'flag', 'repeat'])
+    assert.ok(nodosDe(CAT, n), 'falta del catálogo: ' + n);
+  assert.ok(Object.keys(CAT.iconos).length > 1500);
+});
+
+test('cada ranura declarada en el índice tiene su rol y es OPCIONAL', () => {
+  const indice = JSON.parse(fs.readFileSync(
+    path.join(RAIZ, 'plantillas', 'tanda-001', 'metadata', 'indice-plantillas.json'), 'utf8'));
+  const conIconos = indice.templates.filter(t => (t.iconSlots || []).length);
+  assert.equal(conIconos.length, 15, 'las 15 plantillas sin hueco de foto deben tener ranura de icono');
+
+  for (const t of indice.templates) {
+    for (const r of t.iconSlots || []) {
+      assert.equal(r.kind, 'icon');
+      // Obligatoria significaria que una escena sin icono esta rota, y no lo esta: se dibuja igual.
+      assert.equal(r.required, false, t.id + ': una ranura de icono no puede ser obligatoria');
+      assert.ok(r.role && r.role.length > 10, t.id + ': el rol es lo que lee el director para elegir');
+      assert.equal(r.path, 'icons.' + r.bindingKey);
+    }
+    // Una plantilla con hueco de foto NO lleva iconos: ahí la foto es la que habla del tema.
+    if ((t.imageSlots || []).length) assert.equal((t.iconSlots || []).length, 0, t.id);
+  }
+});
+
+test('los presets NO traen iconos: un icono fijo sería un objeto fijo en todos los vídeos', () => {
+  const dir = path.join(RAIZ, 'plantillas', 'tanda-001', 'presets');
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) {
+    const p = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    for (const escena of p.scenes) assert.equal(escena.icons, undefined, f + ' trae iconos fijos');
+  }
+});
+
+// ── Render de verdad ─────────────────────────────────────────────────────────────────────────
+// Necesita @napi-rs/canvas, que no esta en el repo (los demas tests lo simulan). Si no aparece se
+// salta: es una comprobacion EXTRA, no la unica.
+function buscarCanvas() {
+  const candidatos = [];
+  if (process.env.CIPHER_CANVAS) candidatos.push(process.env.CIPHER_CANVAS);
+  const lib = path.join(process.env.APPDATA || '', 'cipher-studio', 'visuals-library', 'versions');
+  if (fs.existsSync(lib)) for (const v of fs.readdirSync(lib)) candidatos.push(path.join(lib, v, 'node_modules'));
+  return candidatos.find(d => fs.existsSync(path.join(d, '@napi-rs', 'canvas', 'package.json'))) || null;
+}
+
+const canvasDir = buscarCanvas();
+test('en el motor real: con icono cambia el dibujo, con un nombre inventado sale lo de siempre',
+  { skip: canvasDir ? false : 'sin @napi-rs/canvas instalado' }, () => {
+  const vm = require('node:vm');
+  const { createCanvas, Image, Path2D } = require(path.join(canvasDir, '@napi-rs', 'canvas'));
+  const ICONOS = CAT;
+
+  const pintar = icons => {
+    const canvas = createCanvas(1080, 1920);
+    const ctx = { console, Image, Path2D, ICONOS, dibujarIcono,
+      document: { getElementById: () => canvas, createElement: () => createCanvas(1080, 1920), fonts: { load: async () => [] } } };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(PKG, 'scene.js'), 'utf8'), ctx);
+    // `configure` es async pero sin imagenes que cargar resuelve en el mismo tick; se encadena.
+    return ctx.configure({ width: 1080, height: 1920, fps: 30, scenes: [
+      { id: 'R44', title: ['Dos fuerzas tiran', 'del mismo cambio.'], duration: 3,
+        labels: ['IMPULSO', 'RESISTENCIA', 'RESULTADO'], accent: '#41debc', images: {}, fit: {}, ...(icons ? { icons } : {}) },
+    ] }).then(() => { ctx.renderAt(2.3); return canvas.toBuffer('image/png'); });
+  };
+
+  return Promise.all([pintar(null), pintar({ objeto: 'clock' }), pintar({ objeto: 'no-existe-este-icono' })])
+    .then(([sin, con, malo]) => {
+      assert.notEqual(sin.toString('base64'), con.toString('base64'),
+        'con icono el dibujo TIENE que cambiar; si no, la ranura no está donde se cree');
+      assert.equal(sin.toString('base64'), malo.toString('base64'),
+        'un nombre inventado debe dejar la escena EXACTAMENTE como estaba, no un agujero');
+    });
+});

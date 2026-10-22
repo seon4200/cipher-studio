@@ -1,9 +1,13 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),os=require('os'),{spawn}=require('child_process'),{once}=require('events');
-const {createCanvas,Image,GlobalFonts}=require('@napi-rs/canvas');
+const {createCanvas,Image,GlobalFonts,Path2D}=require('@napi-rs/canvas');
+// Iconos: catalogo local (lucide, ISC) y el dibujante. Si faltan, el motor no dibuja iconos y
+// cada plantilla pinta su geometria de siempre; por eso se cargan sin tumbar el render.
+let ICONOS={},dibujarIcono=null;
+try{ICONOS=JSON.parse(fs.readFileSync(path.join(__dirname,'iconos.json'),'utf8'));dibujarIcono=require('./dibujar-icono.js').dibujarIcono;}catch(e){}
 (async()=>{
  process.chdir(__dirname);const began=performance.now();const cfg=JSON.parse(fs.readFileSync(process.argv[2]||'config-marca-blanca.json'));const mode=process.argv[3]||'preview';
  for(const[f,fam]of[['Sans.otf','Sans'],['Sans-Bold.otf','Sans'],['Serif-Italic.otf','Editorial']])GlobalFonts.registerFromPath(path.join(__dirname,'fonts',f),fam);
- const canvas=createCanvas(1080,1920),ctx={console,Image,document:{getElementById:()=>canvas,createElement:()=>createCanvas(1080,1920),fonts:{load:async()=>[]}}};ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync('scene.js','utf8'),ctx);await ctx.ready;const meta=await ctx.configure(cfg);
+ const canvas=createCanvas(1080,1920),ctx={console,Image,Path2D,ICONOS,dibujarIcono,document:{getElementById:()=>canvas,createElement:()=>createCanvas(1080,1920),fonts:{load:async()=>[]}}};ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync('scene.js','utf8'),ctx);await ctx.ready;const meta=await ctx.configure(cfg);
  const stem=path.basename(process.argv[2]||'config-marca-blanca.json','.json');
  if(mode==='preview'){
   const out=path.join('review',stem);fs.mkdirSync(out,{recursive:true});
