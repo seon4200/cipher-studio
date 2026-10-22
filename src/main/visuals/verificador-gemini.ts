@@ -95,6 +95,18 @@ function codigoDe(error: unknown): string {
 
 const dormir = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
+/**
+ * EL FRENO ES DE TODO CIPHER, NO DE CADA VERIFICADOR.
+ *
+ * Estaba dentro de `crearVerificadorGemini`, asi que cada verificador llevaba su propio reloj. En
+ * un montaje con visuales y stock a la vez hay DOS, y cada uno creia tener para si el hueco
+ * entero: la presion sobre las mismas cuentas se duplicaba. MEDIDO: el stock hizo 8 clips en
+ * 2 min corriendo solo, y 2 clips en 7 min corriendo junto a los visuales.
+ *
+ * Al ser del modulo, el hueco se respeta aunque haya cinco verificadores vivos.
+ */
+let ultimaLlamadaGlobal = 0;
+
 export interface OpcionesVerificadorGemini {
   apiKey?: string;
   modelo?: string;
@@ -115,7 +127,6 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
   const hacerCliente = (apiKey: string) => o.cliente
     ?? new GoogleGenAI({ apiKey }) as unknown as { interactions: { create: (p: any) => Promise<any> } };
   const esperaMs = o.esperaMs ?? (o.cliente ? 0 : esperaSegunCuentas(clavesGemini().length));
-  let ultima = 0;
 
   return async function verificarConGemini(input: VerificacionImagenesInput): Promise<VerificacionImagenesResult> {
     const comenzado = Date.now();
@@ -150,9 +161,9 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
       for (let intento = 0; ; intento++) {
       // El hueco se mide desde la llamada ANTERIOR, no desde esta: si la escena tardo en preparar
       // las miniaturas, no hay nada que esperar.
-      const pendiente = esperaMs - (Date.now() - ultima);
+      const pendiente = esperaMs - (Date.now() - ultimaLlamadaGlobal);
       if (pendiente > 0) await dormir(pendiente);
-      ultima = Date.now();
+      ultimaLlamadaGlobal = Date.now();
       try {
         const r = await cliente.interactions.create({ model: modelo, input: entrada,
           // RAZONAR POCO, A PROPOSITO. Los Flash razonan en nivel MEDIO por defecto, y eso para

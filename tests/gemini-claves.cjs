@@ -193,3 +193,39 @@ test('sin fichero configurado se comporta como siempre: solo memoria', async () 
     tarea: async k => { if (k === 'a') throw fallo('USAGE_LIMIT'); return 'ok'; } });
   assert.deepEqual(estadoClaves(entorno).map(x => x.estado), ['en pausa', 'disponible']);
 });
+
+// ── EL TURNO ROTA: NO SE MACHACA SIEMPRE LA MISMA CUENTA ─────────────────────────────────────
+//
+// El límite de Gemini es POR CUENTA. Antes toda llamada empezaba por la primera y solo se pasaba
+// a la siguiente cuando esa se agotaba, así que el tráfico entero caía sobre una sola: el freno
+// del verificador se reparte entre nueve (1.200 ms / 9 = 133 ms) dando por hecho que la carga va
+// repartida, pero iba toda a la nº 1, que recibía una petición cada 133 ms cuando aguanta una
+// cada 1.200. Cada 429 cuesta 2 s, 4 s y 6 s de espera antes de rendirse.
+//
+// MEDIDO: el pase de stock hizo 8 clips en 2 min corriendo solo, y 2 clips en 7 min corriendo a
+// la vez que los visuales -- dos verificadores apretando la misma cuenta.
+test('cada llamada empieza por una cuenta distinta', async () => {
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b', GEMINI_API_KEY_3: 'c' };
+  const usadas = [];
+  for (let i = 0; i < 6; i++)
+    await conClaveGemini({ entorno, codigoDe, tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['a', 'b', 'c', 'a', 'b', 'c'], 'el turno tiene que rotar');
+});
+
+test('rotar no impide pasar a la siguiente cuando una se agota', async () => {
+  const entorno = { GEMINI_API_KEY: 'a', GEMINI_API_KEY_2: 'b', GEMINI_API_KEY_3: 'c' };
+  const usadas = [];
+  // Empieza por 'a' y se agota: tiene que seguir probando las otras dos, no rendirse.
+  const r = await conClaveGemini({ entorno, codigoDe,
+    tarea: async k => { usadas.push(k); if (k === 'a') throw fallo('USAGE_LIMIT'); return 'ok'; } });
+  assert.equal(r, 'ok');
+  assert.deepEqual(usadas, ['a', 'b']);
+});
+
+test('con una sola cuenta el turno no cambia nada', async () => {
+  const usadas = [];
+  for (let i = 0; i < 3; i++)
+    await conClaveGemini({ entorno: { GEMINI_API_KEY: 'unica' }, codigoDe,
+      tarea: async k => { usadas.push(k); return 'ok'; } });
+  assert.deepEqual(usadas, ['unica', 'unica', 'unica']);
+});

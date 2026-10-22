@@ -34,6 +34,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 /** Cuanto se aparta una clave que dijo que no puede mas. Vuelve sola pasado ese rato. */
 const DESCANSO_MS = 15 * 60_000;
 
+/** Por donde empieza la proxima llamada: el turno rota para no cargar siempre la misma cuenta. */
+let siguienteClave = 0;
+
 /** Fin del descanso por clave; `Infinity` cuando la clave no sirve y no va a servir. */
 const apartadas = new Map<string, number>();
 
@@ -154,7 +157,25 @@ export async function conClaveGemini<T>(o: {
   const usables = todas.filter(c => disponible(c, ahora));
   // Si TODAS estan descansando se prueba igualmente con la primera: es mejor intentarlo y que
   // Gemini decida que rendirse sin preguntar, sobre todo si el descanso esta a punto de acabar.
-  const cola = usables.length ? usables : todas.slice(0, 1);
+  const libres = usables.length ? usables : todas.slice(0, 1);
+
+  // ── SE EMPIEZA POR UNA DISTINTA CADA VEZ ─────────────────────────────────────────────────
+  //
+  // Antes toda llamada empezaba por la MISMA clave, y solo se pasaba a la siguiente cuando esa
+  // se agotaba. El limite de Gemini es POR CUENTA, asi que eso concentraba el trafico entero en
+  // la primera: con nueve cuentas, el freno del verificador se reparte entre nueve (1.200 ms / 9
+  // = 133 ms) dando por hecho que la carga va repartida, pero iba toda a una. Esa cuenta recibia
+  // una peticion cada 133 ms cuando aguanta una cada 1.200.
+  //
+  // El resultado era un 429 tras otro, y cada uno duerme 2 s, 4 s y 6 s antes de rendirse. Con
+  // los visuales y el stock a la vez -- dos verificadores, cada uno con su propio reloj -- la
+  // presion se duplicaba sobre esa misma cuenta. MEDIDO: el pase de stock hizo 8 clips en 2 min
+  // corriendo solo, y 2 clips en 7 min corriendo junto a los visuales.
+  //
+  // Con el turno rotatorio cada cuenta recibe una de cada nueve llamadas, que es justo el ritmo
+  // para el que esta calculado el freno.
+  const cola = libres.map((_, i) => libres[(siguienteClave + i) % libres.length]);
+  siguienteClave = (siguienteClave + 1) % libres.length;
 
   let ultimo: unknown;
   for (let i = 0; i < cola.length; i++) {
@@ -181,6 +202,7 @@ export async function conClaveGemini<T>(o: {
 export function olvidarApartadas(): void {
   apartadas.clear();
   cargado = false;
+  siguienteClave = 0;
 }
 
 /** El estado de cada cuenta, para enseñarlo o registrarlo. Nunca lleva la clave, solo su huella. */
