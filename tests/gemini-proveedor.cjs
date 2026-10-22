@@ -269,3 +269,18 @@ test('si Gemini no responde, se agota el plazo y se prueba con otro modelo', asy
   } finally { globalThis.setTimeout = reloj; }
   assert.ok(pedidos.length >= 2, 'tras el cuelgue tenía que intentarlo otra vez, no esperar sin fin');
 });
+
+// EL PLAZO SALE DE 46 DIRECCIONES MEDIDAS, no de una estimación. La primera versión ponía 120 s
+// y habría cortado 22 de esas 46 llamadas que terminaron BIEN:
+//     mediana 117,6 s · percentil 90 224,2 s · máxima 308,3 s
+// Cortar a un director que estaba a punto de responder pierde la pasada entera, así que el suelo
+// es el primer valor que no se lleva nada por delante.
+test('el plazo del director no corta ninguna dirección de las que ya funcionaron', () => {
+  const plazo = e => 420_000 + e * 4_000;        // mismo cálculo que `plazoDirector`
+  // Las más lentas que se midieron de verdad, con su número de escenas.
+  for (const [segundos, escenas] of [[308.3, 14], [226.4, 37], [224.2, 44], [170.4, 37], [117.6, 14]])
+    assert.ok(segundos * 1000 < plazo(escenas),
+      `${segundos}s con ${escenas} escenas se habría cortado con un plazo de ${plazo(escenas) / 1000}s`);
+  // Y sigue siendo un techo real: no crece sin límite en los guiones largos.
+  assert.ok(plazo(150) < 20 * 60_000, 'el plazo por intento no puede pasarse del techo general');
+});

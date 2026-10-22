@@ -35,19 +35,32 @@ const idSeguro = (valor: unknown) => typeof valor === 'string' && valor.length <
 /**
  * CUANTO SE ESPERA A GEMINI ANTES DE DARLO POR COLGADO.
  *
- * MEDIDO: el director tardo 70 s con 14 escenas. Un guion largo tiene mas, asi que el plazo crece
- * con ellas en vez de ser un numero fijo que ahogaria los videos largos.
- *
  * POR QUE HACE FALTA. Sin plazo, una llamada que no vuelve deja la pasada esperando PARA SIEMPRE,
  * y lo peor es que la escalera de reintentos y el cambio de modelo no se activan: solo saltan ante
  * un ERROR, y un cuelgue no es un error. MEDIDO en una pasada real: cinco minutos con la carpeta
  * de la tirada vacia, sin acta, sin reintento y sin cambio de modelo.
  *
+ * DE DONDE SALE EL NUMERO. De las 46 direcciones medidas en proyectos reales, no de una
+ * estimacion. La primera version de esto ponia 120 s y habria cortado 22 de esas 46 llamadas que
+ * TERMINARON BIEN:
+ *
+ *     mediana 117,6 s · percentil 90 224,2 s · maxima 308,3 s
+ *     cortando a  60 s -> 82% cortadas      cortando a 300 s -> 2%
+ *     cortando a 120 s -> 47% cortadas      cortando a 420 s -> 0%
+ *
+ * Por eso el suelo es 420 s: el primer valor que no se lleva por delante ningun trabajo bueno.
+ * Cortar a un director que estaba a punto de responder es peor que esperar de mas, porque la
+ * pasada se pierde entera.
+ *
+ * EL TERMINO POR ESCENA ES PEQUEÑO A PROPOSITO. El coste por escena BAJA cuanto mas largo es el
+ * guion -- 22 s/escena con 14 escenas, 2,6 s/escena con 44 --, porque lo que pesa es el arranque.
+ * Un termino lineal grande daria plazos absurdos en los videos largos.
+ *
  * Al agotarse se trata como PROVIDER_BUSY -- que es lo que de verdad suele ser -- y asi entra en la
  * maquinaria que ya existe: reintentar, y si insiste, bajar a otro modelo.
  */
 function plazoDirector(escenas: number): number {
-  return Math.max(120_000, escenas * 6_000);
+  return 420_000 + escenas * 4_000;
 }
 
 /** La promesa, o un fallo de saturacion si se pasa del plazo. */
