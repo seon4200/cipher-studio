@@ -78,15 +78,34 @@ export async function cargarIndice(raiz: string): Promise<JsonRecord[]> {
 
 /** TRAMO ESTATICO: todo lo que se puede saber sin renderizar. */
 export async function validarEstatico(raiz: string, entradas: JsonRecord[],
-  opciones: { catalogo?: JsonRecord[]; fondoEstandar?: string } = {}): Promise<Hallazgo[]> {
+  opciones: {
+    catalogo?: JsonRecord[]; fondoEstandar?: string;
+    /**
+     * MODO ACTUALIZAR: la tanda SUSTITUYE plantillas que ya estan instaladas.
+     *
+     * Sin esto, un id que ya existe es un error -- y con razon, porque una tanda nueva que reusa
+     * un id pisaria una plantilla que hay videos usando. Pero tambien dejaba sin forma de CAMBIAR
+     * una plantilla instalada: ni corregir un fallo del motor ni añadirle una ranura.
+     *
+     * En este modo un id repetido se espera, y la plantilla del catalogo que lleva ese id se
+     * excluye de las comprobaciones que comparan contra "lo ya instalado": si no, cada plantilla
+     * chocaria consigo misma (misma descripcion, mismos ficheros).
+     */
+    actualiza?: boolean;
+  } = {}): Promise<Hallazgo[]> {
   const h: Hallazgo[] = [];
   const err = (id: string, codigo: string, mensaje: string) => h.push({ id, nivel: 'error', codigo, mensaje });
   const aviso = (id: string, codigo: string, mensaje: string) => h.push({ id, nivel: 'aviso', codigo, mensaje });
 
   const vistos = new Set<string>();
   const descripciones = new Map<string, string>();
-  for (const t of opciones.catalogo || []) if (t?.description) descripciones.set(String(t.description).trim().toLowerCase(), String(t.id));
-  const idsCatalogo = new Set((opciones.catalogo || []).map(t => String(t?.id)));
+  // En modo actualizar, las plantillas del catalogo que la tanda sustituye NO cuentan como "lo ya
+  // instalado": comparar una plantilla con la version anterior de si misma da choques falsos.
+  const idsDeLaTanda = new Set(entradas.map(t => String(t?.id)));
+  const catalogoAjeno = (opciones.catalogo || []).filter(t => !(opciones.actualiza && idsDeLaTanda.has(String(t?.id))));
+  for (const t of catalogoAjeno) if (t?.description) descripciones.set(String(t.description).trim().toLowerCase(), String(t.id));
+  const idsCatalogo = new Set(catalogoAjeno.map(t => String(t?.id)));
+  const idsSustituidos = new Set((opciones.catalogo || []).map(t => String(t?.id)).filter(id => idsDeLaTanda.has(id)));
   const cacheMotor = new Map<string, string | null>();
   const cacheHash = new Map<string, string>();
 
@@ -97,6 +116,9 @@ export async function validarEstatico(raiz: string, entradas: JsonRecord[],
     if (vistos.has(id)) err(id, 'ID_DUPLICADO', 'El id aparece dos veces en esta tanda.');
     vistos.add(id);
     if (idsCatalogo.has(id)) err(id, 'ID_YA_INSTALADO', 'Ese id ya existe en el catálogo instalado; un id nuevo no puede reutilizarse.');
+    // Que una plantilla se SUSTITUYA se dice siempre, aunque se haya pedido: es lo que distingue
+    // "añado veinte" de "cambio veinte que ya hay vídeos usando".
+    else if (idsSustituidos.has(id)) aviso(id, 'SUSTITUYE', 'Sustituye a la plantilla instalada con ese mismo id.');
     for (const campo of ['name', 'description']) if (!String(t[campo] || '').trim()) err(id, 'CAMPO_FALTA', `Falta \`${campo}\`.`);
     if (t.enabled !== true) aviso(id, 'NO_HABILITADA', '`enabled` no es true: no se ofrecerá.');
     if (t.selectionEligible !== true) aviso(id, 'NO_ELEGIBLE', '`selectionEligible` no es true: Jev no la verá.');

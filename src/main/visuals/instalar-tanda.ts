@@ -45,6 +45,19 @@ export interface OpcionesInstalar {
   version?: string;
   /** Si es false deja la version lista pero NO cambia el puntero. */
   activar?: boolean;
+  /**
+   * SUSTITUIR plantillas que ya estan instaladas, en vez de negarse.
+   *
+   * Por defecto una tanda solo AÑADE: si trae un id que ya existe, la instalacion se para. Eso
+   * protege de pisar una plantilla que hay videos usando. `actualiza` es la forma de pedir lo
+   * contrario a proposito -- cambiar el motor, corregir un fallo, añadir una ranura -- y hay que
+   * escribirlo: nunca se deduce.
+   *
+   * No relaja nada mas. La version nueva se sigue validando entera, se renderiza una prueba de
+   * contrato por paquete, y la puerta de preparacion tiene que dar listas TODAS las plantillas o
+   * el puntero vuelve solo. La version anterior se queda en disco igual que siempre.
+   */
+  actualiza?: boolean;
   ffmpeg?: string;
   paralelo?: number;
   alProgreso?: (mensaje: string) => void;
@@ -61,7 +74,12 @@ export interface ResultadoHumo {
   frames: number | null; previewPath: string; outputPath: string; error?: string;
 }
 export interface ResultadoInstalacion {
-  version: string; ruta: string; plantillasNuevas: string[]; total: number; activada: boolean;
+  version: string; ruta: string; plantillasNuevas: string[];
+  /** Las que ya estaban y esta tanda reemplaza (solo con `actualiza`). Vacio en una instalación normal. */
+  plantillasSustituidas: string[];
+  /** Los archivos de la versión activa que la tanda ha reemplazado, por su ruta dentro de la versión. */
+  ficherosPisados: string[];
+  total: number; activada: boolean;
   pruebasDeContrato: { contrato: string; plantilla: string; ok: boolean }[];
   preparacion: { metadataCount: number; renderReadyCount: number } | null;
   avisos: string[];
@@ -154,9 +172,45 @@ export async function instalarTanda(o: OpcionesInstalar): Promise<ResultadoInsta
   // ── 1. VALIDAR LA TANDA: sin esto no se toca nada ─────────────────────────────────────────
   const tanda = path.resolve(o.tanda);
   const nuevas = await cargarIndice(tanda);
-  dicho(`tanda: ${nuevas.length} plantillas (${nuevas[0]?.id} … ${nuevas.at(-1)?.id}); instaladas hoy: ${indiceActual.templates.length}`);
+  // ── QUE SE AÑADE Y QUE SE SUSTITUYE ───────────────────────────────────────────────────────
+  //
+  // Sin `actualiza`, un id que ya existe es un error y la instalacion se niega. Es lo correcto
+  // por defecto: una tanda que reusa un id pisaria una plantilla que hay videos usando. Pero asi
+  // no habia forma de CAMBIAR una plantilla instalada -- ni corregir un fallo del motor ni
+  // añadirle una ranura --, que es justo lo que hacia falta para los iconos.
+  const idsInstalados = new Set((indiceActual.templates as JsonRecord[]).map(t => String(t.id)));
+  const sustituidas = nuevas.filter(t => idsInstalados.has(String(t.id))).map(t => String(t.id));
+  if (sustituidas.length && !o.actualiza)
+    throw new ErrorInstalacion('ID_YA_INSTALADO',
+      `${sustituidas.length} plantillas de la tanda ya están instaladas (${sustituidas.slice(0, 5).join(', ')}${sustituidas.length > 5 ? '…' : ''}). `
+      + 'Para sustituirlas hay que pedirlo expresamente con `actualiza` (--actualiza en la CLI).');
+  const anadidas = nuevas.filter(t => !idsInstalados.has(String(t.id))).map(t => String(t.id));
+
+  // ── UN MOTOR COMPARTIDO SE ACTUALIZA ENTERO, O NO SE ACTUALIZA ────────────────────────────
+  //
+  // Varias plantillas comparten el mismo `scene.js` -- las veinte de r29-r48 lo hacen -- y CADA
+  // UNA declara su sha256. Si la tanda cambia ese fichero y no trae todas las que lo usan, las que
+  // se quedan fuera apuntan a un hash que ya no cuadra. Y la puerta de preparación de Cipher es
+  // TODO-O-NADA: no se caería solo esa plantilla, se caería Visuales entero.
+  //
+  // Se comprueba aquí, antes de construir nada. Sin esto el fallo aparecía al final -- después de
+  // validar, copiar y renderizar las pruebas de contrato --, con el puntero volviendo atrás y un
+  // mensaje que decía el hash pero no el motivo.
+  const idsTanda = new Set(nuevas.map(t => String(t.id)));
+  const shaPorMotor = new Map(nuevas.map(t => [String(t.implementation?.engine || ''), String(t.implementation?.engineSHA256 || '')]));
+  const huerfanas = (indiceActual.templates as JsonRecord[]).filter(t => {
+    if (idsTanda.has(String(t.id))) return false;
+    const impl = (t.implementation || {}) as JsonRecord;
+    const shaNuevo = shaPorMotor.get(String(impl.engine || ''));
+    return !!shaNuevo && shaNuevo !== String(impl.engineSHA256 || '');
+  });
+  if (huerfanas.length)
+    throw new ErrorInstalacion('MOTOR_COMPARTIDO',
+      `La tanda cambia un motor que usan ${huerfanas.length} plantillas que NO trae. Como cada plantilla declara el hash de su motor y la puerta de Cipher es todo-o-nada, se quedaría sin Visuales. Añade esas plantillas a la tanda.`,
+      huerfanas.map(t => `${t.id} usa ${(t.implementation as JsonRecord).engine} y no está en la tanda`));
+  dicho(`tanda: ${nuevas.length} plantillas (${anadidas.length} nuevas, ${sustituidas.length} que sustituyen); instaladas hoy: ${indiceActual.templates.length}`);
   dicho('validación estática…');
-  const hallazgos: Hallazgo[] = await validarEstatico(tanda, nuevas, { catalogo: indiceActual.templates });
+  const hallazgos: Hallazgo[] = await validarEstatico(tanda, nuevas, { catalogo: indiceActual.templates, actualiza: o.actualiza });
   const errores = hallazgos.filter(h => h.nivel === 'error');
   if (errores.length) throw new ErrorInstalacion('TANDA_NO_VALIDA', `La tanda tiene ${errores.length} errores; no se instala nada.`,
     errores.map(h => `${h.id} ${h.codigo}: ${h.mensaje}`));
@@ -188,15 +242,21 @@ export async function instalarTanda(o: OpcionesInstalar): Promise<ResultadoInsta
     for (const dirPaquete of await fs.readdir(path.join(trabajo, 'packages')))
       await fs.mkdir(path.join(trabajo, 'packages', dirPaquete, 'externas'), { recursive: true });
 
-    dicho('añadiendo la tanda…');
+    dicho(o.actualiza ? 'añadiendo la tanda (sustituyendo lo que ya estaba)…' : 'añadiendo la tanda…');
     const ficherosTanda: { path: string; sha256: string; bytes: number }[] = [];
+    const pisados: string[] = [];
     for (const rel of await ficheros(tanda)) {
       const p = rel.split(path.sep);
       const esPaquete = p[0] === 'packages' && p.length >= 3, esPreset = p[0] === 'presets' && p.length === 2;
       if (!esPaquete && !esPreset) continue;                                     // metadata/ y LEEME.md no se copian tal cual
       if (esPaquete && p[2] === 'externas') continue;
       const dest = path.join(trabajo, rel);
-      if (await existe(dest)) throw new ErrorInstalacion('CONFLICTO', `${rel} ya existe en la versión activa: una tanda no pisa archivos instalados.`);
+      // Pisar un fichero instalado solo se permite si se pidio actualizar, y se DICE cual: es la
+      // diferencia entre "esto añade" y "esto cambia algo que ya se esta usando".
+      if (await existe(dest)) {
+        if (!o.actualiza) throw new ErrorInstalacion('CONFLICTO', `${rel} ya existe en la versión activa: una tanda no pisa archivos instalados.`);
+        pisados.push(rel.split(path.sep).join('/'));
+      }
       await fs.mkdir(path.dirname(dest), { recursive: true });
       await fs.copyFile(path.join(tanda, rel), dest);
       ficherosTanda.push({ path: rel.split(path.sep).join('/'), sha256: await sha256(dest), bytes: (await fs.stat(dest)).size });
@@ -205,10 +265,20 @@ export async function instalarTanda(o: OpcionesInstalar): Promise<ResultadoInsta
 
     const ahora = new Date().toISOString();
     const nombreTanda = path.basename(tanda);
+    // LA SUSTITUIDA SE REEMPLAZA EN SU SITIO, no se añade al final: el orden del indice es el que
+    // ve Jev, y mover una plantilla al final cambiaria el catalogo sin querer. Las entradas que
+    // la tanda no toca se quedan exactamente como estaban.
+    const porId = new Map(nuevas.map(t => [String(t.id), t]));
+    const templates = [
+      ...(indiceActual.templates as JsonRecord[]).map(t => porId.get(String(t.id)) ?? t),
+      ...nuevas.filter(t => !idsInstalados.has(String(t.id))),
+    ];
     const indice = { ...indiceActual, catalogVersion: version,
-      counts: { ...(indiceActual.counts || {}), entries: indiceActual.templates.length + nuevas.length },
-      tandasInstaladas: [...(indiceActual.tandasInstaladas || []), { tanda: nombreTanda, ids: nuevas.map(t => t.id), instaladaEn: ahora, version }],
-      templates: [...indiceActual.templates, ...nuevas] };
+      counts: { ...(indiceActual.counts || {}), entries: templates.length },
+      tandasInstaladas: [...(indiceActual.tandasInstaladas || []),
+        { tanda: nombreTanda, ids: nuevas.map(t => t.id), instaladaEn: ahora, version,
+          ...(sustituidas.length ? { sustituyeA: sustituidas } : {}) }],
+      templates };
     await escribirJson(path.join(trabajo, 'metadata', 'indice-plantillas.json'), indice);
     // La vista Jev no la lee la app, pero se mantiene al dia para que el catalogo no mienta.
     const jevFile = path.join(trabajo, 'metadata', 'indice-jev.json');
@@ -253,7 +323,8 @@ export async function instalarTanda(o: OpcionesInstalar): Promise<ResultadoInsta
 
     const pruebasResumen = pruebas.map(p => ({ contrato: p.contract, plantilla: p.templateId, ok: !!p.passed }));
     if (o.activar === false) {
-      return { version, ruta: destino, plantillasNuevas: nuevas.map(t => t.id), total: indice.templates.length, activada: false,
+      return { version, ruta: destino, plantillasNuevas: anadidas, plantillasSustituidas: sustituidas, ficherosPisados: pisados,
+        total: indice.templates.length, activada: false,
         pruebasDeContrato: pruebasResumen, preparacion: null, avisos };
     }
 
@@ -273,7 +344,8 @@ export async function instalarTanda(o: OpcionesInstalar): Promise<ResultadoInsta
     }
     const informe = await leerJson(path.join(destino, 'install-report.json'));
     await escribirJson(path.join(destino, 'install-report.json'), { ...informe, activated: true });
-    return { version, ruta: destino, plantillasNuevas: nuevas.map(x => x.id), total: indice.templates.length, activada: true,
+    return { version, ruta: destino, plantillasNuevas: anadidas, plantillasSustituidas: sustituidas, ficherosPisados: pisados,
+      total: indice.templates.length, activada: true,
       pruebasDeContrato: pruebasResumen, preparacion: { metadataCount: t.metadataCount, renderReadyCount: t.renderReadyCount }, avisos };
   } catch (e) {
     // Cualquier fallo antes del renombrado deja la version activa intacta y sin restos.

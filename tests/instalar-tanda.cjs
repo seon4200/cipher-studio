@@ -131,10 +131,14 @@ test('una prueba de contrato fallida aborta sin dejar la carpeta de trabajo ni a
   assert.equal(await punteroDe(e), '2026-01-01.1');
 });
 
-test('un id que ya esta instalado se rechaza: una tanda no pisa plantillas existentes', async () => {
+test('un id que ya esta instalado se rechaza, y se dice como pedirlo a proposito', async () => {
+  // Pisar una plantilla instalada cambia videos que ya la usan, asi que por defecto no pasa. El
+  // mensaje nombra los ids y la opcion: antes solo salia un codigo de validacion.
   const e = await escenario('id-repetido', { idsTanda: ['R02', 'R31'] });
-  await assert.rejects(inst.instalarTanda(opciones(e)), err => err.codigo === 'TANDA_NO_VALIDA' && err.detalle.some(d => /ID_YA_INSTALADO/.test(d)));
+  await assert.rejects(inst.instalarTanda(opciones(e)),
+    err => err.codigo === 'ID_YA_INSTALADO' && /R02/.test(err.message) && /actualiza/.test(err.message));
   assert.equal(await punteroDe(e), '2026-01-01.1');
+  assert.deepEqual((await fs.readdir(path.join(e.lib, 'versions'))).sort(), ['templates-2026-01-01.1']);
 });
 
 test('un paquete con el nombre de otro ya instalado se rechaza: no se mezcla dentro de un paquete', async () => {
@@ -194,4 +198,111 @@ test('el ejecutable empaquetado en scripts/ NO esta atrasado respecto al codigo'
   const norm = s => s.replace(/\r\n/g, '\n');
   assert.equal(norm(await fs.readFile(path.join(__dirname, '../scripts/instalar-tanda-plantillas.cjs'), 'utf8')), norm(await fs.readFile(fresco, 'utf8')),
     'scripts/instalar-tanda-plantillas.cjs esta desactualizado: ejecute `node scripts/empaquetar-validador.cjs`');
+});
+
+// ── MODO ACTUALIZAR ──────────────────────────────────────────────────────────────────────────
+//
+// Hasta ahora una tanda solo podia AÑADIR. Eso dejaba sin forma de cambiar una plantilla ya
+// instalada: ni corregir un fallo del motor ni añadirle una ranura de icono. `actualiza` lo
+// permite, pero hay que escribirlo, y no relaja NADA mas: misma validacion, misma prueba de
+// contrato, misma puerta de Cipher y la version anterior intacta para `--revertir`.
+
+/** Cambia el motor y la descripcion de la tanda para poder DISTINGUIR lo instalado de lo nuevo. */
+async function retocarTanda(e, paquete, cambios) {
+  const motor = path.join(e.tanda, 'packages', paquete, 'scene.js');
+  const texto = '// motor ' + paquete + ' VERSIÓN NUEVA\nconst q = scene; draw(q.title, q.labels, q.icons);\n';
+  await fs.writeFile(motor, texto);
+  const idx = path.join(e.tanda, 'metadata', 'indice-plantillas.json');
+  const d = await json(idx);
+  for (const t of d.templates) {
+    t.implementation.engineSHA256 = sha(texto);
+    Object.assign(t, cambios);
+  }
+  await fs.writeFile(idx, JSON.stringify(d));
+  return sha(texto);
+}
+
+test('con actualiza, la tanda SUSTITUYE las plantillas que ya estaban', async () => {
+  const e = await escenario('actualiza', { idsTanda: ['R01', 'R02'], paqueteTanda: 'r01-r02' });
+  const shaNuevo = await retocarTanda(e, 'r01-r02', {});
+  const r = await inst.instalarTanda(opciones(e, { version: '2026-03-03.1', actualiza: true }));
+
+  assert.deepEqual(r.plantillasSustituidas, ['R01', 'R02']);
+  assert.deepEqual(r.plantillasNuevas, []);
+  assert.ok(r.ficherosPisados.includes('packages/r01-r02/scene.js'), 'el motor tenía que quedar reemplazado');
+  assert.equal(r.activada, true);
+
+  const indice = await json(path.join(e.lib, 'versions', 'templates-2026-03-03.1', 'metadata', 'indice-plantillas.json'));
+  // DOS, no cuatro: se sustituyen, no se duplican.
+  assert.deepEqual(indice.templates.map(t => t.id), ['R01', 'R02']);
+  assert.equal(indice.counts.entries, 2);
+  assert.equal(indice.templates[0].implementation.engineSHA256, shaNuevo, 'quedó la entrada vieja');
+  const motor = await fs.readFile(path.join(e.lib, 'versions', 'templates-2026-03-03.1', 'packages', 'r01-r02', 'scene.js'), 'utf8');
+  assert.match(motor, /VERSIÓN NUEVA/);
+  assert.deepEqual(indice.tandasInstaladas.at(-1).sustituyeA, ['R01', 'R02']);
+});
+
+test('actualizar y añadir a la vez: cada id va a su sitio y el ORDEN no se altera', async () => {
+  // El orden del índice es el catálogo que ve Jev. Mover una plantilla al final porque se
+  // actualizó sería cambiar el catálogo sin querer.
+  const e = await escenario('mixta', { idsTanda: ['R02', 'R30'], paqueteTanda: 'r01-r02' });
+  const r = await inst.instalarTanda(opciones(e, { version: '2026-03-03.1', actualiza: true }));
+  assert.deepEqual(r.plantillasSustituidas, ['R02']);
+  assert.deepEqual(r.plantillasNuevas, ['R30']);
+  const indice = await json(path.join(e.lib, 'versions', 'templates-2026-03-03.1', 'metadata', 'indice-plantillas.json'));
+  assert.deepEqual(indice.templates.map(t => t.id), ['R01', 'R02', 'R30']);
+});
+
+test('la version anterior queda intacta: actualizar tambien se deshace con --revertir', async () => {
+  const e = await escenario('actualiza-revertir', { idsTanda: ['R01', 'R02'], paqueteTanda: 'r01-r02' });
+  const antesIndice = await fs.readFile(path.join(e.actual, 'metadata', 'indice-plantillas.json'), 'utf8');
+  const antesMotor = await fs.readFile(path.join(e.actual, 'packages', 'r01-r02', 'scene.js'), 'utf8');
+  await retocarTanda(e, 'r01-r02', {});
+  await inst.instalarTanda(opciones(e, { version: '2026-03-03.1', actualiza: true }));
+  assert.equal(await fs.readFile(path.join(e.actual, 'metadata', 'indice-plantillas.json'), 'utf8'), antesIndice);
+  assert.equal(await fs.readFile(path.join(e.actual, 'packages', 'r01-r02', 'scene.js'), 'utf8'), antesMotor);
+  const vuelta = await inst.revertirTanda(e.userData);
+  assert.equal(vuelta.restaurada, '2026-01-01.1');
+  assert.equal(await punteroDe(e), '2026-01-01.1');
+});
+
+test('actualizar NO salta la prueba de contrato: un motor que no arranca no se activa', async () => {
+  const e = await escenario('actualiza-humo', { idsTanda: ['R01', 'R02'], paqueteTanda: 'r01-r02' });
+  await retocarTanda(e, 'r01-r02', {});
+  const humoMalo = async () => ({ passed: false, durationMs: 1, width: null, height: null, fps: null, frames: null, previewPath: '', outputPath: '', error: 'el motor no arranca' });
+  await assert.rejects(inst.instalarTanda({ ...opciones(e), version: '2026-03-03.1', actualiza: true,
+    dependencias: { validarRender: false, humo: humoMalo, ffmpegDisponible: sinFfmpeg } }),
+    err => err.codigo === 'PRUEBA_DE_CONTRATO');
+  assert.equal(await punteroDe(e), '2026-01-01.1');
+  assert.deepEqual((await fs.readdir(path.join(e.lib, 'versions'))).sort(), ['templates-2026-01-01.1']);
+});
+
+test('cambiar un motor COMPARTIDO sin traer todas las que lo usan se rechaza, y se dice cuales', async () => {
+  // R01 y R02 comparten `packages/r01-r02/scene.js` y cada una declara su sha256. Una tanda que
+  // cambia ese fichero trayendo solo R02 deja a R01 apuntando a un hash que ya no cuadra, y como
+  // la puerta de Cipher es todo-o-nada eso no tumba una plantilla: tumba Visuales entero.
+  //
+  // Este caso lo descubrio la propia puerta durante las pruebas, DESPUES de validar, copiar y
+  // renderizar, con un mensaje que decia el hash pero no el motivo. Ahora se para antes.
+  const e = await escenario('motor-compartido', { idsTanda: ['R02'], paqueteTanda: 'r01-r02' });
+  await retocarTanda(e, 'r01-r02', {});
+  await assert.rejects(inst.instalarTanda(opciones(e, { version: '2026-03-03.1', actualiza: true })),
+    err => err.codigo === 'MOTOR_COMPARTIDO' && err.detalle.some(d => /^R01 /.test(d)));
+  assert.equal(await punteroDe(e), '2026-01-01.1');
+  assert.deepEqual((await fs.readdir(path.join(e.lib, 'versions'))).sort(), ['templates-2026-01-01.1']);
+});
+
+test('una plantilla que la tanda NO toca se queda exactamente como estaba', async () => {
+  // Aqui el motor NO cambia (solo la descripcion de R02), asi que R01 sigue cuadrando y pasa.
+  const e = await escenario('intocada', { idsTanda: ['R02'], paqueteTanda: 'r01-r02' });
+  const idx = path.join(e.tanda, 'metadata', 'indice-plantillas.json');
+  const d = await json(idx);
+  d.templates[0].description = 'Descripción distinta para R02.';
+  await fs.writeFile(idx, JSON.stringify(d));
+  await inst.instalarTanda(opciones(e, { version: '2026-03-03.1', actualiza: true }));
+  const antes = (await json(path.join(e.actual, 'metadata', 'indice-plantillas.json'))).templates.find(t => t.id === 'R01');
+  const ahora = (await json(path.join(e.lib, 'versions', 'templates-2026-03-03.1', 'metadata', 'indice-plantillas.json'))).templates.find(t => t.id === 'R01');
+  assert.deepEqual(ahora, antes);
+  const r02 = (await json(path.join(e.lib, 'versions', 'templates-2026-03-03.1', 'metadata', 'indice-plantillas.json'))).templates.find(t => t.id === 'R02');
+  assert.equal(r02.description, 'Descripción distinta para R02.');
 });

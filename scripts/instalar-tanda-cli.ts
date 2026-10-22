@@ -20,9 +20,15 @@ Opciones:
   --userdata <carpeta>  datos de Cipher (por defecto %APPDATA%\\cipher-studio)
   --version <v>         nombre de la versión (por defecto AAAA-MM-DD.n)
   --sin-activar         deja la versión creada y probada, pero NO cambia el puntero
+  --actualiza           permite que la tanda SUSTITUYA plantillas ya instaladas (mismo id)
   --ffmpeg <ruta>       ffmpeg (por defecto el de la versión activa)
   --paralelo <n>        renders simultáneos en la validación (3)
   --revertir            devuelve el puntero a la versión anterior
+
+Por defecto una tanda solo AÑADE: si trae un id que ya existe, la instalación se para, porque
+pisar una plantilla instalada cambia vídeos que ya la usan. --actualiza es la forma de pedir ese
+cambio a propósito, y hay que escribirlo. No relaja nada más: la versión nueva se valida entera
+igual, y si la puerta de Cipher no da listas TODAS las plantillas, el puntero vuelve solo.
 
 Tras instalar: cierra y abre Cipher para que lea la versión nueva.
 Código de salida: 0 bien · 1 no se instaló (nada cambió) · 2 uso incorrecto.
@@ -32,7 +38,7 @@ function parsear(argv: string[]) {
   const o: Record<string, string | boolean> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (['--revertir', '--sin-activar', '--ayuda', '-h', '--help'].includes(a)) o[a.replace(/^-+/, '')] = true;
+    if (['--revertir', '--sin-activar', '--actualiza', '--ayuda', '-h', '--help'].includes(a)) o[a.replace(/^-+/, '')] = true;
     else if (a.startsWith('--')) o[a.slice(2)] = argv[++i] ?? '';
   }
   return o;
@@ -52,9 +58,15 @@ async function main() {
     if (typeof o.tanda !== 'string' || !o.tanda) { console.log(AYUDA); return 2; }
     console.log(`\nBiblioteca: ${path.join(userData, 'visuals-library')}`);
     const r = await instalarTanda({ tanda: o.tanda, userData, version: typeof o.version === 'string' ? o.version : undefined,
-      activar: !o['sin-activar'], ffmpeg: typeof o.ffmpeg === 'string' && o.ffmpeg ? o.ffmpeg : undefined,
+      activar: !o['sin-activar'], actualiza: !!o.actualiza,
+      ffmpeg: typeof o.ffmpeg === 'string' && o.ffmpeg ? o.ffmpeg : undefined,
       paralelo: typeof o.paralelo === 'string' ? Number(o.paralelo) || 3 : 3, alProgreso: m => console.log('  ▸ ' + m) });
-    console.log(`\n✔ Instalada la versión ${r.version}: ${r.plantillasNuevas.length} plantillas nuevas (${r.plantillasNuevas[0]}–${r.plantillasNuevas.at(-1)}), ${r.total} en total.`);
+    const lista = (ids: readonly string[]) => ids.length > 4 ? `${ids[0]}–${ids.at(-1)}` : ids.join(', ');
+    console.log(`\n✔ Instalada la versión ${r.version}: ${r.total} plantillas en total.`);
+    if (r.plantillasNuevas.length) console.log(`    ${r.plantillasNuevas.length} nuevas (${lista(r.plantillasNuevas)})`);
+    // Lo sustituido se dice SIEMPRE y con nombre: es lo que puede cambiar vídeos que ya existen.
+    if (r.plantillasSustituidas.length)
+      console.log(`    ${r.plantillasSustituidas.length} SUSTITUIDAS (${lista(r.plantillasSustituidas)}), ${r.ficherosPisados.length} archivos reemplazados`);
     for (const p of r.pruebasDeContrato) console.log(`    ${p.ok ? '✔' : '✘'} contrato ${p.contrato} (${p.plantilla})`);
     if (r.activada) console.log(`  Puerta de Cipher: ${r.preparacion!.renderReadyCount}/${r.preparacion!.metadataCount} plantillas listas. VERSIÓN ACTIVA.`);
     else console.log('  NO activada (--sin-activar). Para activarla, vuelve a ejecutar sin esa opción.');

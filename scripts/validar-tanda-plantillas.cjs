@@ -510,8 +510,11 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
   const aviso = (id, codigo, mensaje) => h.push({ id, nivel: "aviso", codigo, mensaje });
   const vistos = /* @__PURE__ */ new Set();
   const descripciones = /* @__PURE__ */ new Map();
-  for (const t of opciones2.catalogo || []) if (t?.description) descripciones.set(String(t.description).trim().toLowerCase(), String(t.id));
-  const idsCatalogo = new Set((opciones2.catalogo || []).map((t) => String(t?.id)));
+  const idsDeLaTanda = new Set(entradas.map((t) => String(t?.id)));
+  const catalogoAjeno = (opciones2.catalogo || []).filter((t) => !(opciones2.actualiza && idsDeLaTanda.has(String(t?.id))));
+  for (const t of catalogoAjeno) if (t?.description) descripciones.set(String(t.description).trim().toLowerCase(), String(t.id));
+  const idsCatalogo = new Set(catalogoAjeno.map((t) => String(t?.id)));
+  const idsSustituidos = new Set((opciones2.catalogo || []).map((t) => String(t?.id)).filter((id) => idsDeLaTanda.has(id)));
   const cacheMotor = /* @__PURE__ */ new Map();
   const cacheHash = /* @__PURE__ */ new Map();
   for (const t of entradas) {
@@ -523,6 +526,7 @@ async function validarEstatico(raiz, entradas, opciones2 = {}) {
     if (vistos.has(id)) err(id, "ID_DUPLICADO", "El id aparece dos veces en esta tanda.");
     vistos.add(id);
     if (idsCatalogo.has(id)) err(id, "ID_YA_INSTALADO", "Ese id ya existe en el cat\xE1logo instalado; un id nuevo no puede reutilizarse.");
+    else if (idsSustituidos.has(id)) aviso(id, "SUSTITUYE", "Sustituye a la plantilla instalada con ese mismo id.");
     for (const campo of ["name", "description"]) if (!String(t[campo] || "").trim()) err(id, "CAMPO_FALTA", `Falta \`${campo}\`.`);
     if (t.enabled !== true) aviso(id, "NO_HABILITADA", "`enabled` no es true: no se ofrecer\xE1.");
     if (t.selectionEligible !== true) aviso(id, "NO_ELEGIBLE", "`selectionEligible` no es true: Jev no la ver\xE1.");

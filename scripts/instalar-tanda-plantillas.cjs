@@ -529,8 +529,11 @@ async function validarEstatico(raiz, entradas, opciones = {}) {
   const aviso = (id, codigo, mensaje) => h.push({ id, nivel: "aviso", codigo, mensaje });
   const vistos = /* @__PURE__ */ new Set();
   const descripciones = /* @__PURE__ */ new Map();
-  for (const t of opciones.catalogo || []) if (t?.description) descripciones.set(String(t.description).trim().toLowerCase(), String(t.id));
-  const idsCatalogo = new Set((opciones.catalogo || []).map((t) => String(t?.id)));
+  const idsDeLaTanda = new Set(entradas.map((t) => String(t?.id)));
+  const catalogoAjeno = (opciones.catalogo || []).filter((t) => !(opciones.actualiza && idsDeLaTanda.has(String(t?.id))));
+  for (const t of catalogoAjeno) if (t?.description) descripciones.set(String(t.description).trim().toLowerCase(), String(t.id));
+  const idsCatalogo = new Set(catalogoAjeno.map((t) => String(t?.id)));
+  const idsSustituidos = new Set((opciones.catalogo || []).map((t) => String(t?.id)).filter((id) => idsDeLaTanda.has(id)));
   const cacheMotor = /* @__PURE__ */ new Map();
   const cacheHash = /* @__PURE__ */ new Map();
   for (const t of entradas) {
@@ -542,6 +545,7 @@ async function validarEstatico(raiz, entradas, opciones = {}) {
     if (vistos.has(id)) err(id, "ID_DUPLICADO", "El id aparece dos veces en esta tanda.");
     vistos.add(id);
     if (idsCatalogo.has(id)) err(id, "ID_YA_INSTALADO", "Ese id ya existe en el cat\xE1logo instalado; un id nuevo no puede reutilizarse.");
+    else if (idsSustituidos.has(id)) aviso(id, "SUSTITUYE", "Sustituye a la plantilla instalada con ese mismo id.");
     for (const campo of ["name", "description"]) if (!String(t[campo] || "").trim()) err(id, "CAMPO_FALTA", `Falta \`${campo}\`.`);
     if (t.enabled !== true) aviso(id, "NO_HABILITADA", "`enabled` no es true: no se ofrecer\xE1.");
     if (t.selectionEligible !== true) aviso(id, "NO_ELEGIBLE", "`selectionEligible` no es true: Jev no la ver\xE1.");
@@ -1239,9 +1243,31 @@ async function instalarTanda(o) {
   if (!ffmpeg || !await hayFfmpeg(ffmpeg)) throw new ErrorInstalacion("SIN_FFMPEG", `No puedo ejecutar ffmpeg (${ffmpeg || "sin ruta"}).`);
   const tanda = import_node_path4.default.resolve(o.tanda);
   const nuevas = await cargarIndice(tanda);
-  dicho(`tanda: ${nuevas.length} plantillas (${nuevas[0]?.id} \u2026 ${nuevas.at(-1)?.id}); instaladas hoy: ${indiceActual.templates.length}`);
+  const idsInstalados = new Set(indiceActual.templates.map((t) => String(t.id)));
+  const sustituidas = nuevas.filter((t) => idsInstalados.has(String(t.id))).map((t) => String(t.id));
+  if (sustituidas.length && !o.actualiza)
+    throw new ErrorInstalacion(
+      "ID_YA_INSTALADO",
+      `${sustituidas.length} plantillas de la tanda ya est\xE1n instaladas (${sustituidas.slice(0, 5).join(", ")}${sustituidas.length > 5 ? "\u2026" : ""}). Para sustituirlas hay que pedirlo expresamente con \`actualiza\` (--actualiza en la CLI).`
+    );
+  const anadidas = nuevas.filter((t) => !idsInstalados.has(String(t.id))).map((t) => String(t.id));
+  const idsTanda = new Set(nuevas.map((t) => String(t.id)));
+  const shaPorMotor = new Map(nuevas.map((t) => [String(t.implementation?.engine || ""), String(t.implementation?.engineSHA256 || "")]));
+  const huerfanas = indiceActual.templates.filter((t) => {
+    if (idsTanda.has(String(t.id))) return false;
+    const impl = t.implementation || {};
+    const shaNuevo = shaPorMotor.get(String(impl.engine || ""));
+    return !!shaNuevo && shaNuevo !== String(impl.engineSHA256 || "");
+  });
+  if (huerfanas.length)
+    throw new ErrorInstalacion(
+      "MOTOR_COMPARTIDO",
+      `La tanda cambia un motor que usan ${huerfanas.length} plantillas que NO trae. Como cada plantilla declara el hash de su motor y la puerta de Cipher es todo-o-nada, se quedar\xEDa sin Visuales. A\xF1ade esas plantillas a la tanda.`,
+      huerfanas.map((t) => `${t.id} usa ${t.implementation.engine} y no est\xE1 en la tanda`)
+    );
+  dicho(`tanda: ${nuevas.length} plantillas (${anadidas.length} nuevas, ${sustituidas.length} que sustituyen); instaladas hoy: ${indiceActual.templates.length}`);
   dicho("validaci\xF3n est\xE1tica\u2026");
-  const hallazgos = await validarEstatico(tanda, nuevas, { catalogo: indiceActual.templates });
+  const hallazgos = await validarEstatico(tanda, nuevas, { catalogo: indiceActual.templates, actualiza: o.actualiza });
   const errores = hallazgos.filter((h) => h.nivel === "error");
   if (errores.length) throw new ErrorInstalacion(
     "TANDA_NO_VALIDA",
@@ -1283,15 +1309,19 @@ async function instalarTanda(o) {
   try {
     for (const dirPaquete of await import_promises4.default.readdir(import_node_path4.default.join(trabajo, "packages")))
       await import_promises4.default.mkdir(import_node_path4.default.join(trabajo, "packages", dirPaquete, "externas"), { recursive: true });
-    dicho("a\xF1adiendo la tanda\u2026");
+    dicho(o.actualiza ? "a\xF1adiendo la tanda (sustituyendo lo que ya estaba)\u2026" : "a\xF1adiendo la tanda\u2026");
     const ficherosTanda = [];
+    const pisados = [];
     for (const rel of await ficheros(tanda)) {
       const p = rel.split(import_node_path4.default.sep);
       const esPaquete = p[0] === "packages" && p.length >= 3, esPreset = p[0] === "presets" && p.length === 2;
       if (!esPaquete && !esPreset) continue;
       if (esPaquete && p[2] === "externas") continue;
       const dest = import_node_path4.default.join(trabajo, rel);
-      if (await existe2(dest)) throw new ErrorInstalacion("CONFLICTO", `${rel} ya existe en la versi\xF3n activa: una tanda no pisa archivos instalados.`);
+      if (await existe2(dest)) {
+        if (!o.actualiza) throw new ErrorInstalacion("CONFLICTO", `${rel} ya existe en la versi\xF3n activa: una tanda no pisa archivos instalados.`);
+        pisados.push(rel.split(import_node_path4.default.sep).join("/"));
+      }
       await import_promises4.default.mkdir(import_node_path4.default.dirname(dest), { recursive: true });
       await import_promises4.default.copyFile(import_node_path4.default.join(tanda, rel), dest);
       ficherosTanda.push({ path: rel.split(import_node_path4.default.sep).join("/"), sha256: await sha2562(dest), bytes: (await import_promises4.default.stat(dest)).size });
@@ -1299,12 +1329,26 @@ async function instalarTanda(o) {
     for (const t2 of nuevas) await import_promises4.default.mkdir(import_node_path4.default.join(trabajo, String(t2.implementation.package), "externas"), { recursive: true });
     const ahora = (/* @__PURE__ */ new Date()).toISOString();
     const nombreTanda = import_node_path4.default.basename(tanda);
+    const porId = new Map(nuevas.map((t2) => [String(t2.id), t2]));
+    const templates = [
+      ...indiceActual.templates.map((t2) => porId.get(String(t2.id)) ?? t2),
+      ...nuevas.filter((t2) => !idsInstalados.has(String(t2.id)))
+    ];
     const indice = {
       ...indiceActual,
       catalogVersion: version,
-      counts: { ...indiceActual.counts || {}, entries: indiceActual.templates.length + nuevas.length },
-      tandasInstaladas: [...indiceActual.tandasInstaladas || [], { tanda: nombreTanda, ids: nuevas.map((t2) => t2.id), instaladaEn: ahora, version }],
-      templates: [...indiceActual.templates, ...nuevas]
+      counts: { ...indiceActual.counts || {}, entries: templates.length },
+      tandasInstaladas: [
+        ...indiceActual.tandasInstaladas || [],
+        {
+          tanda: nombreTanda,
+          ids: nuevas.map((t2) => t2.id),
+          instaladaEn: ahora,
+          version,
+          ...sustituidas.length ? { sustituyeA: sustituidas } : {}
+        }
+      ],
+      templates
     };
     await escribirJson(import_node_path4.default.join(trabajo, "metadata", "indice-plantillas.json"), indice);
     const jevFile = import_node_path4.default.join(trabajo, "metadata", "indice-jev.json");
@@ -1391,7 +1435,9 @@ async function instalarTanda(o) {
       return {
         version,
         ruta: destino,
-        plantillasNuevas: nuevas.map((t2) => t2.id),
+        plantillasNuevas: anadidas,
+        plantillasSustituidas: sustituidas,
+        ficherosPisados: pisados,
         total: indice.templates.length,
         activada: false,
         pruebasDeContrato: pruebasResumen,
@@ -1425,7 +1471,9 @@ async function instalarTanda(o) {
     return {
       version,
       ruta: destino,
-      plantillasNuevas: nuevas.map((x) => x.id),
+      plantillasNuevas: anadidas,
+      plantillasSustituidas: sustituidas,
+      ficherosPisados: pisados,
       total: indice.templates.length,
       activada: true,
       pruebasDeContrato: pruebasResumen,
@@ -1469,9 +1517,15 @@ Opciones:
   --userdata <carpeta>  datos de Cipher (por defecto %APPDATA%\\cipher-studio)
   --version <v>         nombre de la versi\xF3n (por defecto AAAA-MM-DD.n)
   --sin-activar         deja la versi\xF3n creada y probada, pero NO cambia el puntero
+  --actualiza           permite que la tanda SUSTITUYA plantillas ya instaladas (mismo id)
   --ffmpeg <ruta>       ffmpeg (por defecto el de la versi\xF3n activa)
   --paralelo <n>        renders simult\xE1neos en la validaci\xF3n (3)
   --revertir            devuelve el puntero a la versi\xF3n anterior
+
+Por defecto una tanda solo A\xD1ADE: si trae un id que ya existe, la instalaci\xF3n se para, porque
+pisar una plantilla instalada cambia v\xEDdeos que ya la usan. --actualiza es la forma de pedir ese
+cambio a prop\xF3sito, y hay que escribirlo. No relaja nada m\xE1s: la versi\xF3n nueva se valida entera
+igual, y si la puerta de Cipher no da listas TODAS las plantillas, el puntero vuelve solo.
 
 Tras instalar: cierra y abre Cipher para que lea la versi\xF3n nueva.
 C\xF3digo de salida: 0 bien \xB7 1 no se instal\xF3 (nada cambi\xF3) \xB7 2 uso incorrecto.
@@ -1480,7 +1534,7 @@ function parsear(argv) {
   const o = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (["--revertir", "--sin-activar", "--ayuda", "-h", "--help"].includes(a)) o[a.replace(/^-+/, "")] = true;
+    if (["--revertir", "--sin-activar", "--actualiza", "--ayuda", "-h", "--help"].includes(a)) o[a.replace(/^-+/, "")] = true;
     else if (a.startsWith("--")) o[a.slice(2)] = argv[++i] ?? "";
   }
   return o;
@@ -1511,12 +1565,17 @@ Biblioteca: ${import_node_path5.default.join(userData, "visuals-library")}`);
       userData,
       version: typeof o.version === "string" ? o.version : void 0,
       activar: !o["sin-activar"],
+      actualiza: !!o.actualiza,
       ffmpeg: typeof o.ffmpeg === "string" && o.ffmpeg ? o.ffmpeg : void 0,
       paralelo: typeof o.paralelo === "string" ? Number(o.paralelo) || 3 : 3,
       alProgreso: (m) => console.log("  \u25B8 " + m)
     });
+    const lista = (ids) => ids.length > 4 ? `${ids[0]}\u2013${ids.at(-1)}` : ids.join(", ");
     console.log(`
-\u2714 Instalada la versi\xF3n ${r.version}: ${r.plantillasNuevas.length} plantillas nuevas (${r.plantillasNuevas[0]}\u2013${r.plantillasNuevas.at(-1)}), ${r.total} en total.`);
+\u2714 Instalada la versi\xF3n ${r.version}: ${r.total} plantillas en total.`);
+    if (r.plantillasNuevas.length) console.log(`    ${r.plantillasNuevas.length} nuevas (${lista(r.plantillasNuevas)})`);
+    if (r.plantillasSustituidas.length)
+      console.log(`    ${r.plantillasSustituidas.length} SUSTITUIDAS (${lista(r.plantillasSustituidas)}), ${r.ficherosPisados.length} archivos reemplazados`);
     for (const p of r.pruebasDeContrato) console.log(`    ${p.ok ? "\u2714" : "\u2718"} contrato ${p.contrato} (${p.plantilla})`);
     if (r.activada) console.log(`  Puerta de Cipher: ${r.preparacion.renderReadyCount}/${r.preparacion.metadataCount} plantillas listas. VERSI\xD3N ACTIVA.`);
     else console.log("  NO activada (--sin-activar). Para activarla, vuelve a ejecutar sin esa opci\xF3n.");
