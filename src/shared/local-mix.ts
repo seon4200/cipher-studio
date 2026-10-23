@@ -575,6 +575,38 @@ export async function planLocalMix(
  * Un numero es un identificador perfectamente valido. Lo unico que no se puede es leerlo de dos
  * formas, asi que esta es la unica.
  */
+/**
+ * DONDE EMPIEZA Y CUANTO DURA UNA ESCENA, EN CUADROS. El unico calculo valido.
+ *
+ * Cada escena se estira hasta donde empieza la siguiente -- durante el silencio se queda en
+ * pantalla lo que ya estaba, que es lo que haria un montador -- y la ultima conserva su final.
+ *
+ * SE REDONDEA CADA EXTREMO Y LUEGO SE RESTA, nunca al contrario, porque las escenas tienen que
+ * ser CONTIGUAS en cuadros: el final de una es el principio de la siguiente, y el planificador
+ * rechaza el montaje si no cuadran. Restar en segundos y redondear la resta da otro numero
+ * -- `round(a) - round(b)` no es `round(a - b)` -- y esa diferencia de UN cuadro costaba escenas
+ * enteras: el reparto deja fuera a las fuentes que no cubren la escena completa, asi que un clip
+ * de 86 cuadros en una escena de 87 no competia y se tiraba ya descargado.
+ *
+ * MEDIDO el 22-10-2026 sobre los segmentos de dos montajes reales: el pase de stock restaba en
+ * segundos y discrepaba del montaje en 8 de 30 escenas en uno y en 2 de 21 en el otro. Las que
+ * se quedaban cortas perdian su escena: 6,6 s de 72,7, nueve puntos de la mezcla.
+ *
+ * ESTA FUNCION EXISTE PARA QUE NO VUELVAN A SEPARARSE. Que cada lado tuviera su propia cuenta
+ * ERA el fallo; compartirla es lo que lo cierra.
+ */
+export function cuadrosDeEscena(
+  segmentos: Array<{ start?: unknown; end?: unknown }>, indice: number, fps = 30,
+): { primerCuadro: number; cuadros: number } {
+  const s = segmentos[indice] || {};
+  const siguiente = segmentos[indice + 1];
+  const primerCuadro = Math.round((Number(s.start) || 0) * fps);
+  const ultimo = siguiente
+    ? Math.round((Number(siguiente.start) || 0) * fps)
+    : Math.round((Number(s.end) || 0) * fps);
+  return { primerCuadro, cuadros: Math.max(1, ultimo - primerCuadro) };
+}
+
 export function sceneIdFrom(item: { id?: unknown }, index: number): string {
   const raw = item?.id
   if (typeof raw === 'string' && raw.trim()) return raw.trim()

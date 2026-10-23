@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { planLocalMix, sceneIdFrom, type SourceMix, type MixSource } from '../../shared/local-mix'
+import { planLocalMix, sceneIdFrom, cuadrosDeEscena, type SourceMix, type MixSource } from '../../shared/local-mix'
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan'
 import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
@@ -72,11 +72,8 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     // Cada escena se estira hasta donde empieza la siguiente, que es lo que haria un montador:
     // durante el silencio se queda en pantalla lo que ya estaba. La ultima conserva su final.
     const scenes = segments.map((s: any, i: number) => {
-      const inicio = Math.round(s.start * 30)
-      const siguiente = segments[i + 1]
-      const fin = siguiente ? Math.round(siguiente.start * 30) : Math.round(s.end * 30)
-      return { id: sceneIdFrom(s, i), startFrame: inicio,
-        frames: Math.max(1, fin - inicio) }
+      const { primerCuadro, cuadros } = cuadrosDeEscena(segments, i)
+      return { id: sceneIdFrom(s, i), startFrame: primerCuadro, frames: cuadros }
     })
     const id = randomUUID()
     const folder = path.join(projectPath, 'build', 'local-mix', id)

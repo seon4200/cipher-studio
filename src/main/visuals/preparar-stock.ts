@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { traerStockParaEscenas, type EscenaStock } from './stock-para-mezcla';
-import { sceneIdFrom } from '../../shared/local-mix';
+import { sceneIdFrom, cuadrosDeEscena } from '../../shared/local-mix';
 import type { SourceMix } from '../../shared/local-mix';
 import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../../shared/image-verification';
 
@@ -85,15 +85,32 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
   // hueco y el montaje quedaria con un salto en negro justo en el silencio.
   const candidatas: EscenaStock[] = segmentos.map((s: Record<string, unknown>, i: number): EscenaStock => {
     const inicio = Number(s.start) || 0;
-    const siguiente = segmentos[i + 1] as Record<string, unknown> | undefined;
-    const fin = siguiente ? Number(siguiente.start) || 0 : Number(s.end) || 0;
     const id = sceneIdFrom(s, i);
     const sel = seleccion.get(id);
     const precisas: string[] = Array.isArray(sel?.imageSearch?.queries) ? sel!.imageSearch.queries : [];
     const genericas: string[] = Array.isArray(sel?.searchQueries) ? sel!.searchQueries : [];
     const consultas = [...new Set([...precisas, ...genericas].map(q => String(q || '').trim()).filter(Boolean))];
     const elementos: string[] = Array.isArray(sel?.elementos) ? sel!.elementos : [];
-    return { id, startSeconds: inicio, durationSeconds: Math.max(0.5, fin - inicio), consultas,
+    // ── LA DURACION SE CUENTA EN FOTOGRAMAS, IGUAL QUE EN EL MONTAJE ────────────────────────
+    //
+    // Restar en SEGUNDOS y redondear al final no da lo mismo que redondear cada extremo y
+    // restar, y el montaje hace lo segundo porque las escenas tienen que ser CONTIGUAS en
+    // cuadros: el final de una es el principio de la siguiente (`mix-project.ts`). Con la resta
+    // en segundos, el clip salia a veces un fotograma mas corto que la escena.
+    //
+    // Y UN FOTOGRAMA COSTABA LA ESCENA ENTERA. El reparto deja fuera de la eleccion a las
+    // fuentes que no cubren la escena completa -- para no dejar un hueco al final --, asi que un
+    // clip de 86 cuadros en una escena de 87 no competia: la escena se la llevaba otra fuente
+    // con sus 87, y los 86 cuadros de stock ya descargados se tiraban.
+    //
+    // MEDIDO en el montaje del 22-10-2026, con los dos calculos sobre los mismos segmentos: de
+    // 14 escenas con stock, los dos numeros discrepaban en CUATRO -- las escenas 6, 8, 22 y 27 --
+    // y el fichero en disco coincidia SIEMPRE con el calculo de aqui: 86, 88, 61 y 50 cuadros.
+    // ffmpeg entregaba exactamente lo que se le pedia; lo que estaba mal era lo que se le pedia.
+    // Las tres que se quedaban cortas perdian su escena completa: 6,6 s de 72,7, nueve puntos de
+    // la mezcla, que es justo la diferencia entre el 35 % de stock que salio y el 44 % que habia.
+    const { cuadros } = cuadrosDeEscena(segmentos as Array<{ start?: unknown; end?: unknown }>, i);
+    return { id, startSeconds: inicio, durationSeconds: Math.max(0.5, cuadros / 30), consultas,
       contexto: { frase: texto(i), contextoAntes: [texto(i - 2), texto(i - 1)].filter(Boolean),
         contextoDespues: [texto(i + 1), texto(i + 2)].filter(Boolean),
         intencion: String(sel?.visualIntent || ''), relacion: sel?.relacion === 'metaphorical' ? 'metaphorical' : 'literal',

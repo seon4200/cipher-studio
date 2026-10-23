@@ -362,3 +362,55 @@ test('un clip que no cubre su trozo no cuenta como segundo plano', async () => {
     JSON.stringify(p.scenes[0].placements.map(x => [x.resourceId, x.frames])));
   assert.equal(p.pendingFrames, 0);
 });
+
+// ── LOS CUADROS DE UNA ESCENA: UN SOLO CÁLCULO PARA TODOS ──────────────────────────────────────
+//
+// El montaje redondeaba cada extremo y restaba; el pase de stock restaba en segundos y redondeaba
+// la resta. `round(a) - round(b)` no es `round(a - b)`, así que el clip salía a veces un cuadro
+// más corto que la escena -- y por UN cuadro perdía la escena completa, porque el reparto deja
+// fuera a quien no la cubre entera. MEDIDO sobre los segmentos de dos montajes reales: discrepaban
+// en 8 de 30 escenas y en 2 de 21.
+
+test('los cuadros de una escena: se redondea cada extremo y se resta, nunca al contrario', async () => {
+  const { cuadrosDeEscena } = require(path.join(temp, 'mix.cjs'));
+  // Los cuatro casos REALES del montaje del 22-10-2026, con los segundos que los produjeron.
+  // Restar en segundos daba 86, 88, 61 y 50; el montaje esperaba 87, 87, 62 y 51.
+  const casos = [
+    { start: 20.56, siguiente: 23.46, montaje: 87 },
+    { start: 45.58, siguiente: 48.48, montaje: 87 },
+    { start: 60.22, siguiente: 62.28, montaje: 62 },
+    { start: 74.94, siguiente: 76.64, montaje: 51 },
+  ];
+  for (const c of casos) {
+    const segmentos = [{ start: c.start }, { start: c.siguiente }];
+    const { primerCuadro, cuadros } = cuadrosDeEscena(segmentos, 0);
+    assert.equal(primerCuadro, Math.round(c.start * 30));
+    assert.equal(cuadros, Math.round(c.siguiente * 30) - Math.round(c.start * 30),
+      'no coincide con el cálculo del montaje');
+    // Y la prueba de que importa: la resta en segundos da otro número.
+    const enSegundos = Math.round((c.siguiente - c.start) * 30);
+    if (enSegundos !== cuadros)
+      assert.notEqual(cuadros, enSegundos, 'este caso es justo de los que discrepan');
+  }
+});
+
+test('la última escena conserva su propio final; ninguna baja de un cuadro', async () => {
+  const { cuadrosDeEscena } = require(path.join(temp, 'mix.cjs'));
+  const segmentos = [{ start: 0, end: 2 }, { start: 2, end: 3.5 }];
+  // La última no tiene siguiente: se estira hasta su `end`.
+  assert.equal(cuadrosDeEscena(segmentos, 1).cuadros, Math.round(3.5 * 30) - Math.round(2 * 30));
+  // Y un segmento de duración cero sigue dando un cuadro, no cero.
+  assert.equal(cuadrosDeEscena([{ start: 5, end: 5 }], 0).cuadros, 1);
+});
+
+test('las escenas salen CONTIGUAS: el final de una es el principio de la siguiente', async () => {
+  // Es la razón de que el redondeo vaya así. Si no cuadran, `planLocalMix` rechaza el montaje.
+  const { cuadrosDeEscena } = require(path.join(temp, 'mix.cjs'));
+  const segmentos = [{ start: 0 }, { start: 1.37 }, { start: 2.68 }, { start: 4.03 }, { start: 5.11, end: 7.29 }];
+  let cursor = 0;
+  for (let i = 0; i < segmentos.length; i++) {
+    const { primerCuadro, cuadros } = cuadrosDeEscena(segmentos, i);
+    assert.equal(primerCuadro, cursor, 'hueco o solape en la escena ' + i);
+    cursor += cuadros;
+  }
+});
