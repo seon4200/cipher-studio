@@ -23,13 +23,43 @@ import { partirDataUrl } from './verificador-claude';
  *
  * Y el dia que lo motivo: Google rechazo 5 de las 9 claves de Gemini (401) y estrangulo las
  * vivas a 20 s por llamada trivial. Un verificador de pago, barato y de UNA cuenta es el plan B
- * que no depende de que Google amanezca de buenas. Son ~3.100 tokens de entrada y ~430 de salida
- * por llamada: centimos por video, con el saldo que John confirmo.
+ * que no depende de que Google amanezca de buenas.
+ *
+ * LO QUE CUESTA, MEDIDO el 23-10-2026 contra la API real con ocho miniaturas de Pixabay tal como
+ * se mandan hoy: 5.836 tokens de entrada y 400 de salida por llamada. Un video como el de esa
+ * noche hace 234 llamadas -- 193 del stock y 41 de visuales --, o sea 1,37 M de tokens de entrada:
+ * $0,26 fuera de hora punta y $0,52 en punta. A 1.800 videos al mes, de $470 a $940.
+ *
+ * LAS HORAS IMPORTAN: fuera de punta se paga la MITAD. La punta es de 01:00 a 04:00 y de 06:00 a
+ * 10:00 UTC, de lunes a viernes; en hora de John (UTC-5) eso es de 20:00 a 23:00 y de 01:00 a
+ * 05:00. Fines de semana, todo barato.
+ *
+ * Y EL TAMAÑO DE LA MINIATURA ES LO QUE MAS PESA, con un suelo: las mismas ocho imagenes
+ * reducidas a 512 px de ancho bajan de 5.836 a 1.596 tokens -- de $470 a $202 al mes -- y por
+ * debajo de 512 px ya no bajan mas. Ademas, con el megabyte entero el modelo devuelve respuesta
+ * VACIA una vez de cada tres (medido, 3 intentos por tamaño); a 512 px, ninguna. Ver
+ * `MAX_MINIATURA` en `imagenes-escena.ts`, que hoy admite 1,8 MB por imagen.
  *
  * SIN RODAJA DE CUENTAS: una sola clave (`DEEPSEEK_API_KEY`). Si se queda sin saldo o la
  * rechazan, ese SI es un fallo definitivo y se declara con sus letras.
  */
-export const MODELO_VISION_DEEPSEEK = 'deepseek-chat';
+/**
+ * EL MODELO: `deepseek-flash`, QUE ES EL QUE EXISTE Y EL UNICO CON VISION.
+ *
+ * Antes aqui decia `deepseek-chat`, que ya NO figura en la lista oficial de DeepSeek: es un alias
+ * retirado de la V3.2. MEDIDO el 23-10-2026 contra la API real: pedir `deepseek-chat` responde,
+ * pero el campo `model` de la respuesta dice `deepseek-flash` -- te estan redirigiendo --, asi que
+ * el precio ya es el de Flash y este cambio no ahorra un centimo. Lo que evita es depender de un
+ * alias que puede dejar de responder cualquier dia.
+ *
+ * Y es el unico que sirve: de los dos modelos vigentes, `deepseek-v4-pro` NO acepta imagenes.
+ *
+ * COMPROBADO que ve: 4 de 4 en la prueba de colores cruzados (rojo/azul en las dos posiciones),
+ * en 418-648 ms. Con ocho miniaturas reales, 1,3 s.
+ *
+ * `CIPHER_DEEPSEEK_MODELO_VISION` sigue mandando sobre esto, para probar otro sin tocar codigo.
+ */
+export const MODELO_VISION_DEEPSEEK = 'deepseek-flash';
 
 const URL_DEEPSEEK = 'https://api.deepseek.com/chat/completions';
 const REINTENTOS_429 = 3;

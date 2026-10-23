@@ -41,7 +41,7 @@ test('puntúa las candidatas con el contrato compartido, y la decisión la calcu
   } });
   const r = await v(entrada());
   assert.equal(r.elegida, 'c2');
-  assert.equal(r.requestedModelId, 'deepseek-chat');
+  assert.equal(r.requestedModelId, verif.MODELO_VISION_DEEPSEEK);   // el cableado: lo pedido es lo que viaja
   const partes = visto.messages[0].content;
   assert.equal(partes.filter(x => x.type === 'image_url').length, 2, 'las dos miniaturas tienen que viajar');
   // La instrucción COMPARTIDA, no una copia: si cambia la pregunta, cambia para los cuatro verificadores.
@@ -101,4 +101,34 @@ test('si DeepSeek no responde, vence el plazo con motivo, en vez de cargar para 
   assert.match(String(e.message), /E8/, 'tiene que decir QUÉ escena estaba mirando');
   // Y el suelo real queda muy por encima del peor éxito medido (3,5 s el lote de 8).
   assert.ok(verif.PLAZO_VISION_DEEPSEEK_MS >= 60_000);
+});
+
+// ── Y EL VALOR, aparte del cableado ───────────────────────────────────────────────────────────
+//
+// El test de arriba comprueba que el modelo configurado llega a la peticion. Este comprueba que
+// el configurado es uno que EXISTE: `deepseek-chat` ya no figura en la lista oficial -- es un
+// alias retirado de la V3.2 --, y de los dos vigentes solo `deepseek-flash` acepta imagenes
+// (`deepseek-v4-pro` no). Medido contra la API el 23-10-2026: pedir `deepseek-chat` responde pero
+// el campo `model` dice `deepseek-flash`, asi que ya nos redirigen.
+
+test('el modelo por defecto es uno vigente y con visión', async () => {
+  assert.equal(verif.MODELO_VISION_DEEPSEEK, 'deepseek-flash',
+    'el único modelo de DeepSeek vigente que acepta imágenes');
+});
+
+test('CIPHER_DEEPSEEK_MODELO_VISION manda sobre el defecto, para probar otro sin tocar código', async () => {
+  const antes = process.env.CIPHER_DEEPSEEK_MODELO_VISION;
+  process.env.CIPHER_DEEPSEEK_MODELO_VISION = 'un-modelo-de-prueba';
+  try {
+    let visto;
+    const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async (_u, init) => {
+      visto = JSON.parse(init.body);
+      return respuesta([{ id: 'c1', encaja: 9, ve: 'algo', problema: '' }]);
+    } });
+    await v(entrada(1));
+    assert.equal(visto.model, 'un-modelo-de-prueba');
+  } finally {
+    if (antes === undefined) delete process.env.CIPHER_DEEPSEEK_MODELO_VISION;
+    else process.env.CIPHER_DEEPSEEK_MODELO_VISION = antes;
+  }
 });
