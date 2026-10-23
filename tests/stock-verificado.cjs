@@ -385,8 +385,11 @@ test('tras un 429 o un 403, a ese proveedor no se le vuelve a preguntar', async 
   process.env.CIPHER_CONCURRENCIA = '1';
   try {
     const dir = await fs.mkdtemp(path.join(temp, 'agotado-'));
+    // Se cuenta POR PROVEEDOR: Wikimedia no necesita clave, así que también pregunta, y lo que
+    // se comprueba aquí es que a cada uno se le deja de preguntar tras su primer 429.
     let llamadas = 0;
-    const fetcher = async () => { llamadas++; return { ok: false, status: 429, headers: { get: () => '' }, json: async () => ({}) }; };
+    const fetcher = async u => { if (/pixabay\.com/.test(String(u))) llamadas++;
+      return { ok: false, status: 429, headers: { get: () => '' }, json: async () => ({}) }; };
     const avisos = [];
     // Tres escenas con varias consultas cada una: sin apartar, serían muchas peticiones.
     const escenas = ['A', 'B', 'C'].map(id => escena({ id, consultas: ['uno dos tres cuatro', 'cinco seis siete ocho'] }));
@@ -526,4 +529,63 @@ test('las IMÁGENES precisas NO se tocan: ahí manda el mustShow', () => {
   const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/imagenes-escena.ts'), 'utf8');
   assert.ok(!/visualIntent \|\| .*mustShow/.test(src),
     'el camino de las imágenes no puede haber heredado el criterio temático del stock');
+});
+
+// ── WIKIMEDIA COMMONS COMO FUENTE DE VÍDEO ───────────────────────────────────────────────────
+//
+// MEDIDO el 23-10-2026 sobre los temas reales de John: los bancos comerciales se quedaban sin
+// nada justo donde más falta hacía. Pixabay no tiene "cabina de avión con pasajeros" —devuelve
+// vistas desde la ventanilla—, Pexels da 200 peticiones por hora, y Coverr tiene TRES vídeos
+// para "sunflower field" (uno es un elefante rosa). Commons devuelve pocos pero del tema:
+// "Heliotropism in Helianthus annuus", "Airplane landing batumi" en 2160x3840 VERTICAL.
+test('Wikimedia entra como fuente de vídeo, con su licencia, y solo con verificación', async () => {
+  const claves = { x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, p: process.env.PEXELS_API_KEY };
+  delete process.env.PIXABAY_API_KEY; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  try {
+    const dir = await fs.mkdtemp(path.join(temp, 'wiki-'));
+    const respuesta = {
+      query: { pages: { 1: {
+        pageid: 1, title: 'File:Airplane landing batumi.webm',
+        imageinfo: [{ url: 'https://upload.wikimedia.org/x/Airplane_landing_batumi.webm',
+          thumburl: 'https://thumb.wikimedia.org/x/480px.jpg', descriptionurl: 'https://commons.wikimedia.org/wiki/File:x',
+          width: 2160, height: 3840, mime: 'video/webm', user: 'Vitaly',
+          extmetadata: { LicenseShortName: { value: 'CC BY 4.0' },
+            Artist: { value: '<a href="//commons.wikimedia.org/wiki/User:Vitaly">Vitaly Zdanevich</a>' } } }] } } },
+    };
+    let visto = null;
+    const fetcher = async u => {
+      if (/commons\.wikimedia\.org/.test(String(u))) return { ok: true, status: 200, headers: { get: () => '' }, json: async () => respuesta };
+      return imagen();
+    };
+    await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'E1', consultas: ['airplane landing'] })],
+      carpeta: dir, aspectRatio: '9:16', fetcher,
+      verificar: async input => { visto = input.candidatas; throw new Error('solo se mira la lista'); },
+      onProgress: () => {} });
+    assert.ok(visto, 'Wikimedia tiene que llegar al verificador');
+    assert.equal(visto[0].fuente, 'wikimedia');
+    assert.match(visto[0].titulo, /Airplane landing batumi/, 'el título sale del nombre del fichero, sin "File:" ni extensión');
+
+    // SIN verificación no se le pregunta: sus títulos son nombres de fichero, no etiquetas, así
+    // que sin alguien que MIRE el plano no hay metadatos que juzgar (igual que Pexels).
+    let preguntado = false;
+    await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'E2', consultas: ['airplane landing'] })],
+      carpeta: dir, aspectRatio: '9:16',
+      fetcher: async u => { if (/commons\.wikimedia\.org/.test(String(u))) preguntado = true; return imagen(); },
+      onProgress: () => {} });
+    assert.equal(preguntado, false, 'sin verificación no debe consultarse a Wikimedia');
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
+test('la licencia que declara la fuente se guarda con el clip', () => {
+  // Pixabay, Pexels y Coverr sirven una licencia única para todo su catálogo. Wikimedia y el
+  // Archive la declaran PIEZA A PIEZA, y sin guardarla es imposible saber después qué se usó.
+  const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/stock-para-mezcla.ts'), 'utf8');
+  assert.match(src, /licencia\?: string;/, 'el candidato tiene que poder traer su licencia');
+  assert.match(src, /\.\.\.\(c\.licencia \? \{ licencia: c\.licencia \} : \{\}\)/,
+    'la licencia tiene que viajar del candidato al clip');
 });

@@ -52,12 +52,24 @@ export interface ClipStock {
   id: string; sceneId: string; path: string; startSeconds: number; durationSeconds: number;
   proveedor: string; consulta: string; puntuacion: number; sha256: string;
   autor?: string; pagina?: string;
+  /** La licencia que declaro la fuente, cuando la declara. Ver `Candidato.licencia`. */
+  licencia?: string;
   /** Lo que el verificador VIO en la miniatura del plano y la nota que le dio (0-10). */
   verificacion?: { encaja: number; ve: string };
 }
 
 type Candidato = { proveedor: string; id: string; url: string; title: string; tags: string[];
   width: number; height: number; duracion: number; pagina?: string; autor?: string; miniatura?: string;
+  /**
+   * LA LICENCIA, CUANDO LA FUENTE LA DECLARA.
+   *
+   * Pixabay, Pexels y Coverr sirven una sola licencia para todo su catalogo, asi que no la
+   * declaran por pieza. Wikimedia y el Internet Archive SI: alli conviven el dominio publico,
+   * las Creative Commons que piden atribucion y las que prohiben el uso comercial o las obras
+   * derivadas. Se guarda con el clip para que mas adelante se pueda saber QUE se uso y, si hace
+   * falta, cambiarlo. Sin este dato, limpiar un video despues es imposible.
+   */
+  licencia?: string;
   /** La copia MAS PEQUEÑA del mismo plano, para mirarlo antes de bajarlo entero (ver abajo). */
   urlPrueba?: string };
 
@@ -187,6 +199,10 @@ async function miraEnPequeno(o: {
 const POR_PAGINA_PIXABAY = 80;
 const POR_PAGINA_PEXELS = 80;
 const POR_PAGINA_COVERR = 50;
+/** Commons devuelve pocos por consulta; se piden mas por si alguno no trae miniatura. */
+const POR_PAGINA_WIKIMEDIA = 20;
+/** Commons pide un agente identificado con forma de contacto; sin el responde 403. */
+const UA_COMMONS = 'CipherStudio/1.0 (editor de video; https://github.com/seon4200/cipher-studio)';
 
 /**
  * LO MINIMO QUE PUEDE DURAR UN PLANO QUE SE VA A REPETIR.
@@ -288,6 +304,60 @@ async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m:
         width: Number(h.width) || 0, height: Number(h.height) || 0,
         duracion: Number(h.duration) || 0, pagina: h.urls?.share, autor: h.contributor_id,
         miniatura: String(h.poster || h.thumbnail || h.urls?.poster || '') || undefined };
+    }).filter(Boolean) as Candidato[];
+  } catch { return []; }
+}
+
+/**
+ * WIKIMEDIA COMMONS: POCO MATERIAL, PERO DEL TEMA Y SIN CUOTA.
+ *
+ * MEDIDO el 23-10-2026 sobre los temas reales de los videos de John: los bancos comerciales se
+ * quedaban sin nada justo donde mas falta hacia. Pixabay no tiene "cabina de avion con
+ * pasajeros" -- devuelve vistas desde la ventanilla --, Pexels da 200 peticiones por hora y
+ * Coverr tiene TRES videos para "sunflower field" (y uno es un elefante rosa).
+ *
+ * Commons devuelve pocos resultados -- cuatro por consulta -- pero son del tema y de verdad:
+ * "Heliotropism in Helianthus annuus" (girasoles girando hacia el sol), "Airplane landing
+ * batumi" en 2160x3840 VERTICAL, "Airplane evacuation". Y no tiene cuota de API que agotar.
+ *
+ * DECLARA LA LICENCIA PIEZA A PIEZA, a diferencia de los bancos comerciales: ahi conviven el
+ * dominio publico, CC BY, CC BY-SA y alguna que prohibe el uso comercial. Se guarda con el clip
+ * (ver `Candidato.licencia`) para poder saber despues que se uso.
+ *
+ * NO declara la duracion, asi que el candidato sale con `duracion: 0`, que en este modulo
+ * significa "no se sabe" y deja pasar el plano: lo juzgan la miniatura y los tres fotogramas,
+ * igual que a los demas.
+ */
+async function buscarWikimedia(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
+  if (AGOTADOS.has('wikimedia')) return [];
+  try {
+    const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*'
+      + '&generator=search&gsrnamespace=6&gsrlimit=' + POR_PAGINA_WIKIMEDIA
+      + '&gsrsearch=' + encodeURIComponent(consulta + ' filemime:video/webm')
+      + '&prop=imageinfo&iiprop=url|size|mime|extmetadata|user&iiurlwidth=480';
+    const r = await fetcher(url, { headers: { 'User-Agent': UA_COMMONS }, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) {
+      const fin = apartar('wikimedia', r.status);
+      aviso?.('wikimedia respondió ' + r.status + (fin ? '; no se le vuelve a preguntar en esta pasada' : ': no se pudo buscar'));
+      return [];
+    }
+    const d: any = await r.json();
+    const paginas: any[] = Object.values((d?.query?.pages) || {});
+    return paginas.map(p => {
+      const ii = (p.imageinfo || [])[0];
+      if (!ii?.url || !/^video\//.test(String(ii.mime || ''))) return null;
+      const meta = ii.extmetadata || {};
+      const texto = (clave: string) => String(meta?.[clave]?.value ?? '')
+        .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();   // `Artist` viene en HTML
+      const titulo = String(p.title || '').replace(/^File:/, '').replace(/\.[a-z0-9]+$/i, '').replace(/_/g, ' ');
+      return { proveedor: 'wikimedia', id: String(p.pageid || p.title), url: String(ii.url),
+        title: titulo, tags: titulo.split(/[^a-zA-Z0-9]+/).filter(Boolean),
+        width: Number(ii.width) || 0, height: Number(ii.height) || 0,
+        // Commons no declara la duracion: 0 significa "no se sabe" y deja que lo juzgue la mirada.
+        duracion: 0, pagina: ii.descriptionurl,
+        autor: texto('Artist') || String(ii.user || '') || undefined,
+        licencia: texto('LicenseShortName') || texto('License') || undefined,
+        miniatura: ii.thumburl ? String(ii.thumburl) : undefined };
     }).filter(Boolean) as Candidato[];
   } catch { return []; }
 }
@@ -467,12 +537,16 @@ export async function traerStockParaEscenas(opciones: {
       // PEXELS SOLO CON VERIFICACION: no da etiquetas ni titulo, asi que sin alguien que MIRE el
       // plano no hay nada que juzgar y todo caeria a revision. Con verificacion, su falta de
       // metadatos da igual. Coverr volvio a responder (tuvo la cuota agotada varios dias).
-      const [dePixabay, deCoverr, dePexels] = await Promise.all([
+      // WIKIMEDIA ENTRA SOLO CON VERIFICACION, por la misma razon que Pexels: sus titulos son
+      // nombres de fichero ("Airplane landing batumi"), no etiquetas, asi que sin alguien que
+      // MIRE el plano no hay metadatos que juzgar. Con verificacion eso da igual.
+      const [dePixabay, deCoverr, dePexels, deWikimedia] = await Promise.all([
         buscarPixabay(consulta, vertical, fetcher, aviso),
         buscarCoverr(consulta, fetcher, aviso),
         opciones.verificar ? buscarPexels(consulta, vertical, fetcher, aviso) : Promise.resolve([] as Candidato[]),
+        opciones.verificar ? buscarWikimedia(consulta, fetcher, aviso) : Promise.resolve([] as Candidato[]),
       ]);
-      const candidatos = [...dePixabay, ...deCoverr, ...dePexels];
+      const candidatos = [...dePixabay, ...deCoverr, ...dePexels, ...deWikimedia];
       // LA PUERTA, antes de descargar: no se gasta ancho de banda en lo que no vale.
       const verdesPorMetadatos = candidatos
         .filter(c => !usados.has(c.proveedor + ':' + c.id))
@@ -604,7 +678,8 @@ export async function traerStockParaEscenas(opciones: {
             path: destino, startSeconds: escena.startSeconds, durationSeconds: escena.durationSeconds,
             proveedor: c.proveedor, consulta, puntuacion: a.score,
             sha256: createHash('sha256').update(await fs.readFile(destino)).digest('hex'),
-            autor: c.autor, pagina: c.pagina, ...(ve ? { verificacion: ve } : {}),
+            autor: c.autor, pagina: c.pagina, ...(c.licencia ? { licencia: c.licencia } : {}),
+            ...(ve ? { verificacion: ve } : {}),
             // Que se vio en el tramo, segundo a segundo: la prueba de por que este plano entro.
             ...(revision?.fotogramas.length ? { fotogramas: revision.fotogramas, peorFotograma: revision.peor } : {}) });
           opciones.onProgress?.('stock: ' + escena.id + ' cubierta por ' + c.proveedor +
