@@ -272,3 +272,34 @@ test('las consultas de STOCK siguen SIN nombres propios', () => {
   // Pexels y Pixabay no tienen a Megumi: esa prohibición es correcta y no se toca.
   assert.match(INSTRUCCIONES, /Evita nombres propios de personajes de ficción, marcas y títulos de obras/);
 });
+
+// ── EL PASO CERO: LEER EL GUION ENTERO ANTES DE DECIDIR ──────────────────────────────────────
+//
+// MEDIDO el 23-10-2026: un guion sobre Alexandra Elbakyan y Sci-Hub llegó de Whisper como
+// "Aleksandra El Baquian" y "SciHop". El director los dio por inventados, decidió que la mujer era
+// FICTICIA ("la persecución pertenece al relato y no identifica un hecho real fotografiable"),
+// marcó las 13 escenas como diagrama y no escribió NI UNA consulta: el vídeo salió con un clip de
+// stock y cero imágenes. Con las mismas 13 escenas, otro director reconstruyó los dos nombres por
+// el contexto y devolvió 13 de 13 con consultas.
+
+test('la instrucción obliga a leer el guion entero antes de decidir', () => {
+  assert.ok(INSTRUCCIONES.includes('PASO CERO, ANTES DE DECIDIR NINGUNA ESCENA: LEE EL GUION ENTERO'),
+    'falta el paso cero');
+});
+
+test('la instrucción avisa de que los nombres llegan rotos de la transcripción', () => {
+  assert.ok(INSTRUCCIONES.includes('LLEGAN DE UNA TRANSCRIPCIÓN AUTOMÁTICA Y VIENEN ROTOS'),
+    'falta el aviso de la transcripción');
+  assert.ok(INSTRUCCIONES.includes('NO es necesariamente inventado'),
+    'falta que un nombre irreconocible NO se dé por inventado');
+});
+
+test('la instrucción impide tomar por ficción un hecho real contado con pregunta retórica', () => {
+  assert.ok(INSTRUCCIONES.includes('no convierte en ficción a la persona'),
+    'falta la regla de la pregunta retórica');
+});
+
+test('el nombre corregido tiene que quedar a la vista en la traza', () => {
+  // Sin esto la corrección es invisible y no se puede auditar, que es como se perdió un día entero.
+  assert.ok(INSTRUCCIONES.includes('ESCRÍBELO YA CORREGIDO'), 'falta que el nombre corregido se escriba');
+});
