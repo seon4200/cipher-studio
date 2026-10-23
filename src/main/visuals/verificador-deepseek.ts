@@ -91,6 +91,30 @@ const URL_DEEPSEEK = 'https://api.deepseek.com/chat/completions';
 const REINTENTOS_429 = 3;
 
 /**
+ * CUANTAS VECES SE VUELVE A PREGUNTAR CUANDO LA RESPUESTA VIENE EN BLANCO.
+ *
+ * `deepseek-flash` razona antes de contestar, y A VECES SE QUEDA EN EL RAZONAMIENTO: termina con
+ * `finish_reason: "stop"` -- no es un corte por longitud -- y el contenido llega VACIO. No es el
+ * saldo, ni el tamaño de las imagenes, ni el modelo equivocado: se midieron las tres cosas y
+ * ninguna lo explica.
+ *
+ * MEDIDO el 23-10-2026, doce llamadas seguidas con el prompt real y ocho miniaturas: CINCO
+ * vinieron vacias, las doce con "stop". Y se distinguen por lo que escribieron antes de parar:
+ *
+ *     las vacias   374 - 478 tokens de salida
+ *     las buenas   717 - 3.508
+ *
+ * Con un 40 % de fallo, que caigan DOS SEGUIDAS -- que es lo que `verificadorSeguro` cuenta para
+ * declarar el verificador caido -- pasa una de cada seis veces. Por eso el pase de John se moria
+ * una y otra vez con "0 de 48 escenas cubiertas" y el saldo intacto.
+ *
+ * Reintentar es barato y arregla el caso: una respuesta vacia gasta ~400 tokens de salida, o sea
+ * 0,0002 USD. Con tres intentos, la probabilidad de que las tres salgan en blanco baja del 40 %
+ * al 6 %; con el reintento de la escena siguiente por delante, el pase ya no se cae por esto.
+ */
+const REINTENTOS_VACIA = 3;
+
+/**
  * PLAZO POR LLAMADA: nunca carga infinita. MEDIDO: 3,5 s el lote de 8; el plazo va MUY por encima
  * del peor exito visto, igual que en el verificador de Gemini (alli 180 s porque sus llamadas
  * buenas llegaron a 122 s; aqui lo peor medido son esos 3,5 s y se deja margen de sobra).
@@ -174,13 +198,32 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
     }
 
     let texto = '';
+    /** Respuestas en blanco seguidas (ver REINTENTOS_VACIA); se cuentan aparte de los 429. */
+    let enBlanco = 0;
     for (let intento = 0; ; intento++) {
       const r = await conPlazo(fetcher(URL_DEEPSEEK, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
         body: JSON.stringify({ model: modelo, max_tokens: TOPE_SALIDA,
-          // JSON garantizado por contrato; MEDIDO: lo cumple tambien sin esto, pero mejor atado.
-          response_format: { type: 'json_object' },
+          // ── NADA DE `response_format`, Y ESA ES LA DIFERENCIA ──────────────────────────
+          //
+          // Aqui iba `response_format: { type: 'json_object' }` con la nota "lo cumple tambien
+          // sin esto, pero mejor atado". Resulta que atarlo es lo que lo rompe: con el modo JSON,
+          // `deepseek-flash` a veces termina de razonar y NO emite nada -- `finish_reason: "stop"`
+          // y el contenido vacio --, que es el fallo que tiraba el pase entero.
+          //
+          // MEDIDO el 23-10-2026, mismas imagenes y mismo prompt:
+          //
+          //     8 imagenes CON json_object    5 de 6
+          //     8 imagenes SIN json_object    6 de 6
+          //     4 imagenes CON json_object    4 de 6
+          //     4 imagenes SIN json_object    6 de 6
+          //
+          // Doce de doce sin el modo JSON, nueve de doce con el. Y la nota original tenia razon
+          // en lo suyo: el contrato se cumple igual, porque quien lo exige de verdad es
+          // `leerVeredictos`, que valida escena, ids, puntuaciones y descripciones.
+          //
+          // El reintento de REINTENTOS_VACIA se queda como red por si vuelve a aparecer.
           messages: [{ role: 'user', content: contenido }] }),
       }), plazoMs, necesidad.escenaId);
       const cuerpo = await r.text();
@@ -200,6 +243,22 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
         if (!texto.trim() && elegida?.finish_reason === 'length')
           throw Object.assign(new Error('DeepSeek se quedó sin espacio para responder: agotó los '
             + TOPE_SALIDA + ' tokens razonando y no llegó a escribir el resultado.'), { code: 'RESPONSE_INVALID' });
+        // ── EN BLANCO: SE VUELVE A PREGUNTAR (ver REINTENTOS_VACIA) ──────────────────────
+        //
+        // Termino de razonar y no escribio nada. No es un corte, no es la clave y no es el
+        // saldo: es el modelo, y a la siguiente suele contestar. Lo caro ya esta hecho -- las
+        // imagenes estan descargadas y el prompt montado --, asi que preguntar otra vez cuesta
+        // los tokens de entrada y poco mas.
+        if (!texto.trim() && enBlanco < REINTENTOS_VACIA) {
+          enBlanco++;
+          o.avisar?.('DeepSeek se quedó en blanco al mirar las imágenes (intento ' + enBlanco
+            + ' de ' + REINTENTOS_VACIA + '): se le vuelve a preguntar.');
+          continue;
+        }
+        if (!texto.trim())
+          throw Object.assign(new Error('DeepSeek respondió en blanco ' + (enBlanco + 1)
+            + ' veces seguidas al verificar imágenes: terminó de razonar sin escribir el resultado.'),
+            { code: 'RESPONSE_INVALID' });
         break;
       }
       const codigo = codigoDe(r.status, cuerpo);

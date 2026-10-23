@@ -48,7 +48,12 @@ test('puntúa las candidatas con el contrato compartido, y la decisión la calcu
   const fuente = await fs.readFile(path.join(__dirname, '../src/shared/image-verification.ts'), 'utf8');
   assert.equal(partes[0].text.slice(0, 20), fuente.match(/INSTRUCCIONES_VERIFICACION =\s*\n?\s*'([^']{20})/)[1]);
   assert.match(partes[1].text, /el polvo cruza el Atlántico/);
-  assert.equal(visto.response_format.type, 'json_object');
+  // NO se pide `response_format: json_object`, y es a propósito: con el modo JSON activado,
+  // `deepseek-flash` a veces termina de razonar y no emite nada. MEDIDO el 23-10-2026 con las
+  // mismas imágenes: 8 imágenes CON json_object 5/6 y 4/6; SIN él, 6/6 y 6/6. Quien exige el
+  // contrato de verdad es `leerVeredictos`, no el proveedor.
+  assert.equal(visto.response_format, undefined,
+    'el modo JSON del proveedor es justo lo que deja la respuesta en blanco');
   assert.ok(visto.max_tokens >= 1000, 'sin tope de salida la respuesta larga se corta a medias');
 });
 
@@ -180,10 +185,58 @@ test('cuando el JSON no se puede leer, el motivo trae lo que de verdad llegó', 
     assert.match(e.message, /```json/, 'tiene que verse el envoltorio que llegó');
     return true;
   });
-  // Y si vino vacía sin ser por longitud, se dice así en vez de enseñar comillas huérfanas.
-  const w = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => ({
-    ok: true, status: 200,
-    text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }),
-  }) });
-  await assert.rejects(w(entrada(1)), e => /vino vacía/.test(e.message));
+  // El caso de la respuesta VACÍA ya no llega hasta aquí: se vuelve a preguntar antes
+  // (ver REINTENTOS_VACIA), y lo cubre su propio test más abajo.
+});
+
+// ── UNA RESPUESTA EN BLANCO SE VUELVE A PREGUNTAR ─────────────────────────────────────────────
+//
+// `deepseek-flash` razona antes de contestar y A VECES SE QUEDA EN EL RAZONAMIENTO: termina con
+// `finish_reason: "stop"` -- no es un corte por longitud -- y el contenido llega vacío. MEDIDO el
+// 23-10-2026, doce llamadas con el prompt real y ocho miniaturas: CINCO vinieron vacías. Con ese
+// 40 %, que caigan dos seguidas -- lo que `verificadorSeguro` cuenta para declarar el verificador
+// caído -- pasa una de cada seis veces, y por eso el pase moría con "0 de 48 escenas cubiertas".
+
+test('si viene en blanco se vuelve a preguntar, y a la segunda contesta', async () => {
+  let llamadas = 0;
+  const avisos = [];
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', avisar: m => avisos.push(m),
+    fetcher: async () => {
+      llamadas++;
+      if (llamadas === 1) return { ok: true, status: 200,
+        text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }) };
+      return respuesta([{ id: 'c1', encaja: 9, ve: 'un ordenador antiguo', problema: '' }]);
+    } });
+  const r = await v(entrada(1));
+  assert.equal(llamadas, 2, 'tenía que volver a preguntar');
+  assert.equal(r.veredictos[0].encaja, 9, 'y quedarse con la respuesta buena');
+  assert.ok(avisos.some(m => /se quedó en blanco/.test(m)), 'el parte lo cuenta: ' + avisos.join(' | '));
+});
+
+test('si viene en blanco tres veces seguidas, se declara con su motivo', async () => {
+  let llamadas = 0;
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => {
+    llamadas++;
+    return { ok: true, status: 200,
+      text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }) };
+  } });
+  await assert.rejects(v(entrada(1)), e => {
+    assert.equal(e.code, 'RESPONSE_INVALID');
+    assert.match(e.message, /en blanco 4 veces seguidas/);
+    assert.match(e.message, /sin escribir el resultado/);
+    return true;
+  });
+  assert.equal(llamadas, 4, 'el primero más tres reintentos');
+});
+
+test('un corte por longitud NO se reintenta: es otro problema y se dice', async () => {
+  // Reintentar un corte seria gastar por gusto: con el mismo prompt se vuelve a cortar.
+  let llamadas = 0;
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => {
+    llamadas++;
+    return { ok: true, status: 200,
+      text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }) };
+  } });
+  await assert.rejects(v(entrada(1)), e => /sin espacio para responder/.test(e.message));
+  assert.equal(llamadas, 1, 'una sola llamada');
 });
