@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import {
-  INSTRUCCIONES_VERIFICACION, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
+  instruccionesPara, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
   type VerificacionImagenesInput, type VerificacionImagenesResult,
 } from '../../shared/image-verification';
 
@@ -130,7 +130,7 @@ export function crearVerificadorClaude(o: OpcionesVerificadorClaude = {}) {
         max_tokens: 4000,
         // Puntuar ocho miniaturas no necesita razonar largo, y son decenas de llamadas por video.
         output_config: { effort: 'low', format: jsonSchemaOutputFormat(ESQUEMA) },
-        system: INSTRUCCIONES_VERIFICACION,
+        system: instruccionesPara(input.medio),
         messages: [{ role: 'user', content: contenido }],
       });
     } catch (error) {

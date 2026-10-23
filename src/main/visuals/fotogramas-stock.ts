@@ -119,6 +119,8 @@ export async function revisarTramo(o: {
     return { peor: umbral, fotogramas: [], acepta: true, motivo: 'no se pudieron sacar fotogramas del tramo; vale lo que ya aprobó su miniatura' };
 
   const r = await o.verificar({
+    // El tramo recortado es el MISMO plano de video que se eligio arriba: se mira con su vara.
+    medio: 'video',
     necesidad: o.necesidad,
     candidatas: imagenes.map((dataUrl, i) => ({ id: 'c' + (i + 1), fuente: 'fotograma',
       titulo: `segundo ${segundos[i]?.toFixed(1) ?? '?'} del tramo que se va a usar`, descripcion: '', dataUrl })),

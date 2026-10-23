@@ -554,6 +554,20 @@ export async function seleccionarVerificados(o: { escena: EscenaStock; consulta:
   const r = await verificadorSeguro(o.verificar)({
     necesidad: { ...o.escena.contexto!, escenaId: o.escena.id, consulta: o.consulta },
     candidatas: bajadas.map((x, k) => ({ id: 'c' + (k + 1), titulo: x.c.title || x.c.tags.slice(0, 6).join(', '), descripcion: '', fuente: x.c.proveedor, dataUrl: x.dataUrl })),
+    // ── ESTO ES UN PLANO DE VIDEO, NO UNA FOTO DE PLANTILLA ────────────────────────────
+    //
+    // Se juzgaba con la vara de las fotos, que exige que la imagen SEA lo que dice la frase y
+    // penaliza lo generico ("si valdria para otra frase, no pasa de 5"). Esa regla es correcta
+    // para una foto con un rotulo al lado y equivocada para metraje de ambiente, que se ve unos
+    // segundos mientras se narra.
+    //
+    // MEDIDO el 23-10-2026 sobre ocho escenas reales que se habian quedado SIN stock, con el
+    // MISMO material y el MISMO umbral de 8: con la vara de la foto, 0 de 8; con la de video,
+    // 5 de 8. Unos cables de red para "tu clave viajaba por los cables sin sobre" pasaban de 5 a
+    // 9, y un avion para "viajo a Estados Unidos", de 5 a 9. Las otras tres siguen fuera porque
+    // la frase nombra algo concreto -- Argentina, la Marina, un telefono fijo -- y un plano del
+    // ambito no basta.
+    medio: 'video',
   });
   return r.veredictos.filter(v => v.encaja >= UMBRAL_ENCAJE).sort((a, b) => b.encaja - a.encaja)
     .map(v => ({ c: bajadas[Number(v.id.slice(1)) - 1].c, a: { score: v.encaja / 10 }, ve: { encaja: v.encaja, ve: v.ve } }));

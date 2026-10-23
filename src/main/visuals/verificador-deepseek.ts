@@ -1,5 +1,5 @@
 import {
-  INSTRUCCIONES_VERIFICACION, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
+  instruccionesPara, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
   type VerificacionImagenesInput, type VerificacionImagenesResult,
 } from '../../shared/image-verification';
 import { partirDataUrl } from './verificador-claude';
@@ -180,7 +180,7 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
       throw Object.assign(new Error('La verificación visual no contiene candidatas válidas.'), { code: 'RESPONSE_INVALID' });
 
     // El MISMO contenido que reciben los otros verificadores, en el formato de partes de OpenAI.
-    const contenido: unknown[] = [{ type: 'text', text: INSTRUCCIONES_VERIFICACION }, { type: 'text', text: JSON.stringify({
+    const contenido: unknown[] = [{ type: 'text', text: instruccionesPara(input.medio) }, { type: 'text', text: JSON.stringify({
       sceneId: necesidad.escenaId, frase: necesidad.frase, contextoAntes: necesidad.contextoAntes,
       contextoDespues: necesidad.contextoDespues, intencionDelDirector: necesidad.intencion,
       relacion: necesidad.relacion, consultaUsada: necesidad.consulta,

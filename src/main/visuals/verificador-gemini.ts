@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import {
-  INSTRUCCIONES_VERIFICACION, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
+  instruccionesPara, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
   type VerificacionImagenesInput, type VerificacionImagenesResult,
 } from '../../shared/image-verification';
 import { partirDataUrl } from './verificador-claude';
@@ -165,7 +165,7 @@ export function crearVerificadorGemini(o: OpcionesVerificadorGemini = {}) {
     if (!candidatas.length || candidatas.length > MAX_CANDIDATAS_POR_LLAMADA)
       throw Object.assign(new Error('La verificación visual no contiene candidatas válidas.'), { code: 'RESPONSE_INVALID' });
 
-    const entrada: any[] = [{ type: 'text', text: INSTRUCCIONES_VERIFICACION }, { type: 'text', text: JSON.stringify({
+    const entrada: any[] = [{ type: 'text', text: instruccionesPara(input.medio) }, { type: 'text', text: JSON.stringify({
       sceneId: necesidad.escenaId, frase: necesidad.frase, contextoAntes: necesidad.contextoAntes,
       contextoDespues: necesidad.contextoDespues, intencionDelDirector: necesidad.intencion,
       relacion: necesidad.relacion, consultaUsada: necesidad.consulta,

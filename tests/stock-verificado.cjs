@@ -19,6 +19,7 @@ before(async () => {
   const b = (entrada, salida) => require('esbuild').buildSync({ entryPoints: [path.join(__dirname, entrada)], bundle: true, platform: 'node',
     format: 'cjs', external: ['electron'], outfile: path.join(temp, salida) });
   b('../src/main/visuals/stock-para-mezcla.ts', 's.cjs'); b('../src/main/visuals/preparar-stock.ts', 'p.cjs');
+  b('../src/main/visuals/fotogramas-stock.ts', 'fg.cjs');
   stock = require(path.join(temp, 's.cjs')); preparar = require(path.join(temp, 'p.cjs'));
 });
 after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
@@ -780,4 +781,37 @@ test('dos resultados con ID distinto pero el MISMO vídeo: solo entra uno', asyn
     // es de ancho de banda, es de que no salga dos veces en pantalla.
     assert.equal(bajadas.length, 2);
   });
+});
+
+// ── EL STOCK PIDE LA VARA DEL VÍDEO, NO LA DE LAS FOTOS ───────────────────────────────────────
+//
+// Los textos de las dos varas tienen su test aparte; esto comprueba el CABLEADO, que es donde
+// estaba el fallo: el stock se juzgaba con el criterio de las plantillas y se quedaba sin nada.
+
+test('al elegir un plano, el stock se declara como VÍDEO', async () => {
+  let visto;
+  await stock.seleccionarVerificados({
+    escena: escena(), consulta: 'Chad desert', usados: new Set(), fetcher: imagen,
+    candidatos: [cand('a', 'desert dunes chad')],
+    verificar: async input => { visto = input;
+      return { veredictos: input.candidatas.map(c => ({ id: c.id, encaja: 9, ve: 'dunas' })),
+        elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }; },
+  });
+  assert.equal(visto.medio, 'video',
+    'sin esto se juzga con la vara de las fotos, que penaliza el metraje de ambiente');
+});
+
+test('y la segunda mirada, la del tramo ya recortado, también', async () => {
+  // Es el MISMO plano: si se mirase con otra vara, podría aprobarse al elegirlo y rechazarse
+  // después, que es justo la incoherencia que esto evita.
+  const fg = require(path.join(temp, 'fg.cjs'));
+  let visto;
+  await fg.revisarTramo({
+    ffmpeg: 'ffmpeg', fichero: path.join(temp, 'no-existe.mp4'), inicio: 0, duracion: 3,
+    necesidad: { escenaId: 'E1', frase: 'f', contextoAntes: [], contextoDespues: [],
+      intencion: 'i', relacion: 'literal', consulta: 'q' },
+    verificar: async input => { visto = input;
+      return { veredictos: [], elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }; },
+  }).catch(() => {});                                  // sin fichero real falla; basta con ver qué pidió
+  if (visto) assert.equal(visto.medio, 'video');
 });

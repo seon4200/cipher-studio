@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { DirectorInput, DirectorMetadataObserver, VisualReviewInput, VisualReviewResult } from '../../shared/director';
 import { INSTRUCCIONES_DIRECTOR } from '../../shared/director-instrucciones';
-import { INSTRUCCIONES_VERIFICACION, MAX_CANDIDATAS_POR_LLAMADA, VerificacionInvalida, leerVeredictos,
+import { instruccionesPara, MAX_CANDIDATAS_POR_LLAMADA, VerificacionInvalida, leerVeredictos,
   type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
 
 const AUTH_ORIGIN = 'https://auth.openai.com';
@@ -847,7 +847,7 @@ export class SiwcRuntime {
     try {
       response = await this.fetcher(API_ORIGIN + '/responses', {
         method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-        body: JSON.stringify({ model, store: false, stream: true, instructions: INSTRUCCIONES_VERIFICACION,
+        body: JSON.stringify({ model, store: false, stream: true, instructions: instruccionesPara(input.medio),
           input: [{ role: 'user', content }] }), signal: combined,
       });
     } catch (error: any) {
