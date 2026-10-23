@@ -193,3 +193,72 @@ test('the extracted transport retains its bounded retry on server failure', asyn
   assert.deepEqual(await directScenes(scenes(), spec(), signal()), proposal().scenes);
   assert.equal(calls, 2);
 });
+
+// ── LA PROPUESTA VISUAL TAMBIÉN SE ARREGLA, EN VEZ DE TIRAR EL VÍDEO ──────────────────────────
+//
+// Este bloque era un `if` de diez condiciones que tumbaba las 48 escenas si UNA traía un texto
+// largo, y el mensaje no decía ni cuál ni qué campo. MEDIDO en las actas del 23-10-2026: de seis
+// pasadas de visuales, una completó y cinco se bloquearon; dos de ellas aquí. La última tardó
+// 839 segundos -- catorce minutos -- para terminar con `decisions: 0`.
+
+test('un texto largo en la propuesta visual se recorta: el vídeo sigue', async () => {
+  const valid = proposal().scenes;
+  const casos = [
+    { idea: 'a'.repeat(300) },                                   // tope 240
+    { visibleTarget: 'b'.repeat(250) },                          // tope 180
+    { rationale: 'c'.repeat(400) },                              // tope 240
+    { essentialElements: ['d'.repeat(200)] },                    // tope 140 por texto
+    { essentialElements: ['uno', 'dos', 'tres', 'cuatro', 'cinco'] },  // máximo 3
+    { optionalDetails: ['1', '2', '3', '4', '5', '6'] },         // máximo 4
+    { relation: 'inventada' },                                   // se asume literal
+    { optionalDetails: 'no es una lista' },                      // se queda vacía
+  ];
+  for (const campos of casos) {
+    const direct = createSceneDirector({ id: 'recorte-test',
+      propose: async () => ({ scenes: [valid[0], { ...valid[1],
+        visualProposal: { ...visualProposal, ...campos } }] }) });
+    const r = await direct(scenes(), spec(), signal());          // no lanza
+    const vp = r[1].visualProposal;
+    assert.ok(vp.idea.length <= 240, 'idea: ' + vp.idea.length);
+    assert.ok(vp.visibleTarget.length <= 180, 'visibleTarget: ' + vp.visibleTarget.length);
+    assert.ok(vp.rationale.length <= 240, 'rationale: ' + vp.rationale.length);
+    assert.ok(vp.essentialElements.length >= 1 && vp.essentialElements.length <= 3);
+    assert.ok(vp.optionalDetails.length <= 4);
+    assert.ok(vp.essentialElements.every(t => t.length <= 140));
+    assert.ok(vp.relation === 'literal' || vp.relation === 'metaphorical');
+  }
+});
+
+test('lo que NO se puede deducir sigue siendo fatal, y dice qué escena y qué campo', async () => {
+  // Recortar quita lo sobrante; esto es lo que no está, y no se puede inventar.
+  const valid = proposal().scenes;
+  const casos = [
+    [{ visualProposal: undefined }, /no trae `visualProposal`/],
+    [{ visualProposal: { ...visualProposal, idea: '   ' } }, /`visualProposal\.idea` viene vacía/],
+    [{ visualProposal: { ...visualProposal, visibleTarget: '' } }, /`visualProposal\.visibleTarget` viene vacío/],
+    [{ visualProposal: { ...visualProposal, rationale: '' } }, /`visualProposal\.rationale` viene vacío/],
+    [{ visualProposal: { ...visualProposal, essentialElements: [] } }, /essentialElements` no trae ningún elemento/],
+  ];
+  for (const [campos, esperado] of casos) {
+    const direct = createSceneDirector({ id: 'fatal-test',
+      propose: async () => ({ scenes: [valid[0], { ...valid[1], ...campos }] }) });
+    await assert.rejects(direct(scenes(), spec(), signal()), e => {
+      assert.equal(e.code, 'PLAN_RESPONSE');
+      assert.match(e.message, /escena "plan-s2"/, 'tiene que decir QUÉ escena: ' + e.message);
+      assert.match(e.message, esperado, 'y QUÉ campo: ' + e.message);
+      return true;
+    });
+  }
+});
+
+test('el recorte conserva el contenido: no inventa ni reordena', async () => {
+  const valid = proposal().scenes;
+  const larga = 'El plano muestra ' + 'x'.repeat(400);
+  const direct = createSceneDirector({ id: 'conserva-test',
+    propose: async () => ({ scenes: [valid[0], { ...valid[1],
+      visualProposal: { ...visualProposal, idea: larga, essentialElements: ['uno', 'dos', 'tres', 'cuatro'] } }] }) });
+  const r = await direct(scenes(), spec(), signal());
+  const vp = r[1].visualProposal;
+  assert.equal(vp.idea, larga.slice(0, 240), 'se queda con el principio, que es lo que dijo');
+  assert.deepEqual(vp.essentialElements, ['uno', 'dos', 'tres'], 'los tres primeros, en su orden');
+});

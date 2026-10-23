@@ -72,25 +72,51 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
     if (falta)
       throw new BuildFailure('PLAN_RESPONSE',
         'El director falló en la escena "' + item.id + '": ' + falta + '.', true);
+    // ── LA PROPUESTA VISUAL: SE RECORTA LO SOBRANTE, NO SE TIRA EL VIDEO ──────────────────
+    //
+    // Esto era un `if` de diez condiciones que tiraba EL VIDEO ENTERO -- las 48 escenas -- si una
+    // sola fallaba, y el mensaje no decia ni cual escena ni que campo: "Falta una propuesta visual
+    // válida con elementos esenciales y detalles opcionales". Es el mismo fallo que ya se arreglo
+    // unas lineas mas arriba para `visualIntent`, `searchQueries` y `sourceStart`, y este bloque
+    // se quedo sin arreglar.
+    //
+    // MEDIDO en las actas del 23-10-2026: de seis pasadas de visuales, UNA completo y cinco se
+    // bloquearon; dos de ellas aqui. La ultima tardo 839 segundos -- catorce minutos -- para
+    // terminar con `decisions: 0`.
+    //
+    // Un texto de 241 caracteres donde caben 240 NO es motivo para perder catorce minutos de
+    // trabajo: se recorta, igual que se recorta `visualIntent`. Recortar no inventa nada, solo
+    // quita lo que sobra. Sigue siendo fatal lo que no se puede deducir sin inventar -- que no
+    // haya propuesta, o que un texto obligatorio venga vacio --, y entonces el error dice QUE
+    // ESCENA y QUE CAMPO, como ya hace el de arriba.
     const rawVisual = record(item.visualProposal) ? item.visualProposal : null;
-    const stringList = (value: unknown, minimum: number, maximum: number): string[] | null => {
-      if (!Array.isArray(value) || value.length < minimum || value.length > maximum ||
-          value.some(text => typeof text !== 'string' || !text.trim() || text.trim().length > 140)) return null;
-      return value.map(text => (text as string).trim());
-    };
-    const essentialElements = rawVisual ? stringList(rawVisual.essentialElements, 1, 3) : null;
-    const optionalDetails = rawVisual ? stringList(rawVisual.optionalDetails, 0, 4) : null;
-    const visualProposal = rawVisual && typeof rawVisual.idea === 'string' &&
-      typeof rawVisual.visibleTarget === 'string' && (rawVisual.relation === 'literal' || rawVisual.relation === 'metaphorical') &&
-      typeof rawVisual.rationale === 'string' && essentialElements && optionalDetails ? {
-        idea: rawVisual.idea.trim(), visibleTarget: rawVisual.visibleTarget.trim(),
-        relation: rawVisual.relation as VisualProposal['relation'], rationale: rawVisual.rationale.trim(),
-        essentialElements, optionalDetails,
-      } : null;
-    if (!visualProposal || !visualProposal.idea || visualProposal.idea.length > 240 ||
-        !visualProposal.visibleTarget || visualProposal.visibleTarget.length > 180 ||
-        !visualProposal.rationale || visualProposal.rationale.length > 240)
-      throw new BuildFailure('PLAN_RESPONSE', 'Falta una propuesta visual válida con elementos esenciales y detalles opcionales.', true);
+    /** Recorta cada texto a `porTexto` y la lista a `maximo`; descarta los vacios. */
+    const listaRecortada = (value: unknown, maximo: number, porTexto = 140): string[] =>
+      (Array.isArray(value) ? value : [])
+        .map(t => (typeof t === 'string' ? t.trim().slice(0, porTexto) : ''))
+        .filter(Boolean)
+        .slice(0, maximo);
+    const texto = (value: unknown, tope: number): string =>
+      (typeof value === 'string' ? value.trim().slice(0, tope) : '');
+    const essentialElements = listaRecortada(rawVisual?.essentialElements, 3);
+    const optionalDetails = listaRecortada(rawVisual?.optionalDetails, 4);
+    const idea = texto(rawVisual?.idea, 240);
+    const visibleTarget = texto(rawVisual?.visibleTarget, 180);
+    const rationale = texto(rawVisual?.rationale, 240);
+    // `relation` solo admite dos valores y el director casi siempre acierta; cuando no, LITERAL es
+    // el comportamiento de siempre y lo unico que cambia es como se juzga la imagen, no que se
+    // busca. Darlo por supuesto cuesta menos que perder la pasada.
+    const relation: VisualProposal['relation'] = rawVisual?.relation === 'metaphorical' ? 'metaphorical' : 'literal';
+    const faltaVisual = !rawVisual ? 'no trae `visualProposal`'
+      : !idea ? '`visualProposal.idea` viene vacía'
+      : !visibleTarget ? '`visualProposal.visibleTarget` viene vacío'
+      : !rationale ? '`visualProposal.rationale` viene vacío'
+      : !essentialElements.length ? '`visualProposal.essentialElements` no trae ningún elemento'
+      : '';
+    if (faltaVisual)
+      throw new BuildFailure('PLAN_RESPONSE',
+        'El director falló en la escena "' + item.id + '": ' + faltaVisual + '.', true);
+    const visualProposal = { idea, visibleTarget, relation, rationale, essentialElements, optionalDetails };
     // ── LO QUE SE VE EN PANTALLA, ESCRITO POR QUIEN DIRIGE ──────────────────────────────
     //
     // Hasta ahora el titulo del clip era `visualIntent`, que es una INSTRUCCION ("Abrir con una
