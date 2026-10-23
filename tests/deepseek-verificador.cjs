@@ -132,3 +132,58 @@ test('CIPHER_DEEPSEEK_MODELO_VISION manda sobre el defecto, para probar otro sin
     else process.env.CIPHER_DEEPSEEK_MODELO_VISION = antes;
   }
 });
+
+// ── UNA RESPUESTA CORTADA SE LLAMA POR SU NOMBRE ──────────────────────────────────────────────
+//
+// `deepseek-flash` RAZONA antes de contestar, y ese razonamiento sale del mismo presupuesto que la
+// respuesta. Si se acaba antes de llegar al JSON, la API devuelve 200 con el contenido VACÍO y
+// `finish_reason: "length"`. MEDIDO el 23-10-2026 con ocho miniaturas reales: con 2.000 tokens
+// -- lo que había -- se cortaba, y eso tira el pase entero porque `verificadorSeguro` cuenta dos
+// fallos seguidos. Le pasó a John con un vídeo de 48 escenas: "0 de 32 escenas cubiertas", con el
+// saldo intacto. Con 8.000, cinco pases de cinco correctos contra la API real.
+
+test('se le deja espacio de sobra para razonar: ocho mil tokens de salida', async () => {
+  let visto;
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async (_u, init) => {
+    visto = JSON.parse(init.body);
+    return respuesta([{ id: 'c1', encaja: 9, ve: 'algo', problema: '' }]);
+  } });
+  await v(entrada(1));
+  assert.equal(visto.max_tokens, 8000,
+    'con 2.000 el modelo se corta razonando y el pase entero se cae');
+});
+
+test('si la respuesta viene cortada se dice ESO, no que el modelo no sabe', async () => {
+  // El motivo mandaba a buscar el fallo donde no estaba: se culpó al tamaño de las miniaturas y
+  // al saldo antes de dar con que era el presupuesto de salida.
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => ({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }),
+  }) });
+  await assert.rejects(v(entrada(1)), e => {
+    assert.equal(e.code, 'RESPONSE_INVALID');
+    assert.match(e.message, /sin espacio para responder/);
+    assert.match(e.message, /8000 tokens razonando/);
+    return true;
+  });
+});
+
+test('cuando el JSON no se puede leer, el motivo trae lo que de verdad llegó', async () => {
+  // Sin la muestra, "no devolvió un JSON legible" no da por dónde empezar: no distingue entre
+  // vacío, envuelto en markdown, cortado a medias o con otra forma.
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => ({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({ choices: [{ message: { content: '```json\n{"a":1}\n```' }, finish_reason: 'stop' }] }),
+  }) });
+  await assert.rejects(v(entrada(1)), e => {
+    assert.match(e.message, /Respondió:/);
+    assert.match(e.message, /```json/, 'tiene que verse el envoltorio que llegó');
+    return true;
+  });
+  // Y si vino vacía sin ser por longitud, se dice así en vez de enseñar comillas huérfanas.
+  const w = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => ({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'stop' }] }),
+  }) });
+  await assert.rejects(w(entrada(1)), e => /vino vacía/.test(e.message));
+});

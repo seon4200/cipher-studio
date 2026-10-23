@@ -61,6 +61,32 @@ import { partirDataUrl } from './verificador-claude';
  */
 export const MODELO_VISION_DEEPSEEK = 'deepseek-flash';
 
+/**
+ * CUANTO SE LE DEJA ESCRIBIR AL VERIFICADOR: OCHO MIL, Y NO ES GENEROSIDAD.
+ *
+ * `deepseek-flash` RAZONA antes de contestar, y ese razonamiento sale del mismo presupuesto que
+ * la respuesta. Si se acaba antes de llegar al JSON, la API devuelve 200 con el contenido VACIO
+ * y `finish_reason: "length"`: desde fuera parece que el modelo no sabe contestar.
+ *
+ * MEDIDO el 23-10-2026 con ocho miniaturas reales, la misma tarea cuatro veces:
+ *
+ *     max_tokens    resultado              lo que de verdad escribio
+ *        200        VACIO (cortado)                200
+ *        600        VACIO (cortado)                600
+ *      2.000        bien                         1.192
+ *      4.000        bien                           840
+ *      8.000        bien                         1.854
+ *
+ * Con 2.000 -- lo que habia aqui -- bastaba con que razonara un poco mas de la cuenta para que se
+ * cortara, y eso TIRA EL PASE ENTERO: `verificadorSeguro` cuenta dos fallos seguidos y declara la
+ * verificacion caida. Le paso a John ese mismo dia con un video de 48 escenas: "0 de 32 escenas
+ * cubiertas" y "Faltan 13.267 segundos de recursos compatibles", con 2,00 USD de saldo intactos.
+ *
+ * Y SUBIRLO NO CUESTA NADA: la salida se paga por lo que se genera, no por el tope. Los 1.854
+ * tokens del peor caso son 0,001 USD.
+ */
+const TOPE_SALIDA = 8_000;
+
 const URL_DEEPSEEK = 'https://api.deepseek.com/chat/completions';
 const REINTENTOS_429 = 3;
 
@@ -152,15 +178,28 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
       const r = await conPlazo(fetcher(URL_DEEPSEEK, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
-        body: JSON.stringify({ model: modelo, max_tokens: 2_000,
+        body: JSON.stringify({ model: modelo, max_tokens: TOPE_SALIDA,
           // JSON garantizado por contrato; MEDIDO: lo cumple tambien sin esto, pero mejor atado.
           response_format: { type: 'json_object' },
           messages: [{ role: 'user', content: contenido }] }),
       }), plazoMs, necesidad.escenaId);
       const cuerpo = await r.text();
       if (r.ok) {
-        try { texto = String(JSON.parse(cuerpo)?.choices?.[0]?.message?.content ?? ''); }
+        let elegida: { message?: { content?: unknown }; finish_reason?: unknown } | undefined;
+        try {
+          elegida = JSON.parse(cuerpo)?.choices?.[0];
+          texto = String(elegida?.message?.content ?? '');
+        }
         catch { throw Object.assign(new Error('DeepSeek no devolvió una respuesta legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
+        // ── UNA RESPUESTA CORTADA SE LLAMA POR SU NOMBRE ────────────────────────────────
+        //
+        // `finish_reason: "length"` con el contenido vacio no es que el modelo no sepa: es que se
+        // quedo sin presupuesto razonando (ver TOPE_SALIDA). Decir "no devolvió un JSON legible"
+        // mandaba a buscar el fallo donde no estaba -- se culpo al tamaño de las miniaturas y al
+        // saldo antes de dar con esto --, asi que el motivo lleva el dato y el numero.
+        if (!texto.trim() && elegida?.finish_reason === 'length')
+          throw Object.assign(new Error('DeepSeek se quedó sin espacio para responder: agotó los '
+            + TOPE_SALIDA + ' tokens razonando y no llegó a escribir el resultado.'), { code: 'RESPONSE_INVALID' });
         break;
       }
       const codigo = codigoDe(r.status, cuerpo);
@@ -175,8 +214,19 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
     }
 
     let crudo: unknown;
+    // ── EL MOTIVO LLEVA LO QUE DE VERDAD LLEGO ──────────────────────────────────────────
+    //
+    // "no devolvió un JSON legible" no dice NADA para arreglarlo: el 23-10-2026 esa frase mando a
+    // buscar el fallo en el tamaño de las miniaturas y en el saldo, y no estaba en ninguno de los
+    // dos. Con el principio del texto delante se ve en un vistazo si vino vacio, envuelto en
+    // ```json, cortado a medias, o con otra forma. Van 200 caracteres: la respuesta es del modelo
+    // sobre imagenes publicas, no hay nada que filtrar, y la clave viaja en la cabecera.
     try { crudo = JSON.parse(texto); }
-    catch { throw Object.assign(new Error('DeepSeek no devolvió un JSON legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
+    catch {
+      const muestra = texto.trim() ? JSON.stringify(texto.trim().slice(0, 200)) : '(vino vacía)';
+      throw Object.assign(new Error('DeepSeek no devolvió un JSON legible al verificar imágenes. '
+        + 'Respondió: ' + muestra), { code: 'RESPONSE_INVALID' });
+    }
 
     const leido = leerVeredictos(candidatas.map(c => c.id), necesidad.escenaId, crudo);
     return { ...leido, requestedModelId: modelo, actualModelId: modelo, evaluatedAt, durationMs: Date.now() - comenzado };

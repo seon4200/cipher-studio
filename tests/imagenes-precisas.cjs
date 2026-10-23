@@ -222,7 +222,9 @@ test('el verificador: la respuesta es un dato NO confiable', () => {
   malo(bueno({ veredictos: bueno().veredictos.slice(0, 2) }));                                      // falta una
   malo(bueno({ veredictos: [...bueno().veredictos, { id: 'c1', encaja: 10, ve: 'x' }] }));          // repetida
   malo(bueno({ veredictos: bueno().veredictos.map(v => ({ ...v, encaja: 11 })) }));                 // fuera de escala
-  malo(bueno({ veredictos: bueno().veredictos.map(v => ({ ...v, encaja: 7.5 })) }));                // no entera
+  malo(bueno({ veredictos: bueno().veredictos.map(v => ({ ...v, encaja: NaN })) }));                // no es un número
+  malo(bueno({ veredictos: bueno().veredictos.map(v => ({ ...v, encaja: Infinity })) }));          // tampoco
+  malo(bueno({ veredictos: bueno().veredictos.map(v => ({ ...v, encaja: '8' })) }));               // ni un texto
   malo(bueno({ veredictos: bueno().veredictos.map(v => ({ ...v, ve: '' })) }));                     // sin decir que ve
   malo(null); malo({ sceneId: 'E8' });
 });
@@ -504,4 +506,30 @@ test('un error de Serper no revienta la pasada: devuelve vacío', async () => {
     assert.deepEqual(await fuentes.buscarWeb('x', { fetcher: async () => ({ ok: false, status: 429 }) }), []);
     assert.deepEqual(await fuentes.buscarWeb('x', { fetcher: async () => ({ ok: true, json: async () => { throw new Error('json roto'); } }) }), []);
   });
+});
+
+// ── UN 6,5 ES UNA PUNTUACIÓN, NO UN ERROR ─────────────────────────────────────────────────────
+//
+// Aquí se exigía un entero, y eso TIRABA EL PASE ENTERO. Le pasó a John el 23-10-2026: "La
+// verificación visual trae una puntuación fuera de 0-10" dos veces seguidas y "0 de 48 escenas
+// cubiertas", con todo lo demás sano. El modelo que mira las imágenes razona y afina: medido
+// contra la API, `deepseek-flash` contesta cosas como {"id":1,"score":6.5}.
+
+test('una puntuación con decimales se acepta y se redondea, no tumba el pase', () => {
+  const conDecimales = { sceneId: 'E8', veredictos: [
+    { id: 'c1', encaja: 6.5, ve: 'cables' },
+    { id: 'c2', encaja: 7.5, ve: 'postal' },      // redondea a 8: llega al umbral
+    { id: 'c3', encaja: 2.4, ve: 'otra cosa' }] };
+  const r = ver.leerVeredictos(['c1', 'c2', 'c3'], 'E8', conDecimales);
+  assert.deepEqual(r.veredictos.map(v => v.encaja), [7, 8, 2], 'se redondea al entero más cercano');
+  assert.equal(r.elegida, 'c2', 'el 7,5 redondeado llega a 8 y puede elegirse');
+});
+
+test('lo que sigue fuera es lo que de verdad no se puede usar', () => {
+  // El rango se respeta igual con decimales: 10,4 no es "casi diez", es una respuesta inválida.
+  const fuera = n => ({ sceneId: 'E8', veredictos: [{ id: 'c1', encaja: n, ve: 'x' }] });
+  assert.throws(() => ver.leerVeredictos(['c1'], 'E8', fuera(10.4)), ver.VerificacionInvalida);
+  assert.throws(() => ver.leerVeredictos(['c1'], 'E8', fuera(-0.5)), ver.VerificacionInvalida);
+  // Y el 10,0 exacto sí vale.
+  assert.equal(ver.leerVeredictos(['c1'], 'E8', fuera(10)).veredictos[0].encaja, 10);
 });

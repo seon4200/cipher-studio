@@ -114,12 +114,25 @@ export function leerVeredictos(ids: readonly string[], escenaId: string, crudo: 
   for (const v of r.veredictos as Record<string, unknown>[]) {
     if (!v || typeof v.id !== 'string' || !esperados.has(v.id) || vistos.has(v.id))
       throw new VerificacionInvalida('La verificación visual trae ids ajenos o repetidos.');
-    if (typeof v.encaja !== 'number' || !Number.isInteger(v.encaja) || v.encaja < 0 || v.encaja > 10)
+    // ── UN 6,5 ES UNA PUNTUACION, NO UN ERROR ─────────────────────────────────────────────
+    //
+    // Aqui se exigia un entero, y eso TIRABA EL PASE ENTERO. Le paso a John el 23-10-2026:
+    // "La verificación visual trae una puntuación fuera de 0-10" dos veces seguidas y
+    // "0 de 48 escenas cubiertas con planos verificados", con todo lo demas sano.
+    //
+    // El modelo que mira las imagenes razona y afina: MEDIDO contra la API, `deepseek-flash`
+    // contesta cosas como {"id":1,"score":6.5}. Un 6,5 esta DENTRO de 0-10 y dice exactamente lo
+    // que se le pidio; rechazarlo -- y con ello el montaje completo -- es desproporcionado.
+    //
+    // Se acepta cualquier numero del rango y se redondea al entero mas cercano, que es con lo que
+    // trabaja el umbral. Lo que sigue fuera es lo que de verdad no se puede usar: un texto, un
+    // NaN, un infinito o un numero fuera de 0-10.
+    if (typeof v.encaja !== 'number' || !Number.isFinite(v.encaja) || v.encaja < 0 || v.encaja > 10)
       throw new VerificacionInvalida('La verificación visual trae una puntuación fuera de 0-10.');
     if (typeof v.ve !== 'string' || !v.ve.trim() || v.ve.length > 300)
       throw new VerificacionInvalida('La verificación visual no describe lo que ve.');
     vistos.add(v.id);
-    veredictos.push({ id: v.id, encaja: v.encaja, ve: v.ve.trim(),
+    veredictos.push({ id: v.id, encaja: Math.round(v.encaja), ve: v.ve.trim(),
       ...(typeof v.problema === 'string' && v.problema.trim() ? { problema: v.problema.trim().slice(0, 200) } : {}) });
   }
   if (vistos.size !== esperados.size) throw new VerificacionInvalida('La verificación visual no puntuó todas las imágenes.');
