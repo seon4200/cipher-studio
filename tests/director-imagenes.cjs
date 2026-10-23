@@ -12,12 +12,15 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
-let temp, validar;
+let temp, validar, INSTRUCCIONES;
 before(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'cipher-dirimg-'));
   require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/main/director/validate.ts')], bundle: true,
     platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'v.cjs') });
   validar = require(path.join(temp, 'v.cjs')).validateDirectorProposal;
+  require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/shared/director-instrucciones.ts')],
+    bundle: true, platform: 'node', format: 'cjs', outfile: path.join(temp, 'i.cjs') });
+  INSTRUCCIONES = require(path.join(temp, 'i.cjs')).INSTRUCCIONES_DIRECTOR;
 });
 after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
 
@@ -228,4 +231,44 @@ test('un nombre con forma de lucide pasa; cualquier otra cosa se tira', () => {
 test('nunca entran mas de tres opciones, aunque el director mande diez', () => {
   const d = decision({ icons: { opciones: ['a', 'b', 'c', 'd', 'e'] } });
   assert.deepEqual(Object.keys(d.icons).sort(), ['opcion1', 'opcion2', 'opcion3']);
+});
+
+// ── LA REGLA DEL NOMBRE PROPIO, POR ESCRITO EN LA INSTRUCCION ─────────────────────────────────
+//
+// Esto no comprueba lo que decide el modelo -- eso cuesta una llamada y red --, sino que la regla
+// SIGA ESCRITA. Hoy se ha perdido dos veces una regla que solo vivía en un documento, así que esta
+// se queda anclada aquí: si alguien la borra del prompt, el test cae y se entera.
+//
+// MEDIDO contra la API el 23-10-2026, las mismas ocho escenas con las dos instrucciones:
+// las viejas acertaron 7 de 8 (mandaban a Gandalf a diagrama) y las nuevas 8 de 8, sin mover ni
+// un nombre inventado para el guion.
+
+test('la instrucción manda a "foto" la ficción CONOCIDA, no solo lo real', () => {
+  // Las dos mitades de la regla, cada una anclada a algo que sale UNA sola vez: la frase
+  // "FICCIÓN CONOCIDA" aparece dos veces y un test que solo la buscara no veía borrarse una.
+  assert.ok(INSTRUCCIONES.includes('UN NOMBRE PROPIO CONOCIDO ES SIEMPRE "foto"'), 'falta la regla');
+  assert.ok(INSTRUCCIONES.includes('entran IGUAL un personaje, un lugar o una obra de FICCIÓN CONOCIDA'),
+    'falta que la ficción conocida ENTRE como foto');
+  assert.ok(INSTRUCCIONES.includes('OJO, ESTO NO INCLUYE LA FICCIÓN CONOCIDA'),
+    'falta la salvedad en la rama de diagrama');
+});
+
+test('la instrucción conserva la prueba que vale para cualquier tema', () => {
+  // No es "¿es anime?" sino "¿existe fuera de este guion?".
+  assert.ok(INSTRUCCIONES.includes('existe FUERA de este guion'), 'falta la prueba del nombre');
+});
+
+test('la instrucción sigue mandando a diagrama lo inventado para el guion', () => {
+  assert.match(INSTRUCCIONES, /SOLO EXISTE DENTRO DE ESTE GUION/);
+  assert.match(INSTRUCCIONES, /Composio|FireCloud/);
+});
+
+test('la instrucción pide el nombre completo y de dónde sale', () => {
+  // "Megumi" a secas trae a otra; el nombre suelto es ambiguo.
+  assert.match(INSTRUCCIONES, /ESCRIBE EL NOMBRE COMPLETO/);
+});
+
+test('las consultas de STOCK siguen SIN nombres propios', () => {
+  // Pexels y Pixabay no tienen a Megumi: esa prohibición es correcta y no se toca.
+  assert.match(INSTRUCCIONES, /Evita nombres propios de personajes de ficción, marcas y títulos de obras/);
 });
