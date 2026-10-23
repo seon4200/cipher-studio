@@ -97,7 +97,26 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
       contexto: { frase: texto(i), contextoAntes: [texto(i - 2), texto(i - 1)].filter(Boolean),
         contextoDespues: [texto(i + 1), texto(i + 2)].filter(Boolean),
         intencion: String(sel?.visualIntent || ''), relacion: sel?.relacion === 'metaphorical' ? 'metaphorical' : 'literal',
-        debeMostrar: String(sel?.imageSearch?.mustShow || elementos[0] || '') || undefined } };
+        // ── AL STOCK SE LE PIDE RELACION, NO LITERALIDAD ────────────────────────────────────
+        //
+        // `mustShow` es "lo que debe verse LITERALMENTE en la imagen" y esta escrito para las
+        // IMAGENES precisas, donde la exactitud es la regla. Pedirselo igual al video de stock
+        // es imposible por definicion: VISTO en un montaje real de John, el director pedia "un
+        // avion comercial asociado a la ruta Lisboa-Lyon" y "un avion aterrizando en el
+        // aeropuerto de Lyon", y ningun banco de stock del mundo tiene identificada esa ruta ni
+        // ese aeropuerto. Con ese liston, hasta los aviones comerciales correctos caian.
+        //
+        // John lo zanjo asi: "debe tener sentido o mucha relacion el video de stock que se
+        // coloca, no podemos buscar exactamente lo que buscamos".
+        //
+        // Se le pasa la INTENCION del director -- que es tematica: "mostrar el aterrizaje de
+        // emergencia" -- en vez del literal. Lo que NO cambia es el umbral: un plano sigue
+        // necesitando 8 sobre 10, asi que un distractor sin relacion sigue fuera. MEDIDO sobre
+        // planos reales de Pixabay: el mejor "airplane landing" pasaba de 7 a 8 con este
+        // cambio, y los que no venian a cuento seguian en 1-5.
+        //
+        // Las IMAGENES precisas no se tocan: ahi `mustShow` sigue mandando.
+        debeMostrar: String(sel?.visualIntent || sel?.imageSearch?.mustShow || elementos[0] || '') || undefined } };
   }).filter((e: EscenaStock) => e.consultas.length && !yaHay.has(Math.round(e.startSeconds * 30)));
 
   // Primero las que no tienen Visual renderizado; luego el resto, para que el planificador elija.

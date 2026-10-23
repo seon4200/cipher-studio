@@ -479,3 +479,51 @@ test('una escena larga pide DOS planos y una corta uno, y con uno solo YA está 
     'se deja de buscar al tener los planos que pedía la escena');
   assert.ok(!/puesto/.test(src), 'quedó el indicador viejo, que confundía cubierta con completa');
 });
+
+// ── AL STOCK SE LE PIDE RELACIÓN, NO LITERALIDAD ─────────────────────────────────────────────
+//
+// `mustShow` es "lo que debe verse LITERALMENTE en la imagen" y está escrito para las IMÁGENES
+// precisas. Pedírselo igual al vídeo de stock es imposible por definición: VISTO en un montaje
+// real de John, el director pedía "un avión comercial asociado a la ruta Lisboa-Lyon" y "un
+// avión aterrizando en el aeropuerto de Lyon" — ningún banco de stock tiene identificada esa
+// ruta ni ese aeropuerto, y con ese listón caían hasta los aviones comerciales correctos.
+// John: "debe tener sentido o mucha relación, no podemos buscar exactamente lo que buscamos".
+test('el stock se juzga por la INTENCIÓN del director, no por el mustShow literal', async () => {
+  const dir = await fs.mkdtemp(path.join(temp, 'criterio-'));
+  await fs.writeFile(path.join(dir, 'project-state.json'), JSON.stringify({
+    aspectRatio: '9:16',
+    transcriptSegments: [{ id: 0, start: 0, end: 5, text: 'El avión aterrizó de emergencia en Lyon.' }],
+    visualsSelections: [{
+      sceneId: '0', selectionOrigin: 'consultas-del-director',
+      visualIntent: 'Mostrar un aterrizaje de emergencia',
+      searchQueries: ['airplane landing'],
+      // Lo que ningún banco de stock puede cumplir:
+      imageSearch: { kind: 'foto', queries: ['x'], mustShow: 'Un avión comercial aterrizando en el aeropuerto de Lyon.' },
+      elementos: ['avión'],
+    }],
+    timelineVideoClips: [],
+  }));
+  const claves = { x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, p: process.env.PEXELS_API_KEY };
+  delete process.env.PIXABAY_API_KEY; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  try {
+    let pedido = null;
+    await preparar.prepararStockParaMezcla(dir, { original: 0, stock: 40, visuals: 60 }, () => {},
+      async input => { pedido = input.necesidad; throw new Error('solo se mira qué se pidió'); });
+    // Sin proveedores no llega a verificar nada, así que se comprueba lo que SÍ se puede: que el
+    // contexto que se arma para el stock lleva la intención y no el literal imposible.
+    const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/preparar-stock.ts'), 'utf8');
+    assert.match(src, /debeMostrar: String\(sel\?\.visualIntent \|\|/,
+      'el stock tiene que juzgarse por la intención del director');
+    assert.ok(/mustShow/.test(src), 'el mustShow sigue ahí como respaldo cuando no hay intención');
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
+test('las IMÁGENES precisas NO se tocan: ahí manda el mustShow', () => {
+  // El cambio es solo para el vídeo de stock. En las imágenes, la exactitud sigue siendo la regla.
+  const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/imagenes-escena.ts'), 'utf8');
+  assert.ok(!/visualIntent \|\| .*mustShow/.test(src),
+    'el camino de las imágenes no puede haber heredado el criterio temático del stock');
+});
