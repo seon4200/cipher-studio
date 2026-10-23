@@ -7,7 +7,7 @@ import type { DirectorInput } from '../../shared/director';
 import type { DirectorProviderId } from '../../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsProgress } from '../../shared/visuals';
 import type { SiwcRuntime } from '../siwc/runtime';
-import { loadLocalCandidates, shortlistLocalCandidates } from './local-catalog.ts'
+import { loadLocalCandidates, shortlistLocalCandidates, type LocalCandidate } from './local-catalog.ts'
 import { sceneIdFrom } from '../../shared/local-mix';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
 import { cubrirHuecosFuera } from './buscar-externo';
@@ -65,6 +65,71 @@ function normalizeSegments(state: JsonRecord) {
 
 /** Techo absoluto para la respuesta del director, sea cual sea el proveedor. */
 const TOPE_DIRECTOR_MS = 20 * 60_000;
+
+/**
+ * LAS PLANTILLAS QUE AUN NO ROMPEN LA VARIEDAD DEL VIDEO.
+ *
+ * Jev decide cada escena con una pregunta independiente, asi que se queda con la plantilla cuya
+ * descripcion le parece mas adecuada -- y tiene favoritas. MEDIDO en un montaje de 49 escenas con
+ * 40 plantillas disponibles: 15 distintas, una de ellas ONCE veces, y la misma tres seguidas dos
+ * veces. Añadir plantillas al catalogo no lo arregla: las favoritas seguirian ganando.
+ *
+ * Se quitan dos cosas: las que salieron en las ultimas `recientes` escenas, y las que ya llegaron
+ * al tope del video. El tope escala con el montaje -- dos veces lo que tocaria si se repartieran
+ * por igual, y nunca menos de dos -- y se calcula sobre el conjunto entre el que SE ELIGE, no
+ * sobre el catalogo entero: cuando solo caben las que se sostienen sin foto, el reparto justo es
+ * entre esas.
+ *
+ * DEVUELVE VACIO cuando no queda ninguna, y eso es a proposito: cada sitio decide su salvaguarda.
+ * La de los dos de aqui es la misma -- se dan todas --, porque una estructura repetida es mejor
+ * que ninguna; pero quien llame tiene que decirlo, no heredarlo por accidente.
+ *
+ * ESTA FUNCION EXISTE PORQUE FALTABA EN UN SITIO. La eleccion inicial la hacia y la re-eleccion
+ * por falta de imagenes no, asi que esa segunda puerta dejaba pasar lo que la primera frenaba:
+ * MEDIDO el 23-10-2026, R46 salio siete veces en 21 escenas -- dos por la eleccion inicial, que
+ * era EXACTAMENTE su tope, y cinco por la re-eleccion, sin control. Compartir el codigo es lo que
+ * evita que vuelvan a separarse.
+ */
+export function plantillasFrescas<T extends { id?: unknown }>(
+  candidatas: T[], recientes: Set<string>, uso: Map<string, number>, escenasDelVideo: number,
+): T[] {
+  const tope = Math.max(2, Math.ceil(escenasDelVideo / Math.max(1, candidatas.length) * 2));
+  return candidatas.filter(c =>
+    !recientes.has(String(c.id)) && (uso.get(String(c.id)) || 0) < tope);
+}
+
+/**
+ * ENTRE QUE PLANTILLAS SE RE-ELIGE CUANDO FALTAN IMAGENES.
+ *
+ * Jev eligio la plantilla ANTES de saber que imagenes habria. Si tras buscar y verificar quedan
+ * huecos sin una imagen que muestre lo que dice la frase, un marco vacio -- o una imagen
+ * equivocada para taparlo -- es justo lo que no se quiere, asi que se vuelve a elegir entre las
+ * que se llenan con las imagenes que SI hay.
+ *
+ * Tres criterios, en este orden:
+ *
+ *   1. QUE QUEPAN: no piden mas imagenes de las que hay, y no es la que se acaba de descartar.
+ *   2. QUE APROVECHEN: de esas, las que usan TODAS las imagenes conseguidas. Con dos buenas
+ *      fotos no se tira una para poner un diagrama.
+ *   3. QUE NO REPITAN: el mismo filtro de variedad que la eleccion inicial (ver
+ *      `plantillasFrescas`). ESTE FALTABA, y es el fallo que esta funcion viene a cerrar.
+ *
+ * La salvaguarda, explicita: si la variedad deja el conjunto vacio se devuelven las del paso 2,
+ * porque una estructura repetida es mejor que ninguna. Y si no hay ninguna que quepa, se
+ * devuelve vacio y quien llama se queda con la plantilla que ya tenia.
+ */
+export function candidatasParaReeleccion<T extends { id?: unknown; kind?: unknown; requiredSlots?: unknown }>(
+  candidatas: T[], idDescartada: unknown, imagenesConseguidas: number,
+  recientes: Set<string>, uso: Map<string, number>, escenasDelVideo: number,
+): T[] {
+  const huecos = (c: T) => Number(c.requiredSlots ?? 0);
+  const caben = candidatas.filter(c => c.kind === 'template'
+    && String(c.id) !== String(idDescartada) && huecos(c) <= imagenesConseguidas);
+  const mas = caben.reduce((m, c) => Math.max(m, huecos(c)), -1);
+  const aprovechan = caben.filter(c => huecos(c) === mas);
+  const frescas = plantillasFrescas(aprovechan, recientes, uso, escenasDelVideo);
+  return frescas.length ? frescas : aprovechan;
+}
 
 export async function directVisualsFromProject(options: {
   userDataPath: string;
@@ -413,6 +478,16 @@ export async function directVisualsFromProject(options: {
     // Que plantillas salieron ya en ESTE video, para no repetirlas seguidas ni abusar de ellas.
     const historialPlantillas: string[] = [];
     const usoPlantillas = new Map<string, number>();
+    /**
+     * LAS PLANTILLAS QUE DE VERDAD SE MONTARON, EN ORDEN DE ESCENA.
+     *
+     * `historialPlantillas` lleva el orden de la FASE 1, y para la fase 2 eso no sirve: cuando la
+     * fase 2 llega a la escena 0, el historial ya tiene las elecciones de las 21 escenas, asi que
+     * sus "tres ultimas" son las del final del video, no las vecinas de la escena 0. Este array
+     * se llena en la fase 2, escena por escena y con la plantilla FINAL -- la replanificada
+     * cuando la hubo --, que es lo que el espectador ve seguido.
+     */
+    const finalesEnOrden: string[] = [];
     // Temas del guion como ultimo peldaño de busqueda, para escenas abstractas cuyas consultas
     // propias no devuelven nada pertinente.
     const temasRespaldo = [...new Set((decisions as JsonRecord[])
@@ -451,10 +526,8 @@ export async function directVisualsFromProject(options: {
       // del video. Si eso lo deja sin nada se le dan todas, porque una estructura repetida es
       // mejor que ninguna. El tope escala con el video: dos veces lo que tocaria si se
       // repartieran por igual, y nunca menos de dos.
-      const tope = Math.max(2, Math.ceil(record.structuredScenes.length / Math.max(1, todasLasPlantillas.length) * 2));
-      const recientes = new Set(historialPlantillas.slice(-3));
-      const frescas = todasLasPlantillas.filter((c: JsonRecord) =>
-        !recientes.has(String(c.id)) && (usoPlantillas.get(String(c.id)) || 0) < tope);
+      const frescas = plantillasFrescas(todasLasPlantillas, new Set(historialPlantillas.slice(-3)),
+        usoPlantillas, record.structuredScenes.length);
       // ── ESCENA DE DIAGRAMA: NI SE BUSCA FOTO, Y SE ELIGE ENTRE LAS QUE NO LA NECESITAN ────────
       //
       // El director marca `kind: 'diagrama'` cuando de lo que dice la frase NO PUEDE existir una
@@ -764,13 +837,29 @@ export async function directVisualsFromProject(options: {
         // asi que cambiar de estructura por un hueco vacio seria dar vueltas por lo mismo.
         if (verificarImagenes && (info.vacios || []).length && !esDiagrama) {
           const obtenidas = ordenarObtenidas(huecosPlantilla, info.colocadas || [], imagenes, info.externas || []);
-          // Las candidatas de ESTA escena, igual que en la fase 1 pero sin el filtro de variedad:
-          // aqui lo que manda es que la estructura se llene con las imagenes que de verdad hay.
-          const aptas = scene.candidates.filter((c: JsonRecord) => c.kind === 'template'
-            && c.id !== elegido.id && (c.requiredSlots ?? 0) <= obtenidas.length);
-          // Las que usan TODAS las imagenes que hay: con dos buenas imagenes no se tira una para poner un diagrama.
-          const mas = aptas.reduce((m: number, c: JsonRecord) => Math.max(m, c.requiredSlots ?? 0), -1);
-          const mejores = aptas.filter((c: JsonRecord) => (c.requiredSlots ?? 0) === mas);
+          // ── Y AQUI TAMBIEN SE MIRA LA VARIEDAD ────────────────────────────────────────────
+          //
+          // Esto faltaba, y se notaba en pantalla. La fase 1 descarta las plantillas de las tres
+          // escenas anteriores y pone un tope por video; esta re-eleccion no hacia ni lo uno ni
+          // lo otro, asi que Jev -- que decide cada escena por separado y tiene favoritas -- se
+          // quedaba con la misma una y otra vez.
+          //
+          // MEDIDO en el montaje del 23-10-2026 (21 escenas, 60 plantillas, tope de la fase 1 = 2):
+          // R46 salio SIETE veces. Dos por la fase 1, que es EXACTAMENTE su tope -- el filtro de
+          // alli funciono al cien por cien --, y cinco por aqui, sin control, incluidas tres
+          // escenas seguidas. Esas siete escenas eran 39,7 s de 116,6: un tercio del video con el
+          // mismo dibujo.
+          //
+          // Y SE AGRAVA CUANDO NO HAY FOTOS: con alguna imagen, `mejores` son las pocas plantillas
+          // que la usan y sale variado de casualidad (14 escenas replanificadas -> 11 plantillas
+          // distintas en otro montaje). Con CERO imagenes, `mejores` son las 21 que se sostienen
+          // sin foto y Jev elige libremente: 9 escenas -> solo 4 distintas.
+          //
+          // El tope se calcula sobre el conjunto entre el que SE ELIGE AQUI, no sobre el catalogo
+          // entero, y la salvaguarda es la de siempre: si el filtro no deja nada, se le dan todas,
+          // porque una estructura repetida es mejor que ninguna.
+          const mejores = candidatasParaReeleccion<LocalCandidate>(scene.candidates, elegido.id,
+            obtenidas.length, new Set(finalesEnOrden.slice(-3)), usoPlantillas, record.structuredScenes.length);
           if (mejores.length) {
             options.onProgress?.({ stage: 'jev', message: scene.id + ': faltan imágenes que concuerden; Jev elige otra estructura para ' + obtenidas.length + ' imagen(es).' });
             const nuevaSel = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent, requirements: scene.requirements },
@@ -788,10 +877,18 @@ export async function directVisualsFromProject(options: {
                   creditoUrl: primera?.pagina || '', iconosPorFuncion: iconosDelDirector });
               scene.replanificada = { de: elegido.id, a: nueva.id, imagenes: obtenidas.length, huecosAntes: huecosPlantilla.length,
                 motivo: 'faltaban imágenes que concordaran con la frase' };
+              // El conteo tiene que seguir a la plantilla que SE MONTA: la que se abandona suelta
+              // su hueco y la que entra ocupa uno. Sin esto, el tope contaria elecciones que no
+              // llegaron a pantalla y frenaria plantillas que en realidad no se han usado.
+              usoPlantillas.set(String(elegido.id), Math.max(0, (usoPlantillas.get(String(elegido.id)) || 0) - 1));
+              usoPlantillas.set(String(nueva.id), (usoPlantillas.get(String(nueva.id)) || 0) + 1);
               plantillaFinal = nueva;
             }
           }
         }
+
+        // Queda apuntada para que las tres escenas siguientes no repitan lo que esta ya monta.
+        finalesEnOrden.push(String(plantillaFinal.id));
 
         const clipPath = path.join(clipsDir, scene.id + '.mp4');
         const r = await renderOne(library, info, clipPath, path.join(prevDir, scene.id + '.jpg'));
