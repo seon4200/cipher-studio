@@ -254,6 +254,29 @@ const MINIMO_PARA_REPETIR_S = 2;
  * video de cortes.
  */
 const TOPE_PLANOS_POR_ESCENA = 2;
+
+/**
+ * CUANDO SE DEJA DE BUSCAR: CUATRO CONSULTAS SEGUIDAS SIN UN SOLO PLANO APROVECHABLE.
+ *
+ * Buscar un tema que no esta en los bancos cuesta MAS que encontrarlo. MEDIDO en el montaje del
+ * 22-10-2026 (30 escenas, temas de interfaces de YouTube): una escena que encuentra plano tarda
+ * de 10 a 32 s; una que no encuentra, de 31 a 64 s. El doble, porque antes de rendirse agotaba
+ * su escalera entera de consultas. Las 16 escenas que no encontraron nada gastaron 104
+ * consultas -- seis, siete y ocho cada una --, y cada consulta son cinco busquedas mas una
+ * verificacion donde el modelo MIRA ocho planos: unos 10 s.
+ *
+ * Y NO HACIA FALTA NINGUNA DE ESAS: rastreando el registro, las escenas que SI se cubrieron lo
+ * hicieron en el intento 1, 1, 1, 1, 3 y 3. Ninguna paso del tercero. Las escenas 0 y 3 dieron
+ * cero aprobados en sus dos primeros intentos y cuajaron justo en el tercero, asi que el corte
+ * va en el CUARTO: un intento de margen sobre lo medido.
+ *
+ * NO ES UN TOPE DE CONSULTAS, es un tope de consultas VACIAS SEGUIDAS, y la diferencia importa:
+ * una escena que va encontrando candidatos aprobados -- aunque luego se caigan al bajarlos --
+ * reinicia la cuenta y sigue buscando. Solo se rinde la que no encuentra NADA, que es el caso
+ * que los partes describen una y otra vez: "ningun resultado quedo respaldado", nunca "encontre
+ * pero no cuajo".
+ */
+const CONSULTAS_VACIAS_SEGUIDAS = 4;
 const DURACION_PARA_SEGUNDO_PLANO_S = 4;
 
 /**
@@ -606,8 +629,13 @@ export async function traerStockParaEscenas(opciones: {
     /** Ya se trajeron todos los planos que esta escena pedia: deja de buscar. */
     let completa = false;
     let ultimoFallo: string | null = null;
+    /** Consultas seguidas que no dejaron ni un plano aprovechable (ver CONSULTAS_VACIAS_SEGUIDAS). */
+    let vaciasSeguidas = 0;
+    /** En que intento va la escena: sin este numero, el tope de arriba no se puede ajustar. */
+    let intento = 0;
     for (const consulta of peldanos) {
       if (completa) break;
+      intento++;
       opciones.onProgress?.('stock: buscando "' + consulta + '"');
       // LAS TRES A LA VEZ, no una detras de otra: cada una tarda ~0,5 s y esperarlas en fila
       // multiplicaba por tres el coste de cada consulta sin ganar nada.
@@ -669,6 +697,9 @@ export async function traerStockParaEscenas(opciones: {
         + (!verdes.length && candidatos.length
           ? (opciones.verificar && escena.contexto ? ' — ninguno muestra lo que dice la frase'
             : ' — ninguno respaldado por sus metadatos') : ''));
+      // La cuenta se reinicia en cuanto aparece UN candidato aprobado, aunque luego se caiga al
+      // bajarlo: eso es una escena con material, y esas si merecen el resto de la escalera.
+      vaciasSeguidas = verdes.length ? 0 : vaciasSeguidas + 1;
 
       for (const { c, a, ve } of verdes) {
         // ── SE RESERVA ANTES DE BAJARLO, NO DESPUES ───────────────────────────────────────
@@ -681,6 +712,13 @@ export async function traerStockParaEscenas(opciones: {
         const reserva = c.proveedor + ':' + c.id;
         if (usados.has(reserva)) continue;
         usados.add(reserva);
+        /**
+         * LA RESERVA POR CONTENIDO, no por identificador (ver donde se calcula el sha).
+         *
+         * Se declara aqui fuera para poder soltarla en el `catch`: si falla la MAQUINA -- la
+         * descarga, el recorte -- ese video no se ha llegado a usar y tiene que volver al monton.
+         */
+        let mismoVideo: string | null = null;
         try {
           // ── SE MIRA EN UNA COPIA PEQUEÑA ANTES DE BAJAR LA BUENA ───────────────────────
           //
@@ -713,6 +751,25 @@ export async function traerStockParaEscenas(opciones: {
           const bytes = Buffer.from(await r.arrayBuffer());
           if (bytes.length < 16 * 1024) continue;
           const sha = createHash('sha256').update(bytes).digest('hex');
+          // ── EL MISMO VIDEO NO SALE DOS VECES, AUNQUE EL BANCO LO LISTE CON OTRO ID ────────
+          //
+          // La reserva de arriba va por `proveedor:id`, y eso deja pasar el caso que de verdad se
+          // ve en pantalla: el MISMO video listado con dos identificadores distintos. MEDIDO en el
+          // montaje del 23-10-2026: el video `fdb3e0b7` entro en las escenas 8 y 9 -- seguidas --
+          // y `a00682a9` en las 15 y 16, tambien seguidas. Son 10,6 s y 12,2 s del mismo plano
+          // corriendo, que es justo lo que el reparto de fuentes y el techo de 3,5 s vienen a
+          // evitar: ambos creian ver variedad porque los identificadores eran distintos.
+          //
+          // El sha de los BYTES descargados es lo unico que no miente. Se reserva aqui, que es el
+          // primer momento en que se conoce, y se suelta en el `catch` si falla la maquina.
+          mismoVideo = 'sha:' + sha;
+          if (usados.has(mismoVideo)) {
+            opciones.onProgress?.('stock: ' + escena.id + ' descarta ' + c.proveedor
+              + ': es el mismo vídeo que ya salió en otra escena, con otro id');
+            mismoVideo = null;                           // no era nuestro: no se suelta al salir
+            continue;                                    // la reserva del id se queda: es un duplicado
+          }
+          usados.add(mismoVideo);
           const crudo = path.join(opciones.carpeta, sha.slice(0, 16) + '-crudo.mp4');
           await fs.writeFile(crudo, bytes);
           // Se recorta al formato y a la duracion EXACTA de la escena, igual que el camino
@@ -773,6 +830,7 @@ export async function traerStockParaEscenas(opciones: {
           // maquina y seguia probando candidatos contra un verificador muerto, 401 tras 401.
           if ((error as { fatalVerificacion?: boolean })?.fatalVerificacion) {
             usados.delete(reserva);                      // el plano no se llego a juzgar
+            if (mismoVideo) usados.delete(mismoVideo);   // ni su contenido
             verificacionCaida = String((error as Error)?.message || error).slice(0, 160);
             break;
           }
@@ -781,12 +839,20 @@ export async function traerStockParaEscenas(opciones: {
           // `validateMedia`. El motivo del fallo se dice, aunque se siga probando el siguiente.
           ultimoFallo = String((error as Error)?.message || error).slice(0, 120);
           // Aqui fallo la MAQUINA (descarga, recorte), no el plano: se suelta la reserva por si
-          // a otra escena le sirve.
+          // a otra escena le sirve. Tambien la del contenido, por lo mismo.
           usados.delete(reserva);
+          if (mismoVideo) usados.delete(mismoVideo);
           opciones.onProgress?.('stock:   ' + c.proveedor + ' descartado: ' + ultimoFallo);
         }
       }
       if (verificacionCaida) break;                      // sin verificador no hay mas que buscar
+      // ── SE RINDE (ver CONSULTAS_VACIAS_SEGUIDAS) ─────────────────────────────────────
+      if (vaciasSeguidas >= CONSULTAS_VACIAS_SEGUIDAS) {
+        opciones.onProgress?.('stock: ' + escena.id + ' se rinde tras ' + vaciasSeguidas
+          + ' consultas seguidas sin nada aprovechable; quedaban ' + (peldanos.length - intento)
+          + ' por probar y no las va a necesitar');
+        break;
+      }
     }
     // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
     // distintos y antes se confundian en el mismo mensaje.
@@ -795,7 +861,8 @@ export async function traerStockParaEscenas(opciones: {
     const cubierta = mios.length > 0;
     opciones.onProgress?.(`stock: ${escena.id} ${cubierta ? 'cubierta' : 'SIN plano'}`
       + (cubierta && mios.length > 1 ? ` con ${mios.length} planos` : '')
-      + ` en ${Math.round((Date.now() - empezoEscena) / 1000)}s`);
+      + ` en ${Math.round((Date.now() - empezoEscena) / 1000)}s`
+      + ` (intento ${intento} de ${peldanos.length})`);
     return { clips: mios, pendiente: cubierta ? null : { sceneId: escena.id,
       // El parte distingue "no habia nada" de "habia y fallo al traerlo", que son problemas
       // distintos y antes se confundian en el mismo mensaje.

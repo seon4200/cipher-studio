@@ -651,3 +651,133 @@ test('los topes del Archive son los que hacen viable descargarlo', () => {
   assert.ok(n('ARCHIVE_MAX_SEGUNDOS') <= 1200, 'más de veinte minutos es un programa, no un plano');
   assert.ok(n('ARCHIVE_MAX_BYTES') <= 200 * 1048576, 'bajar cientos de megas para 3 s no sale a cuenta');
 });
+
+// ── SE DEJA DE BUSCAR LO QUE NO EXISTE ─────────────────────────────────────────────────────────
+//
+// MEDIDO en el montaje del 22-10-2026: una escena que encuentra plano tarda 10-32 s; una que no
+// encuentra, 31-64 s, porque agotaba su escalera entera. Las 16 escenas sin resultado gastaron
+// 104 consultas, y cada consulta son cinco búsquedas más una verificación de ocho planos.
+// Las que SÍ se cubrieron lo hicieron en el intento 1, 1, 1, 1, 3 y 3: ninguna pasó del tercero.
+
+/** Un pase de stock con Pixabay como único proveedor y las escenas en fila. */
+const conPixabaySolo = async (fn) => {
+  const claves = { x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, p: process.env.PEXELS_API_KEY, t: process.env.CIPHER_CONCURRENCIA };
+  process.env.PIXABAY_API_KEY = 'clave'; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  process.env.CIPHER_CONCURRENCIA = '1';
+  try { return await fn(); } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p], ['CIPHER_CONCURRENCIA', claves.t]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+};
+/** Cuatro consultas de cuatro palabras largas: con sus recortes son OCHO peldaños. */
+const OCHO = ['zulu bravo charlie delta', 'echo foxtrot grace hotel', 'india juliett kilos lima', 'mike november oscar papas'];
+/** Pixabay siempre trae un candidato; `bajar` decide si el mp4 se puede descargar. */
+const pixabayCon = (buscadas, bajar = false) => async u => {
+  if (/pixabay\.com\/api/.test(u)) {
+    buscadas.push(decodeURIComponent(String(new URL(u).searchParams.get('q'))));
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ hits: [
+      { id: 900 + buscadas.length, duration: 12, tags: 'zulu, bravo', pageURL: '', user: '',
+        videos: { small: { url: 'https://v/' + (900 + buscadas.length) + '.mp4', width: 540, height: 960, thumbnail: 'https://cdn/x.jpg' } } }] }) };
+  }
+  if (/\.mp4$/.test(String(u))) return { ok: bajar, status: bajar ? 200 : 503, arrayBuffer: async () => Buffer.alloc(0) };
+  return imagen();
+};
+
+test('una escena que no encuentra nada se rinde a las cuatro consultas, no agota las ocho', async () => {
+  await conPixabaySolo(async () => {
+    const dir = await fs.mkdtemp(path.join(temp, 'rinde-'));
+    const buscadas = [], mensajes = [];
+    const r = await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'A', consultas: OCHO })], carpeta: dir, aspectRatio: '9:16',
+      fetcher: pixabayCon(buscadas),
+      verificar: async input => ({ veredictos: input.candidatas.map(c => ({ id: c.id, encaja: 2, ve: 'nada que ver' })),
+        elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }),
+      onProgress: m => mensajes.push(m) });
+    assert.equal(buscadas.length, 4, 'gastó ' + buscadas.length + ' consultas de 8: ' + buscadas.join(' | '));
+    assert.equal(r.clips.length, 0);
+    assert.ok(mensajes.some(m => /se rinde tras 4 consultas seguidas/.test(m)),
+      'el parte tiene que decir que se rinde y cuántas quedaban: ' + mensajes.join(' | '));
+  });
+});
+
+test('una escena que cuaja al tercer intento llega a él: el corte va en el cuarto', async () => {
+  // Las escenas 0 y 3 del montaje real dieron cero aprobados en sus dos primeros intentos y
+  // cuajaron JUSTO en el tercero. Si el corte fuese a las dos consultas, se perderían.
+  await conPixabaySolo(async () => {
+    const dir = await fs.mkdtemp(path.join(temp, 'tercero-'));
+    const buscadas = [];
+    let mirada = 0;
+    await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'A', consultas: OCHO })], carpeta: dir, aspectRatio: '9:16',
+      fetcher: pixabayCon(buscadas),
+      verificar: async input => { mirada++;
+        return { veredictos: input.candidatas.map(c => ({ id: c.id, encaja: mirada === 3 ? 9 : 2, ve: 'x' })),
+          elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }; },
+      onProgress: () => {} });
+    assert.ok(buscadas.length >= 3, 'se rindió antes del tercer intento: solo ' + buscadas.length);
+  });
+});
+
+test('un candidato aprobado reinicia la cuenta: el tope es de consultas VACÍAS, no de consultas', async () => {
+  // La diferencia que importa: una escena que va encontrando candidatos aprobados -- aunque se
+  // caigan al bajarlos -- tiene material y merece el resto de la escalera. Aquí la segunda
+  // consulta aprueba uno (y la descarga falla), así que la cuenta vuelve a cero y se gastan SEIS
+  // consultas: las dos primeras más las cuatro vacías de después.
+  await conPixabaySolo(async () => {
+    const dir = await fs.mkdtemp(path.join(temp, 'reinicia-'));
+    const buscadas = [];
+    let mirada = 0;
+    await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'A', consultas: OCHO })], carpeta: dir, aspectRatio: '9:16',
+      fetcher: pixabayCon(buscadas),                     // el mp4 responde 503: aprobado pero no baja
+      verificar: async input => { mirada++;
+        return { veredictos: input.candidatas.map(c => ({ id: c.id, encaja: mirada === 2 ? 9 : 2, ve: 'x' })),
+          elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 }; },
+      onProgress: () => {} });
+    assert.equal(buscadas.length, 6,
+      'con un aprobado en la 2ª, la cuenta se reinicia y caben 4 vacías más (6 en total), no 4: '
+      + buscadas.length + ' consultas');
+  });
+});
+
+// ── EL MISMO VÍDEO NO SALE DOS VECES, AUNQUE EL BANCO LO LISTE CON OTRO ID ─────────────────────
+//
+// MEDIDO en el montaje del 23-10-2026: el vídeo `fdb3e0b7` entró en las escenas 8 y 9 -- seguidas --
+// y `a00682a9` en las 15 y 16, también seguidas. Son 10,6 s y 12,2 s del mismo plano corriendo. La
+// reserva iba por `proveedor:id` y los ids eran distintos, así que tanto el reparto de fuentes como
+// el techo de 3,5 s creían estar viendo variedad.
+
+/** Pixabay sirve `ids` resultados, y `bytesPorUrl` decide qué vídeo devuelve cada uno. */
+const pixabayQueSirve = (ids, bytesPorUrl, bajadas) => async u => {
+  const url = String(u);
+  if (/pixabay\.com\/api/.test(url)) {
+    return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ hits:
+      ids.map(id => ({ id, duration: 12, tags: 'zulu, bravo', pageURL: '', user: '',
+        videos: { small: { url: 'https://v/' + id + '.mp4', width: 540, height: 960, thumbnail: 'https://cdn/' + id + '.jpg' } } })) }) };
+  }
+  if (/\.mp4$/.test(url)) { bajadas.push(url); return { ok: true, status: 200, arrayBuffer: async () => bytesPorUrl(url) }; }
+  return imagen();
+};
+const apruebaTodo = async input => ({ veredictos: input.candidatas.map(c => ({ id: c.id, encaja: 9, ve: 'vale' })),
+  elegida: null, motivo: '', requestedModelId: 'm', evaluatedAt: '', durationMs: 1 });
+
+test('dos resultados con ID distinto pero el MISMO vídeo: solo entra uno', async () => {
+  await conPixabaySolo(async () => {
+    const dir = await fs.mkdtemp(path.join(temp, 'mismo-'));
+    const MISMO = Buffer.alloc(32 * 1024, 9);            // los mismos bytes = el mismo sha
+    const bajadas = [], mensajes = [];
+    const r = await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'A', consultas: ['zulu bravo charlie delta'], durationSeconds: 6 })],
+      carpeta: dir, aspectRatio: '9:16',
+      fetcher: pixabayQueSirve([901, 902], () => MISMO, bajadas),
+      verificar: apruebaTodo, onProgress: m => mensajes.push(m) });
+    // La escena dura 6 s, así que pide DOS planos y los dos candidatos se aprueban. Pero son el
+    // mismo vídeo con dos ids, así que solo puede entrar uno.
+    assert.equal(r.clips.length, 1, 'se montaron ' + r.clips.length + ' clips, y los dos candidatos eran el mismo vídeo');
+    assert.ok(mensajes.some(m => /el mismo vídeo que ya salió en otra escena/.test(m)),
+      'el parte tiene que decir que es el mismo vídeo: ' + mensajes.join(' | '));
+    // Y el segundo SÍ se bajó: el sha solo se conoce con los bytes delante, así que el ahorro no
+    // es de ancho de banda, es de que no salga dos veces en pantalla.
+    assert.equal(bajadas.length, 2);
+  });
+});
