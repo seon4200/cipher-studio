@@ -378,6 +378,40 @@ export async function planLocalMix(
         }
       }
     }
+    // ── Y SI LA ESCENA SIGUE YENDO ENTERA: SE PARTE EN PLANOS DE LA MISMA FUENTE ───────────
+    //
+    // El reparto de arriba necesita DOS FUENTES, y hay tres casos muy normales en que no las hay:
+    // que solo una tenga material en la escena, que la que gana vaya apurada y no pueda ceder
+    // planos, o que la mezcla este tan cargada hacia un lado que no haya ni esquirla que repartir.
+    // En los tres, la escena iba entera a un UNICO recurso, y una escena de seis segundos son
+    // SEIS SEGUNDOS DEL MISMO PLANO: la queja con la que empezo todo esto.
+    //
+    // Pero muchas veces hay material para evitarlo y se estaba tirando. MEDIDO en el montaje del
+    // 23-10-2026: las escenas 8 (5,2 s), 9 (5,4 s) y 15 (6,1 s) tenian DOS clips de stock cada
+    // una -- el buscador trae dos planos para toda escena de 4 s o mas -- y usaron UNO. Eran
+    // 16,7 s de los 40,9 s que pasaban del techo, con el segundo clip ya en disco.
+    //
+    // PARTIR AQUI NO CUESTA CUOTA: los planos son de la MISMA fuente, asi que el reparto final no
+    // se mueve ni un cuadro. Y el bucle que coloca ya prefiere los recursos que no han salido en
+    // esta escena (ver `yaEnLaEscena`), asi que cada plano se lleva un clip distinto solo.
+    //
+    // CON UN SOLO CLIP NO SE PARTE: los dos trozos serian el mismo video otra vez, que es
+    // exactamente lo que esto viene a evitar.
+    if (!ordenDeLaEscena) {
+      const seLoLlevaTodo = initial.findIndex(n => n === scene.frames)
+      const planos = Math.min(Math.ceil(scene.frames / TECHO_PLANO_FRAMES),
+        Math.floor(scene.frames / MIN_PLACEMENT_FRAMES))
+      if (seLoLlevaTodo >= 0 && planos >= 2) {
+        const fuente = MIX_SOURCES[seLoLlevaTodo]
+        const cabenEnUno = Math.floor(scene.frames / planos)
+        const distintos = resources[fuente].filter(r => r.capacityFrames >= cabenEnUno).length
+        const cuantos = Math.min(planos, distintos)
+        if (cuantos >= 2) {
+          const trozos = apportion(scene.frames, new Array(cuantos).fill(1))
+          ordenDeLaEscena = trozos.map(f => ({ source: fuente, frames: f }))
+        }
+      }
+    }
     const trace = {} as Record<MixSource, MixTrace>
     for (const source of ['stock', 'original', 'visuals'] as const) {
       const availableFrames = disponible[source]

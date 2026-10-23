@@ -48,16 +48,52 @@ const buscarPlan = raiz => {
   // El material que vio el plan guardado, por escena y fuente.
   const material = Object.fromEntries(plan.scenes.map(s => [s.id, Object.fromEntries(
     ['original', 'stock', 'visuals'].map(f => [f, (s.trace[f] || {}).availableFrames || 0]))]));
+  // ── LOS CLIPS DE STOCK, UNO POR FICHERO ────────────────────────────────────────────────
+  //
+  // El plan guardado solo anota la capacidad AGREGADA de cada fuente y los ids de lo que llegó a
+  // usarse, así que un resolvedor que devuelva un único recurso por escena no puede reproducir la
+  // decisión de partir una escena en dos planos: siempre vería un solo clip. Los ficheros que el
+  // pase dejó en `materiales/stock` sí están, uno por plano, con la escena en el nombre
+  // (`8-fdb3e0b7.mp4`), y son el material que el mezclador tuvo delante de verdad.
+  const stockPorEscena = new Map();
+  try {
+    for (const f of fs.readdirSync(path.join(proyecto, 'materiales', 'stock'))) {
+      if (!f.endsWith('.mp4')) continue;
+      const esc = f.slice(0, f.indexOf('-'));
+      if (!stockPorEscena.has(esc)) stockPorEscena.set(esc, []);
+      stockPorEscena.get(esc).push(f.slice(0, -4));
+    }
+  } catch { /* un proyecto sin carpeta de stock se mide igual, con lo agregado */ }
+
   const resolve = async (scene, source) => {
     const cap = material[scene.id][source];
+    if (cap <= 0) return [];
+    // Cada fichero de stock es un recurso propio: el pase recorta cada uno a la duración de su
+    // escena, así que todos cubren la escena entera.
+    const ficheros = source === 'stock' ? (stockPorEscena.get(String(scene.id)) || []) : [];
+    if (ficheros.length > 1)
+      return ficheros.map(id => ({ id: 'stock-' + id, validated: true, compatible: true,
+        capacityFrames: Math.min(cap, scene.frames), reusable: false }));
     // `reusable` para el original: es un vídeo largo del que se puede tomar más de un tramo.
-    return cap > 0 ? [{ id: source + ':' + scene.id, validated: true, compatible: true,
-      capacityFrames: cap, reusable: source === 'original' }] : [];
+    return [{ id: source + ':' + scene.id, validated: true, compatible: true,
+      capacityFrames: cap, reusable: source === 'original' }];
   };
 
   const p = await planLocalMix(scenes, plan.mix, resolve);
   const trozos = [];
-  for (const sc of p.scenes) for (const x of sc.placements) trozos.push([x.source, x.frames / 30]);
+  const recursos = [];
+  for (const sc of p.scenes) for (const x of sc.placements) {
+    trozos.push([x.source, x.frames / 30]);
+    recursos.push(x.resourceId);
+  }
+  // ── LO QUE DE VERDAD SE VE REPETIDO: EL MISMO RECURSO DOS VECES SEGUIDAS ────────────────
+  //
+  // La racha de FUENTES sube cuando una escena larga se parte en dos planos de stock, y eso NO es
+  // repetición: son dos clips distintos, que es justo lo que se quería. Lo que el espectador ve
+  // como un plano largo es el mismo RECURSO corriendo, y eso es lo que mide esto.
+  let mismoSeguido = 0, segundosDelMismo = 0;
+  for (let i = 1; i < recursos.length; i++)
+    if (recursos[i] === recursos[i - 1]) { mismoSeguido++; segundosDelMismo += trozos[i][1]; }
   const dur = trozos.map(x => x[1]);
   const fuentes = trozos.map(x => x[0]);
   const rachas = [];
@@ -78,6 +114,8 @@ const buscarPlan = raiz => {
     ' | el más largo: ' + Math.max(...dur).toFixed(1) + ' s');
   console.log('  racha más larga: ' + Math.max(...rachas.map(x => x[1])) +
     ' | cambios de fuente: ' + (rachas.length - 1) + ' de ' + (trozos.length - 1));
+  console.log('  EL MISMO CLIP dos veces seguidas: ' + mismoSeguido +
+    (mismoSeguido ? ' (' + segundosDelMismo.toFixed(1) + ' s que se ven como un plano largo)' : ''));
   console.log('  secuencia: ' + rachas.map(x => letra(x[0]) + x[1]).join(' '));
   console.log('  reparto: ' + Object.entries(total).map(([k, v]) => k + ' ' + Math.round(v * 100 / suma) + '%').join(' | '));
   console.log('  pedido : ' + Object.entries(plan.mix).map(([k, v]) => k + ' ' + v + '%').join(' | '));

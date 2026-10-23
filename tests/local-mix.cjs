@@ -294,3 +294,71 @@ test('la racha se mide por el ULTIMO plano en pantalla, no por quien se llevo ma
   assert.equal(pegados, 0, pegados + ' planos pegados de la misma fuente: ' + planos.join(' '));
   assert.equal(p.pendingFrames, 0);
 });
+
+// ── UNA ESCENA LARGA SE PARTE AUNQUE SOLO HAYA UNA FUENTE, SI HAY DOS CLIPS ────────────────────
+//
+// El reparto en planos necesitaba DOS FUENTES, y hay dos casos normales en que no las hay: que
+// solo una tenga material, o que la que gana vaya apurada. Entonces la escena iba entera a un
+// único recurso. MEDIDO en el montaje del 23-10-2026: las escenas 8 (5,2 s), 9 (5,4 s) y 15
+// (6,1 s) tenían DOS clips de stock cada una y usaron UNO -- 16,7 s de los 40,9 s que pasaban del
+// techo, con el segundo clip ya descargado en disco.
+
+test('con DOS clips y una sola fuente, la escena larga se parte en dos planos distintos', async () => {
+  // Seis segundos, stock al 100 % -- ninguna otra fuente con la que repartir -- y dos clips.
+  const escenas = [{ id: 's0', startFrame: 0, frames: 180 }];
+  const p = await planLocalMix(escenas, { original: 0, stock: 100, visuals: 0 },
+    async (s, source) => source !== 'stock' ? [] : [
+      { id: 'clip-a', validated: true, compatible: true, capacityFrames: 180 },
+      { id: 'clip-b', validated: true, compatible: true, capacityFrames: 180 }]);
+  const planos = p.scenes[0].placements;
+  assert.equal(planos.length, 2, 'se montó en ' + planos.length + ' plano(s): ' +
+    JSON.stringify(planos.map(x => [x.source, x.frames])));
+  assert.ok(planos.every(x => x.frames <= 105), 'algún plano pasa del techo de 3,5 s: ' +
+    planos.map(x => (x.frames / 30).toFixed(1) + 's').join(' + '));
+  // Y son clips DISTINTOS: dos trozos del mismo serían el mismo vídeo corriendo, que es lo que
+  // esto viene a evitar.
+  assert.notEqual(planos[0].resourceId, planos[1].resourceId,
+    'los dos planos salieron del mismo clip: ' + planos[0].resourceId);
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('con UN solo clip no se parte: dos trozos del mismo vídeo no son variedad', async () => {
+  const escenas = [{ id: 's0', startFrame: 0, frames: 180 }];
+  const p = await planLocalMix(escenas, { original: 0, stock: 100, visuals: 0 },
+    async (s, source) => source !== 'stock' ? [] :
+      [{ id: 'clip-unico', validated: true, compatible: true, capacityFrames: 180 }]);
+  assert.equal(p.scenes[0].placements.length, 1, 'partió una escena que solo tenía un clip');
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('partir en planos de la misma fuente NO mueve la mezcla', async () => {
+  // Es la razón de que esto sea gratis: los planos son de la misma fuente, así que el reparto
+  // final es idéntico al que salía sin partir.
+  const escenas = Array.from({ length: 10 }, (_, i) => ({ id: 's' + i, startFrame: i * 180, frames: 180 }));
+  const dos = async (s, source) => [
+    { id: source + '-a-' + s.id, validated: true, compatible: true, capacityFrames: 180 },
+    { id: source + '-b-' + s.id, validated: true, compatible: true, capacityFrames: 180 }];
+  const p = await planLocalMix(escenas, { original: 20, stock: 50, visuals: 30 }, dos);
+  const total = {};
+  for (const sc of p.scenes) for (const x of sc.placements) total[x.source] = (total[x.source] || 0) + x.frames;
+  const suma = Object.values(total).reduce((a, b) => a + b, 0);
+  for (const [fuente, pedido] of [['original', 20], ['stock', 50], ['visuals', 30]]) {
+    const real = Math.round((total[fuente] || 0) * 100 / suma);
+    assert.ok(Math.abs(real - pedido) <= 2, fuente + ' salió al ' + real + '% y se pidió ' + pedido + '%');
+  }
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('un clip que no cubre su trozo no cuenta como segundo plano', async () => {
+  // Partir una escena de 6 s en dos pide que CADA clip aguante 3 s. Un recurso de un segundo no
+  // sirve para eso: contarlo dejaría el segundo plano a medias, con un hueco al final.
+  const escenas = [{ id: 's0', startFrame: 0, frames: 180 }];
+  const p = await planLocalMix(escenas, { original: 0, stock: 100, visuals: 0 },
+    async (s, source) => source !== 'stock' ? [] : [
+      { id: 'clip-largo', validated: true, compatible: true, capacityFrames: 180 },
+      { id: 'clip-corto', validated: true, compatible: true, capacityFrames: 30 }]);
+  assert.equal(p.scenes[0].placements.length, 1,
+    'partió contando un clip de 1 s para un trozo de 3 s: ' +
+    JSON.stringify(p.scenes[0].placements.map(x => [x.resourceId, x.frames])));
+  assert.equal(p.pendingFrames, 0);
+});
