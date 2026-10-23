@@ -212,12 +212,77 @@ export async function buscarPixabay(consulta: string, o: OpcionesBusqueda = {}):
  * derechos de autor. Por eso cada candidata sale con `licenciaConocida: false`, el dato viaja hasta
  * el clip y quien monta decide. Cipher NO decide eso por nadie, pero tampoco lo oculta.
  */
+/**
+ * QUIEN SIRVE LA WEB ABIERTA: SERPER SI HAY CLAVE, SI NO BRAVE.
+ *
+ * Es la MISMA fuente -- 'web' --, servida por uno o por otro, porque lo que cambia es el
+ * proveedor, no el papel que cumple. Serper va primero cuando esta configurado porque cuesta
+ * cinco veces menos: MEDIDO el 23-10-2026, Brave son 5 USD por 1.000 consultas y el pack pequeño
+ * de Serper 1 USD por 1.000 (50.000 por 50 USD). Para los 1.800 videos al mes que John quiere,
+ * eso es 369 USD contra 74.
+ *
+ * `CIPHER_BUSCADOR_WEB` manda sobre esto: 'brave' o 'serper', para comparar sin tocar codigo.
+ */
+function buscadorWebElegido(): 'serper' | 'brave' | null {
+  const pedido = String(process.env.CIPHER_BUSCADOR_WEB || '').trim().toLowerCase();
+  if (pedido === 'serper') return process.env.SERPER_API_KEY ? 'serper' : null;
+  if (pedido === 'brave') return process.env.BRAVE_API_KEY ? 'brave' : null;
+  if (process.env.SERPER_API_KEY) return 'serper';
+  return process.env.BRAVE_API_KEY ? 'brave' : null;
+}
+
+/**
+ * SERPER: LAS IMAGENES DE GOOGLE, Y UN CREDITO DA DIEZ.
+ *
+ * MEDIDO contra la API real el 23-10-2026: pedir 10 resultados cuesta 1 credito y pedir de 11 a
+ * 100 cuesta 2, asi que se piden SIEMPRE diez -- el maximo por credito -- y se recorta despues al
+ * limite que pida quien llama. Pedir ocho costaria lo mismo que pedir diez y traeria dos menos.
+ *
+ * El ritmo no estorba: 25 peticiones por segundo, y una pasada hace 41 busquedas de cuatro en
+ * cuatro. Tarda de 1,1 a 6 s por consulta, 2,4 s de media.
+ *
+ * LO QUE DEVUELVE NO TRAE LICENCIA, igual que Brave: son fotos de la web abierta. Sale con
+ * `licenciaConocida: false` y el dato viaja hasta el clip. Serper SI trae `creator` y `credit`
+ * cuando Google los conoce, y se aprovechan para la atribucion.
+ */
+async function buscarConSerper(consulta: string, o: OpcionesBusqueda): Promise<CandidatoImagen[]> {
+  const f = o.fetcher || fetch; const limite = o.limite ?? 8;
+  const r = await f('https://google.serper.dev/images', {
+    method: 'POST',
+    headers: { 'X-API-KEY': String(process.env.SERPER_API_KEY), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q: consulta, num: 10 }),
+    signal: AbortSignal.timeout(o.plazoMs ?? 20_000),
+  });
+  if (!r.ok) return [];
+  const d: any = await r.json().catch(() => null);
+  return (d?.images || []).slice(0, limite).flatMap((x: any, i: number): CandidatoImagen[] => {
+    const url = x?.imageUrl; const mini = x?.thumbnailUrl;
+    if (typeof url !== 'string' || !/^https:\/\//.test(url)) return [];
+    const autor = sinHtml(x.creator) || sinHtml(x.credit) || sinHtml(x.source);
+    return [{
+      // La identidad es la DIRECCION, no el puesto en los resultados: con el puesto dentro, la
+      // misma foto hallada por otra consulta tenia otro id y salia repetida en el video.
+      fuente: 'web', id: createHash('sha1').update(url).digest('hex').slice(0, 16),
+      titulo: sinHtml(x.title), descripcion: '', etiquetas: sinHtml(x.source),
+      // Si no hay miniatura se usa la grande: lo que no se puede mirar no se puede verificar.
+      miniatura: typeof mini === 'string' ? mini : url, url,
+      alternativas: typeof mini === 'string' ? [mini] : undefined,
+      width: Number(x.imageWidth) || 0, height: Number(x.imageHeight) || 0,
+      pagina: typeof x.link === 'string' ? x.link : undefined,
+      autor: autor || undefined,
+      licencia: undefined, licenciaConocida: false, posicion: i,
+    }];
+  });
+}
+
 export async function buscarWeb(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
-  if (!process.env.BRAVE_API_KEY) return [];
+  const cual = buscadorWebElegido();
+  if (!cual) return [];
+  if (cual === 'serper') return buscarConSerper(consulta, o);
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
   const d = await pedirJson(f, 'https://api.search.brave.com/res/v1/images/search?safesearch=strict' +
     `&count=${limite}&q=${encodeURIComponent(consulta)}`,
-    { 'X-Subscription-Token': process.env.BRAVE_API_KEY }, o.plazoMs);
+    { 'X-Subscription-Token': String(process.env.BRAVE_API_KEY) }, o.plazoMs);
   return (d?.results || []).flatMap((r: any, i: number): CandidatoImagen[] => {
     const url = r?.properties?.url; const mini = r?.thumbnail?.src;
     if (typeof url !== 'string' || !/^https:\/\//.test(url)) return [];
@@ -269,7 +334,8 @@ export function fuentesPara(tipo: 'especifico' | 'general'): FuenteImagen[] {
     ? ['wikimedia', 'nasa', 'pexels', 'pixabay']
     : ['pexels', 'pixabay', 'wikimedia'];
   // La web abierta va DESPUES de los archivos con licencia, no en su lugar: si Wikimedia tiene la
-  // foto, se prefiere la que se puede publicar sin dudas. Solo entra si hay clave de Brave.
-  if (process.env.BRAVE_API_KEY) base.push('web');
+  // foto, se prefiere la que se puede publicar sin dudas. Entra si hay clave de CUALQUIERA de los
+  // dos buscadores (ver `buscadorWebElegido`).
+  if (buscadorWebElegido()) base.push('web');
   return process.env.CIPHER_IMAGENES_OPENVERSE === '1' ? [...base, 'openverse'] : base;
 }

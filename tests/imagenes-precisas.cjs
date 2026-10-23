@@ -407,3 +407,101 @@ test('la afinidad lexica solo ORDENA: no descarta nada', () => {
     res.afinidadLexica(cand('wikimedia', '2', 'Stacked stones in a river'), 'Saharan dust Atlantic'));
   assert.equal(res.afinidadLexica(cand('wikimedia', '3', 'x'), ''), 0);
 });
+
+// ── SERPER SIRVE LA WEB ABIERTA CUANDO ESTÁ CONFIGURADO ───────────────────────────────────────
+//
+// Es la misma fuente 'web', servida por otro proveedor, y va primero porque cuesta cinco veces
+// menos: MEDIDO el 23-10-2026, Brave son 5 USD por 1.000 consultas y el pack pequeño de Serper
+// 1 USD por 1.000. Para 1.800 vídeos al mes, 369 USD contra 74.
+
+/** Deja el entorno de buscadores como estaba al acabar. */
+const conBuscadores = async (vars, fn) => {
+  const previos = {};
+  for (const k of ['SERPER_API_KEY', 'BRAVE_API_KEY', 'CIPHER_BUSCADOR_WEB']) previos[k] = process.env[k];
+  for (const k of Object.keys(previos)) delete process.env[k];
+  Object.assign(process.env, vars);
+  try { return await fn(); } finally {
+    for (const [k, v] of Object.entries(previos)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+};
+/** Lo que Serper devuelve de verdad, con los campos que trae su API. */
+const respuestaSerper = (extra = {}) => ({ ok: true, json: async () => ({ credits: 1, images: [
+  { title: 'Mosquito sobre piel', imageUrl: 'https://cdn/grande.jpg', imageWidth: 800, imageHeight: 529,
+    thumbnailUrl: 'https://tbn/mini.jpg', thumbnailWidth: 549, thumbnailHeight: 364,
+    source: 'Science Photo Library', domain: 'sciencephoto.com',
+    link: 'https://www.sciencephoto.com/media/370202', creator: 'Una Fotógrafa', ...extra },
+  { title: 'sin dirección de imagen' },                                   // se descarta: nada que bajar
+] }) });
+
+test('Serper sirve la web abierta: clave en cabecera, diez por crédito y licencia DESCONOCIDA', async () => {
+  await conBuscadores({ SERPER_API_KEY: 'clave-serper' }, async () => {
+    let url, cabecera, cuerpo;
+    const r = await fuentes.buscarWeb('mosquito on human skin', { limite: 8, fetcher: async (u, init) => {
+      url = u; cabecera = init?.headers?.['X-API-KEY']; cuerpo = JSON.parse(init.body);
+      return respuestaSerper();
+    } });
+    assert.match(String(url), /google\.serper\.dev\/images/);
+    assert.equal(cabecera, 'clave-serper');
+    assert.doesNotMatch(String(url), /clave-serper/, 'la clave no puede viajar en la URL');
+    // SIEMPRE diez: pedir 10 cuesta 1 crédito y pedir 11-100 cuesta 2, así que ocho costaría lo
+    // mismo que diez y traería dos menos. Se recorta después.
+    assert.equal(cuerpo.num, 10, 'hay que pedir el máximo que cabe en un crédito');
+    assert.equal(cuerpo.q, 'mosquito on human skin');
+    assert.equal(r.length, 1, 'la que no trae dirección de imagen se descarta');
+    assert.equal(r[0].fuente, 'web');
+    assert.equal(r[0].licenciaConocida, false);                            // LO IMPORTANTE
+    assert.equal(r[0].licencia, undefined);
+    assert.equal(r[0].url, 'https://cdn/grande.jpg');
+    assert.equal(r[0].miniatura, 'https://tbn/mini.jpg');
+    assert.equal(r[0].pagina, 'https://www.sciencephoto.com/media/370202');
+    assert.equal(r[0].autor, 'Una Fotógrafa', 'Serper trae creator y se usa para la atribución');
+    assert.equal(r[0].width, 800);
+  });
+});
+
+test('Serper: la identidad es la dirección de la imagen, no su puesto en los resultados', async () => {
+  // Con el puesto dentro del id, la misma foto hallada por otra consulta salía dos veces.
+  await conBuscadores({ SERPER_API_KEY: 'k' }, async () => {
+    const una = await fuentes.buscarWeb('a', { fetcher: async () => respuestaSerper() });
+    const otra = await fuentes.buscarWeb('b', { fetcher: async () => ({ ok: true, json: async () => ({ images: [
+      { title: 'relleno', imageUrl: 'https://cdn/x.jpg' },
+      { title: 'la misma de antes', imageUrl: 'https://cdn/grande.jpg' }] }) }) });
+    assert.equal(otra[1].id, una[0].id);
+    assert.notEqual(otra[0].id, una[0].id);
+  });
+});
+
+test('con las dos claves gana Serper, y CIPHER_BUSCADOR_WEB manda sobre eso', async () => {
+  const aDonde = async () => {
+    let url = null;
+    await fuentes.buscarWeb('x', { fetcher: async u => { url = String(u); return { ok: true, json: async () => ({}) }; } });
+    return url && /serper/.test(url) ? 'serper' : url && /brave/.test(url) ? 'brave' : 'ninguno';
+  };
+  assert.equal(await conBuscadores({ SERPER_API_KEY: 'a', BRAVE_API_KEY: 'b' }, aDonde), 'serper');
+  assert.equal(await conBuscadores({ SERPER_API_KEY: 'a', BRAVE_API_KEY: 'b', CIPHER_BUSCADOR_WEB: 'brave' }, aDonde), 'brave');
+  assert.equal(await conBuscadores({ SERPER_API_KEY: 'a', CIPHER_BUSCADOR_WEB: 'serper' }, aDonde), 'serper');
+  // Y si se fuerza uno sin clave, no se cae a el otro a escondidas: no hay web y punto.
+  assert.equal(await conBuscadores({ BRAVE_API_KEY: 'b', CIPHER_BUSCADOR_WEB: 'serper' }, aDonde), 'ninguno');
+});
+
+test('la web entra en el orden de fuentes con CUALQUIERA de los dos, y sin ninguno no entra', async () => {
+  await conBuscadores({}, async () => {
+    assert.ok(!fuentes.fuentesPara('especifico').includes('web'), 'sin claves no hay web');
+  });
+  await conBuscadores({ SERPER_API_KEY: 'a' }, async () => {
+    const f = fuentes.fuentesPara('especifico');
+    assert.ok(f.includes('web'));
+    // Va DESPUÉS de los archivos con licencia: si Wikimedia la tiene, se prefiere la publicable.
+    assert.equal(f[f.length - 1], 'web');
+  });
+  await conBuscadores({ BRAVE_API_KEY: 'b' }, async () => {
+    assert.ok(fuentes.fuentesPara('especifico').includes('web'));
+  });
+});
+
+test('un error de Serper no revienta la pasada: devuelve vacío', async () => {
+  await conBuscadores({ SERPER_API_KEY: 'k' }, async () => {
+    assert.deepEqual(await fuentes.buscarWeb('x', { fetcher: async () => ({ ok: false, status: 429 }) }), []);
+    assert.deepEqual(await fuentes.buscarWeb('x', { fetcher: async () => ({ ok: true, json: async () => { throw new Error('json roto'); } }) }), []);
+  });
+});
