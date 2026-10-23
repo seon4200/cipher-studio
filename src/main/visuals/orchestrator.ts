@@ -118,6 +118,47 @@ export function plantillasFrescas<T extends { id?: unknown }>(
  * porque una estructura repetida es mejor que ninguna. Y si no hay ninguna que quepa, se
  * devuelve vacio y quien llama se queda con la plantilla que ya tenia.
  */
+/**
+ * LA BARAJA QUE SE LE ENSEÑA A JEV: TODAS, Y LAS DE HUECO DE IMAGEN DELANTE.
+ *
+ * REGLA DE JOHN (23-10-2026): una plantilla con hueco de imagen nunca se queda fuera de la baraja,
+ * y va primero. Antes, una escena que el director marcaba `kind: 'diagrama'` solo veia las
+ * plantillas SIN hueco, y la correlacion medida en un video real fue del 100 %: 23 escenas de
+ * diagrama, 23 plantillas sin hueco, cero imagenes. Jev sigue pudiendo descartarlas -- para eso
+ * elige --, pero ahora puede verlas.
+ *
+ * El orden es ESTABLE: dentro de cada grupo se respeta el que ya traian, que es el que lleva la
+ * variedad de `plantillasFrescas`. Solo se mira SI hay hueco, no cuantos: una de tres huecos no
+ * tiene por que ir por delante de una de uno.
+ */
+export function barajaConHuecoPrimero<T extends { id?: unknown }>(
+  frescas: readonly T[], todas: readonly T[], huecosDe: (c: { id?: unknown }) => number,
+): T[] {
+  const base = frescas.length ? frescas : todas;
+  return [...base].sort((a, b) => Math.sign(huecosDe(b)) - Math.sign(huecosDe(a)));
+}
+
+/**
+ * ¿SE SALE A BUSCAR IMAGEN FUERA PARA ESTA ESCENA?
+ *
+ * Dos condiciones y ninguna es el `kind` del director. Aqui habia un tercer corte, `!esDiagrama`,
+ * que impedia buscar en una escena de diagrama AUNQUE su plantilla tuviera hueco. Lo justificaba
+ * una medicion de siete pasadas en la que esas escenas "acababan SIEMPRE sin imagen", y esa
+ * medicion es anterior a la vara por clases: hoy una cualidad sin nombre propio acepta una foto
+ * corriente del ambito.
+ *
+ * MEDIDO en el video del 23-10-2026: de las 23 escenas de diagrama, 9 conservaban consulta de
+ * stock -- generica a proposito, que es justo lo que la clase B acepta -- y el corte les impedia
+ * usarla. Las otras 14 no traen ninguna consulta y siguen sin buscar, porque no hay con que.
+ */
+export function seBuscaImagenFuera(
+  plantilla: { huecos: readonly unknown[] } | undefined,
+  decision: { imageSearch?: { queries?: readonly unknown[] }; searchQueries?: readonly unknown[] } | undefined,
+): boolean {
+  if (!plantilla || !plantilla.huecos.length) return false;
+  return !!(decision?.imageSearch?.queries?.length || decision?.searchQueries?.length);
+}
+
 export function candidatasParaReeleccion<T extends { id?: unknown; kind?: unknown; requiredSlots?: unknown }>(
   candidatas: T[], idDescartada: unknown, imagenesConseguidas: number,
   recientes: Set<string>, uso: Map<string, number>, escenasDelVideo: number,
@@ -528,23 +569,35 @@ export async function directVisualsFromProject(options: {
       // repartieran por igual, y nunca menos de dos.
       const frescas = plantillasFrescas(todasLasPlantillas, new Set(historialPlantillas.slice(-3)),
         usoPlantillas, record.structuredScenes.length);
-      // ── ESCENA DE DIAGRAMA: NI SE BUSCA FOTO, Y SE ELIGE ENTRE LAS QUE NO LA NECESITAN ────────
+      // ── LAS PLANTILLAS CON HUECO ENTRAN SIEMPRE, Y VAN PRIMERO ────────────────────────────
       //
-      // El director marca `kind: 'diagrama'` cuando de lo que dice la frase NO PUEDE existir una
-      // fotografia: un proceso ("el calcio avanza como una ola"), algo invisible ("una carga
-      // electrica diminuta"), una metafora ("con una clave robada se abre en otras puertas") o una
-      // idea ("es un engaño"). MEDIDO sobre siete pasadas reales: esas escenas gastaban toda la
-      // escalera de consultas -- ~20 s cada peldaño -- para acabar SIEMPRE sin imagen.
+      // REGLA DE JOHN (23-10-2026). Aqui, cuando el director marcaba `kind: 'diagrama'`, se
+      // BORRABAN de la baraja todas las plantillas con hueco y a Jev solo se le enseñaban las que
+      // no lo tienen. MEDIDO en un video real de 32 escenas, la correlacion fue del 100 %:
       //
-      // Dos cosas cambian a la vez. Jev elige solo entre estructuras que se sostienen sin foto, asi
-      // que no hay marco vacio ni re-eleccion; y no se sale a buscar nada. Si por lo que sea no
-      // hubiera ninguna sin huecos obligatorios, se le dan todas: una estructura imperfecta es
-      // mejor que ninguna, igual que arriba.
+      //     el director dijo FOTO      ->  plantilla CON hueco:  9   SIN hueco:  0
+      //     el director dijo DIAGRAMA  ->  plantilla CON hueco:  0   SIN hueco: 23
+      //
+      // Las 39 plantillas con hueco del catalogo no se podian ni considerar en 23 de 32 escenas, y
+      // el video salio con imagen solo en las 9 de "foto". Ahora Jev las ve TODAS y las de hueco
+      // van delante; sigue pudiendo descartarlas si no encajan, que para eso elige.
+      //
+      // Lo que justificaba el corte era que esas escenas "acababan SIEMPRE sin imagen", medido
+      // sobre siete pasadas. Esa medicion es ANTERIOR a la vara por clases: hoy una cualidad sin
+      // nombre propio acepta una foto corriente del ambito, y las 9 escenas de diagrama que
+      // conservan consulta de stock pueden buscar con ella.
+      //
+      // El riesgo conocido es que una escena de diagrama se lleve un hueco que nadie llena. No
+      // queda en blanco: lo tapa un icono (`iconosEnHuecos`), el respaldo que ya existia.
       const esDiagrama = decisions.find(d => d.id === scene.id)?.imageSearch?.kind === 'diagrama';
-      const sinFoto = frescas.filter((c: JsonRecord) => (c.requiredSlots ?? 0) === 0);
-      const plantillas = esDiagrama && sinFoto.length ? sinFoto
-        : frescas.length ? frescas : todasLasPlantillas;
-      if (esDiagrama) scene.sinFotoPosible = { motivo: 'el director marcó la escena como diagrama: de lo que dice no existe una fotografía', candidatas: plantillas.length };
+      const huecosDe = (c: { id?: unknown }) => {
+        const t = (library.templates as JsonRecord[]).find(x => String(x.id) === String(c.id));
+        return Array.isArray(t?.imageSlots) ? (t!.imageSlots as unknown[]).length : 0;
+      };
+      // `scene` es un JsonRecord, asi que sus candidatas llegan sin tipo; en tiempo de ejecucion
+      // SON `LocalCandidate`, igual que en la re-eleccion de mas abajo.
+      const plantillas = barajaConHuecoPrimero<LocalCandidate>(
+        frescas as LocalCandidate[], todasLasPlantillas as LocalCandidate[], huecosDe);
       if (!plantillas.length) {
         scene.pendingReason = 'NO_TEMPLATE_AVAILABLE';
         scene.pendingDetail = 'No hay ninguna plantilla disponible para ' + scene.frames + ' cuadros.';
@@ -555,6 +608,11 @@ export async function directVisualsFromProject(options: {
         requirements: scene.requirements }, plantillas, 'jev-latest', { exigirEleccion: true });
       const elegido = scene.selection?.candidate;
       if (!elegido) { scene.pendingReason = 'NONE_ADEQUATE'; await save(); continue; }
+      // Ya no lo decide el director: lo decide la estructura que salio. Una escena de diagrama con
+      // una plantilla de hueco SI puede acabar con foto, y una de foto con una sin hueco no.
+      if (!huecosDe(elegido))
+        scene.sinFotoPosible = { motivo: 'la estructura elegida no lleva hueco de imagen'
+          + (esDiagrama ? ' y el director marcó la escena como diagrama' : ''), candidatas: plantillas.length };
       historialPlantillas.push(String(elegido.id));
       usoPlantillas.set(String(elegido.id), (usoPlantillas.get(String(elegido.id)) || 0) + 1);
       // SE DECLARA CUANDO LA ELECCION FUE POR OBLIGACION. Antes el sistema prefería callar; al
@@ -583,10 +641,8 @@ export async function directVisualsFromProject(options: {
     const previasPorEscena = new Map<string, Awaited<ReturnType<typeof resolverImagenesDeEscena>>>();
     if (verificarImagenes && options.buscarFuera !== false) {
       const aBuscar = (record.structuredScenes as JsonRecord[]).filter(s => {
-        const p = plantillaPorEscena.get(String(s.id));
-        const d = decisions.find(x => x.id === s.id);
-        return !!p && !p.esDiagrama && p.huecos.length > 0
-          && !!(d?.imageSearch?.queries?.length || d?.searchQueries?.length);
+        return seBuscaImagenFuera(plantillaPorEscena.get(String(s.id)),
+          decisions.find(x => x.id === s.id));
       });
       if (aBuscar.length) {
         const tope = topeConfigurado();
@@ -617,7 +673,7 @@ export async function directVisualsFromProject(options: {
       // una estructura que ya no es la suya. Las escenas sin plantilla ya quedaron con su motivo.
       const yaElegida = plantillaPorEscena.get(String(scene.id));
       if (!yaElegida) continue;
-      const { elegido, esDiagrama } = yaElegida;
+      const { elegido } = yaElegida;
 
       // ── PREGUNTA 2: LAS IMAGENES, UNA POR HUECO Y POR SU PAPEL ─────────────────────────
       //
@@ -759,9 +815,10 @@ export async function directVisualsFromProject(options: {
         //
         // Se activa unicamente si quedan huecos declarados sin imagen local. El catalogo tiene
         // preferencia siempre: esto completa, no sustituye.
-        // `esDiagrama` corta aqui tambien: aunque la plantilla elegida tenga algun hueco, no se sale
-        // a buscar una foto que no existe. El hueco se queda vacio y el parte dice por que.
-        if ((info.vacios || []).length && options.buscarFuera !== false && !esDiagrama) {
+        // Aqui habia un corte por `esDiagrama`: aunque la plantilla tuviera hueco, no se salia a
+        // buscar. Cae con la regla de arriba -- si la estructura trae hueco, se intenta llenarlo --
+        // y lo que no se encuentre lo tapa un icono. Una escena sin ninguna consulta no llega aqui.
+        if ((info.vacios || []).length && options.buscarFuera !== false) {
           const consultas = (decisions.find(d => d.id === scene.id)?.searchQueries || []).filter(Boolean);
           const avisar = (m: string) => options.onProgress?.({ stage: 'search', message: scene.id + ': ' + m });
           // CON VERIFICACION (lo normal): consultas precisas del director, varias fuentes y un modelo con
@@ -833,9 +890,9 @@ export async function directVisualsFromProject(options: {
         // equivocada para llenarlo -- es justo lo que no se quiere. Se vuelve a elegir estructura entre
         // las que se llenan con las imagenes que SI hay: las mismas imagenes, otra plantilla.
         let plantillaFinal = elegido;
-        // En una escena de diagrama tampoco se re-elige: ya se eligio sabiendo que no habria foto,
-        // asi que cambiar de estructura por un hueco vacio seria dar vueltas por lo mismo.
-        if (verificarImagenes && (info.vacios || []).length && !esDiagrama) {
+        // La re-eleccion tambien vale ya para una escena de diagrama: su estructura pudo salir con
+        // hueco, asi que un hueco vacio aqui es la misma señal que en cualquier otra escena.
+        if (verificarImagenes && (info.vacios || []).length) {
           const obtenidas = ordenarObtenidas(huecosPlantilla, info.colocadas || [], imagenes, info.externas || []);
           // ── Y AQUI TAMBIEN SE MIRA LA VARIEDAD ────────────────────────────────────────────
           //

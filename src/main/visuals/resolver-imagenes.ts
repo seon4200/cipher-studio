@@ -101,8 +101,24 @@ export function afinidadLexica(c: CandidatoImagen, consulta: string): number {
 }
 
 const FUENTES_ESPECIFICAS = new Set<FuenteImagen>(['wikimedia', 'nasa', 'openverse']);
-/** La web abierta trae de todo: nunca empuja por delante de un archivo con licencia. */
-const SIN_EMPUJON = new Set<FuenteImagen>(['web']);
+/**
+ * LA WEB ABIERTA ENTRA CON PRIORIDAD EN TODA BUSQUEDA DE IMAGEN.
+ *
+ * Aqui estaba `SIN_EMPUJON = {'web'}`, con la nota "la web abierta trae de todo: nunca empuja por
+ * delante de un archivo con licencia". Es una regla de DERECHOS, no de calidad, y costaba
+ * cobertura justo donde mas falta hace: Wikimedia tiene fotos de personas y lugares FAMOSOS, y de
+ * todo lo demas -- alguien que no tiene articulo propio, un objeto corriente, una accion -- la web
+ * abierta es la unica fuente que puede traerlo.
+ *
+ * MEDIDO el 23-10-2026 en un video real: sin empujon y compitiendo a pelo, la web abierta ya era
+ * la que mas aportaba, 7 imagenes de 14 -- mas que las otras cuatro fuentes juntas (pexels 4,
+ * pixabay 2, wikimedia 1).
+ *
+ * DECISION DE JOHN: prioridad para la web abierta. El precio es que sus candidatas vienen con
+ * `licenciaConocida: false`, y ese dato viaja hasta el clip, que es donde se puede revisar antes
+ * de publicar. 0,25 por delante del 0,2 de los archivos: gana, pero no arrasa la afinidad lexica.
+ */
+const EMPUJON_WEB = 0.25;
 /** Plazas maximas de una misma fuente: una que devuelve mucho no se come toda la verificacion. */
 const TOPE_POR_FUENTE = 4;
 
@@ -142,7 +158,8 @@ export function seleccionarParaVerificar(candidatas: readonly CandidatoImagen[],
   max = MAX_CANDIDATAS_POR_LLAMADA, tipo: 'especifico' | 'general' = 'especifico'): CandidatoImagen[] {
   const puntuadas = candidatas.map(c => ({ c,
     p: afinidadLexica(c, consulta) - c.posicion * 0.01
-      + (SIN_EMPUJON.has(c.fuente) ? 0 : (tipo === 'especifico') === FUENTES_ESPECIFICAS.has(c.fuente) ? 0.2 : 0) }))
+      + (c.fuente === 'web' ? EMPUJON_WEB
+        : (tipo === 'especifico') === FUENTES_ESPECIFICAS.has(c.fuente) ? 0.2 : 0) }))
     .sort((a, b) => b.p - a.p);
   const porFuente = new Map<string, number>();
   const salida: CandidatoImagen[] = [];

@@ -398,6 +398,24 @@ test('ninguna fuente se come toda la verificacion: tope de 4 por fuente', () => 
   assert.equal(res.seleccionarParaVerificar([...muchas, ...pocas], 'dust', 3).length, 3);
 });
 
+// ── LA WEB ABIERTA ENTRA CON PRIORIDAD ────────────────────────────────────────────────────────
+//
+// DECISION DE JOHN (23-10-2026). Era la unica fuente SIN empujon, por una regla de derechos, y es
+// la unica que puede traer una persona o un lugar que no tenga articulo en Wikipedia. MEDIDO en un
+// video real, ya era la que mas aportaba sin ayuda: 7 imagenes de 14.
+
+test('la web abierta va por delante de un archivo con licencia, con la misma afinidad', () => {
+  const lista = [cand('wikimedia', 'w', 'coffee cup table'), cand('web', 'g', 'coffee cup table')];
+  assert.equal(res.seleccionarParaVerificar(lista, 'coffee cup table', 1, 'especifico')[0].fuente, 'web');
+  assert.equal(res.seleccionarParaVerificar(lista, 'coffee cup table', 1, 'general')[0].fuente, 'web');
+});
+
+test('la prioridad de la web NO se lleva por delante la afinidad lexica', () => {
+  // El empujon es 0,25: inclina un empate, no tapa una candidata que de verdad dice lo que se pide.
+  const lista = [cand('web', 'g', 'red bicycle street'), cand('wikimedia', 'w', 'coffee cup table')];
+  assert.equal(res.seleccionarParaVerificar(lista, 'coffee cup table', 1, 'especifico')[0].fuente, 'wikimedia');
+});
+
 test('en lo especifico se prefieren Wikimedia y NASA; en lo comun, los bancos de fotos', () => {
   const lista = [cand('wikimedia', 'w', 'coffee cup table'), cand('pexels', 'p', 'coffee cup table')];
   assert.equal(res.seleccionarParaVerificar(lista, 'coffee cup table', 1, 'especifico')[0].fuente, 'wikimedia');

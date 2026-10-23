@@ -13,12 +13,12 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
-let temp, plantillasFrescas, candidatasParaReeleccion;
+let temp, plantillasFrescas, candidatasParaReeleccion, barajaConHuecoPrimero, seBuscaImagenFuera;
 before(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'cipher-variedad-'));
   require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/main/visuals/orchestrator.ts')],
     bundle: true, platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'o.cjs') });
-  ({ plantillasFrescas, candidatasParaReeleccion } = require(path.join(temp, 'o.cjs')));
+  ({ plantillasFrescas, candidatasParaReeleccion, barajaConHuecoPrimero, seBuscaImagenFuera } = require(path.join(temp, 'o.cjs')));
 });
 after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
 
@@ -115,4 +115,78 @@ test('re-elección: si ninguna cabe con las imágenes que hay, devuelve vacío',
   // Quien llama se queda con la plantilla que ya tenía.
   const cat = conHuecos(3, { R01: 2, R02: 3, R03: 2 });
   assert.deepEqual(candidatasParaReeleccion(cat, 'R09', 1, new Set(), new Map(), 10), []);
+});
+
+// ── LA BARAJA QUE VE JEV: TODAS, Y LAS DE HUECO DELANTE ───────────────────────────────────────
+//
+// MEDIDO en un vídeo real de 32 escenas: cuando el director marcaba `diagrama`, a Jev solo se le
+// enseñaban las plantillas SIN hueco de imagen. La correlación fue del 100 % -- 23 escenas de
+// diagrama, 23 plantillas sin hueco, cero imágenes -- y las 39 con hueco del catálogo no se
+// podían ni considerar.
+
+/** `huecosDe` de juguete: las que estén en `con` tienen un hueco; el resto, ninguno. */
+const huecos = con => c => (con.includes(c.id) ? 1 : 0);
+
+test('baraja: una plantilla con hueco nunca se queda fuera', async () => {
+  const todas = catalogo(5);
+  const salida = barajaConHuecoPrimero(todas, todas, huecos(['R03']));
+  assert.equal(salida.length, 5);
+  assert.ok(ids(salida).includes('R03'));
+});
+
+test('baraja: las de hueco van primero', async () => {
+  const todas = catalogo(5);
+  const salida = barajaConHuecoPrimero(todas, todas, huecos(['R03', 'R05']));
+  assert.deepEqual(ids(salida).slice(0, 2), ['R03', 'R05']);
+});
+
+test('baraja: dentro de cada grupo se respeta el orden que traían', async () => {
+  // Ese orden es el que lleva la variedad de `plantillasFrescas`: ordenar no puede deshacerla.
+  const todas = catalogo(6);
+  const salida = barajaConHuecoPrimero(todas, todas, huecos(['R02', 'R05']));
+  assert.deepEqual(ids(salida), ['R02', 'R05', 'R01', 'R03', 'R04', 'R06']);
+});
+
+test('baraja: tener tres huecos no adelanta a tener uno', async () => {
+  // Solo se mira SI hay hueco. Una de tres no es mejor candidata que una de uno.
+  const todas = catalogo(3);
+  const salida = barajaConHuecoPrimero(todas, todas, c => (c.id === 'R03' ? 3 : c.id === 'R01' ? 1 : 0));
+  assert.deepEqual(ids(salida), ['R01', 'R03', 'R02']);
+});
+
+test('baraja: si la variedad no dejó ninguna fresca, se usan todas', async () => {
+  const todas = catalogo(4);
+  const salida = barajaConHuecoPrimero([], todas, huecos(['R04']));
+  assert.deepEqual(ids(salida), ['R04', 'R01', 'R02', 'R03']);
+});
+
+// ── CUANDO SE SALE A BUSCAR IMAGEN ────────────────────────────────────────────────────────────
+//
+// El `kind` del director ya no decide esto. MEDIDO en el vídeo del 23-10-2026: de las 23 escenas
+// de diagrama, 9 conservaban consulta de stock y el corte `!esDiagrama` les impedía usarla.
+
+const conHueco = n => ({ huecos: Array.from({ length: n }, (_, i) => ({ slot: 'images[' + i + ']' })) });
+
+test('busca: una escena de DIAGRAMA con hueco y consulta de stock SÍ busca', async () => {
+  // Es el caso que el corte viejo prohibía, y son 9 de las 23 del vídeo medido.
+  const decision = { imageSearch: { queries: [], kind: 'diagrama' }, searchQueries: ['person walking city'] };
+  assert.equal(seBuscaImagenFuera(conHueco(1), decision), true);
+});
+
+test('busca: sin hueco no se busca, aunque haya consultas', async () => {
+  const decision = { imageSearch: { queries: ['dust storm'] }, searchQueries: ['desert'] };
+  assert.equal(seBuscaImagenFuera(conHueco(0), decision), false);
+});
+
+test('busca: con hueco pero sin ninguna consulta, no hay con qué buscar', async () => {
+  // Las otras 14 escenas de diagrama del vídeo medido: el director no les dejó nada.
+  assert.equal(seBuscaImagenFuera(conHueco(2), { imageSearch: { queries: [], kind: 'diagrama' }, searchQueries: [] }), false);
+});
+
+test('busca: una escena sin plantilla elegida no busca', async () => {
+  assert.equal(seBuscaImagenFuera(undefined, { searchQueries: ['algo'] }), false);
+});
+
+test('busca: la consulta de imagen vale igual que la de stock', async () => {
+  assert.equal(seBuscaImagenFuera(conHueco(1), { imageSearch: { queries: ['Bodele Depression'] } }), true);
 });
