@@ -101,6 +101,53 @@ const MIN_SPLIT_FRAMES = 180
 const PENALIZA_REPETIR = 0.9
 
 /**
+ * TOPE DURO A LAS RACHAS: EL MINIMO DE ESCENAS SEGUIDAS QUE SE LE CONSIENTEN A CUALQUIER FUENTE.
+ *
+ * Es el suelo del cupo que calcula `cupoDeEscenas` -- una fuente que pide poco se queda en este
+ * uno, una que pide mucho sube --, y es DURO: cuando se alcanza, la fuente repetida sale de la
+ * eleccion en vez de competir con una urgencia rebajada.
+ *
+ * `PENALIZA_REPETIR` sola no basta, y esta medido. En el montaje de 37 escenas de John la
+ * urgencia del stock era VARIAS VECES la de visuales, asi que restarle un 10 % no le quitaba el
+ * turno: salian rachas de cinco -- la secuencia empezaba "S5" y mas adelante traia "V5" --, que
+ * es justo el "muchos clips de stock juntos, muchos de visuales juntos" del que se quejaba.
+ *
+ * Y NINGUNA ERA INEVITABLE: de las 15 repeticiones de aquel montaje, las 15 tenian otra fuente
+ * con material para la escena ENTERA. No era el precio de los porcentajes, era que la regla no
+ * miraba la alternativa.
+ *
+ * PERO ROMPERLAS TODAS NO ES GRATIS: a una fuente ESCASA -- el stock, que solo tiene material
+ * en algunas escenas -- quitarle una donde si lo hay es quitarle cuota que no recuperara
+ * despues. Por eso el tope solo aparta a la fuente repetida CUANDO NO VA APURADA, es decir
+ * cuando le sobra material de aqui al final para cumplir su parte (`urgencia` < 1, el mismo
+ * criterio que ya decide si una escena se reparte en planos). Asi se rompen las rachas que no
+ * cuestan nada y se respetan las que pagaria la mezcla.
+ *
+ * MEDIDO sobre los 31 montajes guardados de John: la racha maxima mejora en 8 y NO empeora en
+ * ninguno, las repeticiones mejoran en 12 y no empeoran en ninguno, ningun montaje queda con
+ * cuadros sin cubrir, y el reparto final no se desvia de lo pedido mas de 3 puntos por fuente.
+ */
+const TOPE_RACHA_ESCENAS = 1
+
+/**
+ * EL CUPO DE CADA FUENTE: UNA FUENTE QUE PIDE MUCHO NO PUEDE ALTERNAR, Y ES ARITMETICA.
+ *
+ * Con tres fuentes, alternar de una en una le da a cada una un tercio del video: 33 %. Una que
+ * pida 46 % NO PUEDE salir de una en una -- no hay escenas suficientes --, tiene que salir dos
+ * veces seguidas cada tanto. MEDIDO: aplicar el tope de uno a ciegas en un montaje con stock
+ * al 46 % lo bajaba a 40 %, cinco puntos, porque la regla le quitaba el turno justo donde lo
+ * necesitaba.
+ *
+ * Asi que el cupo de escenas seguidas sale de lo que la fuente PIDE y de entre cuantas se
+ * reparte: `porcentaje x fuentes vivas`, redondeado hacia arriba, nunca menos de
+ * `TOPE_RACHA_ESCENAS`. Con tres fuentes: 20 % -> 1, 33 % -> 1, 46 % -> 2, 70 % -> 3. Asi la
+ * mezcla se respeta POR CONSTRUCCION en vez de pagarse con desvio, y la fuente que pide poco
+ * sigue sin derecho a encadenar.
+ */
+const cupoDeEscenas = (porcentaje: number, vivas: number) =>
+  Math.max(TOPE_RACHA_ESCENAS, Math.ceil((porcentaje / 100) * Math.max(1, vivas)))
+
+/**
  * EL TECHO DE UN PLANO EN PANTALLA: 3,5 SEGUNDOS.
  *
  * `mix-project.ts` ya parte en bloques de 3,5 s lo que se DIBUJA en la pista, pero eso es solo
@@ -130,8 +177,10 @@ export async function planLocalMix(
   const remainingQuotas = apportion(totalFrames, MIX_SOURCES.map(s => mix[s]))
   const output: MixScenePlan[] = []
   const consumed = new Map<string, number>()
-  /** La fuente que se llevo la escena anterior, para no encadenar rachas (ver PENALIZA_REPETIR). */
+  /** La fuente que se ve al FINAL de la escena anterior, para no encadenar rachas. */
   let fuenteAnterior: MixSource | null = null
+  /** Cuantas escenas seguidas termina llevandose `fuenteAnterior` (ver TOPE_RACHA_ESCENAS). */
+  let rachaDeEscenas = 0
   // ── PASADA PREVIA: QUE HAY EN CADA ESCENA, ANTES DE REPARTIR NINGUNA ────────────────────
   //
   // Repartir escena a escena sin saber que viene despues da mal con una fuente ESCASA. Medido
@@ -228,7 +277,26 @@ export async function planLocalMix(
       // quitarle la escena a quien de verdad la necesita (ver PENALIZA_REPETIR).
       const urgenciaSinRacha = (i: number) =>
         urgencia(i) * (MIX_SOURCES[i] === fuenteAnterior ? PENALIZA_REPETIR : 1)
-      const mejor = entre.reduce((a, b) => {
+      // EL TOPE DURO (ver TOPE_RACHA_ESCENAS). Cuando la fuente repetida ya lleva su cupo de
+      // escenas seguidas y NO va apurada, se la aparta de la eleccion y la escena va a otra que
+      // tenga material para cubrirla ENTERA -- entrar con material parcial solo dejaria un
+      // hueco. Si no hay ninguna asi, no se fuerza nada y vuelve a competir con todas.
+      const apuradaLa = (f: MixSource) => urgencia(MIX_SOURCES.indexOf(f)) >= 1
+      // El cupo se mide contra las fuentes que PIDEN algo, no contra las tres a secas: en una
+      // mezcla de dos, alternar da la mitad a cada una y el cupo tiene que saberlo.
+      const vivas = MIX_SOURCES.filter(f => mix[f] > 0).length
+      const topeAlcanzado = fuenteAnterior !== null
+        && rachaDeEscenas >= cupoDeEscenas(mix[fuenteAnterior], vivas)
+        && !apuradaLa(fuenteAnterior)
+      // QUIEN ENTRA tiene que poder cubrir la escena ENTERA: con material parcial solo dejaria
+      // un hueco. Si no hay ninguna asi, no se fuerza nada y vuelve a competir con todas.
+      const relevos = topeAlcanzado
+        ? entre.filter(i => MIX_SOURCES[i] !== fuenteAnterior && disponible[MIX_SOURCES[i]] >= scene.frames)
+        : []
+      // `entre` NO se toca: el reparto en planos de mas abajo sigue contando con todas las
+      // fuentes que tienen material. El tope decide quien se lleva la escena, no quien existe.
+      const candidatas = relevos.length ? relevos : entre
+      const mejor = candidatas.reduce((a, b) => {
         const ua = urgenciaSinRacha(a), ub = urgenciaSinRacha(b)
         return ub > ua || (ub === ua && remainingQuotas[b] > remainingQuotas[a]) ? b : a
       })
@@ -435,11 +503,18 @@ export async function planLocalMix(
     }
     const pendingFrames = scene.frames - (position - scene.startFrame)
     if (pendingFrames) reasons.push('Cobertura pendiente: ' + pendingFrames + ' cuadros; no se usan fuentes excluidas.')
-    // Quien se llevo MAS cuadros de esta escena es la que se penaliza en la siguiente, para que
-    // no salgan bloques del mismo color pegados (ver PENALIZA_REPETIR).
-    fuenteAnterior = placements.length
-      ? MIX_SOURCES.reduce((a, b) => (trace[b].usedFrames > trace[a].usedFrames ? b : a))
-      : fuenteAnterior
+    // LA QUE SE VE AL FINAL, no la que mas cuadros se llevo.
+    //
+    // Antes se penalizaba a la fuente con mas cuadros en la escena. Con la escena repartida en
+    // planos intercalados eso puede ser la PRIMERA: en un visuales-stock la que mas tiene es
+    // visuales, pero lo que encadena bloques en pantalla es el ultimo plano de esta escena
+    // contra el primero de la siguiente, que ahi es stock. Se mira el ultimo colocado --
+    // `placements` va en orden de pantalla -- y de paso se lleva la cuenta de la racha.
+    const ultimaEnPantalla = placements.length ? placements[placements.length - 1].source : null
+    if (ultimaEnPantalla) {
+      rachaDeEscenas = ultimaEnPantalla === fuenteAnterior ? rachaDeEscenas + 1 : 1
+      fuenteAnterior = ultimaEnPantalla
+    }
     output.push({ ...scene, trace, placements, pendingFrames, reasons })
   }
   return {

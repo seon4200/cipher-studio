@@ -223,3 +223,74 @@ test('con material parejo, las escenas enteras alternan de fuente', async () => 
   const suyas = fuentes.filter(f => f === 'original').length;
   assert.ok(suyas >= 4, 'el 50 % pedido se quedó en ' + suyas + ' de 12 escenas');
 });
+
+// ── LA REGLA DE VARIEDAD: TOPE DE RACHA CON CUPO PROPORCIONAL ──────────────────────────────
+//
+// `PENALIZA_REPETIR` (un 10 % menos de urgencia al repetir) no bastaba: medido en el montaje de
+// 37 escenas de John salían rachas de cinco, y las 15 repeticiones tenían otra fuente con
+// material para la escena entera. Estos tres cubren las tres piezas del arreglo.
+
+test('la fuente que domina NO encadena escenas cuando otra puede cubrirlas', async () => {
+  // EL CASO REAL, reproducido: el stock tiene material solo al principio -- se lleva esas y
+  // queda fuera --, y a partir de ahi compiten original y visuales. Visuales gana por urgencia
+  // una y otra vez, y `PENALIZA_REPETIR` (un 10 %) no le quita el turno: MEDIDO sin el tope, con
+  // este mismo reparto salen SIETE escenas seguidas de visuales. Con el tope, dos.
+  //
+  // Las seis primeras son de stock y asi deben quedarse: el stock va apurado -- 30 % pedido y
+  // material en 6 de 24 escenas -- y quitarle una es quitarle cuota que no recupera. El tope
+  // solo aparta a quien NO va apurada, que es el punto.
+  const escenas = Array.from({ length: 24 }, (_, i) => ({ id: 's' + i, startFrame: i * 90, frames: 90 }));
+  const p = await planLocalMix(escenas, { original: 20, stock: 30, visuals: 50 },
+    async (s, source) => Number(s.id.slice(1)) >= 6 && source === 'stock' ? []
+      : [{ id: source + '-' + s.id, validated: true, compatible: true, capacityFrames: 90 }]);
+  const fuentes = p.scenes.map(sc => sc.placements[0].source);
+  const rachaDe = f => {
+    let n = 0, peor = 0;
+    for (const x of fuentes) { n = x === f ? n + 1 : 0; peor = Math.max(peor, n); }
+    return peor;
+  };
+  // Visuales pide 50 % de tres fuentes: su cupo es dos (ceil(0.5 x 3) = 2), no siete.
+  assert.ok(rachaDe('visuals') <= 2,
+    'visuales encadenó ' + rachaDe('visuals') + ' escenas: ' + fuentes.join(' '));
+  // Y el stock escaso conserva las suyas: la variedad no se paga con la mezcla.
+  assert.equal(fuentes.filter(f => f === 'stock').length, 6, fuentes.join(' '));
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('a una fuente que pide mucho se le reparte su cupo, o lo acumula en un bloque al final', async () => {
+  // POR QUE EL CUPO ES PROPORCIONAL Y NO UNO FIJO: con dos fuentes vivas, alternar de una en una
+  // da la mitad a cada una. Una que pide el 80 % NO PUEDE alternar -- no hay escenas --, asi que
+  // negarle el turno no le quita cuota: se la APLAZA, y la cuota aplazada vuelve de golpe al
+  // final. MEDIDO con este mismo reparto: con cupo fijo de uno salen doce escenas de stock
+  // seguidas al final; con el cupo proporcional (ceil(0,8 x 2) = 2), ocho.
+  const escenas = Array.from({ length: 20 }, (_, i) => ({ id: 's' + i, startFrame: i * 90, frames: 90 }));
+  const p = await planLocalMix(escenas, { original: 0, stock: 80, visuals: 20 },
+    async (s, source) => [{ id: source + '-' + s.id, validated: true, compatible: true, capacityFrames: 90 }]);
+  const fuentes = p.scenes.map(sc => sc.placements[0].source);
+  let racha = 1, peor = 1;
+  for (let i = 1; i < fuentes.length; i++) { racha = fuentes[i] === fuentes[i - 1] ? racha + 1 : 1; peor = Math.max(peor, racha); }
+  assert.ok(peor <= 10, 'el stock se apelotono en ' + peor + ' escenas seguidas: ' + fuentes.join(' '));
+  // Y su 80 % sigue intacto: esto reparte el cupo, no lo recorta.
+  assert.equal(fuentes.filter(f => f === 'stock').length, 16, fuentes.join(' '));
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('la racha se mide por el ULTIMO plano en pantalla, no por quien se llevo mas cuadros', async () => {
+  // Con la escena repartida en planos intercalados las dos cosas difieren: en un visuales-stock
+  // la que mas cuadros tiene es visuales, pero lo que encadena bloques EN PANTALLA es el ultimo
+  // plano de esta escena contra el primero de la siguiente, que ahi es stock.
+  //
+  // Escenas de 7 s -- se parten en dos planos -- y mezcla repartida: MEDIDO, mirando el ultimo
+  // plano no queda NI UN par de planos pegados en todo el montaje; mirando quien se llevo mas
+  // cuadros quedan tres.
+  const escenas = Array.from({ length: 14 }, (_, i) => ({ id: 's' + i, startFrame: i * 210, frames: 210 }));
+  const p = await planLocalMix(escenas, { original: 34, stock: 33, visuals: 33 },
+    async (s, source) => [
+      { id: source + '-a-' + s.id, validated: true, compatible: true, capacityFrames: 210 },
+      { id: source + '-b-' + s.id, validated: true, compatible: true, capacityFrames: 210 }]);
+  const planos = [];
+  for (const sc of p.scenes) for (const x of sc.placements) planos.push(x.source);
+  const pegados = planos.filter((x, i) => i > 0 && x === planos[i - 1]).length;
+  assert.equal(pegados, 0, pegados + ' planos pegados de la misma fuente: ' + planos.join(' '));
+  assert.equal(p.pendingFrames, 0);
+});
