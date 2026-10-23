@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import type { Director, DirectorInput, DirectorMetadataObserver } from '../../shared/director';
 import { INSTRUCCIONES_DIRECTOR } from '../../shared/director-instrucciones';
 import { BuildFailure } from '../build/media';
+import { leerJsonDelModelo } from '../siwc/runtime';
 import { clavesGemini, conClaveGemini } from '../gemini-claves';
 
 /**
@@ -222,16 +223,3 @@ export function geminiDirector(opciones: { apiKey?: string; modelo?: string;
 }
 
 /** Igual que en los otros directores; se repite para no atar este fichero a ninguno de ellos. */
-function leerJsonDelModelo(texto: string): unknown {
-  const limpio = String(texto ?? '').replace(/^﻿/, '').trim();
-  const intentos: string[] = [limpio];
-  const cerca = /```(?:json)?\s*([\s\S]*?)```/i.exec(limpio);
-  if (cerca) intentos.push(cerca[1].trim());
-  const a = limpio.indexOf('{'), b = limpio.lastIndexOf('}');
-  if (a >= 0 && b > a) intentos.push(limpio.slice(a, b + 1));
-  for (const intento of intentos) {
-    if (!intento) continue;
-    try { return JSON.parse(intento); } catch { /* se prueba el siguiente */ }
-  }
-  throw new Error('la respuesta no contiene un JSON valido');
-}

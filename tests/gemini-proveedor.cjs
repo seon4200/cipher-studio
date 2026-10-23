@@ -345,3 +345,27 @@ test('una respuesta completa NO se confunde con una cortada', async () => {
     new AbortController().signal, () => {});
   assert.deepEqual(r, { scenes: [] });
 });
+
+// ── GEMINI LEE EL JSON CON EL MISMO LECTOR QUE CHATGPT ───────────────────────────────────────
+//
+// Tenía una COPIA del lector antiguo, así que la poda de llaves sobrantes —que salvó 27 escenas
+// completas de una respuesta de gpt-6-luna— no le aplicaba: con una llave de más habría perdido
+// el vídeo igual. Dos lectores que hacen lo mismo se desincronizan en cuanto uno se arregla.
+test('una llave de cierre de más tampoco tumba al director de Gemini', async () => {
+  const escena = n => '{"id":"' + n + '","visualIntent":"algo","searchQueries":["una"],"sourceStart":0}';
+  // Cada escena cerrada con `}}`, tal como lo devolvió el modelo en la pasada real.
+  const roto = '{"scenes":[' + ['s1', 's2'].map(n => escena(n) + '}').join(',') + ']}';
+  assert.throws(() => JSON.parse(roto), 'el fixture tiene que ser JSON inválido de verdad');
+  const cliente = { interactions: { create: async () => ({ output_text: roto, finish_reason: 'STOP' }) } };
+  const d = direc.geminiDirector({ apiKey: 'x', cliente });
+  const r = await d.propose({ scriptText: 'x', fps: 30,
+    scenes: [{ id: 's1', text: 'uno' }, { id: 's2', text: 'dos' }] }, new AbortController().signal, () => {});
+  assert.equal(r.scenes.length, 2, 'las dos escenas estaban completas: no se pueden perder');
+  assert.deepEqual(r.scenes.map(s => s.id), ['s1', 's2']);
+});
+
+test('el lector de Gemini NO es una copia: es el compartido', () => {
+  const src = require('node:fs').readFileSync(path.join(__dirname, '../src/main/director/gemini.ts'), 'utf8');
+  assert.match(src, /import \{ leerJsonDelModelo \} from '\.\.\/siwc\/runtime'/);
+  assert.ok(!/^function leerJsonDelModelo/m.test(src), 'volvió la copia, que se desincroniza sola');
+});
