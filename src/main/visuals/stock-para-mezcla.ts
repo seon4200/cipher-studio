@@ -201,6 +201,28 @@ const POR_PAGINA_PEXELS = 80;
 const POR_PAGINA_COVERR = 50;
 /** Commons devuelve pocos por consulta; se piden mas por si alguno no trae miniatura. */
 const POR_PAGINA_WIKIMEDIA = 20;
+/**
+ * EL INTERNET ARCHIVE: CATALOGO ENORME, PERO HAY QUE SABER PEDIRLE.
+ *
+ * MEDIDO el 23-10-2026 con los temas donde los bancos comerciales daban cero: "Los Alamos" 1.107
+ * resultados, "airplane landing" 788, "Alan Turing" 271. Es la unica fuente que cubre lo
+ * historico y lo documental, que es justo donde el stock comercial no existe.
+ *
+ * TRES COSAS QUE LO HACEN DISTINTO, y de ahi estos topes:
+ *
+ *   · La busqueda devuelve IDENTIFICADORES, no ficheros. Para saber que video hay dentro hace
+ *     falta UNA PETICION MAS por candidato, asi que solo se piden los `ARCHIVE_A_MIRAR`
+ *     primeros: con veinte serian veinte peticiones extra por consulta, y la peticion es el
+ *     recurso escaso (ver `POR_PAGINA_PIXABAY`).
+ *   · Hay piezas de 56 minutos y 315 MB -- programas enteros, a veces de YouTube re-subido --.
+ *     Bajar eso para usar tres segundos es inviable, asi que se descartan por duracion y peso.
+ *   · Cada item trae VARIOS tamaños del mismo video (13,4 MB y 5,5 MB del mismo material), y se
+ *     coge el mas pequeño utilizable, igual que en Pixabay y Pexels.
+ */
+const ARCHIVE_A_MIRAR = 6;
+const ARCHIVE_MAX_SEGUNDOS = 900;        // 15 minutos: mas alla es un programa, no un plano
+const ARCHIVE_MAX_BYTES = 120 * 1048576; // bajar mas de esto para tres segundos no sale a cuenta
+
 /** Commons pide un agente identificado con forma de contacto; sin el responde 403. */
 const UA_COMMONS = 'CipherStudio/1.0 (editor de video; https://github.com/seon4200/cipher-studio)';
 
@@ -359,6 +381,62 @@ async function buscarWikimedia(consulta: string, fetcher: typeof fetch, aviso?: 
         licencia: texto('LicenseShortName') || texto('License') || undefined,
         miniatura: ii.thumburl ? String(ii.thumburl) : undefined };
     }).filter(Boolean) as Candidato[];
+  } catch { return []; }
+}
+
+/** Segundos a partir de un `length` del Archive, que viene como "68.2" o como "1:08". */
+function segundosDeArchive(valor: unknown): number {
+  const t = String(valor ?? '').trim();
+  if (!t) return 0;
+  if (t.includes(':')) return t.split(':').reduce((n, parte) => n * 60 + (Number(parte) || 0), 0);
+  return Number(t) || 0;
+}
+
+async function buscarArchive(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
+  if (AGOTADOS.has('archive')) return [];
+  try {
+    const busqueda = 'https://archive.org/advancedsearch.php?q='
+      + encodeURIComponent(consulta + ' AND mediatype:movies')
+      + '&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=licenseurl&fl%5B%5D=creator'
+      + '&rows=' + ARCHIVE_A_MIRAR + '&output=json';
+    const r = await fetcher(busqueda, { headers: { 'User-Agent': UA_COMMONS }, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) {
+      const fin = apartar('archive', r.status);
+      aviso?.('archive respondió ' + r.status + (fin ? '; no se le vuelve a preguntar en esta pasada' : ': no se pudo buscar'));
+      return [];
+    }
+    const d: any = await r.json();
+    const docs: any[] = d?.response?.docs || [];
+    // Los ficheros de cada item, en paralelo: es una peticion mas por candidato, y por eso son
+    // pocos. Un item que falle no estorba a los demas.
+    const porItem = await Promise.all(docs.map(async doc => {
+      const ident = String(doc.identifier || '');
+      if (!ident) return null;
+      try {
+        const m = await fetcher('https://archive.org/metadata/' + encodeURIComponent(ident),
+          { headers: { 'User-Agent': UA_COMMONS }, signal: AbortSignal.timeout(20000) });
+        if (!m.ok) return null;
+        const meta: any = await m.json();
+        const videos = (meta.files || []).filter((f: any) =>
+          /\.mp4$/i.test(String(f.name || '')) &&
+          segundosDeArchive(f.length) > 0 && segundosDeArchive(f.length) <= ARCHIVE_MAX_SEGUNDOS &&
+          Number(f.size || 0) > 0 && Number(f.size) <= ARCHIVE_MAX_BYTES);
+        if (!videos.length) return null;
+        // El mas pequeño que sirva: el mismo material viene en varios pesos.
+        const elegido = videos.reduce((a: any, b: any) => (Number(b.size) < Number(a.size) ? b : a));
+        const base = 'https://archive.org/download/' + encodeURIComponent(ident) + '/';
+        const titulo = String(doc.title || ident);
+        return { proveedor: 'archive', id: ident, url: base + encodeURIComponent(String(elegido.name)),
+          title: titulo, tags: titulo.split(/[^a-zA-Z0-9]+/).filter(Boolean),
+          width: Number(elegido.width) || 0, height: Number(elegido.height) || 0,
+          duracion: segundosDeArchive(elegido.length),
+          pagina: 'https://archive.org/details/' + ident,
+          autor: doc.creator ? String(doc.creator) : undefined,
+          licencia: doc.licenseurl ? String(doc.licenseurl) : undefined,
+          miniatura: 'https://archive.org/services/img/' + encodeURIComponent(ident) } as Candidato;
+      } catch { return null; }
+    }));
+    return porItem.filter(Boolean) as Candidato[];
   } catch { return []; }
 }
 
@@ -540,13 +618,14 @@ export async function traerStockParaEscenas(opciones: {
       // WIKIMEDIA ENTRA SOLO CON VERIFICACION, por la misma razon que Pexels: sus titulos son
       // nombres de fichero ("Airplane landing batumi"), no etiquetas, asi que sin alguien que
       // MIRE el plano no hay metadatos que juzgar. Con verificacion eso da igual.
-      const [dePixabay, deCoverr, dePexels, deWikimedia] = await Promise.all([
+      const [dePixabay, deCoverr, dePexels, deWikimedia, deArchive] = await Promise.all([
         buscarPixabay(consulta, vertical, fetcher, aviso),
         buscarCoverr(consulta, fetcher, aviso),
         opciones.verificar ? buscarPexels(consulta, vertical, fetcher, aviso) : Promise.resolve([] as Candidato[]),
         opciones.verificar ? buscarWikimedia(consulta, fetcher, aviso) : Promise.resolve([] as Candidato[]),
+        opciones.verificar ? buscarArchive(consulta, fetcher, aviso) : Promise.resolve([] as Candidato[]),
       ]);
-      const candidatos = [...dePixabay, ...deCoverr, ...dePexels, ...deWikimedia];
+      const candidatos = [...dePixabay, ...deCoverr, ...dePexels, ...deWikimedia, ...deArchive];
       // LA PUERTA, antes de descargar: no se gasta ancho de banda en lo que no vale.
       const verdesPorMetadatos = candidatos
         .filter(c => !usados.has(c.proveedor + ':' + c.id))

@@ -589,3 +589,65 @@ test('la licencia que declara la fuente se guarda con el clip', () => {
   assert.match(src, /\.\.\.\(c\.licencia \? \{ licencia: c\.licencia \} : \{\}\)/,
     'la licencia tiene que viajar del candidato al clip');
 });
+
+// ── EL INTERNET ARCHIVE: CATÁLOGO ENORME, PERO HAY QUE SABER PEDIRLE ─────────────────────────
+//
+// MEDIDO el 23-10-2026 donde los bancos comerciales daban cero: "Los Alamos" 1.107 resultados,
+// "airplane landing" 788, "Alan Turing" 271. Es la única fuente que cubre lo histórico y lo
+// documental. Pero su búsqueda devuelve IDENTIFICADORES, no ficheros —hace falta una petición
+// más por candidato—, y hay piezas de 56 minutos y 315 MB que no sirven para un plano de 3 s.
+test('del Archive se coge el fichero más pequeño, y lo gigante o larguísimo se descarta', async () => {
+  const claves = { x: process.env.PIXABAY_API_KEY, c: process.env.COVERR_API_KEY, p: process.env.PEXELS_API_KEY };
+  delete process.env.PIXABAY_API_KEY; delete process.env.COVERR_API_KEY; delete process.env.PEXELS_API_KEY;
+  try {
+    const dir = await fs.mkdtemp(path.join(temp, 'archive-'));
+    const busqueda = { response: { docs: [
+      { identifier: 'bueno', title: 'Atomic Bomb Nagasaki Burst', licenseurl: 'http://creativecommons.org/publicdomain/mark/1.0/' },
+      { identifier: 'gigante', title: 'Programa entero de television' },
+      // Ligero de peso pero de 56 minutos: solo el tope de DURACIÓN puede descartarlo.
+      { identifier: 'larguisimo', title: 'Documental de una hora' },
+    ] } };
+    const metadatos = {
+      // Dos tamaños del MISMO material: tiene que coger el pequeño.
+      bueno: { files: [
+        { name: 'grande.mp4', size: 13400000, length: '68.2' },
+        { name: 'pequeno.mp4', size: 5500000, length: '68.2' },
+        { name: 'portada.jpg', size: 10000 }] },
+      // 56 minutos y 315 MB: inviable para un plano de tres segundos.
+      gigante: { files: [{ name: 'enorme.mp4', size: 315200000, length: '3372.58' }] },
+      larguisimo: { files: [{ name: 'ligero-pero-eterno.mp4', size: 40000000, length: '3372.58' }] },
+    };
+    let visto = null;
+    const fetcher = async u => {
+      const s = String(u);
+      if (/advancedsearch/.test(s)) return { ok: true, status: 200, headers: { get: () => '' }, json: async () => busqueda };
+      if (/archive\.org\/metadata\//.test(s))
+        return { ok: true, status: 200, headers: { get: () => '' }, json: async () => metadatos[s.split('/').pop()] || {} };
+      if (/commons\.wikimedia/.test(s)) return { ok: true, status: 200, headers: { get: () => '' }, json: async () => ({}) };
+      return imagen();
+    };
+    await stock.traerStockParaEscenas({
+      escenas: [escena({ id: 'E1', consultas: ['atomic bomb'] })],
+      carpeta: dir, aspectRatio: '9:16', fetcher,
+      verificar: async input => { visto = input.candidatas; throw new Error('solo se mira la lista'); },
+      onProgress: () => {} });
+
+    assert.ok(visto && visto.length === 1,
+      'solo el item viable debería llegar; el de 315 MB cae por peso y el de 56 min por duración, ' +
+      'aunque pese poco: ' + JSON.stringify((visto || []).map(c => c.titulo)));
+    assert.equal(visto[0].fuente, 'archive');
+    assert.match(visto[0].titulo, /Nagasaki/);
+  } finally {
+    for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p]])
+      if (v !== undefined) process.env[k] = v; else delete process.env[k];
+  }
+});
+
+test('los topes del Archive son los que hacen viable descargarlo', () => {
+  const src = fsSync.readFileSync(path.join(__dirname, '../src/main/visuals/stock-para-mezcla.ts'), 'utf8');
+  const n = nombre => Number((new RegExp(nombre + String.raw`\s*=\s*([\d *]+)`).exec(src) || [])[1]
+    .split('*').reduce((a, b) => a * Number(b.trim()), 1));
+  assert.ok(n('ARCHIVE_A_MIRAR') <= 10, 'cada candidato cuesta una petición extra de metadatos');
+  assert.ok(n('ARCHIVE_MAX_SEGUNDOS') <= 1200, 'más de veinte minutos es un programa, no un plano');
+  assert.ok(n('ARCHIVE_MAX_BYTES') <= 200 * 1048576, 'bajar cientos de megas para 3 s no sale a cuenta');
+});
