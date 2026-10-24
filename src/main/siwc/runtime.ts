@@ -160,6 +160,35 @@ export function leerJsonDelModelo(texto: string): unknown {
       }
     }
   }
+  // ── BASURA PEGADA AL FINAL, CON EL JSON YA COMPLETO ───────────────────────────────────────
+  //
+  // MEDIDO EN UNA PASADA REAL de John (24-10-2026, gpt-6-luna, 15 escenas): la respuesta
+  // terminaba en `}]】【。` -- las 15 escenas COMPLETAS, el array de escenas CERRADO, y en el
+  // sitio del `}` que cierra el objeto raiz, tres caracteres CJK: U+3011, U+3010 y U+3002.
+  // Se perdio el video entero y el montaje aviso de "67.467 segundos de recursos" que faltaban.
+  //
+  // Dos cosas lo hacian irrecuperable con lo de arriba: la cola rompe el `lastIndexOf('}')`, que
+  // acaba apuntando a la llave de la ULTIMA ESCENA en vez de a la del objeto raiz; y el bucle de
+  // podas solo QUITA caracteres, nunca añade.
+  //
+  // Esto recorta la cola que no es JSON y, SOLO SI EL ARRAY DE ESCENAS YA ESTA CERRADO, añade la
+  // llave del objeto raiz. Esa condicion es la que lo hace seguro: con el `]` puesto, ninguna
+  // escena quedo a medias, asi que cerrar el envoltorio no inventa ni completa nada. NO se cierra
+  // ningun array ni ninguna escena: un JSON cortado a mitad se sigue rechazando, que es la regla
+  // de arriba y no cambia.
+  //
+  // EL `endsWith(']')` ES CINTURON Y TIRANTES, NO LA PIEZA QUE SOSTIENE ESTO, y conviene saberlo
+  // antes de tocarlo: quitarlo no rompe ningun test, porque añadir SOLO llaves nunca puede cerrar
+  // un array abierto -- comprobado con `{"scenes":[{"id":"0"}`, con dos escenas y con una consulta
+  // a medias: ninguno se vuelve valido con una, dos, tres ni cuatro llaves. Quien de verdad impide
+  // completar un JSON cortado es que solo se añade `}`. La condicion se queda porque hace explicita
+  // la intencion y no cuesta nada.
+  const sinCola = limpio.replace(/[^\s\]}]+$/u, '').trimEnd();
+  if (sinCola && sinCola !== limpio && sinCola.endsWith(']')) {
+    for (const cierre of ['}', '}}']) {
+      try { return JSON.parse(sinCola + cierre); } catch { /* se prueba el siguiente */ }
+    }
+  }
   throw new Error('la respuesta no contiene un JSON valido');
 }
 function errorForHttp(status: number, code: string): SiwcError {

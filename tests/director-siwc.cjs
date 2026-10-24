@@ -408,6 +408,30 @@ test('un JSON CORTADO se sigue rechazando: completarlo inventaría escenas', () 
     assert.throws(() => leerJsonDelModelo(cortado), /no contiene un JSON valido/);
 });
 
+// MEDIDO EN UNA PASADA REAL de John (24-10-2026, gpt-6-luna, 15 escenas): la respuesta
+// terminaba en `}]】【。` — las 15 escenas COMPLETAS, el array CERRADO, y en el sitio del `}`
+// que cierra el objeto raíz, tres caracteres CJK. Se perdió el vídeo entero y el montaje avisó
+// de 67.467 segundos de recursos que faltaban.
+test('basura pegada al final con el JSON ya completo: se recorta y se cierra el envoltorio', () => {
+  const escena = n => '{"id":"' + n + '","visualIntent":"algo","searchQueries":["una"],"sourceStart":0}';
+  const roto = '{"scenes":[' + [0, 1, 2].map(escena).join(',') + ']' + '】【。';
+  assert.throws(() => JSON.parse(roto), 'el fixture tiene que ser JSON inválido de verdad');
+  const leido = leerJsonDelModelo(roto);
+  assert.equal(leido.scenes.length, 3, 'las tres escenas estaban enteras y no se pierde ninguna');
+  assert.deepEqual(leido.scenes.map(s => s.id), ['0', '1', '2']);
+});
+
+test('la cola solo se perdona si el array YA estaba cerrado', () => {
+  // Sin el `]`, alguna escena pudo quedarse a medias: cerrar el array ahí inventaría el final.
+  const sinCerrar = '{"scenes":[{"id":"0","visualIntent":"algo"}】【。';
+  assert.throws(() => leerJsonDelModelo(sinCerrar), /no contiene un JSON valido/);
+});
+
+test('una escena cortada CON basura detrás se sigue rechazando', () => {
+  const cortado = '{"scenes":[{"id":"0","visualIntent":"a med】【。';
+  assert.throws(() => leerJsonDelModelo(cortado), /no contiene un JSON valido/);
+});
+
 test('lo que ya era válido se lee igual que siempre', () => {
   assert.deepEqual(leerJsonDelModelo('{"scenes":[]}'), { scenes: [] });
   assert.deepEqual(leerJsonDelModelo(['```json', '{"a":1}', '```'].join(String.fromCharCode(10))), { a: 1 });
