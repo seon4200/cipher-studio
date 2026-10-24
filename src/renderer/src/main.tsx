@@ -21,6 +21,7 @@ import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 import { DURACIONES, caracteresPara, ganchoDeSegmentos, type MinutosGuion } from '../../shared/duracion-guion'
+import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
    App component (ya existente)
@@ -102,6 +103,7 @@ function App() {
   // EL BOTON DE TIEMPOS. Null = sin limite, que es como se comportaba antes.
   const [minutosGuion, setMinutosGuion] = useState<MinutosGuion | null>(null);
   const [abrirTiempos, setAbrirTiempos] = useState<boolean>(false);
+  const [showVoiceStudio, setShowVoiceStudio] = useState<boolean>(false);
   const [crearTab, setCrearTab] = useState<'idea' | 'guion' | 'url'>('idea');
   const [crearDuration, setCrearDuration] = useState<string>('1m');
   const [crearFormat, setCrearFormat] = useState<string>('9:16');
@@ -3971,7 +3973,17 @@ const GRAFICOS_VISIBLES = false;
                 ✦ Crear IA
               </button>
               <button
-                onClick={() => { setShowTransitionsPanel(!showTransitionsPanel); if (!showTransitionsPanel) setShowImportPanel(false); }}
+                onClick={() => { setShowVoiceStudio(!showVoiceStudio); if (!showVoiceStudio) { setShowImportPanel(false); setShowTransitionsPanel(false) } }}
+                className={`py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                  showVoiceStudio
+                    ? 'bg-violet-500/25 border border-violet-400 text-violet-300 shadow-[0_0_12px_rgba(139,92,246,0.5)] ring-1 ring-violet-400/50'
+                    : 'bg-[#242426] border border-[#3a3a3c] text-slate-400 hover:text-violet-300'
+                }`}
+              >
+                ✦ Voz
+              </button>
+              <button
+                onClick={() => { setShowTransitionsPanel(!showTransitionsPanel); if (!showTransitionsPanel) { setShowImportPanel(false); setShowVoiceStudio(false) } }}
                 className={`py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
                   showTransitionsPanel
                     ? 'bg-sky-500/25 border border-sky-400 text-sky-300 shadow-[0_0_12px_rgba(14,165,233,0.5)] ring-1 ring-sky-400/50'
@@ -5014,6 +5026,13 @@ const GRAFICOS_VISIBLES = false;
         >
           <div className="absolute inset-y-0 -left-1 -right-1 cursor-col-resize" />
         </div>
+
+        {/* Panel de Voice Studio */}
+        {showVoiceStudio && (
+          <section className='w-[300px] bg-[#1C1C1E]/70 border-r border-[#3a3a3c]/80 flex flex-col flex-shrink-0 overflow-hidden'>
+            <VoiceStudio />
+          </section>
+        )}
 
         {/* Panel de Transiciones */}
         {showTransitionsPanel && (
