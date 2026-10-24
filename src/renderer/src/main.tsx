@@ -196,6 +196,20 @@ function App() {
   const [isMirrored, setIsMirrored] = useState(false)
   const [copiedClip, setCopiedClip] = useState<TimelineClip | null>(null)
   // Porcentaje global de generación de gráficos (valor por defecto 50%)
+// ── GRAFICOS APAGADOS A PROPOSITO (pedido por John, 23/10/2026) ─────────────────────
+// Incapacitados y escondidos mientras se mide la exportacion. Las TRANSICIONES NO se
+// tocan: siguen normales, y comparten los botones de Generar y Limpiar de este mismo
+// bloque, que por eso se conservan.
+//
+// Razon de fondo: los graficos no llegan hoy a la exportacion -- `graphicMovHash` se
+// escribe y no lo lee nadie, y el exportador filtra `type !== 'graphic'` en sus tres
+// sitios --, asi que generarlos solo gasta tiempo y confunde la medida. El reparto
+// nuevo (forma, medida y tipografia) esta cerrado en
+// `docs/graficos-forma-y-medida-20261023.md`, pendiente de implementar.
+//
+// Para volver a encenderlos: poner esta constante en true. Nada mas.
+const GRAFICOS_VISIBLES = false;
+
   const [graphicsPercent, setGraphicsPercent] = useState<number>(0);
 
   // Estados para transiciones GL
@@ -555,7 +569,7 @@ function App() {
       setAiScript(state.aiScript)
       setOriginalTranscriptText(state.originalTranscriptText)
       setGeneratedVoices(state.generatedVoices)
-      if (state.graphicsPercent !== undefined) setGraphicsPercent(state.graphicsPercent)
+      if (GRAFICOS_VISIBLES && state.graphicsPercent !== undefined) setGraphicsPercent(state.graphicsPercent)
     }
   }
 
@@ -574,7 +588,7 @@ function App() {
       setAiScript(state.aiScript)
       setOriginalTranscriptText(state.originalTranscriptText)
       setGeneratedVoices(state.generatedVoices)
-      if (state.graphicsPercent !== undefined) setGraphicsPercent(state.graphicsPercent)
+      if (GRAFICOS_VISIBLES && state.graphicsPercent !== undefined) setGraphicsPercent(state.graphicsPercent)
     }
   }
 
@@ -2025,7 +2039,7 @@ function App() {
           setIsMirrored(!!aj.isMirrored);
           setPanFraccionPendiente({ x: aj.panXFrac ?? 0, y: aj.panYFrac ?? 0 });
         }
-        setGraphicsPercent(loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
+        setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         
         setActiveProjectPath(projectPath);
         setActiveProjectId(loadedData.id || null);
@@ -2316,7 +2330,7 @@ function App() {
           setIsMirrored(!!aj.isMirrored);
           setPanFraccionPendiente({ x: aj.panXFrac ?? 0, y: aj.panYFrac ?? 0 });
         }
-        setGraphicsPercent(loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
+        setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         
         setActiveProjectPath(res.projectPath);
         setActiveProjectId(loadedData.id || null);
@@ -4317,7 +4331,7 @@ function App() {
                 <div className="mt-4">
                   <div className="flex items-center justify-between mb-2">
                     <label className="text-sm font-medium text-slate-300">
-                      Gráficos
+                      {GRAFICOS_VISIBLES ? 'Gráficos' : 'Transiciones'}
                     </label>
                     <div className="flex gap-1">
                       <button
@@ -4326,10 +4340,10 @@ function App() {
                           (!aiScript?.trim() && !originalTranscriptText?.trim()) ||
                           timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic').length === 0 ||
                           isGeneratingAssets ||
-                          (graphicsPercent <= 0 && transitionsPercent <= 0)
+                          ((!GRAFICOS_VISIBLES || graphicsPercent <= 0) && transitionsPercent <= 0)
                         }
                         onClick={() => {
-                          if (graphicsPercent > 0) handleRegenerateGraphics();
+                          if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleRegenerateGraphics();
                           if (transitionsPercent > 0) handleBuildTransitions();
                         }}
                       >
@@ -4338,11 +4352,11 @@ function App() {
                       <button
                         className="text-xs px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/40 border border-red-500/40 text-red-400 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
                         disabled={
-                          (graphicsPercent <= 0 || timelineVideoClips.filter(c => c.type === 'graphic').length === 0) &&
+                          (!GRAFICOS_VISIBLES || graphicsPercent <= 0 || timelineVideoClips.filter(c => c.type === 'graphic').length === 0) &&
                           (transitionsPercent <= 0 || Object.keys(assignedTransitions).length === 0)
                         }
                         onClick={() => {
-                          if (graphicsPercent > 0) handleClearGraphics();
+                          if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleClearGraphics();
                           if (transitionsPercent > 0) handleClearTransitions();
                         }}
                       >
@@ -4350,7 +4364,7 @@ function App() {
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]">
+                  {GRAFICOS_VISIBLES && <div className="grid grid-cols-3 gap-2 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]">
                     {[0, 50, 100].map((val) => {
                       const active = graphicsPercent === val;
                       return (
@@ -4369,7 +4383,7 @@ function App() {
                         </button>
                       );
                     })}
-                  </div>
+                  </div>}
                 </div>
               </>
             )}
@@ -4573,7 +4587,7 @@ function App() {
               <div className='mt-3'>
                 <div className="flex items-center justify-between mb-2">
                   <label className="text-sm font-medium text-slate-300">
-                    Gráficos
+                    {GRAFICOS_VISIBLES ? 'Gráficos' : 'Transiciones'}
                   </label>
                   <div className="flex gap-1">
                     <button
@@ -4582,10 +4596,10 @@ function App() {
                         (!aiScript?.trim() && !originalTranscriptText?.trim()) ||
                         timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic').length === 0 ||
                         isGeneratingAssets ||
-                        (graphicsPercent <= 0 && transitionsPercent <= 0)
+                        ((!GRAFICOS_VISIBLES || graphicsPercent <= 0) && transitionsPercent <= 0)
                       }
                       onClick={() => {
-                        if (graphicsPercent > 0) handleRegenerateGraphics();
+                        if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleRegenerateGraphics();
                         if (transitionsPercent > 0) handleBuildTransitions();
                       }}
                     >
@@ -4594,11 +4608,11 @@ function App() {
                     <button
                       className="text-xs px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/40 border border-red-500/40 text-red-400 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
                       disabled={
-                        (graphicsPercent <= 0 || timelineVideoClips.filter(c => c.type === 'graphic').length === 0) &&
+                        (!GRAFICOS_VISIBLES || graphicsPercent <= 0 || timelineVideoClips.filter(c => c.type === 'graphic').length === 0) &&
                         (transitionsPercent <= 0 || Object.keys(assignedTransitions).length === 0)
                       }
                       onClick={() => {
-                        if (graphicsPercent > 0) handleClearGraphics();
+                        if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleClearGraphics();
                         if (transitionsPercent > 0) handleClearTransitions();
                       }}
                     >
@@ -4606,7 +4620,7 @@ function App() {
                     </button>
                   </div>
                 </div>
-                <div className='grid grid-cols-3 gap-2 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]'>
+                {GRAFICOS_VISIBLES && <div className='grid grid-cols-3 gap-2 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]'>
                   {[0,50,100].map((val) => (
                     <button key={val} onClick={() => setGraphicsPercent(val)}
                       disabled={!timelineVideoClips.find(c => c.type === 'audio')}
@@ -4614,7 +4628,7 @@ function App() {
                       {val}%
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
             </div>
           )}
