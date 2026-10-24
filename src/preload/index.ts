@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('transcription-update', callback)
     }
   },
-  rewriteTranscript: (text: string) => ipcRenderer.invoke('rewrite-transcript', text),
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string }) => ipcRenderer.invoke('rewrite-transcript', payload),
   generateVoice: (params: any) => ipcRenderer.invoke('generate-voice', params),
   generateMinimaxVideo: (params: { prompt: string }) => ipcRenderer.invoke('generate-minimax-video', params),
   loadBankClips: (params: { category: string }) => ipcRenderer.invoke('load-bank-clips', params),

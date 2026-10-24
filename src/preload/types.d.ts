@@ -6,7 +6,7 @@ export interface IElectronAPI {
   onMainMessage: (callback: (message: string) => void) => () => void;
   startTranscription: (filePath: string) => void;
   onTranscriptionUpdate: (callback: (event: any, data: any) => void) => () => void;
-  rewriteTranscript: (text: string) => Promise<{ success: boolean; data?: string; error?: string }>;
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string }) => Promise<{ success: boolean; data?: string; error?: string }>;
   generateVoice: (params: { text: string; model: string; voiceId: string; speed: number; stability: number }) => Promise<{ success: boolean; filePath?: string; audioUrl?: string; durationSeconds?: number; newAudioSegments?: any[]; error?: string }>;
   generateMinimaxVideo: (params: { prompt: string }) => Promise<{ success: boolean; filePath?: string; durationSeconds?: number; thumbnailUrl?: string; name?: string; error?: string }>;
   loadBankClips: (params: { category: string }) => Promise<{ success: boolean; clips?: any[]; error?: string }>;

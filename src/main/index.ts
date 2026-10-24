@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } from 'electron'
+import { construirPrompt, caracteresPara, type MinutosGuion } from '../shared/duracion-guion'
 import path from 'path'
 import { spawn, exec } from 'child_process'
 import { once } from 'events'
@@ -1451,7 +1452,19 @@ function cleanMarkdown(text: string): string {
 }
 
 // IPC handle for rewriting transcription using DeepSeek API
-ipcMain.handle('rewrite-transcript', async (_event, text) => {
+// EL BOTON DE TIEMPOS LLEGA AQUI.
+//
+// Antes este handler solo recibia el texto, y el prompt no decia en ningun sitio cuanto debia
+// durar el guion: MEDIDO, reescribia a 4-5x y un video de 83 s salia con 6,5 minutos de voz.
+// Ahora recibe los minutos que pidio el usuario y, en el camino A, el arranque real del video
+// de origen, que es un gancho ya probado y no se tira.
+//
+// `payload` admite la forma vieja (una cadena suelta) para no romper ninguna llamada antigua.
+ipcMain.handle('rewrite-transcript', async (_event, payload) => {
+  const esObjeto = payload && typeof payload === 'object'
+  const text: string = esObjeto ? String(payload.text || '') : String(payload || '')
+  const minutos: MinutosGuion | null = esObjeto && payload.minutos ? payload.minutos : null
+  const ganchoOriginal: string = esObjeto ? String(payload.ganchoOriginal || '') : ''
   try {
     let promptPath = path.join(process.cwd(), 'src/prompt-maestro.txt')
     if (!(await exists(promptPath))) {
@@ -1474,7 +1487,10 @@ ipcMain.handle('rewrite-transcript', async (_event, text) => {
     }
 
     const promptTemplate = await fs.promises.readFile(promptPath, 'utf8')
-    const finalPrompt = promptTemplate.replace('[TRANSCRIPCIÓN]', text)
+    const finalPrompt = construirPrompt(promptTemplate, text, minutos, ganchoOriginal)
+    await writeDebugLog(`[REESCRITURA] ${text.length} car de origen | duracion pedida: ${
+      minutos ? minutos + ' min' : 'sin limite'} | gancho probado: ${
+      ganchoOriginal ? ganchoOriginal.length + ' car' : 'no'} | prompt final: ${finalPrompt.length} car`)
 
     loadEnv() // Refresh env
     const apiKey = process.env.DEEPSEEK_API_KEY
@@ -1498,7 +1514,12 @@ ipcMain.handle('rewrite-transcript', async (_event, text) => {
           { role: 'user', content: finalPrompt }
         ],
         temperature: 0.7,
-        max_tokens: 8000,
+        // EL TECHO SE AJUSTA A LO QUE SE PIDIO.
+        // 8000 fijos son ~24.000-32.000 caracteres: no frenaban nada, y por eso un guion de
+        // un minuto salia con 5.666. Con un limite proporcional el modelo no puede irse a 5x
+        // aunque quiera. En español cunde ~3,5 caracteres por token, asi que dividir entre 2
+        // deja holgura de sobra para que nunca corte a mitad de frase.
+        max_tokens: minutos ? Math.min(8000, Math.max(1000, Math.ceil(caracteresPara(minutos) / 2))) : 8000,
         thinking: { type: 'disabled' },
         stream: false
       })

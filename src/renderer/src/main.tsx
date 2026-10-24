@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import ReactDOM from 'react-dom/client'
 import { 
-  Play, Pause, FastForward, Rewind, Video, Volume2, VolumeX, Sparkles, 
+  Play, Pause, FastForward, Rewind, Video, Volume2, VolumeX, Sparkles, Clock, 
   Scissors, Type, Languages, Download, Upload, Plus, 
   FolderOpen, Trash2, Maximize, Copy, Clipboard, Crop, FlipHorizontal,
   Undo, Redo, Sliders, ChevronDown, Save
@@ -20,6 +20,7 @@ import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 // LocalMixPanel YA NO SE PINTA: duplicaba los porcentajes del panel canonico y, al activarse,
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
+import { DURACIONES, caracteresPara, ganchoDeSegmentos, type MinutosGuion } from '../../shared/duracion-guion'
 
 /* ------------------------------------------------------------------
    App component (ya existente)
@@ -98,6 +99,9 @@ interface TimelineVersion {
 function App() {
   const [isPlaying, setIsPlaying] = useState(false)
   const [appMode, setAppMode] = useState<'editor' | 'crear'>('editor');
+  // EL BOTON DE TIEMPOS. Null = sin limite, que es como se comportaba antes.
+  const [minutosGuion, setMinutosGuion] = useState<MinutosGuion | null>(null);
+  const [abrirTiempos, setAbrirTiempos] = useState<boolean>(false);
   const [crearTab, setCrearTab] = useState<'idea' | 'guion' | 'url'>('idea');
   const [crearDuration, setCrearDuration] = useState<string>('1m');
   const [crearFormat, setCrearFormat] = useState<string>('9:16');
@@ -2372,7 +2376,16 @@ const GRAFICOS_VISIBLES = false;
     setRewriteError('')
     
     try {
-      const res = await window.electronAPI.rewriteTranscript(originalTranscriptText)
+      // EL VIDEO DE ORIGEN YA FUNCIONO: su arranque viaja con la peticion.
+      // `transcriptSegments` ya trae cada frase con su inicio, asi que el gancho real sale de
+      // ahi sin pedir nada nuevo. Se cogen frases ENTERAS de los primeros 15 s: media frase no
+      // es un gancho.
+      const ganchoOriginal = ganchoDeSegmentos(transcriptSegments, 15)
+      const res = await window.electronAPI.rewriteTranscript({
+        text: originalTranscriptText,
+        minutos: minutosGuion ?? undefined,
+        ganchoOriginal,
+      })
       if (res && res.success && res.data) {
         setAiScript(res.data)
         pushMilestone('Guión reescrito', { aiScript: res.data })
@@ -6106,11 +6119,53 @@ const GRAFICOS_VISIBLES = false;
                                   <Trash2 className="h-3 w-3 text-slate-450" />
                                   <span>Borrar</span>
                                 </button>
+                                {/* ----- TIEMPOS -----
+                                  * Se elige la duracion ANTES de reescribir. Sin elegir nada
+                                  * se comporta como siempre (sin limite), que es lo que hacia
+                                  * antes de que esto existiera. */}
+                                <div className="relative flex-1 min-w-[80px]">
+                                  <button
+                                    onClick={() => setAbrirTiempos(v => !v)}
+                                    disabled={isRewriting}
+                                    className={`w-full text-[10px] py-1 px-2 rounded-lg font-semibold active:scale-95 transition-all flex items-center justify-center space-x-1 cursor-pointer border disabled:opacity-50 disabled:cursor-not-allowed ${
+                                      minutosGuion
+                                        ? 'bg-sky-900/50 text-sky-300 border-sky-700/40'
+                                        : 'bg-[#3a3a3c] text-slate-200 border-slate-700/50 hover:bg-[#4a4a4c]'
+                                    }`}
+                                    title="Cuanto debe durar el guion"
+                                  >
+                                    <Clock className="h-3 w-3" />
+                                    <span>{minutosGuion ? `${minutosGuion} min` : 'Tiempos'}</span>
+                                  </button>
+                                  {abrirTiempos && (
+                                    <div className="absolute left-0 right-0 bottom-full mb-1 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl shadow-2xl z-50 p-1 space-y-0.5 min-w-[150px]">
+                                      {DURACIONES.map(m => (
+                                        <div key={m}
+                                          onClick={() => { setMinutosGuion(m); setAbrirTiempos(false); }}
+                                          className={`flex items-center justify-between px-2 py-1.5 rounded-lg text-[10px] cursor-pointer transition-all ${
+                                            minutosGuion === m
+                                              ? 'bg-sky-950/50 text-sky-300 border border-sky-500/20'
+                                              : 'text-slate-300 hover:bg-[#3a3a3c]'
+                                          }`}>
+                                          <span className="font-semibold">{m} min</span>
+                                          <span className="text-[9px] text-slate-500">
+                                            ~{caracteresPara(m).toLocaleString('es-ES')} car
+                                          </span>
+                                        </div>
+                                      ))}
+                                      <div
+                                        onClick={() => { setMinutosGuion(null); setAbrirTiempos(false); }}
+                                        className="px-2 py-1.5 rounded-lg text-[10px] text-slate-500 hover:bg-[#3a3a3c] cursor-pointer italic">
+                                        sin limite
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
                                 <button
                                   onClick={handleRewriteClick}
                                   disabled={isRewriting}
                                   className="flex-1 min-w-[80px] bg-indigo-900/40 hover:bg-indigo-805 text-indigo-300 text-[10px] py-1 px-2 rounded-lg font-semibold active:scale-95 transition-all flex items-center justify-center space-x-1 cursor-pointer border border-indigo-700/30 disabled:opacity-50 disabled:cursor-not-allowed"
-                                  title="Reescribir con DeepSeek"
+                                  title={minutosGuion ? `Reescribir para ${minutosGuion} minutos` : 'Reescribir con DeepSeek'}
                                 >
                                   <Sparkles className="h-3 w-3" />
                                   <span>{isRewriting ? 'Procesando...' : 'Reescribir'}</span>

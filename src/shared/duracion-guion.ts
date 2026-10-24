@@ -1,0 +1,259 @@
+/**
+ * CUÁNTO DEBE DURAR UN GUION, Y CÓMO SE ORGANIZA EN CADA DURACIÓN.
+ *
+ * El prompt maestro de John (`src/prompt-maestro.txt`) no dice en ningún sitio cuánto debe
+ * durar el guion. MEDIDO sobre 69 proyectos: cuando reescribe de verdad, multiplica el texto
+ * por 4 o 5 -- un vídeo de 83 s produjo 5.666 caracteres, que son 6,5 minutos de voz, y
+ * ElevenLabs cortó a los 40 s sin terminar.
+ *
+ * La causa no es relleno de palabras: es estructura de más. El prompt pide CINCO actos
+ * obligatorios, que caben en cinco minutos y no caben en uno. Este módulo le dice al modelo
+ * cuántos caracteres tiene y cómo repartirlos.
+ *
+ * Nada de esto toca el estilo de John. Su prompt se mantiene palabra por palabra; lo que se
+ * añade son las cifras y el andamiaje.
+ */
+
+export const DURACIONES = [1, 3, 5, 8, 15] as const;
+export type MinutosGuion = (typeof DURACIONES)[number];
+
+/**
+ * CARACTERES POR SEGUNDO, MEDIDOS EN 26 AUDIOS REALES DE JOHN.
+ *
+ * Se sacaron de `transcriptSegments` contra la duración de cada audio:
+ *
+ *   cortos  (< 90 s)    11 audios   mediana 18,1   rango 16,2-22,9
+ *   medios  (90-180 s)  12 audios   mediana 15,4   rango 13,8-17,5
+ *   largos  (> 180 s)    3 audios   mediana 16,5   rango 12,6-18,6
+ *
+ * Habla MÁS RÁPIDO en los cortos, así que una media global desviaría los tiempos. Cada
+ * duración usa el ritmo de su banda.
+ */
+export function caracteresPorSegundo(segundos: number): number {
+  if (segundos < 90) return 18.1;
+  if (segundos <= 180) return 15.4;
+  return 16.5;
+}
+
+export function caracteresPara(minutos: MinutosGuion): number {
+  const segundos = minutos * 60;
+  return Math.round(segundos * caracteresPorSegundo(segundos));
+}
+
+type Plan = {
+  bloques: string;
+  gancho: string;
+  bucles: string;
+  datos: string;
+  espejo: string;
+  extra: string;
+};
+
+/**
+ * LO QUE ESCALA CON LA DURACIÓN NO SON LOS ACTOS: ES CUÁNTAS VECES SE VUELVE A ENGANCHAR.
+ *
+ * Dos instrucciones del prompt están escritas en absoluto y deberían ser relativas:
+ *
+ *  - "El Gancho Orgánico (Los primeros 15 segundos)" -- 15 s fijos son el 25 % de un vídeo de
+ *    un minuto y el 0,8 % de uno de treinta.
+ *  - "Cada sección debe abrir un nuevo bucle de curiosidad" -- con cinco secciones son
+ *    siempre cinco bucles, dure lo que dure.
+ *
+ * Aquí se corrigen las dos: el gancho se mide en proporción y los bucles salen de un ritmo de
+ * uno cada ~90 segundos.
+ */
+const PLANES: Record<MinutosGuion, Plan> = {
+  1: {
+    bloques: 'TRES bloques, no cinco: (1) Gancho y enigma juntos, (2) Núcleo, (3) Cierre. ' +
+      'A esta duración cada acto tendría dos frases, y dos frases no son un acto: el ' +
+      'Planteamiento va dentro del gancho y el Aterrizaje dentro del cierre.',
+    gancho: '3 a 5 segundos',
+    bucles: 'UN solo bucle de curiosidad: se abre en el gancho y se cierra en el núcleo',
+    datos: 'UN dato real, y ese dato ES el gancho',
+    espejo: 'una vez, en el cierre',
+    extra: 'Sin llamada a la acción elaborada: una frase y fuera.',
+  },
+  3: {
+    bloques: 'CUATRO bloques: (1) Gancho, (2) Enigma, (3) Núcleo, (4) Cierre con el ' +
+      'aterrizaje dentro.',
+    gancho: '5 a 8 segundos',
+    bucles: 'DOS bucles',
+    datos: 'DOS datos reales',
+    espejo: 'dos veces',
+    extra: '',
+  },
+  5: {
+    bloques: 'LOS CINCO ACTOS tal como están escritos arriba. Esta es la duración para la ' +
+      'que se diseñó la estructura y caben con holgura.',
+    gancho: '10 a 15 segundos',
+    bucles: 'TRES o CUATRO bucles',
+    datos: 'TRES datos reales',
+    espejo: 'tres veces',
+    extra: '',
+  },
+  8: {
+    bloques: 'Los cinco actos, con el Desarrollo Analítico partido en DOS MÓDULOS. Cada ' +
+      'módulo tiene su propio mini-gancho al empezar y su recompensa al terminar.',
+    gancho: '10 a 15 segundos',
+    bucles: 'CINCO o SEIS bucles, uno cada ~80 segundos',
+    datos: 'CUATRO o CINCO datos reales',
+    espejo: 'una vez por módulo, y una en el cierre',
+    extra: 'SUBE LA TENSIÓN ENTRE EL MINUTO 3 Y EL 5: ahí es donde se cae la atención en ' +
+      'vídeo largo. Mete una revelación o un giro en ese tramo. Y añade UNA recapitulación ' +
+      'corta ("hasta aquí, lo que sabemos es...") para recoger a quien se distrajo.',
+  },
+  15: {
+    bloques: 'Los cinco actos, con el Desarrollo Analítico partido en CUATRO o CINCO ' +
+      'MÓDULOS. Cada módulo abre con su mini-gancho, cierra con un dato o un giro, y ese ' +
+      'cierre abre el siguiente. Sin esos módulos son miles de palabras seguidas sin ' +
+      'estructura interna, y ahí es donde se pierde la gente.',
+    gancho: '15 a 20 segundos',
+    bucles: 'NUEVE o DIEZ bucles, uno cada ~90 segundos',
+    datos: 'SIETE u OCHO datos reales',
+    espejo: 'una vez por módulo, y una en el cierre',
+    extra: 'SUBE LA TENSIÓN ENTRE EL MINUTO 3 Y EL 5. Y mete una RECAPITULACIÓN corta cada ' +
+      'cinco minutos aproximadamente.',
+  },
+};
+
+/**
+ * LOS PILARES DEL ESTILO DE JOHN, CONTADOS.
+ *
+ * Su prompt los nombra pero no los cuantifica, así que el modelo los aplicaba a ojo. El que
+ * más le importa, y lo dijo explícitamente: el dato real NO es adorno, es la puerta de
+ * entrada que genera la intriga.
+ */
+function reglasDeEstilo(plan: Plan): string {
+  return [
+    `- DATOS REALES: ${plan.datos}. Cada bloque abre con un dato verificable sacado del texto`,
+    '  original -- una cifra, un hallazgo, un hecho comprobable. ESE DATO ES LA INTRIGA, NO EL',
+    '  ADORNO: se suelta antes de explicarlo, para que la explicación se vuelva necesaria.',
+    `- EFECTO ESPEJO ("Tú"): ${plan.espejo}. Cada vez, devuelve el dato exterior a la vida del`,
+    '  que mira.',
+    '- NEURO-TRADUCCIÓN: todo concepto técnico se traduce a algo visible ANTES de seguir.',
+    '  Nunca dejes un término sin aterrizar.',
+    '- ORACIONES CORTAS: máximo 18 palabras por frase en el gancho y en los cierres de bloque.',
+    '- FRASES PUENTE: una obligatoria entre bloque y bloque.',
+    '- DISONANCIA COGNITIVA: cada bucle cuestiona una creencia del espectador, no se limita a',
+    '  prometer información.',
+  ].join('\n');
+}
+
+/** El bloque de reglas que se inyecta en el prompt según el botón de Tiempos. */
+export function reglasDeDuracion(minutos: MinutosGuion): string {
+  const plan = PLANES[minutos];
+  const car = caracteresPara(minutos);
+  const lineas = [
+    '',
+    '=== LONGITUD Y ORGANIZACIÓN (OBLIGATORIO) ===',
+    '',
+    `DURACIÓN OBJETIVO: ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} hablados.`,
+    `LONGITUD: ${car.toLocaleString('es-ES')} caracteres, con un margen del 10 % arriba o abajo.`,
+    'ES UN LÍMITE DURO, NO UNA SUGERENCIA. Si no cabe todo lo que quieres contar, recorta',
+    'contenido; no recortes el gancho ni el cierre.',
+    '',
+    `ESTRUCTURA PARA ESTA DURACIÓN: ${plan.bloques}`,
+    '',
+    `GANCHO: ${plan.gancho}. La instrucción de "los primeros 15 segundos" que aparece arriba se`,
+    'sustituye por esta, que es la que corresponde a la duración pedida.',
+    '',
+    `BUCLES DE CURIOSIDAD: ${plan.bucles}. La instrucción de "uno por sección" se sustituye por`,
+    'esta. CIERRA TODOS LOS QUE ABRAS: un bucle sin cerrar se nota y se castiga.',
+    '',
+    reglasDeEstilo(plan),
+  ];
+  if (plan.extra) lineas.push('', plan.extra);
+  lineas.push('');
+  return lineas.join('\n');
+}
+
+/**
+ * EL VÍDEO DE ORIGEN YA FUNCIONÓ, ASÍ QUE SU GANCHO NO SE TIRA.
+ *
+ * Es la regla que puso John: si pasa el audio de un vídeo, ese vídeo es un diamante. Tirar su
+ * gancho para inventar otro es tirar la prueba.
+ *
+ * El prompt hace hoy lo contrario -- "REESCRIBIRLO POR COMPLETO" y "Inicia directamente con la
+ * afirmación más disruptiva que encuentres en el texto original" --, o sea, autoriza a
+ * descartar el gancho probado y buscarse otro.
+ *
+ * El grado de fidelidad lo decidió él: las primeras palabras tal cual, las siguientes con un
+ * cambio ligero, y de ahí en adelante escritura normal.
+ */
+export function bloqueGanchoProbado(ganchoOriginal: string): string {
+  const limpio = ganchoOriginal.trim();
+  if (!limpio) return '';
+  return [
+    '',
+    '=== ESTE VÍDEO YA FUNCIONÓ: SU GANCHO SE RESPETA ===',
+    '',
+    'El texto de origen es la transcripción de un vídeo que ya demostró funcionar. Su arranque',
+    'es una jugada probada, y sustituirla por una idea tuya es tirar la prueba a la basura.',
+    '',
+    'ESTE ES EL ARRANQUE REAL, LITERAL:',
+    `"${limpio}"`,
+    '',
+    'CÓMO SE USA:',
+    '- LAS PRIMERAS PALABRAS SE CONSERVAN TAL CUAL. Empieza el guion con ellas, idénticas.',
+    '- LAS SIGUIENTES CAMBIAN LIGERAMENTE: mismo sentido y mismo orden de revelación, con tu',
+    '  voz y tu ritmo.',
+    '- A PARTIR DE AHÍ escribes normal, con tu estilo completo.',
+    '',
+    'Y LO QUE EL ORIGINAL NARRA SE CONSERVA ENTERO: los datos, el orden en que se revelan y el',
+    'desenlace. Tu aportación es el tono, el ritmo, el Efecto Espejo y el cierre. NO es cambiar',
+    'lo que se cuenta ni el orden en que se cuenta.',
+    '',
+  ].join('\n');
+}
+
+/**
+ * LAS PRIMERAS PALABRAS DEL VÍDEO, SACADAS DE LOS SEGMENTOS QUE YA ESTÁN GUARDADOS.
+ *
+ * No hace falta nada nuevo: `transcriptSegments` trae cada frase con su inicio y su fin. Se
+ * cogen las frases completas que caben en los primeros `segundos`, nunca un corte a mitad de
+ * frase, porque media frase no es un gancho.
+ */
+export function ganchoDeSegmentos(
+  segmentos: ReadonlyArray<{ start?: number; startSeconds?: number; text?: string }> | undefined,
+  segundos = 15,
+): string {
+  if (!Array.isArray(segmentos) || !segmentos.length) return '';
+  const dentro: string[] = [];
+  for (const s of segmentos) {
+    const inicio = Number(s.start ?? s.startSeconds);
+    if (!Number.isFinite(inicio)) continue;
+    if (inicio > segundos) break;
+    const t = typeof s.text === 'string' ? s.text.trim() : '';
+    if (t) dentro.push(t);
+  }
+  // Si la primera frase ya pasa del tope, se devuelve esa sola: vale más una frase entera
+  // fuera de tiempo que ninguna.
+  if (!dentro.length) {
+    const primera = segmentos.find(s => typeof s.text === 'string' && s.text.trim());
+    return primera && typeof primera.text === 'string' ? primera.text.trim() : '';
+  }
+  return dentro.join(' ');
+}
+
+/** Pega las reglas y el gancho en la plantilla, justo antes de la línea de la transcripción. */
+export function construirPrompt(
+  plantilla: string,
+  texto: string,
+  minutos: MinutosGuion | null,
+  ganchoOriginal?: string,
+): string {
+  const añadidos = [
+    minutos ? reglasDeDuracion(minutos) : '',
+    ganchoOriginal ? bloqueGanchoProbado(ganchoOriginal) : '',
+  ].filter(Boolean).join('\n');
+  if (!añadidos) return plantilla.replace('[TRANSCRIPCIÓN]', texto);
+  // El marcador vive en la ÚLTIMA línea de la plantilla ("Transcripción a reescribir:
+  // [TRANSCRIPCIÓN]"). Las reglas van justo antes, para que el modelo las lea con el estilo
+  // todavía fresco y antes de ver el texto.
+  const marca = 'Transcripción a reescribir:';
+  const i = plantilla.lastIndexOf(marca);
+  const conReglas = i === -1
+    ? `${plantilla}\n${añadidos}`
+    : `${plantilla.slice(0, i)}${añadidos}\n${plantilla.slice(i)}`;
+  return conReglas.replace('[TRANSCRIPCIÓN]', texto);
+}
