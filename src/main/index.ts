@@ -1548,24 +1548,22 @@ ipcMain.handle('get-elevenlabs-voices', async () => {
     const data = await response.json();
     let voices = data.voices || [];
 
-    // Prioritize Voice ID 'c9cmyX6CFsCvEKNVoCZ1' as first item marked "Mi voz"
-    const myVoiceId = 'c9cmyX6CFsCvEKNVoCZ1';
-    const myVoiceIndex = voices.findIndex((v: any) => v.voice_id === myVoiceId);
-    if (myVoiceIndex !== -1) {
-      const myVoice = voices[myVoiceIndex];
-      myVoice.is_my_voice = true;
-      myVoice.name = `${myVoice.name} (Mi voz)`;
-      voices.splice(myVoiceIndex, 1);
-      voices.unshift(myVoice);
-    } else {
-      voices.unshift({
-        voice_id: myVoiceId,
-        name: 'Clon de mi Voz (Mi voz)',
-        preview_url: '',
-        category: 'cloned',
-        is_my_voice: true
-      });
-    }
+    // ── LAS VOCES PROPIAS DELANTE, Y NINGUNA INVENTADA ───────────────────────────────
+    //
+    // Aqui habia un ID escrito a mano, 'c9cmyX6CFsCvEKNVoCZ1', de una cuenta que no es la
+    // del usuario. Cuando no aparecia en la cuenta -- el caso NORMAL -- el codigo no se
+    // limitaba a ignorarlo: FABRICABA una entrada falsa llamada "Clon de mi Voz (Mi voz)" y
+    // la ponia la primera. El desplegable mostraba una voz que no existe, el frontend la
+    // elegia por defecto, y generar devolvia 404 voice_not_found contra ElevenLabs.
+    //
+    // MEDIDO el 24/10/2026 en la cuenta de John: 22 voces, una propia ("Seon bent",
+    // tDYvpb7y7ngPciLqgHBy) y 21 de la biblioteca. El ID escrito a mano no estaba en ninguna.
+    //
+    // Ahora la lista son las voces que ElevenLabs devuelve y nada mas. Las propias -- las que
+    // no son 'premade' -- van delante, porque son las que el usuario quiere casi siempre.
+    const esPropia = (v: any) => v.category && v.category !== 'premade';
+    voices = [...voices.filter(esPropia).map((v: any) => ({ ...v, is_my_voice: true })),
+              ...voices.filter((v: any) => !esPropia(v))];
 
     return { success: true, voices };
   } catch (err: any) {
@@ -1585,7 +1583,13 @@ ipcMain.handle('generate-voice', async (_event, { text, model, voiceId, stabilit
       return { success: false, error: errMessage }
     }
 
-    const targetVoiceId = voiceId || 'c9cmyX6CFsCvEKNVoCZ1';
+    // SIN VOZ ELEGIDA SE PARA AQUI, no se cae en un ID ajeno.
+    // El respaldo era 'c9cmyX6CFsCvEKNVoCZ1', una voz de otra cuenta: el usuario recibia un
+    // 404 de ElevenLabs en vez de saber que no habia elegido voz.
+    const targetVoiceId = typeof voiceId === 'string' ? voiceId.trim() : '';
+    if (!targetVoiceId) {
+      return { success: false, error: 'Elige una voz antes de generar: no hay ninguna seleccionada.' };
+    }
 
     // Map model selection to model_id
     let modelId = 'eleven_multilingual_v2'

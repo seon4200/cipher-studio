@@ -1521,7 +1521,7 @@ const GRAFICOS_VISIBLES = false;
   const [voiceModel, setVoiceModel] = useState('Eleven Multilingual v2')
   const [voiceSpeaker, setVoiceSpeaker] = useState('Clon de mi Voz (Voz del Video)')
   const [elevenLabsVoices, setElevenLabsVoices] = useState<any[]>([])
-  const [selectedVoiceId, setSelectedVoiceId] = useState<string>('c9cmyX6CFsCvEKNVoCZ1')
+  const [selectedVoiceId, setSelectedVoiceId] = useState<string>('')
   const [isVoiceDropdownOpen, setIsVoiceDropdownOpen] = useState(false)
   const [previewAudio, setPreviewAudio] = useState<HTMLAudioElement | null>(null)
   const [playingPreviewVoiceId, setPlayingPreviewVoiceId] = useState<string | null>(null)
@@ -1532,11 +1532,15 @@ const GRAFICOS_VISIBLES = false;
         const res = await window.electronAPI.getElevenLabsVoices();
         if (res && res.success && res.voices) {
           setElevenLabsVoices(res.voices);
+          // POR DEFECTO, LA PRIMERA VOZ PROPIA; NUNCA UN ID ESCRITO A MANO.
+          // El respaldo era 'c9cmyX6CFsCvEKNVoCZ1', de otra cuenta: quedaba elegida sola y
+          // generar fallaba con 404. El backend ya pone las propias delante.
           const savedVoiceId = localStorage.getItem('elevenlabs_selected_voice_id');
           if (savedVoiceId && res.voices.some((v: any) => v.voice_id === savedVoiceId)) {
             setSelectedVoiceId(savedVoiceId);
           } else {
-            setSelectedVoiceId('c9cmyX6CFsCvEKNVoCZ1');
+            const propia = res.voices.find((v: any) => v.is_my_voice) || res.voices[0];
+            setSelectedVoiceId(propia ? propia.voice_id : '');
           }
         }
       } catch (err) {
@@ -6263,7 +6267,8 @@ const GRAFICOS_VISIBLES = false;
                               className="w-full bg-[#0D0D0F] border border-slate-805 text-xs rounded-lg p-2 text-slate-355 flex items-center justify-between hover:bg-[#1C1C1E] transition-colors cursor-pointer select-none text-left"
                             >
                               <span>
-                                {elevenLabsVoices.find(v => v.voice_id === selectedVoiceId)?.name || 'Clon de mi Voz (Mi voz)'}
+                                {elevenLabsVoices.find(v => v.voice_id === selectedVoiceId)?.name
+                                  || (elevenLabsVoices.length ? 'Elige una voz' : 'Cargando voces...')}
                               </span>
                               <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                             </button>
