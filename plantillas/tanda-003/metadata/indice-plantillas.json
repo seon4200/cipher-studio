@@ -1,0 +1,1034 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "cipher-visuales",
+  "catalogVersion": "tanda-003",
+  "templates": [
+    {
+      "id": "R59",
+      "version": "1.0.0",
+      "name": "La analogia cotidiana",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Explicar algo desconocido poniendolo al lado de algo cotidiano que ya se entiende, y emparejando sus piezas.",
+      "family": "analogia",
+      "tags": [
+        "analogia",
+        "simil",
+        "comparacion",
+        "entender",
+        "cotidiano"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R59.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.asunto",
+          "role": "asunto",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "asunto"
+        },
+        {
+          "path": "images.conocido",
+          "role": "conocido",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "conocido"
+        }
+      ],
+      "iconSlots": [
+        {
+          "path": "icons.par1",
+          "role": "la pieza que se empareja primero",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "par1",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.par2",
+          "role": "la segunda pieza emparejada",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "par2",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.par3",
+          "role": "la tercera pieza emparejada",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "par3",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R60",
+      "version": "1.0.0",
+      "name": "El desmentido",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Desmentir una creencia extendida: se muestra lo que todo el mundo da por hecho, se tacha, y debajo entra lo que de verdad ocurre.",
+      "family": "desmentido",
+      "tags": [
+        "desmentir",
+        "mito",
+        "creencia",
+        "falso",
+        "correccion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R60.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.creencia",
+          "role": "creencia",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "creencia"
+        },
+        {
+          "path": "images.realidad",
+          "role": "realidad",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "realidad"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R61",
+      "version": "1.0.0",
+      "name": "El experimento",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Contar como se midio algo: el montaje del experimento, quien lo hizo, donde y cuando, y el tamano de la muestra.",
+      "family": "experimento",
+      "tags": [
+        "experimento",
+        "estudio",
+        "medicion",
+        "laboratorio",
+        "muestra"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R61.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.montaje",
+          "role": "montaje",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "montaje"
+        },
+        {
+          "path": "images.detalle",
+          "role": "detalle",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "detalle"
+        }
+      ],
+      "iconSlots": [
+        {
+          "path": "icons.dato1",
+          "role": "quien hizo el estudio",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "dato1",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.dato2",
+          "role": "donde y cuando se hizo",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "dato2",
+          "catalog": "lucide",
+          "funcion": "lugar"
+        },
+        {
+          "path": "icons.dato3",
+          "role": "como se midio",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "dato3",
+          "catalog": "lucide",
+          "funcion": "metodo"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre.",
+        "El campo de puntos marca tantos como diga la cifra del rotulo; sin cifra, los del diseno."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R62",
+      "version": "1.0.0",
+      "name": "Dos hipotesis en pie",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar dos explicaciones rivales que siguen sin resolverse, con el mismo peso visual para no inclinar la balanza.",
+      "family": "dos-hipotesis",
+      "tags": [
+        "hipotesis",
+        "debate",
+        "sin resolver",
+        "rivales",
+        "incertidumbre"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R62.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.una",
+          "role": "una",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "una"
+        },
+        {
+          "path": "images.otra",
+          "role": "otra",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "otra"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R63",
+      "version": "1.0.0",
+      "name": "Proporcion desigual",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que de una cantidad enorme solo una parte minuscula llega o cuenta, con un campo de puntos y unos pocos marcados.",
+      "family": "proporcion-desigual",
+      "tags": [
+        "proporcion",
+        "minoria",
+        "de cada",
+        "supervivencia",
+        "escala"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R63.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.muchos",
+          "role": "muchos",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "muchos"
+        },
+        {
+          "path": "images.pocos",
+          "role": "pocos",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "pocos"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena.",
+        "El campo de puntos marca tantos como diga la cifra del rotulo; sin cifra, los del diseno."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R64",
+      "version": "1.0.0",
+      "name": "El matiz final",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Cerrar corrigiendo lo que se acaba de decir: lo que parece que hace, y lo que en realidad no hace.",
+      "family": "matiz-final",
+      "tags": [
+        "matiz",
+        "salvedad",
+        "correccion",
+        "cierre",
+        "aviso"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R64.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.asunto",
+          "role": "asunto",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "asunto"
+        },
+        {
+          "path": "images.matiz",
+          "role": "matiz",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "matiz"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R65",
+      "version": "1.0.0",
+      "name": "El bloqueo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar una cadena que funcionaba y se detiene porque algo se interpone en un punto, dejando apagado todo lo que venia detras.",
+      "family": "bloqueo",
+      "tags": [
+        "bloqueo",
+        "tapon",
+        "interrumpe",
+        "freno",
+        "cadena rota"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R65.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.cadena",
+          "role": "cadena",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "cadena"
+        },
+        {
+          "path": "images.tapon",
+          "role": "tapon",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "tapon"
+        }
+      ],
+      "iconSlots": [
+        {
+          "path": "icons.paso1",
+          "role": "el primer eslabon de la cadena",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "paso1",
+          "catalog": "lucide",
+          "funcion": "paso"
+        },
+        {
+          "path": "icons.paso2",
+          "role": "el segundo eslabon",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "paso2",
+          "catalog": "lucide",
+          "funcion": "paso"
+        },
+        {
+          "path": "icons.paso3",
+          "role": "el eslabon donde se detiene",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "paso3",
+          "catalog": "lucide",
+          "funcion": "paso"
+        },
+        {
+          "path": "icons.paso4",
+          "role": "el eslabon que ya no llega",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "paso4",
+          "catalog": "lucide",
+          "funcion": "paso"
+        },
+        {
+          "path": "icons.freno",
+          "role": "lo que se interpone y la para",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "freno",
+          "catalog": "lucide",
+          "funcion": "contrario"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R66",
+      "version": "1.0.0",
+      "name": "La onda que se propaga",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar algo que recorre una superficie de un extremo al otro y cambia lo que encuentra a su paso.",
+      "family": "onda",
+      "tags": [
+        "onda",
+        "frente",
+        "propagacion",
+        "se extiende",
+        "recorrido"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R66.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.escena",
+          "role": "escena",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "escena"
+        },
+        {
+          "path": "images.detalle",
+          "role": "detalle",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "detalle"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R67",
+      "version": "1.0.0",
+      "name": "El inventario con funcion",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Abrir algo y ensenar las piezas que lleva dentro, cada una con el trabajo concreto que hace.",
+      "family": "inventario-funcion",
+      "tags": [
+        "inventario",
+        "piezas",
+        "despiece",
+        "que hace cada",
+        "componentes"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R67.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.conjunto",
+          "role": "conjunto",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "conjunto"
+        }
+      ],
+      "iconSlots": [
+        {
+          "path": "icons.pieza1",
+          "role": "la primera pieza y su trabajo",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "pieza1",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        },
+        {
+          "path": "icons.pieza2",
+          "role": "la segunda pieza y su trabajo",
+          "kind": "icon",
+          "required": false,
+          "bindingKey": "pieza2",
+          "catalog": "lucide",
+          "funcion": "sujeto"
+        }
+      ],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena.",
+        "Las ranuras de `iconSlots` son opcionales: sin icono la escena se dibuja igual que siempre."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R68",
+      "version": "1.0.0",
+      "name": "Probaron varias y una fallo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Ensenar varios intentos del mismo experimento donde unos funcionan y otro no, cada uno con su resultado marcado.",
+      "family": "pruebas-fallidas",
+      "tags": [
+        "intentos",
+        "prueba",
+        "fallo",
+        "no funciono",
+        "replicacion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r59-r68",
+        "engine": "packages/r59-r68/scene.js",
+        "engineSHA256": "e2fa22ad637c923c5b5a07a73fac2a7995e6e04fe103f760e8e54b188de6e349",
+        "renderer": "packages/r59-r68/render.cjs",
+        "preset": "presets/R68.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.prueba1",
+          "role": "prueba1",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "prueba1"
+        },
+        {
+          "path": "images.prueba2",
+          "role": "prueba2",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "prueba2"
+        },
+        {
+          "path": "images.prueba3",
+          "role": "prueba3",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "prueba3"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    }
+  ]
+}

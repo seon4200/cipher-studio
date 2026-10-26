@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R58",
+      "name": "La tendencia, sobre la escena",
+      "family": "barras-sobre-escena",
+      "duration": 3,
+      "title": [
+        "Aqui mismo,",
+        "y asi va."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LA ESCENA",
+        "EL DETALLE"
+      ],
+      "caption": "Lo que se ve desde el mirador del norte.",
+      "images": {
+        "escena": "assets/muestra.jpg",
+        "detalle": "assets/muestra.jpg"
+      },
+      "fit": {
+        "escena": "cover",
+        "detalle": "cover"
+      }
+    }
+  ]
+}

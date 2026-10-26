@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R65",
+      "name": "El bloqueo",
+      "family": "bloqueo",
+      "duration": 3,
+      "title": [
+        "La cadena iba bien",
+        "hasta que algo se puso."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "LA CADENA",
+        "LO QUE LA PARA"
+      ],
+      "caption": "Donde se detiene, y por que.",
+      "images": {
+        "cadena": "assets/muestra.jpg",
+        "tapon": "assets/muestra.jpg"
+      },
+      "fit": {
+        "cadena": "cover",
+        "tapon": "cover"
+      },
+      "icons": {
+        "paso1": "droplet",
+        "paso2": "activity",
+        "paso3": "circle-stop",
+        "paso4": "circle-slash",
+        "freno": "shield"
+      }
+    }
+  ]
+}

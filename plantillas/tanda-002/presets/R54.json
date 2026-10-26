@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R54",
+      "name": "Lo que venia subiendo",
+      "family": "tendencia-sube",
+      "duration": 3,
+      "title": [
+        "Esto no empezo",
+        "de un dia para otro."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "AL PRINCIPIO",
+        "HOY"
+      ],
+      "caption": "La misma calle, fotografiada cada cinco anos.",
+      "images": {
+        "antes": "assets/muestra.jpg",
+        "despues": "assets/muestra.jpg"
+      },
+      "fit": {
+        "antes": "cover",
+        "despues": "cover"
+      }
+    }
+  ]
+}

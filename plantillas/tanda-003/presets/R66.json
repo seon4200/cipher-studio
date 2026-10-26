@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R66",
+      "name": "La onda que se propaga",
+      "family": "onda",
+      "duration": 3,
+      "title": [
+        "Lo cruza entero",
+        "de punta a punta."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "ANTES DEL FRENTE",
+        "POR DONDE PASO"
+      ],
+      "caption": "El frente avanza y lo cambia todo a su paso.",
+      "images": {
+        "escena": "assets/muestra.jpg",
+        "detalle": "assets/muestra.jpg"
+      },
+      "fit": {
+        "escena": "cover",
+        "detalle": "cover"
+      }
+    }
+  ]
+}

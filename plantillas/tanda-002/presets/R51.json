@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R51",
+      "name": "Tres casos en fila",
+      "family": "tres-casos",
+      "duration": 3,
+      "title": [
+        "No es un caso:",
+        "son tres."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "CASO 1",
+        "CASO 2",
+        "CASO 3"
+      ],
+      "images": {
+        "caso1": "assets/muestra.jpg",
+        "caso2": "assets/muestra.jpg",
+        "caso3": "assets/muestra.jpg"
+      },
+      "fit": {
+        "caso1": "cover",
+        "caso2": "cover",
+        "caso3": "cover"
+      },
+      "caption": "Pie de foto del director, si lo escribe."
+    }
+  ]
+}

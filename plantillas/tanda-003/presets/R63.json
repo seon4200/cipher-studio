@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R63",
+      "name": "Proporcion desigual",
+      "family": "proporcion-desigual",
+      "duration": 3,
+      "title": [
+        "De todos estos,",
+        "solo unos pocos."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "DE CIENTOS DE MILLONES",
+        "SOLO 7 LLEGAN"
+      ],
+      "caption": "La proporcion, sin numeros.",
+      "images": {
+        "muchos": "assets/muestra.jpg",
+        "pocos": "assets/muestra.jpg"
+      },
+      "fit": {
+        "muchos": "cover",
+        "pocos": "cover"
+      }
+    }
+  ]
+}

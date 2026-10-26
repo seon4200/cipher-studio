@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R64",
+      "name": "El matiz final",
+      "family": "matiz-final",
+      "duration": 3,
+      "title": [
+        "Pero ojo:",
+        "no hace eso."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LO QUE PARECE",
+        "LO QUE NO HACE"
+      ],
+      "caption": "El matiz que cambia la conclusion.",
+      "images": {
+        "asunto": "assets/muestra.jpg",
+        "matiz": "assets/muestra.jpg"
+      },
+      "fit": {
+        "asunto": "cover",
+        "matiz": "cover"
+      }
+    }
+  ]
+}

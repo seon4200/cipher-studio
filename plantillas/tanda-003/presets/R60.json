@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R60",
+      "name": "El desmentido",
+      "family": "desmentido",
+      "duration": 3,
+      "title": [
+        "Lo que todos creen,",
+        "y lo que pasa."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LO QUE SE CREE",
+        "LO QUE ES"
+      ],
+      "caption": "La creencia, y lo que se midio de verdad.",
+      "images": {
+        "creencia": "assets/muestra.jpg",
+        "realidad": "assets/muestra.jpg"
+      },
+      "fit": {
+        "creencia": "cover",
+        "realidad": "cover"
+      }
+    }
+  ]
+}

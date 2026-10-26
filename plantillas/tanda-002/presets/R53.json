@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R53",
+      "name": "Una principal y dos apoyos",
+      "family": "principal-apoyos",
+      "duration": 3,
+      "title": [
+        "Un asunto,",
+        "y sus detalles."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "EL ASUNTO",
+        "DETALLE A",
+        "DETALLE B"
+      ],
+      "images": {
+        "principal": "assets/muestra.jpg",
+        "apoyo1": "assets/muestra.jpg",
+        "apoyo2": "assets/muestra.jpg"
+      },
+      "fit": {
+        "principal": "cover",
+        "apoyo1": "cover",
+        "apoyo2": "cover"
+      }
+    }
+  ]
+}

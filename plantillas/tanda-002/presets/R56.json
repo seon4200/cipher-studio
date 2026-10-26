@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R56",
+      "name": "Una se sale de la norma",
+      "family": "excepcion-alta",
+      "duration": 3,
+      "title": [
+        "Todas parecidas,",
+        "menos una."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "LA QUE SE SALE",
+        "LAS DEMAS"
+      ],
+      "caption": "El caso que no encajaba en ninguna tabla.",
+      "images": {
+        "caso": "assets/muestra.jpg",
+        "detalle": "assets/muestra.jpg"
+      },
+      "fit": {
+        "caso": "cover",
+        "detalle": "cover"
+      }
+    }
+  ]
+}

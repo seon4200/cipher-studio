@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R62",
+      "name": "Dos hipotesis en pie",
+      "family": "dos-hipotesis",
+      "duration": 3,
+      "title": [
+        "Hay dos explicaciones",
+        "y ninguna gana."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "UNA EXPLICACION",
+        "LA OTRA"
+      ],
+      "caption": "Las dos siguen en pie.",
+      "images": {
+        "una": "assets/muestra.jpg",
+        "otra": "assets/muestra.jpg"
+      },
+      "fit": {
+        "una": "cover",
+        "otra": "cover"
+      }
+    }
+  ]
+}

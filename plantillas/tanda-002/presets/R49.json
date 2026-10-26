@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R49",
+      "name": "Una imagen y nada mas",
+      "family": "imagen-unica",
+      "duration": 3,
+      "title": [
+        "Esto es lo que",
+        "estamos mirando."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "EL SUJETO"
+      ],
+      "images": {
+        "sujeto": "assets/muestra.jpg"
+      },
+      "fit": {
+        "sujeto": "cover"
+      },
+      "caption": "Pie de foto del director, si lo escribe."
+    }
+  ]
+}

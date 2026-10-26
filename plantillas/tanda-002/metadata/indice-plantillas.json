@@ -1,0 +1,907 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "cipher-visuales",
+  "catalogVersion": "tanda-002",
+  "templates": [
+    {
+      "id": "R49",
+      "version": "1.0.0",
+      "name": "Una imagen a toda pagina",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar de un solo golpe a la persona, el lugar o la cosa que la frase nombra, con una imagen grande encuadrada.",
+      "family": "imagen-unica",
+      "tags": [
+        "retrato",
+        "unica",
+        "presentar",
+        "sujeto",
+        "portada"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r49-r53",
+        "engine": "packages/r49-r53/scene.js",
+        "engineSHA256": "f935a4f691f09cd8eb535da6ef48ad00e93c4da179e3d1157b6891c975872003",
+        "renderer": "packages/r49-r53/render.cjs",
+        "preset": "presets/R49.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 1,
+          "maxCharsPerItem": 22
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.sujeto",
+          "role": "lo que la frase nombra",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "sujeto"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R50",
+      "version": "1.0.0",
+      "name": "Antes y despues",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Comparar un antes y un despues del mismo asunto con dos imagenes enfrentadas y una flecha entre ellas.",
+      "family": "antes-despues",
+      "tags": [
+        "comparar",
+        "antes-despues",
+        "doble",
+        "cambio",
+        "evolucion"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r49-r53",
+        "engine": "packages/r49-r53/scene.js",
+        "engineSHA256": "f935a4f691f09cd8eb535da6ef48ad00e93c4da179e3d1157b6891c975872003",
+        "renderer": "packages/r49-r53/render.cjs",
+        "preset": "presets/R50.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 16
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.antes",
+          "role": "como era antes",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "antes"
+        },
+        {
+          "path": "images.despues",
+          "role": "como es ahora",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "despues"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R51",
+      "version": "1.0.0",
+      "name": "Tres casos en fila",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Enumerar tres casos o ejemplos distintos que sostienen la misma afirmacion, numerados y cosidos por una linea.",
+      "family": "tres-casos",
+      "tags": [
+        "enumerar",
+        "tres",
+        "casos",
+        "ejemplos",
+        "serie"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r49-r53",
+        "engine": "packages/r49-r53/scene.js",
+        "engineSHA256": "f935a4f691f09cd8eb535da6ef48ad00e93c4da179e3d1157b6891c975872003",
+        "renderer": "packages/r49-r53/render.cjs",
+        "preset": "presets/R51.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 14
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.caso1",
+          "role": "el primer caso",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "caso1"
+        },
+        {
+          "path": "images.caso2",
+          "role": "el segundo caso",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "caso2"
+        },
+        {
+          "path": "images.caso3",
+          "role": "el tercer caso",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "caso3"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R52",
+      "version": "1.0.0",
+      "name": "Imagen y bloque al lado",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Pegar una afirmacion concreta a la escena que la ilustra, con la imagen a un lado y el bloque de texto al otro.",
+      "family": "escena-y-dato",
+      "tags": [
+        "afirmacion",
+        "lateral",
+        "fuente",
+        "escena",
+        "cita"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r49-r53",
+        "engine": "packages/r49-r53/scene.js",
+        "engineSHA256": "f935a4f691f09cd8eb535da6ef48ad00e93c4da179e3d1157b6891c975872003",
+        "renderer": "packages/r49-r53/render.cjs",
+        "preset": "presets/R52.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 1,
+          "maxCharsPerItem": 20
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.escena",
+          "role": "la escena de la que se habla",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "escena"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R53",
+      "version": "1.0.0",
+      "name": "Una principal y dos apoyos",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Presentar un asunto principal acompanado de dos detalles que lo matizan, colgados de el con guias.",
+      "family": "principal-apoyos",
+      "tags": [
+        "principal",
+        "apoyos",
+        "mosaico",
+        "detalle",
+        "conjunto"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r49-r53",
+        "engine": "packages/r49-r53/scene.js",
+        "engineSHA256": "f935a4f691f09cd8eb535da6ef48ad00e93c4da179e3d1157b6891c975872003",
+        "renderer": "packages/r49-r53/render.cjs",
+        "preset": "presets/R53.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 3,
+          "maxCharsPerItem": 16
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.principal",
+          "role": "el asunto principal",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "principal"
+        },
+        {
+          "path": "images.apoyo1",
+          "role": "el primer detalle",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "apoyo1"
+        },
+        {
+          "path": "images.apoyo2",
+          "role": "el segundo detalle",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "apoyo2"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Cada foto deriva y hace zoom dentro de su marco durante la escena."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R54",
+      "version": "1.0.0",
+      "name": "Lo que venia subiendo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que algo venia creciendo desde antes, con el principio y el final en imagen sobre una serie ascendente.",
+      "family": "tendencia-sube",
+      "tags": [
+        "tendencia",
+        "sube",
+        "crecimiento",
+        "serie",
+        "historico"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r54-r58",
+        "engine": "packages/r54-r58/scene.js",
+        "engineSHA256": "92082f82d221d9240b3fc9fad2b183079ba1bc95276224c90467080dbcf91f7f",
+        "renderer": "packages/r54-r58/render.cjs",
+        "preset": "presets/R54.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.antes",
+          "role": "como estaba al principio",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "antes"
+        },
+        {
+          "path": "images.despues",
+          "role": "como esta hoy",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "despues"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las barras son una FORMA fijada en el diseno, no una cantidad: no se declara `values`."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R55",
+      "version": "1.0.0",
+      "name": "Lo que se vino abajo",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Mostrar que algo se vino abajo, con lo que habia y lo que quedo en imagen y la caida tramada entre las dos.",
+      "family": "tendencia-cae",
+      "tags": [
+        "tendencia",
+        "cae",
+        "caida",
+        "perdida",
+        "declive"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r54-r58",
+        "engine": "packages/r54-r58/scene.js",
+        "engineSHA256": "92082f82d221d9240b3fc9fad2b183079ba1bc95276224c90467080dbcf91f7f",
+        "renderer": "packages/r54-r58/render.cjs",
+        "preset": "presets/R55.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.antes",
+          "role": "como estaba cuando se sostenia",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "antes"
+        },
+        {
+          "path": "images.despues",
+          "role": "como acabo",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "despues"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las barras son una FORMA fijada en el diseno, no una cantidad: no se declara `values`."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R56",
+      "version": "1.0.0",
+      "name": "Una se sale de la norma",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Senalar un caso que se sale de la norma entre muchos parecidos, con su imagen colgada de la columna alta.",
+      "family": "excepcion-alta",
+      "tags": [
+        "excepcion",
+        "destaca",
+        "norma",
+        "anomalia",
+        "unico"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r54-r58",
+        "engine": "packages/r54-r58/scene.js",
+        "engineSHA256": "92082f82d221d9240b3fc9fad2b183079ba1bc95276224c90467080dbcf91f7f",
+        "renderer": "packages/r54-r58/render.cjs",
+        "preset": "presets/R56.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.caso",
+          "role": "el caso que se sale",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "caso"
+        },
+        {
+          "path": "images.detalle",
+          "role": "un detalle de ese mismo caso",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "detalle"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las barras son una FORMA fijada en el diseno, no una cantidad: no se declara `values`."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R57",
+      "version": "1.0.0",
+      "name": "Dos opciones comparadas",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Comparar dos opciones que no pesan igual, cada una como ficha completa con su imagen y su columna.",
+      "family": "dos-fichas",
+      "tags": [
+        "comparar",
+        "dos",
+        "opciones",
+        "alternativa",
+        "peso"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r54-r58",
+        "engine": "packages/r54-r58/scene.js",
+        "engineSHA256": "92082f82d221d9240b3fc9fad2b183079ba1bc95276224c90467080dbcf91f7f",
+        "renderer": "packages/r54-r58/render.cjs",
+        "preset": "presets/R57.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.uno",
+          "role": "la primera opcion",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "uno"
+        },
+        {
+          "path": "images.otro",
+          "role": "la segunda opcion",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "otro"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las barras son una FORMA fijada en el diseno, no una cantidad: no se declara `values`."
+      ],
+      "fixedElements": []
+    },
+    {
+      "id": "R58",
+      "version": "1.0.0",
+      "name": "La tendencia, sobre la escena",
+      "enabled": true,
+      "selectionEligible": true,
+      "description": "Pegar una tendencia al sitio donde ocurre, con la serie dibujada sobre la propia imagen y un detalle aparte.",
+      "family": "barras-sobre-escena",
+      "tags": [
+        "tendencia",
+        "sobre-imagen",
+        "lugar",
+        "contexto",
+        "detalle"
+      ],
+      "format": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "aspectRatio": "9:16"
+      },
+      "duration": {
+        "defaultSeconds": 3,
+        "supportedByFillerSeconds": [
+          1,
+          15
+        ]
+      },
+      "implementation": {
+        "package": "packages/r54-r58",
+        "engine": "packages/r54-r58/scene.js",
+        "engineSHA256": "92082f82d221d9240b3fc9fad2b183079ba1bc95276224c90467080dbcf91f7f",
+        "renderer": "packages/r54-r58/render.cjs",
+        "preset": "presets/R58.json",
+        "configContract": "r-scenes"
+      },
+      "editableFields": [
+        {
+          "path": "title",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 55
+        },
+        {
+          "path": "accent",
+          "type": "hex-color"
+        },
+        {
+          "path": "labels",
+          "type": "string[]",
+          "count": 2,
+          "maxCharsPerItem": 18
+        },
+        {
+          "path": "caption",
+          "type": "string",
+          "maxCharsPerItem": 70
+        }
+      ],
+      "imageSlots": [
+        {
+          "path": "images.escena",
+          "role": "el sitio del que se habla",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "escena"
+        },
+        {
+          "path": "images.detalle",
+          "role": "un detalle de ese sitio",
+          "kind": "photo",
+          "required": true,
+          "fitModes": [
+            "cover"
+          ],
+          "bindingKey": "detalle"
+        }
+      ],
+      "iconSlots": [],
+      "constraints": [
+        "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+        "Un rotulo vacio no dibuja su pildora; un hueco sin imagen muestra un marco neutro.",
+        "Metafora visual para animar, no datos cuantitativos: no inventar cifras ni fuentes.",
+        "Las barras son una FORMA fijada en el diseno, no una cantidad: no se declara `values`."
+      ],
+      "fixedElements": []
+    }
+  ]
+}

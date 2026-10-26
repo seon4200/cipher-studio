@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R52",
+      "name": "Imagen y bloque al lado",
+      "family": "escena-y-dato",
+      "duration": 3,
+      "title": [
+        "La escena,",
+        "y lo que dice."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "LA AFIRMACION",
+        "LA FUENTE"
+      ],
+      "images": {
+        "escena": "assets/muestra.jpg"
+      },
+      "fit": {
+        "escena": "cover"
+      },
+      "caption": "Pie de foto del director, si lo escribe."
+    }
+  ]
+}

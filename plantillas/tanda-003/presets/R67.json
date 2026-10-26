@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R67",
+      "name": "El inventario con funcion",
+      "family": "inventario-funcion",
+      "duration": 3,
+      "title": [
+        "Dentro solo hay",
+        "esto y esto."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "EL CONJUNTO",
+        "UNA PIEZA",
+        "LA OTRA"
+      ],
+      "caption": "Cada pieza, y el trabajo que hace.",
+      "images": {
+        "conjunto": "assets/muestra.jpg"
+      },
+      "fit": {
+        "conjunto": "cover"
+      },
+      "icons": {
+        "pieza1": "wrench",
+        "pieza2": "timer"
+      }
+    }
+  ]
+}

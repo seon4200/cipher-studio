@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R50",
+      "name": "Antes y despues",
+      "family": "antes-despues",
+      "duration": 3,
+      "title": [
+        "Lo que habia,",
+        "y lo que hay."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "ANTES",
+        "DESPUES"
+      ],
+      "images": {
+        "antes": "assets/muestra.jpg",
+        "despues": "assets/muestra.jpg"
+      },
+      "fit": {
+        "antes": "cover",
+        "despues": "cover"
+      },
+      "caption": "Pie de foto del director, si lo escribe."
+    }
+  ]
+}

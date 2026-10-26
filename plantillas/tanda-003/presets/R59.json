@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R59",
+      "name": "La analogia cotidiana",
+      "family": "analogia",
+      "duration": 3,
+      "title": [
+        "Para entenderlo,",
+        "piensa en esto."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "LO QUE EXPLICO",
+        "LO QUE YA CONOCES"
+      ],
+      "caption": "Las dos cosas, pieza por pieza.",
+      "images": {
+        "asunto": "assets/muestra.jpg",
+        "conocido": "assets/muestra.jpg"
+      },
+      "fit": {
+        "asunto": "cover",
+        "conocido": "cover"
+      },
+      "icons": {
+        "par1": "cog",
+        "par2": "box",
+        "par3": "arrow-right-left"
+      }
+    }
+  ]
+}

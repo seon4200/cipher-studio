@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R61",
+      "name": "El experimento",
+      "family": "experimento",
+      "duration": 3,
+      "title": [
+        "Alguien lo midio.",
+        "Asi lo hizo."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "UN LABORATORIO",
+        "NUEVA YORK, 2022",
+        "64 VOLUNTARIOS"
+      ],
+      "caption": "El montaje del estudio y su muestra.",
+      "images": {
+        "montaje": "assets/muestra.jpg",
+        "detalle": "assets/muestra.jpg"
+      },
+      "fit": {
+        "montaje": "cover",
+        "detalle": "cover"
+      },
+      "icons": {
+        "dato1": "users",
+        "dato2": "map-pin",
+        "dato3": "ruler"
+      }
+    }
+  ]
+}

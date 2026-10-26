@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R55",
+      "name": "Lo que se vino abajo",
+      "family": "tendencia-cae",
+      "duration": 3,
+      "title": [
+        "Y despues",
+        "se cayo."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "CUANDO ESTABA",
+        "COMO ACABO"
+      ],
+      "caption": "El edificio en su ultimo ano en pie.",
+      "images": {
+        "antes": "assets/muestra.jpg",
+        "despues": "assets/muestra.jpg"
+      },
+      "fit": {
+        "antes": "cover",
+        "despues": "cover"
+      }
+    }
+  ]
+}

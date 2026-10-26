@@ -1,0 +1,9 @@
+{
+  "name": "cipher-r54-r58",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tanda 002b: 5 plantillas de barras con hueco de imagen (R54–R58). Motor Canvas independiente.",
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
+}

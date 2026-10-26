@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R68",
+      "name": "Probaron varias y una fallo",
+      "family": "pruebas-fallidas",
+      "duration": 3,
+      "title": [
+        "Lo probaron tres veces.",
+        "Una no salio."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LA PRIMERA",
+        "LA SEGUNDA",
+        "LA TERCERA"
+      ],
+      "caption": "Dos funcionaron; la tercera, no.",
+      "images": {
+        "prueba1": "assets/muestra.jpg",
+        "prueba2": "assets/muestra.jpg",
+        "prueba3": "assets/muestra.jpg"
+      },
+      "fit": {
+        "prueba1": "cover",
+        "prueba2": "cover",
+        "prueba3": "cover"
+      }
+    }
+  ]
+}
