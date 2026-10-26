@@ -601,6 +601,7 @@ var CLAVES_ESTRUCTURALES = /* @__PURE__ */ new Set([
   "fit",
   "crop",
   "accent",
+  "icons",
   ...CLAVES_ESCRITAS,
   ...CLAVES_HEREDADAS
 ]);

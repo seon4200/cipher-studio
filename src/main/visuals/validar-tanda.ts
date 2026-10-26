@@ -42,8 +42,16 @@ export const CLAVES_ESCRITAS = ['title', 'labels', 'texts', 'caption', 'credit',
 // nueva no debe depender de ellos. Se aceptan sin error; no se recomiendan.
 const CLAVES_HEREDADAS = ['body', 'formula'];
 // Claves de la escena que no son texto visible ni se miran como tal.
+//
+// `icons` va aquí y NO en `CLAVES_ESCRITAS`. Sus valores son nombres del catálogo de lucide
+// ("wrench", "users"), no texto que se lea en pantalla, así que mirarlos como texto daba un
+// aviso CLAVE_LEIDA_NO_ESCRITA a toda plantilla con ranuras de icono — las veinte de la tanda
+// 001 incluidas. Y es falso: `demo.ts` escribe la clave (`scene.icons = iconos`, tras
+// `emparejarIconos`), sólo que no es una de las seis claves de TEXTO. Ponerlo en
+// `CLAVES_ESCRITAS` lo habría callado también, pero a costa de que los mensajes de error
+// dijeran que Cipher «escribe texto» en `icons`, que no es verdad.
 const CLAVES_ESTRUCTURALES = new Set(['id', 'start', 'end', 'duration', 'images', 'supports', 'detailImage',
-  'fit', 'crop', 'accent', ...CLAVES_ESCRITAS, ...CLAVES_HEREDADAS]);
+  'fit', 'crop', 'accent', 'icons', ...CLAVES_ESCRITAS, ...CLAVES_HEREDADAS]);
 const KINDS = new Set(['photo', 'image', 'cutout']);
 const FITS = new Set(['contain', 'cover']);
 const MARCADOR = /^ETIQUETA\s*\d+$/i;
