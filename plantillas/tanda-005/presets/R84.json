@@ -1,0 +1,45 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R84",
+   "name": "Lo que siempre vuelve",
+   "family": "recurrencia",
+   "duration": 3,
+   "title": [
+    "Siempre hubo",
+    "algo igual"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "Hace cien anos",
+    "Hace cincuenta",
+    "Hoy"
+   ],
+   "caption": "La misma marca, tramo tras tramo.",
+   "icons": {
+    "marca": "flame"
+   },
+   "images": {
+    "ep1": "assets/muestra.jpg",
+    "ep2": "assets/muestra.jpg",
+    "ep3": "assets/muestra.jpg"
+   },
+   "fit": {
+    "ep1": "cover",
+    "ep2": "cover",
+    "ep3": "cover"
+   }
+  }
+ ]
+}

@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R96",
+   "name": "El tramite resuelto",
+   "family": "tramite-resuelto",
+   "duration": 3,
+   "title": [
+    "Alguien",
+    "lo decidio"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "Queda resuelto"
+   ],
+   "caption": "El sello cierra el asunto.",
+   "icons": {
+    "sujeto": "user"
+   },
+   "images": {
+    "sujeto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "sujeto": "cover"
+   }
+  }
+ ]
+}

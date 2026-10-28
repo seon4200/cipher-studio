@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R83",
+   "name": "Deja de X, empieza Y",
+   "family": "canje-imperativo",
+   "duration": 3,
+   "title": [
+    "Cambia lo que",
+    "haces primero"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "DEJA DE",
+    "EMPIEZA",
+    "Contar quien eres",
+    "Contar que esta en juego"
+   ],
+   "caption": "Lo unico que cambia es la orden.",
+   "images": {
+    "vieja": "assets/muestra.jpg",
+    "nueva": "assets/muestra.jpg"
+   },
+   "fit": {
+    "vieja": "cover",
+    "nueva": "cover"
+   }
+  }
+ ]
+}

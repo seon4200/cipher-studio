@@ -1,0 +1,37 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R82",
+   "name": "Mas que A, es B",
+   "family": "redefinicion",
+   "duration": 3,
+   "title": [
+    "Creiamos que era",
+    "una sola cosa"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "Una tecnica",
+    "Una manera de pensar"
+   ],
+   "caption": "No era mentira: era insuficiente.",
+   "images": {
+    "fondo": "assets/muestra.jpg"
+   },
+   "fit": {
+    "fondo": "cover"
+   }
+  }
+ ]
+}

@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R100",
+   "name": "El mismo patron en varios",
+   "family": "patron-repetido",
+   "duration": 3,
+   "title": [
+    "El mismo dibujo",
+    "en los tres"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "Pina",
+    "Girasol",
+    "Romanesco",
+    "El mismo patron en los tres"
+   ],
+   "caption": "Identico en cada uno, a proposito.",
+   "images": {
+    "e1": "assets/muestra.jpg",
+    "e2": "assets/muestra.jpg",
+    "e3": "assets/muestra.jpg"
+   },
+   "fit": {
+    "e1": "cover",
+    "e2": "cover",
+    "e3": "cover"
+   }
+  }
+ ]
+}

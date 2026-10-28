@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R85",
+   "name": "El lugar senalado",
+   "family": "lugar-senalado",
+   "duration": 3,
+   "title": [
+    "Todo empieza",
+    "en un sitio"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "La cuenca del lago seco"
+   ],
+   "caption": "Donde ocurre, marcado en el campo.",
+   "icons": {
+    "sitio": "map-pin"
+   },
+   "images": {
+    "lugar": "assets/muestra.jpg"
+   },
+   "fit": {
+    "lugar": "cover"
+   }
+  }
+ ]
+}

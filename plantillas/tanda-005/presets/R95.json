@@ -1,0 +1,40 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R95",
+   "name": "Lo que esta prohibido",
+   "family": "prohibicion",
+   "duration": 3,
+   "title": [
+    "Esto no",
+    "puede ir"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "NO VA EN LA BODEGA",
+    "Salvo autorizacion expresa"
+   ],
+   "caption": "La norma, y su excepcion si la hay.",
+   "icons": {
+    "cosa": "battery"
+   },
+   "images": {
+    "objeto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "objeto": "cover"
+   }
+  }
+ ]
+}

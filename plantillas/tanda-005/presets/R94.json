@@ -1,0 +1,48 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R94",
+   "name": "El engano en pasos",
+   "family": "engano-pasos",
+   "duration": 3,
+   "title": [
+    "Pidio algo",
+    "y se lo dieron"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "PIDE EL CODIGO",
+    "LO DICTA",
+    "ENTRA EN LA CUENTA",
+    "Nunca dijo para que era"
+   ],
+   "caption": "Lo que no se dijo va aparte.",
+   "icons": {
+    "p1": "phone",
+    "p2": "key",
+    "p3": "log-in"
+   },
+   "images": {
+    "pide": "assets/muestra.jpg",
+    "entrega": "assets/muestra.jpg",
+    "oculto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "pide": "cover",
+    "entrega": "cover",
+    "oculto": "cover"
+   }
+  }
+ ]
+}

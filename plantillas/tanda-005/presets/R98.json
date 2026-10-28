@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R98",
+   "name": "La operacion que lo explica",
+   "family": "operacion",
+   "duration": 3,
+   "title": [
+    "La cuenta",
+    "lo dice solo"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "Cualquier cifra",
+    "CERO",
+    "CERO"
+   ],
+   "caption": "El motor dibuja el signo, no el numero.",
+   "icons": {
+    "que": "users"
+   },
+   "images": {
+    "termino": "assets/muestra.jpg"
+   },
+   "fit": {
+    "termino": "cover"
+   }
+  }
+ ]
+}

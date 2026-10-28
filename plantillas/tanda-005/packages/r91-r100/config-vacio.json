@@ -1,0 +1,209 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R91",
+   "name": "Lo cerrado que se abre",
+   "family": "acceso-abierto",
+   "duration": 3,
+   "title": [
+    "La puerta",
+    "se abrio"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "ANTES: HABIA QUE PAGAR",
+    "AHORA: ENTRA CUALQUIERA"
+   ],
+   "caption": "La condicion desaparece.",
+   "icons": {
+    "quien": "user",
+    "fondo": "book-open"
+   }
+  },
+  {
+   "id": "R92",
+   "name": "El precio que alcanza",
+   "family": "precio",
+   "duration": 3,
+   "title": [
+    "Lo que llega",
+    "a valer"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "MILLONES",
+    "LO QUE SE PAGA POR UNA SOLA"
+   ],
+   "caption": "La cifra la pone el rotulo.",
+   "icons": {
+    "cosa": "cpu"
+   }
+  },
+  {
+   "id": "R93",
+   "name": "De la comodidad a la accion",
+   "family": "comodidad-accion",
+   "duration": 3,
+   "title": [
+    "Pensarlo",
+    "no es hacerlo"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "PENSARLO",
+    "HACERLO"
+   ],
+   "caption": "El umbral, y quien lo cruza.",
+   "icons": {
+    "quien": "user"
+   }
+  },
+  {
+   "id": "R94",
+   "name": "El engano en pasos",
+   "family": "engano-pasos",
+   "duration": 3,
+   "title": [
+    "Pidio algo",
+    "y se lo dieron"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "PIDE EL CODIGO",
+    "LO DICTA",
+    "ENTRA EN LA CUENTA",
+    "Nunca dijo para que era"
+   ],
+   "caption": "Lo que no se dijo va aparte.",
+   "icons": {
+    "p1": "phone",
+    "p2": "key",
+    "p3": "log-in"
+   }
+  },
+  {
+   "id": "R95",
+   "name": "Lo que esta prohibido",
+   "family": "prohibicion",
+   "duration": 3,
+   "title": [
+    "Esto no",
+    "puede ir"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "NO VA EN LA BODEGA",
+    "Salvo autorizacion expresa"
+   ],
+   "caption": "La norma, y su excepcion si la hay.",
+   "icons": {
+    "cosa": "battery"
+   }
+  },
+  {
+   "id": "R96",
+   "name": "El tramite resuelto",
+   "family": "tramite-resuelto",
+   "duration": 3,
+   "title": [
+    "Alguien",
+    "lo decidio"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "Queda resuelto"
+   ],
+   "caption": "El sello cierra el asunto.",
+   "icons": {
+    "sujeto": "user"
+   }
+  },
+  {
+   "id": "R97",
+   "name": "Varias cosas a la vez",
+   "family": "simultaneidad",
+   "duration": 3,
+   "title": [
+    "Todo a la vez",
+    "no por turnos"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "Transcribir",
+    "Ordenar capitulos",
+    "Revisar el conjunto"
+   ],
+   "caption": "Arrancan en el mismo instante.",
+   "icons": {
+    "c1": "mic",
+    "c2": "list",
+    "c3": "search"
+   }
+  },
+  {
+   "id": "R98",
+   "name": "La operacion que lo explica",
+   "family": "operacion",
+   "duration": 3,
+   "title": [
+    "La cuenta",
+    "lo dice solo"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "Cualquier cifra",
+    "CERO",
+    "CERO"
+   ],
+   "caption": "El motor dibuja el signo, no el numero.",
+   "icons": {
+    "que": "users"
+   }
+  },
+  {
+   "id": "R99",
+   "name": "El dato que no se publica",
+   "family": "dato-ausente",
+   "duration": 3,
+   "title": [
+    "Se sabe",
+    "pero no se dice"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "SUBE EN EUROPA",
+    "NO PUBLICAN LA CIFRA"
+   ],
+   "caption": "La casilla que falta, sin inventar nada."
+  },
+  {
+   "id": "R100",
+   "name": "El mismo patron en varios",
+   "family": "patron-repetido",
+   "duration": 3,
+   "title": [
+    "El mismo dibujo",
+    "en los tres"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "Pina",
+    "Girasol",
+    "Romanesco",
+    "El mismo patron en los tres"
+   ],
+   "caption": "Identico en cada uno, a proposito."
+  }
+ ]
+}

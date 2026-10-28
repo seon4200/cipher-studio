@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R97",
+   "name": "Varias cosas a la vez",
+   "family": "simultaneidad",
+   "duration": 3,
+   "title": [
+    "Todo a la vez",
+    "no por turnos"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "Transcribir",
+    "Ordenar capitulos",
+    "Revisar el conjunto"
+   ],
+   "caption": "Arrancan en el mismo instante.",
+   "icons": {
+    "c1": "mic",
+    "c2": "list",
+    "c3": "search"
+   },
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  }
+ ]
+}

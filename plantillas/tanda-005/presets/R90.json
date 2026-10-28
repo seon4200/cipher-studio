@@ -1,0 +1,40 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R90",
+   "name": "Ya esta en todas partes",
+   "family": "ubicuidad",
+   "duration": 3,
+   "title": [
+    "Dejo de ser",
+    "una novedad"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "EN CASI TODAS",
+    "SOLO 2 SIN ELLO"
+   ],
+   "caption": "Lo raro ya es el que no lo lleva.",
+   "icons": {
+    "cosa": "lock"
+   },
+   "images": {
+    "muestra": "assets/muestra.jpg"
+   },
+   "fit": {
+    "muestra": "cover"
+   }
+  }
+ ]
+}

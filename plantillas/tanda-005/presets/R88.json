@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R88",
+   "name": "La rejilla con un cruce",
+   "family": "rejilla-cruce",
+   "duration": 3,
+   "title": [
+    "Se cruzan",
+    "fila y columna"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "EL PUNTO EXACTO"
+   ],
+   "caption": "Lo que importa es donde se cruzan.",
+   "icons": {
+    "cruce": "crosshair"
+   },
+   "images": {
+    "cruce": "assets/muestra.jpg"
+   },
+   "fit": {
+    "cruce": "cover"
+   }
+  }
+ ]
+}

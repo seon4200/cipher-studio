@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R91",
+   "name": "Lo cerrado que se abre",
+   "family": "acceso-abierto",
+   "duration": 3,
+   "title": [
+    "La puerta",
+    "se abrio"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "ANTES: HABIA QUE PAGAR",
+    "AHORA: ENTRA CUALQUIERA"
+   ],
+   "caption": "La condicion desaparece.",
+   "icons": {
+    "quien": "user",
+    "fondo": "book-open"
+   },
+   "images": {
+    "detras": "assets/muestra.jpg"
+   },
+   "fit": {
+    "detras": "cover"
+   }
+  }
+ ]
+}

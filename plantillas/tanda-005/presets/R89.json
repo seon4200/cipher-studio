@@ -1,0 +1,42 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R89",
+   "name": "Del caso al sistema",
+   "family": "caso-a-sistema",
+   "duration": 3,
+   "title": [
+    "No era",
+    "un caso suelto"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "UN CASO",
+    "EL SISTEMA ENTERO"
+   ],
+   "caption": "El plano se abre y aparece el conjunto.",
+   "icons": {
+    "caso": "file"
+   },
+   "images": {
+    "caso": "assets/muestra.jpg",
+    "conjunto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "caso": "cover",
+    "conjunto": "cover"
+   }
+  }
+ ]
+}

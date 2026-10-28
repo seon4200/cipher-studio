@@ -1,0 +1,196 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R81",
+   "name": "El replanteo",
+   "family": "replanteo",
+   "duration": 3,
+   "title": [
+    "Lo contaron",
+    "como un fracaso"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "No lo consiguio en mil intentos",
+    "1000",
+    "Mil maneras que ya no hay que probar"
+   ],
+   "caption": "El mismo dato, leido al reves.",
+   "icons": {
+    "sujeto": "user"
+   }
+  },
+  {
+   "id": "R82",
+   "name": "Mas que A, es B",
+   "family": "redefinicion",
+   "duration": 3,
+   "title": [
+    "Creiamos que era",
+    "una sola cosa"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "Una tecnica",
+    "Una manera de pensar"
+   ],
+   "caption": "No era mentira: era insuficiente."
+  },
+  {
+   "id": "R83",
+   "name": "Deja de X, empieza Y",
+   "family": "canje-imperativo",
+   "duration": 3,
+   "title": [
+    "Cambia lo que",
+    "haces primero"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "DEJA DE",
+    "EMPIEZA",
+    "Contar quien eres",
+    "Contar que esta en juego"
+   ],
+   "caption": "Lo unico que cambia es la orden."
+  },
+  {
+   "id": "R84",
+   "name": "Lo que siempre vuelve",
+   "family": "recurrencia",
+   "duration": 3,
+   "title": [
+    "Siempre hubo",
+    "algo igual"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "Hace cien anos",
+    "Hace cincuenta",
+    "Hoy"
+   ],
+   "caption": "La misma marca, tramo tras tramo.",
+   "icons": {
+    "marca": "flame"
+   }
+  },
+  {
+   "id": "R85",
+   "name": "El lugar senalado",
+   "family": "lugar-senalado",
+   "duration": 3,
+   "title": [
+    "Todo empieza",
+    "en un sitio"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "La cuenca del lago seco"
+   ],
+   "caption": "Donde ocurre, marcado en el campo.",
+   "icons": {
+    "sitio": "map-pin"
+   }
+  },
+  {
+   "id": "R86",
+   "name": "La pantalla del aparato",
+   "family": "pantalla",
+   "duration": 3,
+   "title": [
+    "Lo que ves",
+    "en la pantalla"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "EL AVISO QUE SALE"
+   ],
+   "caption": "La interfaz, como sujeto.",
+   "icons": {
+    "contenido": "layout-grid"
+   }
+  },
+  {
+   "id": "R87",
+   "name": "El gesto sobre la pantalla",
+   "family": "gesto-pantalla",
+   "duration": 3,
+   "title": [
+    "Un gesto",
+    "y nada mas"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "PELLIZCAR PARA AMPLIAR"
+   ],
+   "caption": "Donde toca el dedo y hacia donde."
+  },
+  {
+   "id": "R88",
+   "name": "La rejilla con un cruce",
+   "family": "rejilla-cruce",
+   "duration": 3,
+   "title": [
+    "Se cruzan",
+    "fila y columna"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "EL PUNTO EXACTO"
+   ],
+   "caption": "Lo que importa es donde se cruzan.",
+   "icons": {
+    "cruce": "crosshair"
+   }
+  },
+  {
+   "id": "R89",
+   "name": "Del caso al sistema",
+   "family": "caso-a-sistema",
+   "duration": 3,
+   "title": [
+    "No era",
+    "un caso suelto"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "UN CASO",
+    "EL SISTEMA ENTERO"
+   ],
+   "caption": "El plano se abre y aparece el conjunto.",
+   "icons": {
+    "caso": "file"
+   }
+  },
+  {
+   "id": "R90",
+   "name": "Ya esta en todas partes",
+   "family": "ubicuidad",
+   "duration": 3,
+   "title": [
+    "Dejo de ser",
+    "una novedad"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "EN CASI TODAS",
+    "SOLO 2 SIN ELLO"
+   ],
+   "caption": "Lo raro ya es el que no lo lleva.",
+   "icons": {
+    "cosa": "lock"
+   }
+  }
+ ]
+}

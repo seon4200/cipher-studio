@@ -1,0 +1,36 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R87",
+   "name": "El gesto sobre la pantalla",
+   "family": "gesto-pantalla",
+   "duration": 3,
+   "title": [
+    "Un gesto",
+    "y nada mas"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "PELLIZCAR PARA AMPLIAR"
+   ],
+   "caption": "Donde toca el dedo y hacia donde.",
+   "images": {
+    "pantalla": "assets/muestra.jpg"
+   },
+   "fit": {
+    "pantalla": "cover"
+   }
+  }
+ ]
+}

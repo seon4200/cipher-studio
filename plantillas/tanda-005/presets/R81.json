@@ -1,0 +1,41 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R81",
+   "name": "El replanteo",
+   "family": "replanteo",
+   "duration": 3,
+   "title": [
+    "Lo contaron",
+    "como un fracaso"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "No lo consiguio en mil intentos",
+    "1000",
+    "Mil maneras que ya no hay que probar"
+   ],
+   "caption": "El mismo dato, leido al reves.",
+   "icons": {
+    "sujeto": "user"
+   },
+   "images": {
+    "protagonista": "assets/muestra.jpg"
+   },
+   "fit": {
+    "protagonista": "cover"
+   }
+  }
+ ]
+}

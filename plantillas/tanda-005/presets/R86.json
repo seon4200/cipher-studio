@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R86",
+   "name": "La pantalla del aparato",
+   "family": "pantalla",
+   "duration": 3,
+   "title": [
+    "Lo que ves",
+    "en la pantalla"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "EL AVISO QUE SALE"
+   ],
+   "caption": "La interfaz, como sujeto.",
+   "icons": {
+    "contenido": "layout-grid"
+   },
+   "images": {
+    "pantalla": "assets/muestra.jpg"
+   },
+   "fit": {
+    "pantalla": "cover"
+   }
+  }
+ ]
+}

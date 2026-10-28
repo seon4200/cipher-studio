@@ -1,0 +1,40 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R92",
+   "name": "El precio que alcanza",
+   "family": "precio",
+   "duration": 3,
+   "title": [
+    "Lo que llega",
+    "a valer"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "MILLONES",
+    "LO QUE SE PAGA POR UNA SOLA"
+   ],
+   "caption": "La cifra la pone el rotulo.",
+   "icons": {
+    "cosa": "cpu"
+   },
+   "images": {
+    "objeto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "objeto": "cover"
+   }
+  }
+ ]
+}

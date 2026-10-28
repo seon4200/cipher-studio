@@ -1,0 +1,42 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc",
+  "gold": "#eebd44"
+ },
+ "scenes": [
+  {
+   "id": "R93",
+   "name": "De la comodidad a la accion",
+   "family": "comodidad-accion",
+   "duration": 3,
+   "title": [
+    "Pensarlo",
+    "no es hacerlo"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "PENSARLO",
+    "HACERLO"
+   ],
+   "caption": "El umbral, y quien lo cruza.",
+   "icons": {
+    "quien": "user"
+   },
+   "images": {
+    "quieto": "assets/muestra.jpg",
+    "enmarcha": "assets/muestra.jpg"
+   },
+   "fit": {
+    "quieto": "cover",
+    "enmarcha": "cover"
+   }
+  }
+ ]
+}
