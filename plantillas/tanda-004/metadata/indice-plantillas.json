@@ -1,0 +1,1282 @@
+{
+ "schemaVersion": 1,
+ "catalogId": "cipher-visuals",
+ "catalogVersion": "tanda-004",
+ "templates": [
+  {
+   "id": "R69",
+   "version": "1.0.0",
+   "name": "La cita que avanza",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Mostrar una frase citada que se va revelando por partes, con una parte encendida y el resto en penumbra, y quien la dijo.",
+   "family": "cita-fragmentos",
+   "tags": [
+    "cita",
+    "frase",
+    "fragmentos",
+    "atribucion",
+    "revelacion"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r69-r74",
+    "engine": "packages/r69-r74/scene.js",
+    "engineSHA256": "b967f3b4eb3168b22fec9fe0e561344a524bf20345980ec7c49679afdcf10c7e",
+    "renderer": "packages/r69-r74/render.cjs",
+    "preset": "presets/R69.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 5,
+     "maxCharsPerItem": 40
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.autor",
+     "role": "quien dijo la frase",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "autor"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.voz",
+     "role": "junto a la atribucion de la cita",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "voz",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Comillas de apertura; barra de acento en la linea viva."
+   ],
+   "motion": "La cita aparece linea a linea; la ultima queda encendida y las anteriores en penumbra.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R70",
+   "version": "1.0.0",
+   "name": "El remate de la cita",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Cerrar una cita con su ultima parte sola, grande y centrada, cuando esa parte es el golpe.",
+   "family": "cita-remate",
+   "tags": [
+    "cita",
+    "remate",
+    "cierre",
+    "frase",
+    "golpe"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r69-r74",
+    "engine": "packages/r69-r74/scene.js",
+    "engineSHA256": "b967f3b4eb3168b22fec9fe0e561344a524bf20345980ec7c49679afdcf10c7e",
+    "renderer": "packages/r69-r74/render.cjs",
+    "preset": "presets/R70.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 60
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.escena",
+     "role": "la escena a la que se refiere el remate",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "escena"
+    }
+   ],
+   "iconSlots": [],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Comillas grandes a los lados; regla de acento bajo el remate."
+   ],
+   "motion": "El remate entra con pausa y sin rebote; la cita previa se apaga un poco al entrar.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R71",
+   "version": "1.0.0",
+   "name": "Subir a todos borra la diferencia",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Mostrar que igualar a todos hacia arriba elimina lo que distinguia a unos pocos: el nivel sube y la distancia desaparece.",
+   "family": "nivelacion",
+   "tags": [
+    "nivelacion",
+    "igualdad",
+    "comparacion",
+    "diferencia",
+    "contraste"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r69-r74",
+    "engine": "packages/r69-r74/scene.js",
+    "engineSHA256": "b967f3b4eb3168b22fec9fe0e561344a524bf20345980ec7c49679afdcf10c7e",
+    "renderer": "packages/r69-r74/render.cjs",
+    "preset": "presets/R71.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 22
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.escena",
+     "role": "el ambito donde todos se igualan",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "escena"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.sujeto",
+     "role": "lo que se iguala, repetido en cada columna",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "sujeto",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Seis columnas: cuatro bajas y dos altas; llave que mide la diferencia."
+   ],
+   "motion": "Las bajas crecen hasta la altura de las altas; al igualarse, las altas pierden el acento.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R72",
+   "version": "1.0.0",
+   "name": "Lo que destacaba se vuelve el suelo",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Mostrar que algo excepcional pasa a ser lo normal: lo que era el techo queda como punto de partida.",
+   "family": "techo-a-suelo",
+   "tags": [
+    "nivel",
+    "suelo",
+    "techo",
+    "normalizacion",
+    "contraste"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r69-r74",
+    "engine": "packages/r69-r74/scene.js",
+    "engineSHA256": "b967f3b4eb3168b22fec9fe0e561344a524bf20345980ec7c49679afdcf10c7e",
+    "renderer": "packages/r69-r74/render.cjs",
+    "preset": "presets/R72.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 22
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.asunto",
+     "role": "aquello cuyo nivel se ha hundido",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "asunto"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.sujeto",
+     "role": "el asunto del que se habla",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "sujeto",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Regla de escala a la izquierda; fantasma punteado del nivel abandonado."
+   ],
+   "motion": "La linea de arriba baja hasta la de abajo y aterriza sin rebote, con un destello corto.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R73",
+   "version": "1.0.0",
+   "name": "La concesion antes del giro",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Conceder que lo contrario es cierto y seguir: se reconoce el lado bueno y la frase gira hacia el pero.",
+   "family": "concesion",
+   "tags": [
+    "concesion",
+    "matiz",
+    "contraste",
+    "giro",
+    "objecion"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r69-r74",
+    "engine": "packages/r69-r74/scene.js",
+    "engineSHA256": "b967f3b4eb3168b22fec9fe0e561344a524bf20345980ec7c49679afdcf10c7e",
+    "renderer": "packages/r69-r74/render.cjs",
+    "preset": "presets/R73.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 22
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.concedido",
+     "role": "lo que se concede",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "concedido"
+    },
+    {
+     "path": "images.giro",
+     "role": "aquello hacia lo que gira la frase",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "giro"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.concedido",
+     "role": "lo que se concede",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "concedido",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    },
+    {
+     "path": "icons.giro",
+     "role": "el giro de la frase",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "giro",
+     "catalog": "lucide",
+     "funcion": "contrario"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Marca de visto en el bloque concedido; flecha que gira hacia el bloque mayor."
+   ],
+   "motion": "El bloque pequeno se asienta; el grande entra despues y lo empuja sin taparlo.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R74",
+   "version": "1.0.0",
+   "name": "Todos iguales",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Mostrar que varias cosas que deberian distinguirse han quedado identicas, sin ninguna que sobresalga.",
+   "family": "homogeneidad",
+   "tags": [
+    "homogeneidad",
+    "repeticion",
+    "uniformidad",
+    "igualdad",
+    "serie"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r69-r74",
+    "engine": "packages/r69-r74/scene.js",
+    "engineSHA256": "b967f3b4eb3168b22fec9fe0e561344a524bf20345980ec7c49679afdcf10c7e",
+    "renderer": "packages/r69-r74/render.cjs",
+    "preset": "presets/R74.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 3,
+     "maxCharsPerItem": 24
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.escena",
+     "role": "el ambito donde todo se ha vuelto igual",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "escena"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.repetido",
+     "role": "el mismo icono en todas las teselas",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "repetido",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Rejilla de nueve teselas identicas; ninguna lleva acento."
+   ],
+   "motion": "Las teselas entran todas a la vez, no escalonadas; un barrido las recorre sin destacar ninguna.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R75",
+   "version": "1.0.0",
+   "name": "La lista que crece y remata",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Enumerar cosas que se van sumando, donde la ultima es la mas fuerte y cierra.",
+   "family": "lista-creciente",
+   "tags": [
+    "enumeracion",
+    "lista",
+    "acumulacion",
+    "remate",
+    "tres"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r75-r80",
+    "engine": "packages/r75-r80/scene.js",
+    "engineSHA256": "2512b091bfc4e760fdc6d44e2cd2f7d83bcb0479162f290230f8992024b27927",
+    "renderer": "packages/r75-r80/render.cjs",
+    "preset": "presets/R75.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 4,
+     "maxCharsPerItem": 22
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.escena",
+     "role": "el ambito al que se refiere la lista",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "escena"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.paso1",
+     "role": "la primera de la lista",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "paso1",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.paso2",
+     "role": "la segunda",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "paso2",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.paso3",
+     "role": "la tercera",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "paso3",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.paso4",
+     "role": "la cuarta",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "paso4",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.paso5",
+     "role": "la quinta",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "paso5",
+     "catalog": "lucide",
+     "funcion": "paso"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Filas de ancho creciente; la ultima con acento."
+   ],
+   "motion": "Entran escalonadas con retardo creciente; la ultima llega con un golpe mas marcado.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R76",
+   "version": "1.0.0",
+   "name": "Varios de lo mismo, con icono",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Enumerar de tres a seis cosas del mismo rango, cada una con su icono y su rotulo, sin que ninguna destaque.",
+   "family": "varios-iguales",
+   "tags": [
+    "enumeracion",
+    "lista",
+    "tres",
+    "varios",
+    "inventario"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r75-r80",
+    "engine": "packages/r75-r80/scene.js",
+    "engineSHA256": "2512b091bfc4e760fdc6d44e2cd2f7d83bcb0479162f290230f8992024b27927",
+    "renderer": "packages/r75-r80/render.cjs",
+    "preset": "presets/R76.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 5,
+     "maxCharsPerItem": 18
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.foto1",
+     "role": "la primera cosa de la lista",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "foto1"
+    },
+    {
+     "path": "images.foto2",
+     "role": "la segunda cosa de la lista",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "foto2"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.cosa1",
+     "role": "la primera cosa",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "cosa1",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.cosa2",
+     "role": "la segunda",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "cosa2",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.cosa3",
+     "role": "la tercera",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "cosa3",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.cosa4",
+     "role": "la cuarta",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "cosa4",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.cosa5",
+     "role": "la quinta",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "cosa5",
+     "catalog": "lucide",
+     "funcion": "paso"
+    },
+    {
+     "path": "icons.cosa6",
+     "role": "la sexta",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "cosa6",
+     "catalog": "lucide",
+     "funcion": "paso"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Rejilla de tres a seis teselas; la ultima fila se centra si no va llena."
+   ],
+   "motion": "Entran en dos oleadas; un pulso recorre la rejilla al final.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R77",
+   "version": "1.0.0",
+   "name": "Cerrar volviendo a la apertura",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Cerrar confirmando lo que se dijo al principio: se recupera la frase inicial y se le da la razon.",
+   "family": "cierre-circular",
+   "tags": [
+    "cierre",
+    "confirmacion",
+    "apertura",
+    "bucle",
+    "conclusion"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r75-r80",
+    "engine": "packages/r75-r80/scene.js",
+    "engineSHA256": "2512b091bfc4e760fdc6d44e2cd2f7d83bcb0479162f290230f8992024b27927",
+    "renderer": "packages/r75-r80/render.cjs",
+    "preset": "presets/R77.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 60
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.escena",
+     "role": "el asunto que se confirma",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "escena"
+    }
+   ],
+   "iconSlots": [],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Marco tenue para la frase de apertura; arco que sube de la confirmacion a ella."
+   ],
+   "motion": "El arco se dibuja de abajo arriba una sola vez; al llegar, la frase de arriba se enciende.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R78",
+   "version": "1.0.0",
+   "name": "Rasgo por rasgo",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Comparar dos opciones atributo por atributo, marcando cual cumple cada uno.",
+   "family": "rasgo-por-rasgo",
+   "tags": [
+    "comparacion",
+    "contraste",
+    "atributos",
+    "dos",
+    "tabla"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r75-r80",
+    "engine": "packages/r75-r80/scene.js",
+    "engineSHA256": "2512b091bfc4e760fdc6d44e2cd2f7d83bcb0479162f290230f8992024b27927",
+    "renderer": "packages/r75-r80/render.cjs",
+    "preset": "presets/R78.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 6,
+     "maxCharsPerItem": 20
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.ladoA",
+     "role": "el primer lado de la comparacion",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "ladoA"
+    },
+    {
+     "path": "images.ladoB",
+     "role": "el segundo lado",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "ladoB"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.ladoA",
+     "role": "el primer lado",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "ladoA",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    },
+    {
+     "path": "icons.ladoB",
+     "role": "el segundo lado",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "ladoB",
+     "catalog": "lucide",
+     "funcion": "contrario"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Dos columnas con cabecera; marcas llenas a la izquierda y huecas a la derecha."
+   ],
+   "motion": "Las filas se resuelven de arriba abajo; al acabar, la columna con mas marcas gana el acento.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R79",
+   "version": "1.0.0",
+   "name": "Antes y despues dibujado",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Comparar el antes y el despues del mismo asunto cuando no hay fotografia de ninguno de los dos estados.",
+   "family": "antes-despues-dibujo",
+   "tags": [
+    "antes",
+    "despues",
+    "comparacion",
+    "cambio",
+    "contraste"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r75-r80",
+    "engine": "packages/r75-r80/scene.js",
+    "engineSHA256": "2512b091bfc4e760fdc6d44e2cd2f7d83bcb0479162f290230f8992024b27927",
+    "renderer": "packages/r75-r80/render.cjs",
+    "preset": "presets/R79.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 22
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.antes",
+     "role": "el estado anterior",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "antes"
+    },
+    {
+     "path": "images.despues",
+     "role": "el estado posterior",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "despues"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.antes",
+     "role": "el estado anterior",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "antes",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    },
+    {
+     "path": "icons.despues",
+     "role": "el estado posterior",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "despues",
+     "catalog": "lucide",
+     "funcion": "contrario"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Piezas sueltas a la izquierda y encajadas a la derecha; flecha corta entre ambas."
+   ],
+   "motion": "La flecha barre de izquierda a derecha; el lado derecho adopta su estado y el izquierdo baja a gris.",
+   "relatedTemplates": []
+  },
+  {
+   "id": "R80",
+   "version": "1.0.0",
+   "name": "El rechazo que lo origina todo",
+   "enabled": true,
+   "selectionEligible": true,
+   "description": "Mostrar que uno se acerca y el otro le cierra la puerta, y que de esa negativa sale todo lo que viene despues.",
+   "family": "rechazo-origen",
+   "tags": [
+    "rechazo",
+    "negativa",
+    "origen",
+    "barrera",
+    "dos"
+   ],
+   "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "aspectRatio": "9:16"
+   },
+   "duration": {
+    "defaultSeconds": 3,
+    "supportedByFillerSeconds": [
+     1,
+     15
+    ]
+   },
+   "implementation": {
+    "package": "packages/r75-r80",
+    "engine": "packages/r75-r80/scene.js",
+    "engineSHA256": "2512b091bfc4e760fdc6d44e2cd2f7d83bcb0479162f290230f8992024b27927",
+    "renderer": "packages/r75-r80/render.cjs",
+    "preset": "presets/R80.json",
+    "configContract": "r-scenes"
+   },
+   "editableFields": [
+    {
+     "path": "title",
+     "type": "string[]",
+     "count": 2,
+     "maxCharsPerItem": 55
+    },
+    {
+     "path": "accent",
+     "type": "hex-color"
+    },
+    {
+     "path": "labels",
+     "type": "string[]",
+     "count": 3,
+     "maxCharsPerItem": 26
+    },
+    {
+     "path": "caption",
+     "type": "string",
+     "maxCharsPerItem": 70
+    }
+   ],
+   "imageSlots": [
+    {
+     "path": "images.pide",
+     "role": "quien se ofrece o pide",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "pide"
+    },
+    {
+     "path": "images.rechaza",
+     "role": "quien cierra la puerta",
+     "kind": "photo",
+     "required": true,
+     "fitModes": [
+      "cover"
+     ],
+     "bindingKey": "rechaza"
+    }
+   ],
+   "iconSlots": [
+    {
+     "path": "icons.pide",
+     "role": "quien se ofrece",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "pide",
+     "catalog": "lucide",
+     "funcion": "sujeto"
+    },
+    {
+     "path": "icons.rechaza",
+     "role": "quien rechaza",
+     "kind": "icon",
+     "required": false,
+     "bindingKey": "rechaza",
+     "catalog": "lucide",
+     "funcion": "contrario"
+    }
+   ],
+   "constraints": [
+    "Todo el texto es editable: `title` (2 lineas), `labels` y `caption`. No hay texto fijo.",
+    "Un rotulo vacio no rompe la escena: lo que le corresponde no se dibuja.",
+    "Conservar numero y orden de campos. Textos breves; el motor reduce tamano, no valida longitud.",
+    "Los huecos de imagen toleran estar vacios: sin foto se dibuja la geometria de siempre, no un marco hueco."
+   ],
+   "fixedElements": [
+    "Barrera vertical con su aspa entre las dos partes; guia que baja hacia la consecuencia."
+   ],
+   "motion": "La flecha avanza, choca con la barrera y rebota; la barrera destella y aparece el aspa.",
+   "relatedTemplates": []
+  }
+ ]
+}

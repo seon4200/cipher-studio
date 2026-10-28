@@ -1,0 +1,48 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R76",
+   "name": "Varios de lo mismo, con icono",
+   "family": "varios-iguales",
+   "duration": 3,
+   "title": [
+    "Una sola persona",
+    "lo hace todo"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "DISENAR",
+    "EDITAR",
+    "PROGRAMAR",
+    "ESCRIBIR",
+    "Y MAS"
+   ],
+   "caption": "Cinco rotulos, cinco teselas.",
+   "icons": {
+    "cosa1": "pen-tool",
+    "cosa2": "scissors",
+    "cosa3": "code",
+    "cosa4": "type",
+    "cosa5": "plus"
+   },
+   "images": {
+    "foto1": "assets/muestra.jpg",
+    "foto2": "assets/muestra.jpg"
+   },
+   "fit": {
+    "foto1": "cover",
+    "foto2": "cover"
+   }
+  }
+ ]
+}

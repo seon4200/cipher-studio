@@ -1,0 +1,9 @@
+{
+  "name": "cipher-r59-r68",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tanda 003: 10 plantillas de divulgacion con hueco de imagen (R59-R68). Motor Canvas independiente.",
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
+}

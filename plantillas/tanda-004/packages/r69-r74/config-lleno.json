@@ -1,0 +1,168 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R69",
+   "name": "La cita que avanza",
+   "family": "cita-fragmentos",
+   "duration": 3,
+   "title": [
+    "Hay una frase",
+    "que me da vueltas"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "Todos mis inventos los vendere",
+    "para que cualquiera sea super",
+    "y cuando todos sean super...",
+    "nadie va a serlo",
+    "SINDROME"
+   ],
+   "caption": "La cita, por partes.",
+   "icons": {
+    "voz": "quote"
+   },
+   "images": {
+    "autor": "assets/muestra.jpg"
+   },
+   "fit": {
+    "autor": "cover"
+   }
+  },
+  {
+   "id": "R70",
+   "name": "El remate de la cita",
+   "family": "cita-remate",
+   "duration": 3,
+   "title": [
+    "El remate",
+    "de la frase"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "Y cuando todos sean super...",
+    "Nadie va a serlo"
+   ],
+   "caption": "El golpe, solo y grande.",
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  },
+  {
+   "id": "R71",
+   "name": "Subir a todos borra la diferencia",
+   "family": "nivelacion",
+   "duration": 3,
+   "title": [
+    "Si todos pueden",
+    "nadie destaca"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "ANTES: UNOS POCOS",
+    "AHORA: TODOS IGUAL"
+   ],
+   "caption": "El suelo sube y la distancia desaparece.",
+   "icons": {
+    "sujeto": "user"
+   },
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  },
+  {
+   "id": "R72",
+   "name": "Lo que destacaba se vuelve el suelo",
+   "family": "techo-a-suelo",
+   "duration": 3,
+   "title": [
+    "Lo que destacaba",
+    "ahora es el suelo"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "ERA LO EXCEPCIONAL",
+    "AHORA ES EL MINIMO"
+   ],
+   "caption": "El nivel que cae.",
+   "icons": {
+    "sujeto": "trending-up"
+   },
+   "images": {
+    "asunto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "asunto": "cover"
+   }
+  },
+  {
+   "id": "R73",
+   "name": "La concesion antes del giro",
+   "family": "concesion",
+   "duration": 3,
+   "title": [
+    "Esta bien,",
+    "pero hay un pero"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "SI, ES UTIL",
+    "Y AUN ASI, IGUALA"
+   ],
+   "caption": "Se concede, y se gira.",
+   "icons": {
+    "concedido": "thumbs-up",
+    "giro": "corner-down-right"
+   },
+   "images": {
+    "concedido": "assets/muestra.jpg",
+    "giro": "assets/muestra.jpg"
+   },
+   "fit": {
+    "concedido": "cover",
+    "giro": "cover"
+   }
+  },
+  {
+   "id": "R74",
+   "name": "Todos iguales",
+   "family": "homogeneidad",
+   "duration": 3,
+   "title": [
+    "Todo empieza",
+    "a sonar igual"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "LAS MISMAS VOCES",
+    "LAS MISMAS ESTETICAS",
+    "LOS MISMOS FORMATOS"
+   ],
+   "caption": "Nadie se sale de la norma.",
+   "icons": {
+    "repetido": "square"
+   },
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R73",
+   "name": "La concesion antes del giro",
+   "family": "concesion",
+   "duration": 3,
+   "title": [
+    "Esta bien,",
+    "pero hay un pero"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "SI, ES UTIL",
+    "Y AUN ASI, IGUALA"
+   ],
+   "caption": "Se concede, y se gira.",
+   "icons": {
+    "concedido": "thumbs-up",
+    "giro": "corner-down-right"
+   },
+   "images": {
+    "concedido": "assets/muestra.jpg",
+    "giro": "assets/muestra.jpg"
+   },
+   "fit": {
+    "concedido": "cover",
+    "giro": "cover"
+   }
+  }
+ ]
+}

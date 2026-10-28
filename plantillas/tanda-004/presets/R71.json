@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R71",
+   "name": "Subir a todos borra la diferencia",
+   "family": "nivelacion",
+   "duration": 3,
+   "title": [
+    "Si todos pueden",
+    "nadie destaca"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "ANTES: UNOS POCOS",
+    "AHORA: TODOS IGUAL"
+   ],
+   "caption": "El suelo sube y la distancia desaparece.",
+   "icons": {
+    "sujeto": "user"
+   },
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  }
+ ]
+}

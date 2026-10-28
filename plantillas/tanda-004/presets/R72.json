@@ -1,0 +1,39 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R72",
+   "name": "Lo que destacaba se vuelve el suelo",
+   "family": "techo-a-suelo",
+   "duration": 3,
+   "title": [
+    "Lo que destacaba",
+    "ahora es el suelo"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "ERA LO EXCEPCIONAL",
+    "AHORA ES EL MINIMO"
+   ],
+   "caption": "El nivel que cae.",
+   "icons": {
+    "sujeto": "trending-up"
+   },
+   "images": {
+    "asunto": "assets/muestra.jpg"
+   },
+   "fit": {
+    "asunto": "cover"
+   }
+  }
+ ]
+}

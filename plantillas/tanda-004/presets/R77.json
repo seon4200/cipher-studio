@@ -1,0 +1,36 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R77",
+   "name": "Cerrar volviendo a la apertura",
+   "family": "cierre-circular",
+   "duration": 3,
+   "title": [
+    "Al final,",
+    "tenia razon"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "Cuando todos sean super, nadie lo sera",
+    "Tenia razon"
+   ],
+   "caption": "Se vuelve a la frase del principio.",
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  }
+ ]
+}

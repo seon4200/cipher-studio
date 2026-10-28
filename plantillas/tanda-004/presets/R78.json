@@ -1,0 +1,46 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R78",
+   "name": "Rasgo por rasgo",
+   "family": "rasgo-por-rasgo",
+   "duration": 3,
+   "title": [
+    "Lo que cambia",
+    "y lo que no"
+   ],
+   "accent": "#55b7ff",
+   "labels": [
+    "CON IA",
+    "SIN IA",
+    "VELOCIDAD",
+    "ESCALA",
+    "ACCESO",
+    "VOLUMEN"
+   ],
+   "caption": "Atributo por atributo.",
+   "icons": {
+    "ladoA": "zap",
+    "ladoB": "user"
+   },
+   "images": {
+    "ladoA": "assets/muestra.jpg",
+    "ladoB": "assets/muestra.jpg"
+   },
+   "fit": {
+    "ladoA": "cover",
+    "ladoB": "cover"
+   }
+  }
+ ]
+}

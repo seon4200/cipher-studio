@@ -1,0 +1,43 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R80",
+   "name": "El rechazo que lo origina todo",
+   "family": "rechazo-origen",
+   "duration": 3,
+   "title": [
+    "Le cerraron",
+    "la puerta"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "BUDDY SE OFRECE",
+    "MR. INCREIBLE LO RECHAZA",
+    "Y DE AHI SALE TODO LO DEMAS"
+   ],
+   "caption": "La negativa es el origen, no el final.",
+   "icons": {
+    "pide": "hand",
+    "rechaza": "shield-x"
+   },
+   "images": {
+    "pide": "assets/muestra.jpg",
+    "rechaza": "assets/muestra.jpg"
+   },
+   "fit": {
+    "pide": "cover",
+    "rechaza": "cover"
+   }
+  }
+ ]
+}

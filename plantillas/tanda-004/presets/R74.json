@@ -1,0 +1,40 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R74",
+   "name": "Todos iguales",
+   "family": "homogeneidad",
+   "duration": 3,
+   "title": [
+    "Todo empieza",
+    "a sonar igual"
+   ],
+   "accent": "#eebd44",
+   "labels": [
+    "LAS MISMAS VOCES",
+    "LAS MISMAS ESTETICAS",
+    "LOS MISMOS FORMATOS"
+   ],
+   "caption": "Nadie se sale de la norma.",
+   "icons": {
+    "repetido": "square"
+   },
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  }
+ ]
+}

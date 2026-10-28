@@ -1,0 +1,44 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R75",
+   "name": "La lista que crece y remata",
+   "family": "lista-creciente",
+   "duration": 3,
+   "title": [
+    "Y la lista",
+    "no para de crecer"
+   ],
+   "accent": "#41debc",
+   "labels": [
+    "EL GUION, CON IA",
+    "LA EDICION, CON IA",
+    "LA MUSICA, CON IA",
+    "Y ESTA VOZ ES IA"
+   ],
+   "caption": "Cuatro rotulos, cuatro filas.",
+   "icons": {
+    "paso1": "file-text",
+    "paso2": "scissors",
+    "paso3": "music",
+    "paso4": "mic"
+   },
+   "images": {
+    "escena": "assets/muestra.jpg"
+   },
+   "fit": {
+    "escena": "cover"
+   }
+  }
+ ]
+}

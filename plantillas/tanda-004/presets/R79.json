@@ -1,0 +1,42 @@
+{
+ "schemaVersion": 1,
+ "width": 1080,
+ "height": 1920,
+ "fps": 30,
+ "background": "assets/fondo-negro.png",
+ "palette": {
+  "blue": "#55b7ff",
+  "orange": "#ff955f",
+  "teal": "#41debc"
+ },
+ "scenes": [
+  {
+   "id": "R79",
+   "name": "Antes y despues dibujado",
+   "family": "antes-despues-dibujo",
+   "duration": 3,
+   "title": [
+    "De piezas sueltas",
+    "a una sola cosa"
+   ],
+   "accent": "#ff955f",
+   "labels": [
+    "ANTES: UN EQUIPO",
+    "AHORA: UNA PERSONA"
+   ],
+   "caption": "Sin una sola fotografia.",
+   "icons": {
+    "antes": "users",
+    "despues": "user"
+   },
+   "images": {
+    "antes": "assets/muestra.jpg",
+    "despues": "assets/muestra.jpg"
+   },
+   "fit": {
+    "antes": "cover",
+    "despues": "cover"
+   }
+  }
+ ]
+}
