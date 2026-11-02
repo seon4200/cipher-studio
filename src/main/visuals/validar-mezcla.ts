@@ -18,7 +18,12 @@ import type { SourceMix } from '../../shared/local-mix';
 export function validarMezcla(state: unknown, mix: SourceMix, entorno: NodeJS.ProcessEnv = process.env): string | null {
   const st = (state ?? {}) as Record<string, unknown>;
   const partes: Array<[string, unknown]> = [['original', (mix as Record<string, unknown>)?.original],
-    ['stock', (mix as Record<string, unknown>)?.stock], ['visuals', (mix as Record<string, unknown>)?.visuals]];
+    ['stock', (mix as Record<string, unknown>)?.stock], ['visuals', (mix as Record<string, unknown>)?.visuals],
+    // AUSENTE VALE CERO, NO ILEGIBLE. Los proyectos guardados antes de que
+    // existiera Motion traen la mezcla con tres fuentes, y exigir la cuarta
+    // los rechazaba a todos al lanzar. Una fuente que no esta es una fuente
+    // que no se usa.
+    ['motion', (mix as Record<string, unknown>)?.motion ?? 0]];
   for (const [nombre, v] of partes) {
     const n = Number(v);
     if (!Number.isFinite(n) || n < 0 || n > 100)
@@ -39,6 +44,22 @@ export function validarMezcla(state: unknown, mix: SourceMix, entorno: NodeJS.Pr
   if (original > 0 && !hayVideoOriginal)
     return 'la mezcla pide ' + original + '% del vídeo original pero el proyecto no tiene ningún vídeo importado; '
       + 'importa el vídeo o pon el original a 0';
+
+  // ── MOTION IA ────────────────────────────────────────────────────────────
+  //
+  // Lo imposible aqui es que el motor no este: Motion no vive en la
+  // biblioteca de plantillas, es un proyecto aparte que se ejecuta con Python
+  // y deja los clips ya renderizados. Sin esa carpeta no hay espera ni
+  // reintento que lo arregle, asi que se rechaza al arrancar en vez de
+  // terminar en "Faltan N segundos".
+  //
+  // Lo DEGRADADO no se rechaza: que Motion llene menos ranuras de las que
+  // pide una maqueta no es un imposible -- el clip sale igual y la cuota se
+  // redistribuye como con las demas fuentes.
+  const motion = Number((mix as Record<string, unknown>).motion) || 0;
+  if (motion > 0 && !entorno.MOTION_DIR)
+    return 'la mezcla pide ' + motion + '% de Motion IA pero no está configurada la carpeta del motor '
+      + '(MOTION_DIR en el .env); añádela o pon Motion a 0';
 
   return null;
 }

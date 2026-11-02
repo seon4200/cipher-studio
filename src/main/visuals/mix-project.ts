@@ -77,6 +77,24 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     })
     const id = randomUUID()
     const folder = path.join(projectPath, 'build', 'local-mix', id)
+    // ── LOS CLIPS DE MOTION ─────────────────────────────────────────────────
+    //
+    // Se leen de su manifiesto, no de `project-state.json`. El estado lo
+    // escriben ya el stock y los visuales durante la misma pasada, y meter
+    // una tercera mano en el mismo fichero es como se pierde una escritura.
+    // El manifiesto lo escribe solo Motion y solo se lee aqui.
+    //
+    // Si no existe, la lista queda vacia y la cuota de Motion se redistribuye
+    // entre las demas fuentes, igual que cuando el stock no encuentra nada.
+    let clipsDeMotion: Array<{ sceneId: string; maqueta: string; renderPath: string; sha256: string; frames: number }> = []
+    try {
+      const man = JSON.parse(await fs.readFile(path.join(projectPath, 'motion', 'manifiesto.json'), 'utf8'))
+      clipsDeMotion = (man.clips || []).map((c: any) => ({
+        sceneId: String(c.escena), maqueta: String(c.maqueta || ''),
+        renderPath: String(c.ruta || ''), sha256: String(c.sha256 || ''),
+        frames: Number(c.fotogramas) || 0,
+      })).filter((c: any) => c.renderPath && c.frames > 0)
+    } catch { /* sin manifiesto: Motion no entrega, y no es un error */ }
     const media = new Map<string, { file: string; offset: number; capacity: number; label?: string }>()
     const rejected: { sceneId: string; source: string; reason: string }[] = []
     const plan = await planLocalMix(scenes, mix, async (scene, source) => {
@@ -132,6 +150,31 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
             candidates.push({ id: selection.resourceId + '@' + selection.sceneId,
               path: selection.renderPath, sourceStart: 0,
               sha256: selection.sha256, availableFrames: selection.frames, label: 'plantilla ' + selection.resourceId })
+        }
+      }
+      // ── MOTION IA ──────────────────────────────────────────────────────────
+      //
+      // Igual que `visuals`: los clips llegan YA RENDERIZADOS, uno por escena,
+      // y aqui solo se recogen. Quien los hace es el motor de Motion, que se
+      // ejecuta aparte (`motion.ts`) y deja un manifiesto con la ruta, el
+      // sha256 y los fotogramas de cada uno.
+      //
+      // La clave lleva la escena por la misma razon que en `visuals`: `media`
+      // se indexa por `source:id` y dos clips de la MISMA maqueta -- distinto
+      // texto y distintos dibujos -- colapsarian en una sola entrada.
+      if (source === 'motion') {
+        for (const clip of clipsDeMotion) {
+          // SE EMPAREJA POR ID, Y SOLO POR ID. El manifiesto de Motion trae el
+          // mismo `id` de escena que el acta del director, que es del que sale
+          // `sceneIdFrom`. Emparejar por posicion como respaldo parecia
+          // prudente y no lo es: con un acta cuyos segmentos no se llamen
+          // 0,1,2... colocaria cada clip en la escena equivocada sin dar un
+          // solo error, porque el numero de clips cuadra igual.
+          if (String(clip.sceneId) === String(scene.id) && clip.renderPath && clip.sha256)
+            candidates.push({ id: 'motion:' + clip.maqueta + '@' + clip.sceneId,
+              path: clip.renderPath, sourceStart: 0,
+              sha256: clip.sha256, availableFrames: clip.frames,
+              label: 'Motion ' + clip.maqueta })
         }
       }
       const accepted = []

@@ -22,6 +22,7 @@ export interface IElectronAPI {
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** El pase de stock por separado, para poder lanzarlo a la vez que los visuales. */
   prepareStock: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; clips?: any[]; pendientes?: any[]; omitido?: string | null; durationMs?: number; error?: string }>;
+  prepareMotion: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; buscar?: boolean; actaDir?: string }) => Promise<{ success: boolean; clips?: import('../main/visuals/motion').ClipDeMotion[]; omitido?: string | null; durationMs?: number; error?: string }>;
   abandonStockWait: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string }>;
   runVisualsDemo: () => Promise<VisualsDemoResult>;
   getVisualsDemoState: () => Promise<{ success: boolean; data?: any; error?: string }>;

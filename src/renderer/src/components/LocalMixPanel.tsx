@@ -6,13 +6,13 @@ export interface LocalMixState {
   plan?: LocalMixPlan
   manifestPath?: string
 }
-export const emptyLocalMix = (): LocalMixState => ({ enabled: false, mix: { original: 0, stock: 0, visuals: 100 }, scenes: [] })
+export const emptyLocalMix = (): LocalMixState => ({ enabled: false, mix: { original: 0, stock: 0, visuals: 100, motion: 0 }, scenes: [] })
 export function LocalMixPanel({ value, onChange, onRun, busy, message }: {
   value: LocalMixState; onChange: (value: LocalMixState) => void; onRun: () => void; busy: boolean; message?: string
 }) {
   let error = ''
   try { validateSourceMix(value.mix) } catch (e: any) { error = e.message }
-  const labels = { original: 'Original', stock: 'Stock', visuals: 'Visuales' }
+  const labels = { original: 'Original', stock: 'Stock', visuals: 'Visuales', motion: 'Motion IA' }
   return <section className="border-b border-slate-700 p-3 text-xs space-y-3" aria-label="Mezcla de fuentes locales">
     <label className="flex gap-2 font-semibold"><input type="checkbox" checked={value.enabled} disabled={busy}
       onChange={e => onChange({ ...value, enabled: e.target.checked })} />Usar mezcla de fuentes locales</label>

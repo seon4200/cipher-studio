@@ -1610,19 +1610,24 @@ const GRAFICOS_VISIBLES = false;
   // Timeline IA weights: [Original, Stock, IA]
   // Las ranuras por nombre: `timelineWeights[3]` no dice nada y `VISUALES` si. El indice suelto
   // ya costo una vez -- el manejador tenia un `index === 2` a pelo para clavar IA.
-  const ORIGINAL = 0, STOCK = 1, IA = 2, VISUALES = 3;
-  const VIVAS = [ORIGINAL, STOCK, VISUALES];
+  const ORIGINAL = 0, STOCK = 1, IA = 2, VISUALES = 3, MOTION = 4;
+  // MOTION ES UNA FUENTE VIVA. Estaba fuera de esta lista, y eso lo dejaba sin mando: el total
+  // de 100 % no contaba su porcentaje, asi que con Motion al 60 el panel decia "total 100 %"
+  // mientras la mezcla real sumaba 160 y el validador la rechazaba al lanzar.
+  const VIVAS = [ORIGINAL, STOCK, VISUALES, MOTION];
+  // CINCO RANURAS, NO CUATRO. Cortaba a cuatro, y Motion es la quinta: abrir un proyecto
+  // guardado con Motion al 60 lo devolvia a 0 sin avisar.
   const conVisuales = (pesos: unknown): number[] => {
     const base = Array.isArray(pesos) ? pesos.map(x => (Number.isFinite(Number(x)) ? Number(x) : 0)) : [];
-    while (base.length < 4) base.push(0);
-    return base.slice(0, 4);
+    while (base.length < 5) base.push(0);
+    return base.slice(0, 5);
   };
 
   // CUATRO RANURAS: [Original, Stock, IA, Visuales]. Visuales entra al FINAL y no ocupando la
   // de IA: renombrar el tercer porcentaje habria reinterpretado los planes historicos de IA
   // como si siempre hubieran sido Visuales, y eso es falsear proyectos ya guardados.
   // Visuales arranca en 0 para que un proyecto existente se comporte exactamente igual.
-  const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0, 0])
+  const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0, 0, 0])
   // `localMixState` ya NO guarda porcentajes propios: conserva el plan y el manifiesto que
   // devuelve el montaje. Los porcentajes viven en UN solo sitio, `timelineWeights`.
   const [localMixState, setLocalMixState] = useState<LocalMixState>(emptyLocalMix)
@@ -1634,7 +1639,15 @@ const GRAFICOS_VISIBLES = false;
     original: timelineWeights[ORIGINAL] ?? 0,
     stock: timelineWeights[STOCK] ?? 0,
     visuals: timelineWeights[VISUALES] ?? 0,
+    motion: timelineWeights[MOTION] ?? 0,
   }), [timelineWeights])
+  // EL TOTAL DE LA MEZCLA, CON LAS CUATRO. Los dos botones de montaje sumaban solo
+  // original + stock + visuales. Con Motion al 39 % la suma daba 61, el boton se quedaba
+  // apagado y su explicacion decia "Original, Stock y Visuales deben sumar 100 %" -- mientras
+  // el panel, justo encima, enseñaba "total 100 %". Motion es una fuente de la mezcla y cuenta
+  // para el 100 igual que las otras tres.
+  const sumaDeLaMezcla = useMemo(() => mezclaDeFuentes.original + mezclaDeFuentes.stock +
+    mezclaDeFuentes.visuals + mezclaDeFuentes.motion, [mezclaDeFuentes])
   const [directorProviderId, setDirectorProviderId] = useState<DirectorProviderId>(DEFAULT_DIRECTOR_PROVIDER)
   const [directorModelId, setDirectorModelId] = useState(DEFAULT_DIRECTOR_MODEL)
   const [directorProfileId, setDirectorProfileId] = useState<string | null>(null)
@@ -2548,10 +2561,29 @@ const GRAFICOS_VISIBLES = false;
           // espera en vez de dejarle agotar su tope (que cubre los 20 min del director).
           if (stockEnMarcha) void window.electronAPI.abandonStockWait({ projectPath: project }).catch(() => {});
         }
+        // ── MOTION IA ARRANCA DESPUÉS DEL DIRECTOR, NO A LA VEZ ───────────────────────────
+        //
+        // El stock sólo necesita las CONSULTAS, que se guardan pronto. Motion necesita el ACTA
+        // entera -- titular, rótulos, pie y elementos esenciales de cada escena --, y eso no
+        // existe hasta que el director termina. Lanzarlo antes sería esperar con la carpeta
+        // vacía, que es como el director de Gemini se quedó cinco minutos colgado.
+        const motionEnMarcha = mezclaDeFuentes.motion > 0 && direction.success
+          // `direction.projectPath` ES LA CARPETA DEL ACTA, no la del proyecto: el director
+          // escribe cada pasada en `visuals-library/test-projects/direccion-...` y devuelve esa
+          // ruta. Sin pasarla, Motion buscaba el acta en la carpeta del proyecto y no la
+          // encontraba nunca.
+          ? window.electronAPI.prepareMotion({ projectPath: project, mix: mezclaDeFuentes,
+              actaDir: direction.projectPath })
+              .catch((e: any) => ({ success: false, error: String(e?.message || e) }))
+          : null;
         // Se espera AQUÍ, antes de mezclar: el montaje necesita los clips de stock ya puestos.
         if (stockEnMarcha) {
           const s = await stockEnMarcha;
           if (!s.success) directionError = [directionError, 'Stock: ' + (s.error || 'no se pudo preparar')].filter(Boolean).join(' ');
+        }
+        if (motionEnMarcha) {
+          const m = await motionEnMarcha;
+          if (!m.success) directionError = [directionError, 'Motion: ' + (m.error || 'no se pudo preparar')].filter(Boolean).join(' ');
         }
       }
       const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: mezclaDeFuentes });
@@ -2587,7 +2619,9 @@ const GRAFICOS_VISIBLES = false;
     const otras = VIVAS.filter(i => i !== index);
     const resto = 100 - value;
     const sumaOtras = otras.reduce((t, i) => t + (timelineWeights[i] || 0), 0);
-    const siguiente = [0, 0, 0, 0];
+    // CINCO CASILLAS. Con cuatro, mover CUALQUIER deslizador borraba el porcentaje de Motion
+    // -- el array salia de aqui sin su quinta ranura.
+    const siguiente = [0, 0, 0, 0, 0];
     siguiente[index] = value;
     // EL RESTO SE REPARTE EN PROPORCION a lo que ya tenian, igual que `handleSyncWeightChange`
     // unas lineas mas abajo. Con las dos a cero, se reparte a partes iguales en vez de dejar
@@ -2600,8 +2634,14 @@ const GRAFICOS_VISIBLES = false;
         siguiente[i] = parte; quedan -= parte;
       });
     } else {
-      siguiente[otras[0]] = Math.ceil(resto / 2);
-      siguiente[otras[1]] = Math.floor(resto / 2);
+      // A PARTES IGUALES ENTRE LAS QUE QUEDEN, SEAN DOS O TRES. Estaba escrito a mano para dos
+      // (`otras[0]` y `otras[1]`), y con Motion dentro quedan tres: la tercera se quedaba a 0 y
+      // el total no llegaba a 100, que es el error que este panel existe para impedir.
+      let quedan = resto;
+      otras.forEach((i, k) => {
+        const parte = k === otras.length - 1 ? quedan : Math.round(resto / otras.length);
+        siguiente[i] = parte; quedan -= parte;
+      });
     }
     // Y YA ESTA: `mezclaDeFuentes` se deriva de aqui, asi que el motor de cuotas
     // -- tests/local-mix.cjs, 11 casos, incluido 100 s -> 30 Stock / 70 Visuales / 0 Original --
@@ -4224,6 +4264,27 @@ const GRAFICOS_VISIBLES = false;
                 <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.visuals.texto} font-bold w-8 text-right select-none`}>{timelineWeights[VISUALES] ?? 0}%</span>
               </div>
 
+              {/* Slider 5: Motion IA. El motor y el reparto ya lo trataban como cuarta fuente
+                  viva; lo que faltaba era ESTO -- sin deslizador no habia forma de ponerlo por
+                  encima de 0 desde la interfaz, y la mezcla llegaba al montaje con motion: 0
+                  por mucho que el proyecto guardase otra cosa. */}
+              <div className="flex items-center space-x-2.5">
+                <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.motion.punto} flex-shrink-0`} />
+                <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">Motion IA</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={timelineWeights[MOTION] ?? 0} disabled={isGeneratingAssets}
+                  onChange={(e) => handleWeightChange(MOTION, parseInt(e.target.value))}
+                  className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.motion.acento} transition-all outline-none`}
+                  style={{
+                    background: `linear-gradient(to right, rgb(244, 63, 94) ${timelineWeights[MOTION] ?? 0}%, rgb(30, 41, 59) 0%)`
+                  }}
+                />
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.motion.texto} font-bold w-8 text-right select-none`}>{timelineWeights[MOTION] ?? 0}%</span>
+              </div>
+
               {/* EL TOTAL, A LA VISTA. Un reparto que no suma 100 es el fallo que este panel
                   existe para impedir, y hasta ahora no se mostraba en ninguna parte. */}
               <div className="flex items-center justify-between pt-0.5">
@@ -4244,6 +4305,7 @@ const GRAFICOS_VISIBLES = false;
               <div style={{ width: `${timelineWeights[1]}%` }} className="h-full bg-sky-500 transition-all duration-300" title={`Stock: ${timelineWeights[1]}%`} />
               <div style={{ width: `${timelineWeights[2]}%` }} className="h-full bg-amber-500 transition-all duration-300" title={`MiniMax: ${timelineWeights[2]}%`} />
               <div style={{ width: `${timelineWeights[VISUALES] ?? 0}%` }} className="h-full bg-slate-300 transition-all duration-300" title={`Visuales: ${timelineWeights[VISUALES] ?? 0}%`} />
+              <div style={{ width: `${timelineWeights[MOTION] ?? 0}%` }} className="h-full bg-rose-500 transition-all duration-300" title={`Motion IA: ${timelineWeights[MOTION] ?? 0}%`} />
             </div>
 
             {/* MONTAR CON ESTAS FUENTES. El boton vivia en el panel duplicado; al retirarlo se
@@ -4317,10 +4379,10 @@ const GRAFICOS_VISIBLES = false;
                 <button
                   onClick={() => void handleLocalMixBuild()}
                   disabled={!activeProjectPath || isGeneratingAssets ||
-                    mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100}
+                    sumaDeLaMezcla !== 100}
                   title={!activeProjectPath ? 'Abre un proyecto.'
-                    : mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100
-                      ? 'Original, Stock y Visuales deben sumar 100 %.'
+                    : sumaDeLaMezcla !== 100
+                      ? 'Original, Stock, Visuales y Motion IA deben sumar 100 %.'
                       : 'Dirige, busca material y monta la línea de tiempo.'}
                   className="w-full mt-3 bg-gradient-to-r from-indigo-600 to-violet-650 hover:from-indigo-500 hover:to-violet-550 text-white text-xs py-2 px-3 rounded-xl font-bold active:scale-95 transition-all shadow-lg shadow-indigo-600/10 cursor-pointer flex items-center justify-center space-x-2 border border-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -6593,10 +6655,10 @@ const GRAFICOS_VISIBLES = false;
                         <button 
                           onClick={() => void handleLocalMixBuild()}
                           disabled={!activeProjectPath || isGeneratingAssets ||
-                            mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100}
+                            sumaDeLaMezcla !== 100}
                           title={!activeProjectPath ? 'Abre un proyecto.'
-                            : mezclaDeFuentes.visuals + mezclaDeFuentes.stock + mezclaDeFuentes.original !== 100
-                              ? 'Original, Stock y Visuales deben sumar 100 %.'
+                            : sumaDeLaMezcla !== 100
+                              ? 'Original, Stock, Visuales y Motion IA deben sumar 100 %.'
                               : 'Dirige, busca material y monta la línea de tiempo.'}
                           className="w-full bg-gradient-to-r from-indigo-600 to-violet-650 hover:from-indigo-500 hover:to-violet-550 text-white text-xs py-2.5 px-3 rounded-xl font-bold active:scale-95 transition-all shadow-lg shadow-indigo-600/10 cursor-pointer flex items-center justify-center space-x-2 border border-indigo-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                         >

@@ -272,24 +272,125 @@ app.on('activate', () => {
 // pensando que mas grande es mejor.
 const MODELO_WHISPER = 'base';
 
+// ─── Whisper: por que nunca se le pasa el fichero del usuario tal cual ──────────────────
+//
+// Whisper bautiza su salida con el nombre del fichero de ENTRADA: le das `pelicula.mp4` y
+// escribe `pelicula.json` en --output_dir. No hay manera de pedirle otro nombre.
+//
+// Eso convierte el nombre que el usuario le puso a su video en parte de una ruta que
+// nosotros tenemos que poder escribir. Un video bajado de redes trae el titulo entero por
+// nombre —207 caracteres el que lo destapo, 28-10-2026— y la carpeta de transcripciones
+// ocupaba otros 63: 276 en total, por encima del limite de 260 de Windows (esa maquina
+// tiene LongPathsEnabled = 0). Medido escribiendo ficheros de verdad: 190 caracteres de
+// nombre pasan, 191 ya no.
+//
+// Y fallaba de la peor manera posible. Whisper TRANSCRIBE entero y bien, revienta al
+// escribir con un FileNotFoundError de Python, y aun asi SALE CON CODIGO 0. Los tres
+// sitios miraban el codigo de salida, veian un 0, buscaban el JSON, no estaba, y decian
+// "no se genero el archivo esperado": un mensaje cierto que no apunta a nada. El traceback
+// que lo explicaba se tiraba, porque nadie leia stderr cuando la cosa iba mal.
+//
+// Asi que a whisper no se le da el fichero del usuario: se le da un ENLACE DURO de nombre
+// corto en una carpeta corta. Un enlace duro no copia bytes —es otra entrada de directorio
+// al mismo contenido—, asi que da igual que el video pese dos gigas. Si no se puede
+// enlazar (el caso real es que origen y destino caigan en discos distintos) se copia, que
+// es lento pero funciona; y si tampoco, se usa la ruta original, que deja las cosas como
+// estaban antes y no empeora nada.
+//
+// Lo que NO cambia: sigue sin haber fallback silencioso. Si no hay JSON el error sube, y
+// ahora lleva pegadas las ultimas lineas de stderr, que es donde Python dice la verdad.
+type ResultadoWhisper =
+  | { ok: true; datos: any }
+  | { ok: false; error: string }
+
+async function transcribirConWhisper(
+  rutaEntrada: string,
+  opciones: { wordTimestamps?: boolean; onLinea?: (linea: string) => void } = {}
+): Promise<ResultadoWhisper> {
+  const dir = path.join(app.getPath('temp'), 'cipher-whisper')
+  await fs.promises.mkdir(dir, { recursive: true })
+
+  // Nombre corto y determinista: el mismo fichero da siempre el mismo enlace, asi que dos
+  // intentos seguidos no dejan basura acumulada.
+  const huella = createHash('sha256').update(rutaEntrada).digest('hex').slice(0, 12)
+  const corta = path.join(dir, huella + path.extname(rutaEntrada))
+  let entrada = rutaEntrada
+  try { await fs.promises.rm(corta, { force: true }) } catch (e) {}
+  try {
+    await fs.promises.link(rutaEntrada, corta)
+    entrada = corta
+  } catch (e) {
+    try {
+      await fs.promises.copyFile(rutaEntrada, corta)
+      entrada = corta
+    } catch (e2) {}
+  }
+
+  const salida = path.join(dir, path.basename(entrada, path.extname(entrada)) + '.json')
+  try { await fs.promises.rm(salida, { force: true }) } catch (e) {}
+
+  const args = [
+    // Entrecomillado: con shell:true una ruta con espacios se partiria en varios argumentos.
+    `"${entrada}"`,
+    '--language', 'Spanish',
+    '--model', MODELO_WHISPER,
+    '--output_format', 'json',
+    '--output_dir', `"${dir}"`
+  ]
+  if (opciones.wordTimestamps) args.push('--word_timestamps', 'True')
+
+  let errores = ''
+  const codigo = await new Promise<number | null>((resolve) => {
+    const proceso = spawn('whisper', args, {
+      shell: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+    })
+    let pendiente = ''
+    proceso.stdout.on('data', (d) => {
+      pendiente += d.toString()
+      const lineas = pendiente.split('\n')
+      pendiente = lineas.pop() || ''
+      for (const l of lineas) if (l.trim()) opciones.onLinea?.(l.trim())
+    })
+    proceso.stderr.on('data', (d) => {
+      const trozo = d.toString()
+      errores += trozo
+      if (trozo.trim()) opciones.onLinea?.(trozo.trim())
+    })
+    proceso.on('close', (c) => resolve(c))
+    proceso.on('error', (e: any) => { errores += String(e?.message || e); resolve(null) })
+  })
+
+  const limpiar = async () => {
+    if (entrada === corta) { try { await fs.promises.rm(corta, { force: true }) } catch (e) {} }
+    try { await fs.promises.rm(salida, { force: true }) } catch (e) {}
+  }
+
+  if (!(await exists(salida))) {
+    const cola = errores.trim().split('\n').slice(-6).join('\n').trim()
+    await limpiar()
+    return {
+      ok: false,
+      // Un 0 aqui no significa que fuera bien: significa que Python reviento despues de
+      // transcribir. Por eso el codigo de salida no manda y lo que manda es stderr.
+      error: (codigo === 0 || codigo === null
+        ? 'Whisper terminó sin escribir la transcripción.'
+        : `Whisper falló con código de salida ${codigo}.`)
+        + (cola ? ` Dijo: ${cola}` : '')
+    }
+  }
+
+  try {
+    const datos = JSON.parse(await fs.promises.readFile(salida, 'utf8'))
+    await limpiar()
+    return { ok: true, datos }
+  } catch (err: any) {
+    await limpiar()
+    return { ok: false, error: `Error al procesar el archivo de salida de Whisper: ${err.message}` }
+  }
+}
+
 // IPC listener for Whisper local transcription
 ipcMain.on('start-transcription', async (event, filePath) => {
-  const transcriptsDir = path.join(app.getPath('userData'), 'transcripts')
-  if (!(await exists(transcriptsDir))) {
-    await fs.promises.mkdir(transcriptsDir, { recursive: true })
-  }
-
-  // The output JSON file will be named [basename].json
-  const basename = path.basename(filePath, path.extname(filePath))
-  const expectedJsonPath = path.join(transcriptsDir, basename + '.json')
-
-  // Clean up any existing transcript file first
-  if (await exists(expectedJsonPath)) {
-    try {
-      await fs.promises.unlink(expectedJsonPath)
-    } catch (e) {}
-  }
-
   if (!(await exists(filePath))) {
     event.reply('transcription-update', {
       status: 'error',
@@ -304,83 +405,17 @@ ipcMain.on('start-transcription', async (event, filePath) => {
     message: 'Conectando con Whisper local y cargando modelo...'
   })
 
-  // Spawn whisper command using shell: true for Windows compatibility
-  const whisperProcess = spawn('whisper', [
-    `"${filePath}"`,
-    '--language', 'Spanish',
-    '--model', MODELO_WHISPER,
-    '--output_format', 'json',
-    '--output_dir', `"${transcriptsDir}"`
-  ], { shell: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
-
-  let progressBuffer = ''
-
-  whisperProcess.stdout.on('data', (data) => {
-    const chunk = data.toString()
-    progressBuffer += chunk
-    
-    // Split lines and stream the lines that contain transcription timestamps
-    const lines = progressBuffer.split('\n')
-    progressBuffer = lines.pop() || '' // keep last unfinished line
-
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (trimmed) {
-        event.reply('transcription-update', { 
-          status: 'progress', 
-          message: trimmed 
-        })
-      }
-    }
+  const resultado = await transcribirConWhisper(filePath, {
+    // Whisper escupe el avance por stdout y la carga del modelo por stderr; las dos cosas
+    // se enseñaban al usuario como progreso y se siguen enseñando.
+    onLinea: (linea) => event.reply('transcription-update', { status: 'progress', message: linea })
   })
 
-  whisperProcess.stderr.on('data', (data) => {
-    const chunk = data.toString().trim()
-    if (chunk) {
-      // Whisper prints loading models and device information to stderr.
-      event.reply('transcription-update', { 
-        status: 'progress', 
-        message: chunk 
-      })
-    }
-  })
-
-  whisperProcess.on('close', async (code) => {
-    if (code === 0) {
-      try {
-        if (await exists(expectedJsonPath)) {
-          const rawData = await fs.promises.readFile(expectedJsonPath, 'utf8')
-          const parsed = JSON.parse(rawData)
-
-          // Send the full results (segments) back to the renderer
-          event.reply('transcription-update', { 
-            status: 'success', 
-            result: parsed 
-          })
-
-          // Clean up the JSON file to keep system clean
-          try {
-            await fs.promises.unlink(expectedJsonPath)
-          } catch (e) {}
-        } else {
-          event.reply('transcription-update', { 
-            status: 'error', 
-            error: 'No se generó el archivo de transcripción JSON esperado.' 
-          })
-        }
-      } catch (err: any) {
-        event.reply('transcription-update', { 
-          status: 'error', 
-          error: `Error al procesar el archivo de salida de Whisper: ${err.message}` 
-        })
-      }
-    } else {
-      event.reply('transcription-update', { 
-        status: 'error', 
-        error: `Whisper falló con código de salida ${code}` 
-      })
-    }
-  })
+  if (resultado.ok) {
+    event.reply('transcription-update', { status: 'success', result: resultado.datos })
+  } else {
+    event.reply('transcription-update', { status: 'error', error: resultado.error })
+  }
 })
 
 let activeProjectPath: string | null = null;
@@ -1692,85 +1727,37 @@ ipcMain.handle('generate-voice', async (_event, { text, model, voiceId, stabilit
       const audioUrl = `data:audio/mp3;base64,${base64Audio}`
 
       console.log(`[generate-voice] Transcribiendo el audio generado con Whisper (hasta 3 intentos)...`)
-      const transcriptsDir = path.join(app.getPath('userData'), 'transcripts')
-      if (!(await exists(transcriptsDir))) {
-        await fs.promises.mkdir(transcriptsDir, { recursive: true })
-      }
-      const basename = path.basename(filePath, path.extname(filePath))
-      const expectedJsonPath = path.join(transcriptsDir, basename + '.json')
-
       let newAudioSegments: any[] = []
       let whisperSuccess = false
       let whisperErrorMsg = ''
 
       for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          console.log(`[generate-voice] Intento de transcripción ${attempt}/3...`)
-          
-          // Clean up any existing transcript file first
-          if (await exists(expectedJsonPath)) {
-            try { await fs.promises.unlink(expectedJsonPath); } catch (e) {}
-          }
+        console.log(`[generate-voice] Intento de transcripción ${attempt}/3...`)
+        const resultado = await transcribirConWhisper(filePath, { wordTimestamps: true })
 
-          await new Promise<void>((resolve, reject) => {
-            const whisperProcess = spawn('whisper', [
-              `"${filePath}"`,
-              '--language', 'Spanish',
-              '--model', MODELO_WHISPER,
-              '--output_format', 'json',
-              '--output_dir', `"${transcriptsDir}"`,
-              '--word_timestamps', 'True'
-            ], { shell: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
+        if (resultado.ok && resultado.datos && Array.isArray(resultado.datos.segments)) {
+          newAudioSegments = resultado.datos.segments.map((seg: any) => ({
+            start: seg.start,
+            end: seg.end,
+            text: seg.text,
+            words: (seg.words || []).map((w: any) => ({
+              word: w.word,
+              start: w.start,
+              end: w.end
+            }))
+          }))
+          whisperSuccess = true
+          console.log(`[generate-voice] Transcripción Whisper exitosa en el intento ${attempt}.`)
+          break
+        }
 
-            whisperProcess.on('close', async (code) => {
-              if (code === 0) {
-                try {
-                  if (await exists(expectedJsonPath)) {
-                    const rawData = await fs.promises.readFile(expectedJsonPath, 'utf8')
-                    const parsed = JSON.parse(rawData)
-                    if (parsed && Array.isArray(parsed.segments)) {
-                      newAudioSegments = parsed.segments.map((seg: any) => ({
-                        start: seg.start,
-                        end: seg.end,
-                        text: seg.text,
-                        words: (seg.words || []).map((w: any) => ({
-                          word: w.word,
-                          start: w.start,
-                          end: w.end
-                        }))
-                      }))
-                      whisperSuccess = true
-                    } else {
-                      throw new Error('La respuesta de Whisper no contiene la lista de segmentos esperada.')
-                    }
-                    // Clean up the JSON file to keep system clean
-                    try {
-                      await fs.promises.unlink(expectedJsonPath)
-                    } catch (e) {}
-                    resolve()
-                  } else {
-                    reject(new Error('No se generó el archivo de transcripción JSON esperado de Whisper.'))
-                  }
-                } catch (err: any) {
-                  reject(err)
-                }
-              } else {
-                reject(new Error(`Whisper falló con código de salida ${code}`))
-              }
-            })
-          })
-
-          if (whisperSuccess) {
-            console.log(`[generate-voice] Transcripción Whisper exitosa en el intento ${attempt}.`)
-            break
-          }
-        } catch (err: any) {
-          whisperErrorMsg = err.message || 'Error desconocido'
-          console.error(`[generate-voice] Intento ${attempt} fallido: ${whisperErrorMsg}`)
-          if (attempt < 3) {
-            console.log(`[generate-voice] Esperando 2 segundos antes del siguiente intento...`)
-            await new Promise(resolve => setTimeout(resolve, 2000))
-          }
+        whisperErrorMsg = resultado.ok
+          ? 'La respuesta de Whisper no contiene la lista de segmentos esperada.'
+          : resultado.error
+        console.error(`[generate-voice] Intento ${attempt} fallido: ${whisperErrorMsg}`)
+        if (attempt < 3) {
+          console.log(`[generate-voice] Esperando 2 segundos antes del siguiente intento...`)
+          await new Promise(resolve => setTimeout(resolve, 2000))
         }
       }
 
@@ -3006,6 +2993,57 @@ ipcMain.handle('stock-prepare', async (event, params) => {
   }
 });
 
+ipcMain.handle('motion-prepare', async (event, params) => {
+  try {
+    requireCipherWindow(event);
+    requireBuildProject(params.projectPath);
+    loadEnv();
+    const avisar = avisadorDeStock(event);
+    const comenzado = Date.now();
+    // LO IMPOSIBLE SE RECHAZA AQUI, igual que con el stock: ver `visuals/validar-mezcla.ts`.
+    {
+      const st = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
+      const motivo = (await import('./visuals/validar-mezcla')).validarMezcla(st, params.mix);
+      if (motivo) { avisar('motion: mezcla rechazada: ' + motivo); return { success: false, error: motivo }; }
+    }
+    // ── EL ACTA NO VIVE EN LA CARPETA DEL PROYECTO ────────────────────────────────────────
+    //
+    // `orchestrator.ts` la escribe en `visuals-library/test-projects/direccion-<fecha>-<id>/`,
+    // una carpeta nueva por pasada, y devuelve esa ruta en `projectPath` de su resultado. Este
+    // handler la construia con la carpeta del PROYECTO, asi que el fichero nunca estaba: el
+    // director terminaba bien y Motion informaba de "sin acta del director". Quien lanza manda
+    // la carpeta en `actaDir`; sin ella se mira la del proyecto, que es lo que habia.
+    const carpetaActa = String(params?.actaDir || params.projectPath);
+    const acta = path.join(carpetaActa, 'visuals-attempt.json');
+    // Motion lee el ACTA del director, asi que espera lo mismo que el stock espera a sus
+    // consultas: sin acta no hay ni titulares ni rotulos que poner.
+    //
+    // SI EL ACTA YA ESTA, NO SE ESPERA. `esperarConsultas` vigila las CONSULTAS DE STOCK en el
+    // estado, que es otra cosa: un acta sin consultas -- porque el director no propuso ninguna
+    // busqueda -- dejaba a Motion veinte minutos mirando un fichero que no le incumbe, con su
+    // propia acta ya escrita al lado.
+    if (!fs.existsSync(acta)) {
+      const { esperarConsultas, ESPERA_CONSULTAS_MS } = await import('./visuals/esperar-consultas');
+      if (!await esperarConsultas(params.projectPath, ESPERA_CONSULTAS_MS, avisar) && !fs.existsSync(acta)) {
+        avisar('motion: el director no dejó acta a tiempo; se omite');
+        return { success: true, clips: [], omitido: 'sin acta del director' };
+      }
+    }
+    const { prepararMotion } = await import('./visuals/motion');
+    const clips = await prepararMotion({
+      motionDir: String(process.env.MOTION_DIR || ''),
+      acta,
+      destino: path.join(params.projectPath, 'motion'),
+      buscar: !!params.buscar,
+      python: process.env.MOTION_PYTHON || 'python',
+      alProgreso: avisar,
+    });
+    return { success: true, clips, durationMs: Date.now() - comenzado };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+
 // El renderer espera al director ANTES que al stock: cuando sabe que termino sin dejar
 // consultas, corta la espera del stock aqui en vez de dejarla agotar su tope entero.
 ipcMain.handle('stock-desistir', async (event, params) => {
@@ -3171,49 +3209,27 @@ ipcMain.handle('regenerate-graphics', async (_event, params: any) => {
     if (params.audioPath && params.audioPath.length > 0) {
       try {
         await logMessage('[REGEN] Re-transcribiendo audio con word_timestamps...');
-        const transcriptsDir = path.join(
-          path.dirname(params.audioPath), 'transcripts');
-        await fs.promises.mkdir(transcriptsDir, { recursive: true });
-        const audioFileName = path.basename(
-          params.audioPath, path.extname(params.audioPath));
-        const expectedJson = path.join(
-          transcriptsDir, audioFileName + '.json');
-        
-        await new Promise<void>((resolve) => {
-          const whisper = spawn('whisper', [
-            // Entrecomillado: con shell:true, una ruta con espacios —C:\Mis Videos\...— se
-            // partiria en varios argumentos y whisper no encontraria el fichero. Los otros
-            // dos sitios ya lo hacian; este era el unico que no.
-            `"${params.audioPath}"`,
-            '--language', 'Spanish',
-            '--model', MODELO_WHISPER,
-            '--output_format', 'json',
-            '--output_dir', transcriptsDir,
-            '--word_timestamps', 'True'
-          ], { shell: true, env: { 
-            ...process.env, PYTHONIOENCODING: 'utf-8' 
-          }});
-          whisper.on('close', () => resolve());
-          whisper.on('error', () => resolve());
-        });
-        
-        if (await exists(expectedJson)) {
-          const raw = await fs.promises.readFile(expectedJson, 'utf8');
-          const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.segments)) {
-            audioSegs = parsed.segments.map((seg: any) => ({
-              start: seg.start,
-              end: seg.end,
-              text: seg.text,
-              words: (seg.words || []).map((w: any) => ({
-                word: w.word,
-                start: w.start,
-                end: w.end
-              }))
-            }));
-            await logMessage('[REGEN] Re-transcripcion exitosa: ' + 
-              audioSegs.length + ' segmentos con word_timestamps');
-          }
+        const resultado = await transcribirConWhisper(
+          params.audioPath, { wordTimestamps: true });
+
+        if (resultado.ok && resultado.datos &&
+            Array.isArray(resultado.datos.segments)) {
+          audioSegs = resultado.datos.segments.map((seg: any) => ({
+            start: seg.start,
+            end: seg.end,
+            text: seg.text,
+            words: (seg.words || []).map((w: any) => ({
+              word: w.word,
+              start: w.start,
+              end: w.end
+            }))
+          }));
+          await logMessage('[REGEN] Re-transcripcion exitosa: ' +
+            audioSegs.length + ' segmentos con word_timestamps');
+        } else if (!resultado.ok) {
+          // Antes este fallo era mudo del todo: se seguia con los segmentos viejos y nadie
+          // se enteraba de que la re-transcripcion no habia ocurrido.
+          await logMessage('[REGEN] Re-transcripcion fallida: ' + resultado.error);
         }
       } catch (err: any) {
         await logMessage('[REGEN] Error re-transcribiendo: ' + err.message);

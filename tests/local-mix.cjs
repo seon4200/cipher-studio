@@ -33,7 +33,7 @@ test('required 100 seconds: 30 stock, 70 visuals, zero original; stock queried f
 });
 test('sufficient stock preserves all initial quotas',async()=>{
  const p=await planLocalMix(scene(),{original:20,stock:40,visuals:40},resolver({stock:3000,original:3000,visuals:3000}));
- assert.deepEqual(Object.values(p.scenes[0].trace).map(t=>t.redistributedFrames),[0,0,0]);
+ assert.ok(Object.values(p.scenes[0].trace).every(t=>t.redistributedFrames===0),'no se redistribuye nada');
  assert.equal(p.scenes[0].trace.stock.usedFrames,1200);assert.equal(p.pendingFrames,0);
 });
 test('stock shortage distributes among positive compatible alternatives by weight',async()=>{

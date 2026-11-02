@@ -16,7 +16,7 @@
  * mismo color.
  */
 
-export type FuenteDeClip = 'original' | 'stock' | 'visuals' | 'ia';
+export type FuenteDeClip = 'original' | 'stock' | 'visuals' | 'motion' | 'ia';
 
 export interface ColorDeFuente {
   /** El punto redondo que acompaña al nombre en los paneles. */
@@ -36,6 +36,12 @@ export const COLORES_DE_FUENTE: Record<FuenteDeClip, ColorDeFuente> = {
     clip: 'bg-sky-500/25 border-sky-400/50 text-sky-300 hover:bg-sky-500/35' },
   visuals: { punto: 'bg-violet-500', acento: 'accent-violet-500', texto: 'text-violet-400',
     clip: 'bg-violet-500/25 border-violet-400/50 text-violet-300 hover:bg-violet-500/35' },
+  // Motion IA en rosa: ni verde (original), ni azul (stock), ni violeta
+  // (visuales), ni ambar (IA). Si comparte color con otra fuente, el panel y
+  // la pista dejan de distinguirse de un vistazo, que es justo para lo que
+  // existe esta tabla.
+  motion: { punto: 'bg-rose-500', acento: 'accent-rose-500', texto: 'text-rose-400',
+    clip: 'bg-rose-500/25 border-rose-400/50 text-rose-300 hover:bg-rose-500/35' },
   ia: { punto: 'bg-amber-500', acento: 'accent-amber-500', texto: 'text-amber-400',
     clip: 'bg-amber-600/25 border-amber-500/50 text-amber-300 hover:bg-amber-600/35' },
 };
@@ -46,6 +52,7 @@ export function colorDeClip(categoria: unknown): ColorDeFuente | null {
   if (c === 'original' || c === 'originales' || c === 'principal') return COLORES_DE_FUENTE.original;
   if (c === 'stock') return COLORES_DE_FUENTE.stock;
   if (c === 'visuals' || c === 'visuales') return COLORES_DE_FUENTE.visuals;
+  if (c === 'motion') return COLORES_DE_FUENTE.motion;
   if (c === 'ia') return COLORES_DE_FUENTE.ia;
   return null;
 }

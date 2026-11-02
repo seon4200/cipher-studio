@@ -1,5 +1,9 @@
 /** Local source allocation. All times are integer frames; no implicit fallback. */
-export const MIX_SOURCES = ['original', 'stock', 'visuals'] as const
+// `motion` es la cuarta fuente: Motion IA. No es una plantilla mas de la
+// biblioteca -- trae sus clips YA RENDERIZADOS, uno por escena, igual que
+// `visuals`. Lo que la mezcla necesita de cada uno es lo mismo de siempre:
+// una ruta, su sha256 y sus fotogramas.
+export const MIX_SOURCES = ['original', 'stock', 'visuals', 'motion'] as const
 export type MixSource = typeof MIX_SOURCES[number]
 export type SourceMix = Record<MixSource, number>
 export interface MixScene { id: string; startFrame: number; frames: number }
@@ -37,10 +41,19 @@ export interface LocalMixPlan {
 }
 export type ResolveMixResources = (scene: MixScene, source: MixSource) => Promise<MixResource[]>
 
+/**
+ * Una fuente AUSENTE vale cero.
+ *
+ * Los proyectos guardados antes de que existiera una fuente traen la mezcla
+ * sin ella, y tratar eso como ilegible los rechaza a todos al lanzar. Lo
+ * mismo valdra la proxima vez que se añada una.
+ */
+const parte = (mix: SourceMix, s: MixSource): number => Number(mix?.[s] ?? 0)
+
 export function validateSourceMix(mix: SourceMix): void {
-  if (!mix || MIX_SOURCES.some(s => !Number.isFinite(mix[s]) || mix[s] < 0 || mix[s] > 100))
+  if (!mix || MIX_SOURCES.some(s => !Number.isFinite(parte(mix, s)) || parte(mix, s) < 0 || parte(mix, s) > 100))
     throw new Error('Los porcentajes deben ser números entre 0 y 100.')
-  const sum = MIX_SOURCES.reduce((n, s) => n + mix[s], 0)
+  const sum = MIX_SOURCES.reduce((n, s) => n + parte(mix, s), 0)
   if (Math.abs(sum - 100) > 1e-8) throw new Error('La mezcla suma ' + sum + ' %. Debe sumar 100 %.')
 }
 
@@ -163,6 +176,15 @@ export async function planLocalMix(
   scenes: MixScene[], mix: SourceMix, resolve: ResolveMixResources, fps = 30,
 ): Promise<LocalMixPlan> {
   validateSourceMix(mix)
+  // ── LA MEZCLA SE NORMALIZA ANTES DE USARLA ────────────────────────────────
+  //
+  // Una fuente ausente valia cero para validar, pero seguia ausente para todo
+  // lo demas: su traza salia con `configuredPercent: undefined`, y eso NO
+  // sobrevive a guardar y volver a leer el plan -- `JSON.stringify` borra las
+  // claves indefinidas y el plan leido deja de ser igual al guardado. Aqui se
+  // rellena a cero una vez, y a partir de este punto todas las fuentes son un
+  // numero.
+  mix = Object.fromEntries(MIX_SOURCES.map(s2 => [s2, Number(mix?.[s2] ?? 0)])) as SourceMix
   if (!Number.isInteger(fps) || fps <= 0 || !scenes.length) throw new Error('FPS o escenas inválidos.')
   let cursor = 0
   const ids = new Set<string>()
@@ -203,12 +225,13 @@ export async function planLocalMix(
   }
   for (const scene of scenes) {
     const porFuente = {} as Record<MixSource, MixResource[]>
-    for (const source of ['stock', 'original', 'visuals'] as const)
+    for (const source of MIX_SOURCES)
       porFuente[source] = mix[source] > 0 ? await resolve(scene, source) : []
     candidatosPorEscena.push(porFuente)
   }
   // restoDisponible[i][fuente]: cuadros que esa fuente puede dar desde la escena i hasta el final.
-  const restoDisponible: Array<Record<MixSource, number>> = scenes.map(() => ({ original: 0, stock: 0, visuals: 0 }))
+  const restoDisponible: Array<Record<MixSource, number>> = scenes.map(
+    () => Object.fromEntries(MIX_SOURCES.map(x => [x, 0])) as Record<MixSource, number>)
   for (let i = scenes.length - 1; i >= 0; i--)
     for (const src of MIX_SOURCES) {
       const aqui = Math.min(scenes[i].frames, validos(candidatosPorEscena[i][src]).reduce((n, r) => n + r.capacityFrames, 0))
@@ -224,7 +247,7 @@ export async function planLocalMix(
     // El stock se inspecciona primero; las fuentes excluidas no se consultan nunca.
     const resources = {} as Record<MixSource, MixResource[]>
     const disponible = {} as Record<MixSource, number>
-    for (const source of ['stock', 'original', 'visuals'] as const) {
+    for (const source of MIX_SOURCES) {
       resources[source] = validos(candidatosPorEscena[indice][source]).map(r => ({ ...r, capacityFrames: r.reusable ? r.capacityFrames
         : Math.max(0, r.capacityFrames - (consumed.get(source + ':' + r.id) || 0)) }))
       disponible[source] = Math.min(scene.frames, resources[source].reduce((n, r) => n + r.capacityFrames, 0))
@@ -413,7 +436,7 @@ export async function planLocalMix(
       }
     }
     const trace = {} as Record<MixSource, MixTrace>
-    for (const source of ['stock', 'original', 'visuals'] as const) {
+    for (const source of MIX_SOURCES) {
       const availableFrames = disponible[source]
       const initialFrames = initial[MIX_SOURCES.indexOf(source)]
       trace[source] = {
