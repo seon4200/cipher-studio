@@ -72,6 +72,16 @@ export interface OpcionesDeMotion {
   destino: string;
   /** Buscar fotos nuevas en internet. Cuesta dinero: se pide a proposito. */
   buscar?: boolean;
+  /**
+   * MIRAR LAS FOTOS ANTES DE MONTARLAS, que no es lo mismo que buscarlas.
+   *
+   * El motor tenia las dos en el mismo interruptor (`--buscar`), asi que pedirle un montaje sin
+   * buscar fotos nuevas le apagaba tambien el verificador. MEDIDO el 02-11-2026: 24 escenas, 15
+   * fotos puestas y "0 escenas miradas - 0 fotos fuera - 0 sin mirar". Las otras dos fuentes si
+   * miran -- el stock descarto un plano por lo que se veia en el segundo 0,6, y los visuales
+   * dejaron un hueco vacio antes que colar un 3/10 --, y Motion era la unica que no.
+   */
+  mirar?: boolean;
   python?: string;
   alProgreso?: (mensaje: string) => void;
 }
@@ -91,6 +101,7 @@ export async function prepararMotion(o: OpcionesDeMotion): Promise<ClipDeMotion[
 
   const args = ['motion_render.py', o.acta, o.destino];
   if (o.buscar) args.push('--buscar');
+  if (o.mirar) args.push('--mirar');
   avisa('motion: montando y renderizando los clips…');
 
   const codigo = await new Promise<number>(resolve => {

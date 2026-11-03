@@ -7,7 +7,7 @@ import { conConcurrencia } from './concurrencia';
 import { assessStockCandidate } from '../build/stock-selection';
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan';
 import { bajarDataUrl, verificadorSeguro } from './imagenes-escena';
-import { MAX_CANDIDATAS_POR_LLAMADA, UMBRAL_ENCAJE, type NecesidadVisual, type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
+import { MAX_CANDIDATAS_POR_LLAMADA, UMBRAL_ENCAJE, UMBRAL_RESCATE, type NecesidadVisual, type VerificacionImagenesInput, type VerificacionImagenesResult } from '../../shared/image-verification';
 
 /**
  * STOCK DE VIDEO PARA LA MEZCLA, SIN QUE NADIE TENGA QUE APROBAR CLIP A CLIP.
@@ -44,6 +44,13 @@ export interface EscenaStock {
   durationSeconds: number;
   /** Las consultas que el director ya escribio para la escena. */
   consultas: string[];
+  /**
+   * LA RED DE SEGURIDAD, cuando la segunda consulta del director no servia de red.
+   *
+   * La escribe `red-de-seguridad.ts` y es el ULTIMO peldaño: se prueba justo antes de que la
+   * escena se rinda, y solo entonces. Ver `escalones` y el bloque de rendirse.
+   */
+  rescate?: string;
   /** Que se oye y que debe verse: lo que el verificador compara con cada plano. Sin esto no se verifica. */
   contexto?: Omit<NecesidadVisual, 'consulta' | 'escenaId'>;
 }
@@ -82,7 +89,7 @@ type Candidato = { proveedor: string; id: string; url: string; title: string; ta
  */
 const GENERICOS = new Set(['with', 'from', 'that', 'this', 'into', 'over', 'their', 'your',
   'about', 'before', 'after', 'while', 'being', 'very', 'more', 'most', 'some']);
-function escalones(consultas: string[]): string[] {
+function escalones(consultas: string[], rescate?: string): string[] {
   // PRIMERO LAS DOS DEL DIRECTOR, Y SOLO DESPUES LOS RECORTES.
   //
   // El orden importaba y estaba mal: se probaba la 1ª, luego un recorte de la 1ª, y solo
@@ -95,7 +102,13 @@ function escalones(consultas: string[]): string[] {
     const palabras = limpia.split(/\s+/).filter(w => w.length > 3 && !GENERICOS.has(w.toLowerCase()));
     if (palabras.length > 3) recortes.push(palabras.slice(0, 3).join(' '));
   }
-  return [...new Set([...directas, ...recortes])];
+  // LA RED DE SEGURIDAD VA LA ULTIMA, Y NO ES UN DESCUIDO. Ponerla antes le quitaria el sitio
+  // a las consultas del director, y MEDIDO en el video de NVIDIA: de las 15 escenas de stock
+  // cubiertas, 3 las cubrio la segunda consulta "rota" que esta red viene a complementar. Una
+  // generica delante habria cambiado tres planos concretos buenos por tres de relleno.
+  const todas = [...new Set([...directas, ...recortes])];
+  const red = String(rescate || '').trim();
+  return red && !todas.includes(red) ? [...todas, red] : todas;
 }
 
 /**
@@ -515,7 +528,10 @@ const palabras = (v: string) => new Set(String(v).normalize('NFD').replace(/[̀-
  */
 export async function seleccionarVerificados(o: { escena: EscenaStock; consulta: string; candidatos: Candidato[]; usados: Set<string>;
   verificar: (i: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>; fetcher: typeof fetch;
+  /** Con que nota se aprueba. Por defecto `UMBRAL_ENCAJE`; el peldaño de rescate baja a `UMBRAL_RESCATE`. */
+  umbral?: number;
 }): Promise<Array<{ c: Candidato; a: { score: number }; ve: { encaja: number; ve: string } }>> {
+  const umbral = o.umbral ?? UMBRAL_ENCAJE;
   const pedido = [...palabras(o.consulta)];
   const afinidad = (c: Candidato) => { const t = palabras(c.title + ' ' + c.tags.join(' ')); return pedido.length ? pedido.filter(p => t.has(p)).length / pedido.length : 0; };
   const validos = o.candidatos
@@ -569,7 +585,7 @@ export async function seleccionarVerificados(o: { escena: EscenaStock; consulta:
     // ambito no basta.
     medio: 'video',
   });
-  return r.veredictos.filter(v => v.encaja >= UMBRAL_ENCAJE).sort((a, b) => b.encaja - a.encaja)
+  return r.veredictos.filter(v => v.encaja >= umbral).sort((a, b) => b.encaja - a.encaja)
     .map(v => ({ c: bajadas[Number(v.id.slice(1)) - 1].c, a: { score: v.encaja / 10 }, ve: { encaja: v.encaja, ve: v.ve } }));
 }
 
@@ -634,7 +650,13 @@ export async function traerStockParaEscenas(opciones: {
     if (verificacionCaida)
       return { clips: mios, pendiente: { sceneId: escena.id,
         motivo: 'la verificación dejó de estar disponible: ' + verificacionCaida } };
-    const peldanos = escalones(escena.consultas);
+    const peldanos = escalones(escena.consultas, escena.rescate);
+    /**
+     * ¿La red AÑADIO un peldaño? Se compara con la escalera sin ella en vez de mirar si la ultima
+     * consulta coincide con la de rescate: `escalones` no la añade cuando ya estaba, y entonces
+     * ese ultimo peldaño es del DIRECTOR y no puede llevarse el liston bajo del rescate.
+     */
+    const conRed = peldanos.length > escalones(escena.consultas).length;
     if (!peldanos.length)
       return { clips: mios, pendiente: { sceneId: escena.id, motivo: 'la escena no tiene consultas del director' } };
     // Una escena larga pide DOS planos para no quedarse en un bloque; una corta, uno.
@@ -647,10 +669,20 @@ export async function traerStockParaEscenas(opciones: {
     let vaciasSeguidas = 0;
     /** En que intento va la escena: sin este numero, el tope de arriba no se puede ajustar. */
     let intento = 0;
-    for (const consulta of peldanos) {
+    for (let paso = 0; paso < peldanos.length; paso++) {
+      const consulta = peldanos[paso];
       if (completa) break;
       intento++;
-      opciones.onProgress?.('stock: buscando "' + consulta + '"');
+      /**
+       * EL PELDAÑO DE RESCATE SE JUZGA CON SU PROPIO LISTON (ver `UMBRAL_RESCATE`).
+       *
+       * Es la consulta generica de la red de seguridad, el ultimo intento antes de rendirse.
+       * Pedirle un 8 contra una frase que nombra cosas era pedirle que no fuera generica, que es
+       * lo unico que se le pidio ser: MEDIDO el 02-11-2026, 183 resultados y 0 aprobados.
+       */
+      const esRescate = conRed && paso === peldanos.length - 1;
+      opciones.onProgress?.('stock: buscando "' + consulta + '"'
+        + (esRescate ? ' (rescate: aprueba desde ' + UMBRAL_RESCATE + '/10)' : ''));
       // LAS TRES A LA VEZ, no una detras de otra: cada una tarda ~0,5 s y esperarlas en fila
       // multiplicaba por tres el coste de cada consulta sin ganar nada.
       //
@@ -688,7 +720,8 @@ export async function traerStockParaEscenas(opciones: {
       let verdes: Array<{ c: Candidato; a: { score: number }; ve?: { encaja: number; ve: string } }> = verdesPorMetadatos;
       if (opciones.verificar && escena.contexto) {
         try {
-          verdes = await seleccionarVerificados({ escena, consulta, candidatos, usados, verificar: opciones.verificar, fetcher });
+          verdes = await seleccionarVerificados({ escena, consulta, candidatos, usados, verificar: opciones.verificar, fetcher,
+            ...(esRescate ? { umbral: UMBRAL_RESCATE } : {}) });
         } catch (e) {
           // Un fatal del verificador no tumba el pase: esta escena queda sin plano con su motivo
           // y la bandera frena a las demas. Cualquier otro error sigue su camino de siempre.
@@ -862,6 +895,18 @@ export async function traerStockParaEscenas(opciones: {
       if (verificacionCaida) break;                      // sin verificador no hay mas que buscar
       // ── SE RINDE (ver CONSULTAS_VACIAS_SEGUIDAS) ─────────────────────────────────────
       if (vaciasSeguidas >= CONSULTAS_VACIAS_SEGUIDAS) {
+        // ── ANTES DE RENDIRSE, LA RED DE SEGURIDAD ───────────────────────────────────────
+        //
+        // La escena se rinde a las cuatro consultas vacias seguidas, asi que un peldaño quinto
+        // normal no se alcanza NUNCA. La red es justo eso -- el peldaño que solo tiene sentido
+        // cuando todo lo demas fallo --, de modo que aqui se salta lo que quede de escalera y
+        // se prueba. Si tampoco deja nada, entonces si se rinde, en la vuelta siguiente.
+        if (conRed && paso < peldanos.length - 1) {
+          opciones.onProgress?.('stock: ' + escena.id + ' agota las consultas del director; prueba la red de seguridad');
+          paso = peldanos.length - 2;   // la vuelta siguiente coge la ultima
+          vaciasSeguidas = 0;
+          continue;
+        }
         opciones.onProgress?.('stock: ' + escena.id + ' se rinde tras ' + vaciasSeguidas
           + ' consultas seguidas sin nada aprovechable; quedaban ' + (peldanos.length - intento)
           + ' por probar y no las va a necesitar');

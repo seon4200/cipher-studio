@@ -109,6 +109,37 @@ export async function escribirIconoPng(o: {
 }
 
 /**
+ * LOS NOMBRES QUE EL CATALOGO SABE DIBUJAR, para poder RECHAZAR los que no.
+ *
+ * `escribirIconoPng` ya devuelve false ante un nombre que no existe, y quien llama se queda con
+ * el hueco vacio. Eso basta cuando el nombre lo escribio el director en su respuesta grande. No
+ * basta cuando se PIDE un icono a proposito -- la red de la fase 4 --, porque ahi hay que poder
+ * decir cuantos de los pedidos valieron, y un nombre inventado tiene que caer antes de escribirse
+ * en el acta.
+ *
+ * MEDIDO el 02-11-2026 sobre 2064 nombres de 1987 escenas reales: el director acierta el 99,0 %,
+ * y los 21 que falla son de dos clases -- palabras que no son objetos (`one`, `two`, `three`,
+ * `four`, `five`, `road`) y nombres que suenan a lucide pero no lo son (`smartphones`,
+ * `smartphone-check`, `mail-stack`, `pinecone`, `needle`, `spiral`, `nose`, `bacteria`).
+ *
+ * Devuelve el conjunto VACIO si la biblioteca no trae iconos, y entonces quien llama no puede
+ * validar: es su decision si eso significa aceptar a ciegas o no pedir nada. Reusa la cache de
+ * `herramientas`, asi que llamarla no cuesta una lectura de disco mas.
+ */
+export async function nombresDeIconos(templateRoot: string): Promise<ReadonlySet<string>> {
+  const h = await herramientas(templateRoot);
+  if (!h) return new Set<string>();
+  const cat = h.catalogo || {};
+  const nombres = new Set<string>();
+  for (const n of Object.keys(cat.iconos || {})) nombres.add(n);
+  // Los alias son nombres viejos de lucide que el dibujante resuelve solo (`alert-circle` ->
+  // `circle-alert`), asi que valen igual: hay 205 y rechazarlos seria rechazar un acierto.
+  for (const [a, destino] of Object.entries(cat.alias || {}))
+    if (typeof destino === 'string' && (cat.iconos || {})[destino]) nombres.add(a);
+  return nombres;
+}
+
+/**
  * EN QUE ORDEN SE GASTAN LOS ICONOS DEL DIRECTOR EN LOS HUECOS VACIOS.
  *
  * Una plantilla con hueco de foto no declara ranuras de icono -- ahi quien habla del tema es la

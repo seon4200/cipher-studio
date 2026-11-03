@@ -3035,6 +3035,10 @@ ipcMain.handle('motion-prepare', async (event, params) => {
       acta,
       destino: path.join(params.projectPath, 'motion'),
       buscar: !!params.buscar,
+      // SIEMPRE SE MIRAN. Buscar cuesta dinero y se pide a proposito; mirar cuesta una llamada
+      // barata por tanda y es lo que separa una foto que viene a cuento de una que solo comparte
+      // una palabra con la frase. Las otras dos fuentes ya lo hacian.
+      mirar: true,
       python: process.env.MOTION_PYTHON || 'python',
       alProgreso: avisar,
     });

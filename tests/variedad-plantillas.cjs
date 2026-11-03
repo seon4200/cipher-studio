@@ -13,12 +13,12 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 
-let temp, plantillasFrescas, candidatasParaReeleccion, barajaConHuecoPrimero, seBuscaImagenFuera;
+let temp, plantillasFrescas, candidatasParaReeleccion, barajaConHuecoPrimero, seBuscaImagenFuera, topeDeReuso;
 before(async () => {
   temp = await fs.mkdtemp(path.join(os.tmpdir(), 'cipher-variedad-'));
   require('esbuild').buildSync({ entryPoints: [path.join(__dirname, '../src/main/visuals/orchestrator.ts')],
     bundle: true, platform: 'node', format: 'cjs', external: ['electron'], outfile: path.join(temp, 'o.cjs') });
-  ({ plantillasFrescas, candidatasParaReeleccion, barajaConHuecoPrimero, seBuscaImagenFuera } = require(path.join(temp, 'o.cjs')));
+  ({ plantillasFrescas, candidatasParaReeleccion, barajaConHuecoPrimero, seBuscaImagenFuera, topeDeReuso } = require(path.join(temp, "o.cjs")));
 });
 after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
 
@@ -31,23 +31,53 @@ test('la plantilla de una de las tres escenas anteriores queda fuera', async () 
   assert.deepEqual(ids(frescas), ['R01', 'R03', 'R05']);
 });
 
-test('la que ya llegó al tope del vídeo queda fuera', async () => {
-  // 21 escenas entre 21 candidatas: tope = max(2, ceil(21/21 x 2)) = 2. Es el caso real medido.
+test('la que ya llegó al tope queda fuera', async () => {
+  // `plantillasFrescas` recibe el tope YA CALCULADO: quien llama decide sobre qué conjunto se
+  // mide, y así las dos rutas pueden usar el mismo número (ver `topeDeReuso`).
   const uso = new Map([['R01', 2], ['R02', 1]]);
-  const frescas = plantillasFrescas(catalogo(21), new Set(), uso, 21);
+  const frescas = plantillasFrescas(catalogo(21), new Set(), uso, 2);
   assert.ok(!ids(frescas).includes('R01'), 'R01 estaba en su tope de 2 y debía quedar fuera');
   assert.ok(ids(frescas).includes('R02'), 'R02 solo iba por 1: sigue disponible');
   assert.equal(frescas.length, 20);
 });
 
-test('el tope se mide sobre el conjunto entre el que SE ELIGE, no sobre el catálogo', async () => {
-  // Es la diferencia que hace que esto funcione cuando no hay fotos: ahí solo caben las 21
-  // plantillas que se sostienen sin imagen, y el reparto justo es entre esas 21, no entre las 60.
-  // Con 60 candidatas y 21 escenas el tope cae al suelo de 2; con 6 candidatas sube a 7.
-  const conMuchas = plantillasFrescas(catalogo(60), new Set(), new Map([['R01', 2]]), 21);
-  assert.ok(!ids(conMuchas).includes('R01'), 'con 60 candidatas el tope es 2: R01 fuera');
-  const conPocas = plantillasFrescas(catalogo(6), new Set(), new Map([['R01', 2]]), 21);
-  assert.ok(ids(conPocas).includes('R01'), 'con 6 candidatas el tope es 7: R01 todavía cabe');
+// ── EL TOPE: CUÁNTAS VECES PUEDE SALIR UNA PLANTILLA EN EL MISMO VÍDEO ─────────────────────────
+//
+// REGLA DE JOHN (03-11-2026): con plantillas de sobra no se repite ninguna; si el vídeo es largo,
+// puede empezar a repetir. Antes era `max(2, ceil(escenas/candidatas * 2))`, y con 30 escenas y
+// 111 candidatas eso calcula 1 y el SUELO lo subía a 2: de ahí salían 22 plantillas distintas con
+// 8 reusos teniendo 111 disponibles.
+
+test('topeDeReuso: con material de sobra no se repite ninguna', async () => {
+  assert.equal(topeDeReuso(30, 111), 1, '30 escenas entre 111 plantillas: cada una una vez');
+  assert.equal(topeDeReuso(100, 111), 1, 'sigue sobrando material aunque el vídeo sea largo');
+});
+
+test('topeDeReuso: cuando el vídeo es largo, empieza a repetir', async () => {
+  assert.equal(topeDeReuso(30, 20), 2, 'más escenas que plantillas: dos usos');
+  assert.equal(topeDeReuso(300, 111), 3);
+  assert.equal(topeDeReuso(12, 12), 1, 'justas: una vez cada una, sin margen de más');
+});
+
+test('topeDeReuso: nunca baja de 1, pida lo que pida', async () => {
+  for (const [e, c] of [[0, 0], [1, 999], [0, 10], [5, 1e6]])
+    assert.ok(topeDeReuso(e, c) >= 1, 'con ' + e + ' escenas y ' + c + ' candidatas salió ' + topeDeReuso(e, c));
+});
+
+test('topeDeReuso: el denominador es el CATÁLOGO, no el conjunto del que se elige ahora', async () => {
+  // AQUÍ ESTABA EL FALLO, y esta prueba sustituye a la que defendía lo contrario.
+  //
+  // La re-elección medía el tope sobre sus `aprovechan` -- cinco plantillas --, y
+  // `ceil(30/5 x 2)` da 12: el tope se inflaba y dejaba de frenar nada. MEDIDO en el vídeo del
+  // 03-11-2026, R47 salió TRES veces con el tope nominal en 2, y los topes reales de las
+  // replanificaciones iban de 2 a 6.
+  //
+  // Lo que justificaba medirlo sobre el conjunto estrecho era que así un conjunto pequeño no se
+  // queda sin opciones. MEDIDO sobre 8 actas reales: ese conjunto nunca baja de 11 plantillas
+  // -- lo normal es 21 a 45 -- y las replanificaciones son 1 a 8 por vídeo. Con 11 opciones para
+  // 8 escenas, un tope de 1 deja sitio de sobra, y la salvaguarda de abajo cubre el resto.
+  assert.equal(topeDeReuso(30, 111), 1, 'sobre el catálogo: uno');
+  assert.equal(topeDeReuso(30, 5), 6, 'sobre cinco candidatas se inflaría a seis: ese era el fallo');
 });
 
 test('devuelve VACÍO cuando no queda ninguna: la salvaguarda la pone quien llama', async () => {
@@ -62,7 +92,7 @@ test('el caso real: con el tope gastado, la favorita no puede volver', async () 
   // re-elección por falta de imágenes solo caben las 21 plantillas sin foto, y R46 NO debe estar
   // entre ellas -- que es justo lo que pasaba antes de compartir esta regla.
   const sinFoto = catalogo(21).map((c, i) => (i === 20 ? { id: 'R46' } : c));
-  const frescas = plantillasFrescas(sinFoto, new Set(), new Map([['R46', 2]]), 21);
+  const frescas = plantillasFrescas(sinFoto, new Set(), new Map([['R46', 2]]), 2);
   assert.ok(!ids(frescas).includes('R46'), 'R46 estaba en su tope y volvió a entrar: ' + ids(frescas).join(' '));
   assert.equal(frescas.length, 20, 'y quedan veinte alternativas de sobra');
 });
@@ -85,7 +115,7 @@ test('re-elección: sin ninguna imagen, la favorita que agotó su tope NO vuelve
   // Antes de compartir la regla entraba otras cinco veces por aquí.
   const sinFoto = conHuecos(21).map((c, i) => (i === 20 ? { ...c, id: 'R46' } : c));
   const conFoto = [{ id: 'P01', kind: 'template', requiredSlots: 1 }];     // la que se descarta
-  const r = candidatasParaReeleccion([...sinFoto, ...conFoto], 'P01', 0, new Set(), new Map([['R46', 2]]), 21);
+  const r = candidatasParaReeleccion([...sinFoto, ...conFoto], 'P01', 0, new Set(), new Map([['R46', 2]]), 2);
   assert.ok(!ids(r).includes('R46'), 'R46 volvió a entrar pese a estar en su tope: ' + ids(r).join(' '));
   assert.ok(!ids(r).includes('P01'), 'no puede devolver la que se acaba de descartar');
   assert.equal(r.length, 20, 'quedan veinte alternativas de sobra');

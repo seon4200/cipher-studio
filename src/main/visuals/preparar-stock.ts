@@ -90,6 +90,9 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
     const precisas: string[] = Array.isArray(sel?.imageSearch?.queries) ? sel!.imageSearch.queries : [];
     const genericas: string[] = Array.isArray(sel?.searchQueries) ? sel!.searchQueries : [];
     const consultas = [...new Set([...precisas, ...genericas].map(q => String(q || '').trim()).filter(Boolean))];
+    // La red de seguridad NO entra aqui: va aparte porque es el ultimo peldaño, el que solo se
+    // prueba antes de que la escena se rinda. Mezclarla con estas la adelantaria.
+    const rescate = String((sel as { consultaRescate?: unknown })?.consultaRescate || '').trim();
     const elementos: string[] = Array.isArray(sel?.elementos) ? sel!.elementos : [];
     // ── LA DURACION SE CUENTA EN FOTOGRAMAS, IGUAL QUE EN EL MONTAJE ────────────────────────
     //
@@ -111,6 +114,7 @@ export async function prepararStockParaMezcla(projectPath: string, mix: SourceMi
     // la mezcla, que es justo la diferencia entre el 35 % de stock que salio y el 44 % que habia.
     const { cuadros } = cuadrosDeEscena(segmentos as Array<{ start?: unknown; end?: unknown }>, i);
     return { id, startSeconds: inicio, durationSeconds: Math.max(0.5, cuadros / 30), consultas,
+      ...(rescate ? { rescate } : {}),
       contexto: { frase: texto(i), contextoAntes: [texto(i - 2), texto(i - 1)].filter(Boolean),
         contextoDespues: [texto(i + 1), texto(i + 2)].filter(Boolean),
         intencion: String(sel?.visualIntent || ''), relacion: sel?.relacion === 'metaphorical' ? 'metaphorical' : 'literal',

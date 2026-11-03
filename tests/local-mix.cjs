@@ -414,3 +414,67 @@ test('las escenas salen CONTIGUAS: el final de una es el principio de la siguien
     cursor += cuadros;
   }
 });
+
+// ── NUNCA DOS VECES EL MISMO CLIP EN UNA ESCENA ──────────────────────────────────────────────
+//
+// Las tres de abajo defienden el arreglo del 02-11-2026. El reparto entre VARIAS fuentes contaba
+// los planos que podía dar cada una en CUADROS, y un recurso reutilizable -- una plantilla, un
+// clip de Motion -- declara capacidad para la escena entera: decía "tres planos" donde había UN
+// clip, y el bucle que coloca volvía a poner el mismo. En el vídeo real, escenas 7 y 8:
+//
+//     R27 -> stock -> R27 -> M06        M14 -> stock -> M14 -> R76
+//
+// La prueba vieja "con UN solo clip no se parte" no lo pillaba: usa `stock: 100`, y con una sola
+// fuente viva se va por el reparto de una fuente, que sí tenía el guardarraíl.
+
+/** Un recurso por fuente, del tamaño de la escena. Las plantillas y Motion son reutilizables. */
+const unoPorFuente = async (s, source) => [{ id: source + '-' + s.id, validated: true,
+  compatible: true, capacityFrames: s.frames, reusable: source !== 'stock' }];
+
+test('con un clip por fuente, una escena larga no repite ningún recurso', async () => {
+  // 11 s con la mezcla de John: antes salían 4 planos y uno era repetido.
+  const p = await planLocalMix([{ id: '7', startFrame: 0, frames: 330 }],
+    { original: 0, stock: 32, visuals: 34, motion: 34 }, unoPorFuente);
+  const puestos = p.scenes[0].placements.map(x => x.resourceId);
+  assert.equal(new Set(puestos).size, puestos.length,
+    'un recurso sale dos veces en la misma escena: ' + puestos.join(' '));
+  assert.ok(puestos.length >= 3, 'once segundos siguen dando para tres planos: ' + puestos.join(' '));
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('con clips distintos para todos los planos, se cortan todos', async () => {
+  // La escena 2 del mismo vídeo: el stock traía DOS clips, y sus cuatro planos salieron de cuatro
+  // recursos distintos. El arreglo no debe recortarle nada a una escena que sí tiene material.
+  const dosDeStock = async (s, source) => source === 'stock'
+    ? [{ id: 'st-a', validated: true, compatible: true, capacityFrames: s.frames },
+       { id: 'st-b', validated: true, compatible: true, capacityFrames: s.frames }]
+    : [{ id: source + '-uno', validated: true, compatible: true, capacityFrames: s.frames, reusable: true }];
+  const p = await planLocalMix([{ id: '2', startFrame: 0, frames: 360 }],
+    { original: 0, stock: 32, visuals: 34, motion: 34 }, dosDeStock);
+  assert.ok(p.scenes[0].placements.length >= 4,
+    'doce segundos con cuatro clips distintos dan cuatro planos: ' + p.scenes[0].placements.length);
+  assert.equal(p.pendingFrames, 0);
+});
+
+test('recortar planos para no repetir NO mueve la mezcla', async () => {
+  // Es la condición que hace barato el arreglo. Con escenas de duración variada -- lo que entrega
+  // una transcripción real -- la cuota pendiente arrastra la diferencia a la escena siguiente.
+  const dur = [240, 330, 450, 180, 270, 360, 210, 300, 390, 150, 420, 240];
+  const escenas = dur.map((frames, i) => ({ id: 's' + i,
+    startFrame: dur.slice(0, i).reduce((a, b) => a + b, 0), frames }));
+  for (const mix of [{ original: 0, stock: 32, visuals: 34, motion: 34 },
+                     { original: 40, stock: 60, visuals: 0, motion: 0 }]) {
+    const p = await planLocalMix(escenas, mix, unoPorFuente);
+    const total = {};
+    for (const s of p.scenes) for (const x of s.placements)
+      total[x.source] = (total[x.source] || 0) + x.frames;
+    const suma = Object.values(total).reduce((a, b) => a + b, 0);
+    for (const [fuente, pedido] of Object.entries(mix)) {
+      if (!pedido) continue;
+      const real = (total[fuente] || 0) * 100 / suma;
+      assert.ok(Math.abs(real - pedido) <= 3,
+        fuente + ' salió al ' + real.toFixed(0) + ' % y se pidió ' + pedido + ' %');
+    }
+    assert.equal(p.pendingFrames, 0);
+  }
+});

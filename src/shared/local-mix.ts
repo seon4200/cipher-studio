@@ -342,7 +342,7 @@ export async function planLocalMix(
       //
       // Y SE INTERCALAN: dos planos seguidos de la misma fuente serian otra vez el mismo video
       // corriendo, asi que se ordenan alternando y la repetida queda separada.
-      const planos = Math.min(Math.ceil(scene.frames / TECHO_PLANO_FRAMES),
+      const planosTecho = Math.min(Math.ceil(scene.frames / TECHO_PLANO_FRAMES),
         Math.floor(scene.frames / MIN_PLACEMENT_FRAMES))
       // PERO NO SE REPARTE SI LA FUENTE QUE GANA VA APURADA.
       //
@@ -354,14 +354,46 @@ export async function planLocalMix(
       // Lo cubre `tests/local-mix.cjs`: "una fuente escasa se queda con cada escena donde hay
       // material y llega a su cuota", que es el arreglo que subio el stock del 10,6% al 31%.
       const apurada = urgencia(mejor) >= 1
+      // ── NUNCA MAS PLANOS QUE CLIPS DISTINTOS ──────────────────────────────────────────────
+      //
+      // `disponible` cuenta CUADROS, y un recurso reutilizable -- una plantilla, un clip de
+      // Motion -- declara capacidad para la escena ENTERA. Dividir cuadros entre el trozo decia
+      // "tres planos" donde hay UN clip, y el bucle que coloca no tiene de donde sacar otro:
+      // `yaEnLaEscena` solo PREFIERE los que no han salido, asi que vuelve a poner el mismo.
+      //
+      // MEDIDO en el video del 02-11-2026, escenas 7 y 8 -- 11 s, 4 planos, 3 clips distintos:
+      //
+      //     R27 -> stock -> R27 -> M06        M14 -> stock -> M14 -> R76
+      //
+      // La escena 2 del mismo video tenia 4 clips para sus 4 planos y no repitio ninguno, que
+      // es la prueba de que el fallo es la cuenta y no el reparto.
+      //
+      // El reparto de UNA SOLA fuente ya se guarda de esto -- ver `distintos` mas abajo y la
+      // prueba "con UN solo clip no se parte" --; a este se le olvido, y esa prueba no lo pilla
+      // porque usa `stock: 100`, que con una sola fuente viva no entra aqui.
+      //
+      // CON 3 CLIPS PARA 4 PLANOS SE CORTAN TRES, de 3,67 s. Pasarse 0,17 s del techo es mejor
+      // que ver el mismo clip dos veces en once segundos.
+      const trozoMin = Math.floor(scene.frames / Math.max(1, planosTecho))
+      const distintosDe = (i: number) =>
+        resources[MIX_SOURCES[i]].filter(r => r.capacityFrames >= trozoMin).length
+      const planos = Math.min(planosTecho, entre.reduce((n, i) => n + distintosDe(i), 0))
       if (planos >= 2 && entre.length >= 2 && !apurada) {
         const trozos = apportion(scene.frames, new Array(planos).fill(1))
         // Cuantos planos le tocan a cada fuente, segun lo que le queda por colocar. La que mas
         // urgencia tiene se lleva mas planos; una sin cuota pendiente no entra.
         const pesos = entre.map(i => Math.max(1, Math.round(urgenciaSinRacha(i) * 1000)))
         const cuantos = apportion(planos, pesos)
-        // Con la capacidad de cada fuente por delante: no se le pueden dar tres planos a un
-        // clip de stock que solo da para uno.
+        // EL TOPE POR FUENTE SE QUEDA EN CUADROS, A PROPOSITO.
+        //
+        // Contarlo tambien en clips distintos aqui parecia lo coherente, y rompe la mezcla: con
+        // `stock: 90` y UN solo clip, el stock pasa de dos planos a uno y la escena le da el
+        // 33 % donde se pedia el 90 %. Lo cubre la prueba "los planos de una escena NO se
+        // agrupan por fuente", y es la decision vieja del motor -- repetir un clip separado es
+        // aceptable cuando es la UNICA forma de cumplir la mezcla.
+        //
+        // El tope del TOTAL (`planos`, arriba) ya quita el duplicado donde era gratuito: con
+        // 32/34/34 y un clip por fuente, cuatro planos pasan a tres y a cada una le toca uno.
         const reparto = entre.map((i, k) => {
           const cabe = Math.floor(disponible[MIX_SOURCES[i]] / Math.max(1, trozos[0]))
           return { indice: i, planos: Math.min(cuantos[k], cabe) }
@@ -373,7 +405,9 @@ export async function planLocalMix(
         // de ocho segundos que esto venia a romper. Se le cede UNO a la siguiente con material.
         const dominante = reparto.find(x => x.planos === planos)
         if (dominante && reparto.length === 1) {
-          const otra = entre.find(i => i !== dominante.indice && disponible[MIX_SOURCES[i]] >= trozos[0])
+          // Un clip SUYO que cubra el plano, no la suma de sus cuadros: `disponible` sumaba dos
+          // clips de medio trozo y daba por bueno un plano que ninguno de los dos puede llenar.
+          const otra = entre.find(i => i !== dominante.indice && distintosDe(i) >= 1)
           if (otra !== undefined) { dominante.planos -= 1; reparto.push({ indice: otra, planos: 1 }) }
         }
         const asignados = reparto.reduce((n, x) => n + x.planos, 0)

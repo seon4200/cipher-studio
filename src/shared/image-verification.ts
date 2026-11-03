@@ -18,6 +18,33 @@
 export const UMBRAL_ENCAJE = 8;
 export const MAX_CANDIDATAS_POR_LLAMADA = 8;
 
+/**
+ * EL LISTON DEL PELDAÑO DE RESCATE, Y POR QUE ES MAS BAJO QUE EL DE TODOS LOS DEMAS.
+ *
+ * La red de seguridad del stock (`red-de-seguridad.ts`) escribe una consulta DELIBERADAMENTE
+ * generica -- "people talking diner", "small tech team office" -- y se prueba SOLO cuando la
+ * escena ya agoto las del director y esta a punto de rendirse.
+ *
+ * MEDIDO el 02-11-2026 sobre las tres escenas que se quedaron sin stock en el video de NVIDIA: la
+ * red se disparo en el momento previsto y trajo material -- 183 resultados para la escena 8 -- y
+ * NO APROBO NI UNO. El motivo lo dio el propio verificador: "ninguno muestra lo que dice la frase".
+ *
+ * No era un fallo del plano ni de la consulta. La frase de esa escena NOMBRA cosas -- NVIDIA,
+ * 1996, los despidos --, asi que el verificador le aplica su clase (A), la que exige precision.
+ * Una oficina cualquiera con gente no puede sacar un 8 contra esa frase POR SER GENERICA, que es
+ * exactamente lo que se le pidio ser: las dos piezas se anulaban.
+ *
+ * Asi que en ESE peldaño, y solo en ese, se aprueba desde 6. Un 6 en la escala del verificador es
+ * "del ambito de la frase, sin mostrar lo que nombra", que es justo lo que la cabecera de
+ * `stock-para-mezcla` pide del stock: ambiente. De 0 a 5 sigue fuera, porque eso ya no es
+ * ambiente sino otra cosa. Y el resto de la escalera se queda en 8, asi que ninguna escena cambia
+ * un plano concreto bueno por uno de relleno: para llegar aqui hay que haberlo agotado todo.
+ *
+ * LA SEGUNDA PUERTA NO SE TOCA (`UMBRAL_TRAMO`, 4): un plano que se va a otra cosa a mitad se
+ * sigue cayendo igual, venga de donde venga.
+ */
+export const UMBRAL_RESCATE = 6;
+
 export interface NecesidadVisual {
   /** Identificador de la escena; vuelve en la respuesta y se comprueba. */
   escenaId: string;

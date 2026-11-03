@@ -112,6 +112,15 @@ export interface DirectorDecision {
   /** One or two short English alternatives that preserve the scene's meaning. */
   readonly searchQueries: readonly string[];
   /**
+   * LA RED DE SEGURIDAD DEL STOCK, cuando `searchQueries[1]` no sirve de red.
+   *
+   * No la escribe el director: la añade `red-de-seguridad.ts` despues de validar, y solo para
+   * las escenas cuya segunda consulta lleva nombres propios o años. Es la unica consulta que el
+   * stock prueba ANTES DE RENDIRSE, y Visuales no la mira nunca -- una generica como imagen es
+   * justo el relleno que su prompt prohibe.
+   */
+  readonly consultaRescate?: string;
+  /**
    * LA BUSQUEDA DE IMAGENES PRECISAS, aparte de `searchQueries`.
    *
    * `searchQueries` sirve al stock de VIDEO y al flujo antiguo, conserva su tope de dos y su

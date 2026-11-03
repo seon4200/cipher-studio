@@ -90,13 +90,64 @@ const TOPE_DIRECTOR_MS = 20 * 60_000;
  * era EXACTAMENTE su tope, y cinco por la re-eleccion, sin control. Compartir el codigo es lo que
  * evita que vuelvan a separarse.
  */
+/**
+ * CUANTAS VECES SE LE CONSIENTE A UNA PLANTILLA SALIR EN EL MISMO VIDEO.
+ *
+ * REGLA DE JOHN (03-11-2026): «si tiene suficientes plantillas podría siempre coger plantillas
+ * variadas; en caso de que el video sea largo, si puede empezar a repetir».
+ *
+ * Antes era `max(2, ceil(escenas / candidatas * 2))`, y con 30 escenas y 111 candidatas eso
+ * calcula 1 y el suelo lo sube a 2. El suelo estaba para el caso contrario -- pocas plantillas --,
+ * pero con poco material la division YA da 2 o 3 por si sola, asi que no hacia falta: lo unico
+ * que hacia era doblar plantillas cuando sobraban. MEDIDO en el video de 30 escenas: 22 distintas
+ * con 8 reusos, teniendo 111 candidatas por escena.
+ *
+ * Sin el suelo ni el x2 la regla dice lo que John pedia:
+ *
+ *      30 escenas · 111 candidatas  ->  1    no repite ninguna
+ *     100 escenas · 111 candidatas  ->  1    sigue sin repetir
+ *      30 escenas ·  20 candidatas  ->  2    empieza a repetir
+ *     300 escenas · 111 candidatas  ->  3
+ *
+ * EL DENOMINADOR ES EL CATALOGO, NO EL CONJUNTO DEL QUE SE ELIGE AHORA. La re-eleccion lo
+ * calculaba sobre sus `aprovechan` -- 5 plantillas --, y `ceil(30/5*2)` da 12: el tope se
+ * inflaba y dejaba de valer. Es el fallo por el que R47 salio TRES veces en el video del
+ * 03-11-2026 teniendo el tope en 2.
+ */
+export const topeDeReuso = (escenasDelVideo: number, candidatasDelCatalogo: number): number =>
+  Math.max(1, Math.ceil(escenasDelVideo / Math.max(1, candidatasDelCatalogo)));
+
 export function plantillasFrescas<T extends { id?: unknown }>(
-  candidatas: T[], recientes: Set<string>, uso: Map<string, number>, escenasDelVideo: number,
+  candidatas: T[], recientes: Set<string>, uso: Map<string, number>, tope: number,
 ): T[] {
-  const tope = Math.max(2, Math.ceil(escenasDelVideo / Math.max(1, candidatas.length) * 2));
   return candidatas.filter(c =>
     !recientes.has(String(c.id)) && (uso.get(String(c.id)) || 0) < tope);
 }
+
+/**
+ * CUANTAS ESCENAS SEGUIDAS NO PUEDE REPETIRSE UNA PLANTILLA.
+ *
+ * Cinco, y la cifra esta medida: sobre 6 actas reales (147 escenas), con el tope en 1 y la
+ * salvaguarda puesta, pasar de 3 a 5 sube las plantillas distintas del 92 % al 93 % sin coste.
+ * Ampliarla MAS si cuesta, y era lo que yo daba por gratis: a 8 escenas las estructuras mal
+ * valoradas pasan de 1 a 5, y a 12 a 8. La ventana se queda corta a proposito.
+ */
+const VENTANA_SIN_REPETIR = 5;
+
+/**
+ * CUANDO SE LE CONSIENTE REPETIR AUNQUE HAYA FRESCAS: LA SALVAGUARDA.
+ *
+ * Prohibir el segundo uso a secas sale caro y esta medido: en las 8 actas guardadas, SIN
+ * EXCEPCION, dejaba entre 1 y 5 escenas con una estructura que Jev valoraba por debajo del 10 %.
+ * En el video de 30 escenas, la escena 19 pasaba de una plantilla al 90 % a otra al 5 %.
+ *
+ * Asi que el tope cede cuando la alternativa fresca es MUCHO peor: si no llega a un tercio de la
+ * confianza de la mejor disponible, se repite. Medido sobre las mismas 147 escenas: las
+ * repeticiones bajan de 27 a 15, las distintas suben del 82 % al 90 %, y las estructuras por
+ * debajo del 10 % se quedan en CERO. Con 0,25 en vez de 0,33 salen 11 repeticiones y 93 %
+ * distintas, al precio de 1 escena floja en 147.
+ */
+const FRACCION_PARA_CEDER = 0.33;
 
 /**
  * ENTRE QUE PLANTILLAS SE RE-ELIGE CUANDO FALTAN IMAGENES.
@@ -161,14 +212,18 @@ export function seBuscaImagenFuera(
 
 export function candidatasParaReeleccion<T extends { id?: unknown; kind?: unknown; requiredSlots?: unknown }>(
   candidatas: T[], idDescartada: unknown, imagenesConseguidas: number,
-  recientes: Set<string>, uso: Map<string, number>, escenasDelVideo: number,
+  recientes: Set<string>, uso: Map<string, number>, tope: number,
 ): T[] {
   const huecos = (c: T) => Number(c.requiredSlots ?? 0);
   const caben = candidatas.filter(c => c.kind === 'template'
     && String(c.id) !== String(idDescartada) && huecos(c) <= imagenesConseguidas);
   const mas = caben.reduce((m, c) => Math.max(m, huecos(c)), -1);
   const aprovechan = caben.filter(c => huecos(c) === mas);
-  const frescas = plantillasFrescas(aprovechan, recientes, uso, escenasDelVideo);
+  // EL TOPE LLEGA DE FUERA, calculado sobre el catalogo entero. Calcularlo aqui sobre
+  // `aprovechan` -- cinco plantillas -- lo inflaba a 12 y dejaba de frenar nada (ver
+  // `topeDeReuso`). La salvaguarda de siempre: si no deja nada, se devuelven las que aprovechan,
+  // porque una estructura repetida es mejor que ninguna.
+  const frescas = plantillasFrescas(aprovechan, recientes, uso, tope);
   return frescas.length ? frescas : aprovechan;
 }
 
@@ -382,6 +437,41 @@ export async function directVisualsFromProject(options: {
     const proposal = await director.propose(input, AbortSignal.timeout(TOPE_DIRECTOR_MS),
       value => Object.assign(metadata, value));
     const decisions = validateDirectorProposal(input, proposal);
+    // ── LA RED DE SEGURIDAD DEL STOCK ──────────────────────────────────────────────────────
+    //
+    // Una llamada, en lote, y solo si hay escenas cuya segunda consulta no sirve de red. MEDIDO
+    // sobre las 87 actas guardadas: el director cumple el 91 % de las veces, asi que la mayoria
+    // de las pasadas no gastan nada aqui. No lanza: sin red se sigue como hasta hoy.
+    {
+      const { ponerRedDeSeguridad } = await import('./red-de-seguridad');
+      const puestas = await ponerRedDeSeguridad(decisions as any,
+        { avisar: m => options.onProgress?.({ stage: 'director', message: m }) });
+      if (puestas) record.redDeSeguridad = puestas;
+    }
+    // ── LA RED DE ICONOS (FASE 4) ──────────────────────────────────────────────────────────
+    //
+    // Misma forma que la de arriba: una llamada, en lote, y solo si hay escenas sin NINGUN icono.
+    // MEDIDO sobre 1987 escenas de 71 actas reales: 975 (49,1 %) no traen ninguno, y de esas 137
+    // son de `diagrama` -- sin foto posible --, asi que su plantilla pinta la geometria de siempre
+    // y nada dice de que se habla. No lanza: sin iconos se sigue como hasta hoy.
+    //
+    // LOS NOMBRES SE VALIDAN CONTRA EL CATALOGO INSTALADO, no contra una lista escrita aqui. Por
+    // eso se resuelve la biblioteca antes de tiempo, en su propio try: si fallara, mas abajo
+    // fallara igual y con su mensaje, y aqui solo significa pedir sin poder validar del todo.
+    {
+      const { ponerRedDeIconos } = await import('./red-de-iconos');
+      let nombresValidos: ReadonlySet<string> | undefined;
+      try {
+        const { nombresDeIconos } = await import('./icono-png');
+        const previa = await resolveLibrary(options.userDataPath);
+        nombresValidos = await nombresDeIconos(previa.templateRoot);
+      } catch { nombresValidos = undefined; }
+      const frases: Record<string, string> = {};
+      for (const s of segments) frases[String(s.id)] = String(s.text || '');
+      const puestos = await ponerRedDeIconos(decisions as any, frases,
+        { nombresValidos, avisar: m => options.onProgress?.({ stage: 'director', message: m }) });
+      if (puestos) record.redDeIconos = puestos;
+    }
     // Lo que el verificador necesita saber de una escena: que se oye, que quiere el director y que debe verse.
     const escenaImagenes = (sceneId: string): EscenaParaImagenes => {
       const i = segments.findIndex((s: JsonRecord) => s.id === sceneId);
@@ -567,8 +657,9 @@ export async function directVisualsFromProject(options: {
       // del video. Si eso lo deja sin nada se le dan todas, porque una estructura repetida es
       // mejor que ninguna. El tope escala con el video: dos veces lo que tocaria si se
       // repartieran por igual, y nunca menos de dos.
-      const frescas = plantillasFrescas(todasLasPlantillas, new Set(historialPlantillas.slice(-3)),
-        usoPlantillas, record.structuredScenes.length);
+      const tope = topeDeReuso(record.structuredScenes.length, todasLasPlantillas.length);
+      const frescas = plantillasFrescas(todasLasPlantillas,
+        new Set(historialPlantillas.slice(-VENTANA_SIN_REPETIR)), usoPlantillas, tope);
       // ── LAS PLANTILLAS CON HUECO ENTRAN SIEMPRE, Y VAN PRIMERO ────────────────────────────
       //
       // REGLA DE JOHN (23-10-2026). Aqui, cuando el director marcaba `kind: 'diagrama'`, se
@@ -604,8 +695,30 @@ export async function directVisualsFromProject(options: {
         await save(); continue;
       }
       options.onProgress?.({ stage: 'jev', message: 'Jev elige estructura para ' + scene.id });
-      scene.selection = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent,
-        requirements: scene.requirements }, plantillas, 'jev-latest', { exigirEleccion: true });
+      const peticion = { id: scene.id, visualIntent: scene.visualIntent, requirements: scene.requirements };
+      scene.selection = await options.jev.select(peticion, plantillas, 'jev-latest', { exigirEleccion: true });
+      // ── LA SALVAGUARDA: SI LA FRESCA ES MUCHO PEOR, SE CONSIENTE REPETIR ──────────────────
+      //
+      // El filtro de variedad corre ANTES de preguntar, asi que aqui no se sabe que habria
+      // elegido Jev con la baraja entera. Se le pregunta otra vez, y solo entonces se compara
+      // (ver `FRACCION_PARA_CEDER`).
+      //
+      // LA SEGUNDA LLAMADA CASI NUNCA SE HACE, y el filtro es exacto: si la confianza de la
+      // fresca ya llega a la fraccion, no puede perder la comparacion -- la otra no pasa de 1 --,
+      // asi que no hay nada que preguntar. En el video de 30 escenas eso dejaba unas 6 llamadas
+      // de mas, a 1-1,8 s cada una: unos 9 s sobre una pasada de 818 s.
+      const apartadas = frescas.length < todasLasPlantillas.length;
+      if (apartadas && (scene.selection?.confidence ?? 0) < FRACCION_PARA_CEDER) {
+        const baraja = barajaConHuecoPrimero<LocalCandidate>(
+          todasLasPlantillas as LocalCandidate[], todasLasPlantillas as LocalCandidate[], huecosDe);
+        const conTodas = await options.jev.select(peticion, baraja, 'jev-latest', { exigirEleccion: true });
+        const fresca = scene.selection?.confidence ?? 0, mejor = conTodas?.confidence ?? 0;
+        if (conTodas?.candidate && mejor > 0 && fresca / mejor < FRACCION_PARA_CEDER) {
+          scene.cedidaPorVariedad = { fresca: String(scene.selection?.candidate?.id ?? ''),
+            confianzaFresca: fresca, repetida: String(conTodas.candidate.id), confianzaRepetida: mejor };
+          scene.selection = conTodas;
+        }
+      }
       const elegido = scene.selection?.candidate;
       if (!elegido) { scene.pendingReason = 'NONE_ADEQUATE'; await save(); continue; }
       // Ya no lo decide el director: lo decide la estructura que salio. Una escena de diagrama con
@@ -690,19 +803,56 @@ export async function directVisualsFromProject(options: {
         ? plantillaIdx!.imageSlots as JsonRecord[] : [];
       const catalogoImagenes = (catalogs.get(claveCatalogo(scene.frames)) || [])
         .filter(c => c.kind === 'image');
-      const imagenes: (string | null)[] = [];
+      const imagenes: (string | null)[] = huecosPlantilla.map(() => null);
       const decisionesHueco: JsonRecord[] = [];
-      for (const hueco of huecosPlantilla) {
+      // Se engancha AQUI, no al final: es la misma lista que se va rellenando, y asi una escena
+      // que reviente despues conserva su parte de huecos en vez de salir muda.
+      scene.decisionesHueco = decisionesHueco;
+      /**
+       * EL CATALOGO LOCAL, DESPUES DE LA WEB Y SOLO POR LO QUE LA WEB NO TRAJO.
+       *
+       * REGLA DE JOHN (02-11-2026). Antes esto corria PRIMERO, para los huecos de todas las
+       * escenas, y la web completaba despues. MEDIDO sobre las 28 pasadas reales completas
+       * guardadas desde el 22-10-2026:
+       *
+       *     catalogo local   599 huecos  ->    3 llenos   (0,5 %)
+       *     busqueda web     596 huecos  ->  417 llenos   (70 %)
+       *
+       * Eran 599 llamadas a Jev -- unas 21 por video, en serie dentro del bucle de escenas --
+       * para colocar tres imagenes, y la web llenaba el 70 % de esos mismos huecos despues. No es
+       * que el catalogo se use mal: son 309 imagenes editoriales de otros temas, y lo dice el
+       * comentario de `UMBRAL_LOCAL` mas abajo -- cuando el guion no va de eso, lo honesto es
+       * declarar el hueco vacio. Resulta que eso es el 99,5 % de las veces.
+       *
+       * Asi que se invierte el orden y el catalogo queda de RESPALDO: solo se le pregunta por los
+       * huecos que la web dejo vacios (179 de 596, el 30 %). Las tres veces que gana, sigue
+       * ganando; las otras 596, no se gasta la llamada.
+       *
+       * DE PROPINA, ARREGLA UN DESALINEO. `cubrirHuecosVerificados` usa `previas[i]` para el hueco
+       * i de la lista que recibe, y esa lista eran los huecos que el catalogo habia dejado vacios:
+       * si el catalogo llenaba el hueco 0, la imagen ya resuelta para el elemento 0 se aplicaba al
+       * hueco 1. Ahora la web los recibe todos y en su orden, asi que i es i.
+       */
+      const elegirDelCatalogo = async (yaCubiertos: ReadonlySet<string>) => {
+      // Se comprueba al entrar en esta fase (ver JEV_UNAVAILABLE), pero TypeScript no puede
+      // estrecharlo dentro de un cierre: se toma aqui, con el mismo error que alli.
+      const jev = options.jev;
+      if (!jev) throw Object.assign(new Error('No se inicializó el adaptador TypeSafe Jev.'), { code: 'JEV_UNAVAILABLE' });
+      for (const [indiceHueco, hueco] of huecosPlantilla.entries()) {
         const papel = String(hueco.role || '');
+        if (yaCubiertos.has(String(hueco.path))) {
+          decisionesHueco.push({ slot: hueco.path, role: papel, elegida: null, propuesta: null,
+            confianza: null, motivo: 'CUBIERTA_DESDE_LA_WEB', candidatos: 0 });
+          continue;
+        }
         const cortos = shortlistLocalCandidates(catalogoImagenes,
           scene.visualIntent + ' ' + papel + ' ' + (scene.requirements || []).join(' '));
         if (!cortos.length) {
-          imagenes.push(null);
           decisionesHueco.push({ slot: hueco.path, role: papel, elegida: null, motivo: 'SIN_CANDIDATOS' });
           continue;
         }
         options.onProgress?.({ stage: 'jev', message: 'Jev busca imagen para ' + scene.id + ' · ' + papel });
-        const rh = await options.jev.select(
+        const rh = await jev.select(
           { id: scene.id + '#' + String(hueco.path), visualIntent: scene.visualIntent + ' — ' + papel,
             requirements: [papel] }, cortos, 'jev-latest');
 
@@ -746,13 +896,13 @@ export async function directVisualsFromProject(options: {
           const cat = catalogoImagenes.find(c => c.id === elegidaId);
           if (cat) {
             options.onProgress?.({ stage: 'jev', message: 'Se mira la imagen del catálogo para ' + scene.id + ' · ' + papel });
-            verificacionLocal = await verificarDelCatalogo({ escena: escenaImagenes(scene.id), indiceHueco: imagenes.length, archivo: cat.file,
+            verificacionLocal = await verificarDelCatalogo({ escena: escenaImagenes(scene.id), indiceHueco, archivo: cat.file,
               titulo: cat.id, descripcion: cat.description, ffmpeg: library.ffmpegPath, verificar });
             if (!verificacionLocal.acepta) { motivoDescarte = 'VERIFICACION_VISUAL'; elegidaId = null; }
           }
         }
         if (elegidaId) recursosUsados.add(elegidaId);
-        imagenes.push(elegidaId);
+        imagenes[indiceHueco] = elegidaId;
         decisionesHueco.push({ slot: hueco.path, role: papel,
           // `elegida` es lo que ENTRA de verdad. Lo que Jev propuso y se descarto queda
           // aparte, para que el parte diga por que un hueco salio vacio teniendo candidato.
@@ -762,7 +912,7 @@ export async function directVisualsFromProject(options: {
           motivo: motivoDescarte || (rh?.candidate ? null : 'NINGUNA_ADECUADA'),
           candidatos: cortos.length, ...(verificacionLocal ? { verificacion: verificacionLocal } : {}) });
       }
-      scene.decisionesHueco = decisionesHueco;
+      };
 
       try {
         options.onProgress?.({ stage: 'render', message: 'Canvas renderiza ' + scene.id + ' con ' + elegido.id });
@@ -811,10 +961,14 @@ export async function directVisualsFromProject(options: {
           { caption: pieDeFoto, iconosPorFuncion: iconosDelDirector });
 
         let cubiertosExternos: JsonRecord[] = [];
-        // ── FASE 4: SALIR FUERA SOLO POR LO QUE FALTA ────────────────────────────────────
+        // ── FASE 4: LA WEB VA PRIMERO, Y VA POR TODOS LOS HUECOS ─────────────────────────
         //
-        // Se activa unicamente si quedan huecos declarados sin imagen local. El catalogo tiene
-        // preferencia siempre: esto completa, no sustituye.
+        // Hasta el 02-11-2026 el catalogo local elegia antes y esto solo completaba lo que el
+        // catalogo hubiera dejado vacio -- "el catalogo tiene preferencia siempre". MEDIDO sobre
+        // 28 pasadas reales: el catalogo llenaba 3 de 599 huecos y la web 417 de 596, asi que la
+        // preferencia se la llevaba quien casi nunca acierta. Ahora los huecos entran vacios aqui
+        // (ver `elegirDelCatalogo`), la web los ve todos, y el catalogo responde despues por lo
+        // que quede.
         // Aqui habia un corte por `esDiagrama`: aunque la plantilla tuviera hueco, no se salia a
         // buscar. Cae con la regla de arriba -- si la estructura trae hueco, se intenta llenarlo --
         // y lo que no se encuentre lo tapa un icono. Una escena sin ninguna consulta no llega aqui.
@@ -852,35 +1006,42 @@ export async function directVisualsFromProject(options: {
               ve: d.resultado.elegida.ve, titulo: d.resultado.elegida.titulo, consulta: d.resultado.elegida.consulta,
               pagina: d.resultado.elegida.pagina, autor: d.resultado.elegida.autor, licencia: d.resultado.elegida.licencia } : null,
             motivo: d.resultado.motivo || null, intentos: d.resultado.intentos }));
-          if (fuera.cubiertos.length) {
-            // SEGUNDO ARMADO con lo traido. Se rehace la configuracion entera en vez de
-            // parchearla: asi el render usa un unico config coherente y no dos mitades.
-            // El credito de la imagen es el de la que de verdad entra; el de las que no, no. Se
-            // calcula con lo ya descargado porque el credito se escribe en la misma pasada.
-            const primera = fuera.cubiertos[0];
-            const credito = primera ? [primera.autor ? 'Foto: ' + primera.autor : '', primera.proveedor]
-              .filter(Boolean).join(' · ') : '';
-            info = await createTestConfig(library, elegido.id,
-              path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
-              fuera.cubiertos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration),
-              rotulosPantalla, { caption: pieDeFoto, credito: credito, creditoUrl: primera?.pagina || '',
-                iconosPorFuncion: iconosDelDirector });
-            // SE REGISTRA LO COLOCADO, NO LO DESCARGADO. Antes se anotaba `fuera.cubiertos`, que
-            // es lo que llego a disco: una foto que el enlazador no pudo escribir en la
-            // plantilla -- como `detailImage` de P03 -- constaba como "cubierta por Pexels" y el
-            // fallo no se veia en ningun sitio. Ahora cada descarga se contrasta con lo que
-            // `createTestConfig` dice haber puesto.
-            const puestas = new Set((info.externas || []).map((e: JsonRecord) => String(e.slot)));
-            scene.imagenesExternas = fuera.cubiertos.filter(c => puestas.has(c.slot))
-              .map(c => ({ slot: c.slot, proveedor: c.proveedor,
-                idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
-                // QUEDA POR ESCRITO si la imagen viene de un archivo con licencia o de la web abierta.
-                // Es el dato que hace falta para revisar despues que se publica y que no.
-                licenciaConocida: c.licenciaConocida !== false, pagina: c.pagina, sha256: c.sha256 }));
-            scene.externasNoColocadas = fuera.cubiertos.filter(c => !puestas.has(c.slot))
-              .map(c => ({ slot: c.slot, proveedor: c.proveedor, consulta: c.consulta,
-                motivo: 'se descargo pero el enlazador no pudo escribirla en ese hueco' }));
-          }
+        }
+        // ── Y DESPUES EL CATALOGO, SOLO POR LO QUE LA WEB NO TRAJO ──────────────────────
+        //
+        // Ver `elegirDelCatalogo`: 599 huecos por el catalogo daban 3 imagenes, y la web
+        // llenaba 417 de esos mismos huecos despues. Preguntar primero a quien acierta el
+        // 70 % y dejar al otro de respaldo ahorra la llamada en los huecos ya cubiertos.
+        await elegirDelCatalogo(new Set(cubiertosExternos.map(c => String(c.slot))));
+        // EL SEGUNDO ARMADO SE HACE SI LLENO CUALQUIERA DE LOS DOS, no solo la web.
+        if (cubiertosExternos.length || imagenes.some(x => x)) {
+          // SEGUNDO ARMADO con lo traido. Se rehace la configuracion entera en vez de
+          // parchearla: asi el render usa un unico config coherente y no dos mitades.
+          // El credito de la imagen es el de la que de verdad entra; el de las que no, no. Se
+          // calcula con lo ya descargado porque el credito se escribe en la misma pasada.
+          const primera = cubiertosExternos[0];
+          const credito = primera ? [primera.autor ? 'Foto: ' + primera.autor : '', primera.proveedor]
+            .filter(Boolean).join(' · ') : '';
+          info = await createTestConfig(library, elegido.id,
+            path.join(scenesDir, scene.id + '.json'), [], tituloPantalla, imagenes,
+            cubiertosExternos.map(c => ({ slot: c.slot, file: c.file })), Number(scene.duration),
+            rotulosPantalla, { caption: pieDeFoto, credito: credito, creditoUrl: primera?.pagina || '',
+              iconosPorFuncion: iconosDelDirector });
+          // SE REGISTRA LO COLOCADO, NO LO DESCARGADO. Antes se anotaba `cubiertosExternos`, que
+          // es lo que llego a disco: una foto que el enlazador no pudo escribir en la
+          // plantilla -- como `detailImage` de P03 -- constaba como "cubierta por Pexels" y el
+          // fallo no se veia en ningun sitio. Ahora cada descarga se contrasta con lo que
+          // `createTestConfig` dice haber puesto.
+          const puestas = new Set((info.externas || []).map((e: JsonRecord) => String(e.slot)));
+          scene.imagenesExternas = cubiertosExternos.filter(c => puestas.has(c.slot))
+            .map(c => ({ slot: c.slot, proveedor: c.proveedor,
+              idRemoto: c.idRemoto, consulta: c.consulta, autor: c.autor, licencia: c.licencia,
+              // QUEDA POR ESCRITO si la imagen viene de un archivo con licencia o de la web abierta.
+              // Es el dato que hace falta para revisar despues que se publica y que no.
+              licenciaConocida: c.licenciaConocida !== false, pagina: c.pagina, sha256: c.sha256 }));
+          scene.externasNoColocadas = cubiertosExternos.filter(c => !puestas.has(c.slot))
+            .map(c => ({ slot: c.slot, proveedor: c.proveedor, consulta: c.consulta,
+              motivo: 'se descargo pero el enlazador no pudo escribirla en ese hueco' }));
         }
 
         // ── SI FALTAN IMAGENES QUE CONCUERDEN, SE CAMBIA DE ESTRUCTURA: NO SE RELLENA ────────
@@ -916,7 +1077,9 @@ export async function directVisualsFromProject(options: {
           // entero, y la salvaguarda es la de siempre: si el filtro no deja nada, se le dan todas,
           // porque una estructura repetida es mejor que ninguna.
           const mejores = candidatasParaReeleccion<LocalCandidate>(scene.candidates, elegido.id,
-            obtenidas.length, new Set(finalesEnOrden.slice(-3)), usoPlantillas, record.structuredScenes.length);
+            obtenidas.length, new Set(finalesEnOrden.slice(-VENTANA_SIN_REPETIR)), usoPlantillas,
+            topeDeReuso(record.structuredScenes.length,
+              (scene.candidates as JsonRecord[]).filter(c => c.kind === 'template').length));
           if (mejores.length) {
             options.onProgress?.({ stage: 'jev', message: scene.id + ': faltan imágenes que concuerden; Jev elige otra estructura para ' + obtenidas.length + ' imagen(es).' });
             const nuevaSel = await options.jev.select({ id: scene.id, visualIntent: scene.visualIntent, requirements: scene.requirements },

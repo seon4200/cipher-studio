@@ -6,6 +6,7 @@ import { planLocalMix, sceneIdFrom, cuadrosDeEscena, type SourceMix, type MixSou
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan'
 import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
+import { conConcurrencia } from './concurrencia'
 
 /**
  * REPARTE UN INTERVALO EN TROZOS PAREJOS, SIN DEJAR RESTOS DIMINUTOS.
@@ -231,7 +232,30 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     await atomicJson(manifestPath, record)
     if (plan.pendingFrames) return { success: false, plan: record, manifestPath,
       error: 'Faltan ' + (plan.pendingFrames / 30).toFixed(3) + ' segundos de recursos compatibles. No se modificó el timeline.' }
+    // ── PRIMERO SE DECIDEN TODOS LOS CORTES, DESPUES SE HACEN ────────────────────────────────
+    //
+    // Este bucle llamaba a `cutMedia` dentro de los tres anidados, con `await`: 34 ffmpeg puestos
+    // en fila india, cada uno esperando a que el anterior terminase. MEDIDO el 01-11-2026 en el
+    // montaje de 82 s: 34 recortes en ~150 s, a 4,4 s cada uno, y ninguno depende del anterior.
+    //
+    // POR QUE NO BASTABA CON PONER UN `conConcurrencia` ALREDEDOR. El bucle llevaba estado que
+    // sí es secuencial -- `used` (cuánto se ha consumido ya de esa fuente), `timelineFrame` y el
+    // número que da nombre al clip --, y repartirlo tal cual habría dado offsets e identificadores
+    // dependientes de quién terminara antes. Así que se parte en dos: una vuelta SIN entrada ni
+    // salida que calcula todos los cortes con ese estado igual que antes, y después los recortes,
+    // que ya son independientes.
+    //
+    // LO QUE NO CAMBIA, Y ES EL CHECKPOINT DE ESTO: el mismo montaje tiene que dar los mismos
+    // identificadores, el mismo orden y los mismos sha256. `validateLocalMixExport` compara el
+    // timeline con el plan posición a posición, así que un orden distinto se vería como "El
+    // timeline no coincide con el plan local".
+    interface Corte {
+      clipId: string; output: string; fichero: string; desde: number; frames: number;
+      nombre: string; startSeconds: number; durationSeconds: number;
+      sceneId: string; resourceId: string; category: MixSource;
+    }
     const consumed = new Map<string, number>()
+    const cortes: Corte[] = []
     for (const scene of plan.scenes) {
       for (const placement of scene.placements) {
         const key = placement.source + ':' + placement.resourceId
@@ -240,22 +264,36 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
         let used = consumed.get(key) || 0
         for (const frames of repartirEnTrozos(placement.frames)) {
           if (used + frames > source.capacity) throw new Error('La fuente no cubre su intervalo asignado.')
-          const clipId = id + '-' + record.clips.length
-          const output = path.join(folder, clipId + '.mp4')
-          // El tope de Visuales: los trozos ahora llegan a 3,5s y el de construccion son 3.
-          const rendered = await cutMedia(source.file, output, source.offset + used / 30, frames,
-            // 'center' recorta llenando el cuadro; 'fit' metia barras negras y ademas no es
-            // un encuadre valido cuando la fuente no trae ya la relacion de salida.
-            state.aspectRatio || '9:16', undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES)
-          record.clips.push({ id: clipId, localMixPlanId: id, name: placement.source + ' · ' + scene.id + (source.label ? ' · ' + source.label : ''),
-            type: 'video', category: placement.source as MixSource, path: output, url: pathToFileURL(output).href,
+          const clipId = id + '-' + cortes.length
+          cortes.push({
+            clipId, output: path.join(folder, clipId + '.mp4'), fichero: source.file,
+            desde: source.offset + used / 30, frames,
+            nombre: placement.source + ' · ' + scene.id + (source.label ? ' · ' + source.label : ''),
             startSeconds: timelineFrame / 30, durationSeconds: frames / 30,
-            sceneId: scene.id, resourceId: placement.resourceId, sha256: rendered.sha256 })
+            sceneId: scene.id, resourceId: placement.resourceId, category: placement.source as MixSource,
+          })
           used += frames; timelineFrame += frames
         }
         consumed.set(key, used)
       }
     }
+    const { resultados, errores } = await conConcurrencia(cortes, async corte =>
+      // El tope de Visuales: los trozos ahora llegan a 3,5s y el de construccion son 3.
+      cutMedia(corte.fichero, corte.output, corte.desde, corte.frames,
+        // 'center' recorta llenando el cuadro; 'fit' metia barras negras y ademas no es
+        // un encuadre valido cuando la fuente no trae ya la relacion de salida.
+        state.aspectRatio || '9:16', undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES))
+    // UN RECORTE QUE FALLA TUMBA EL MONTAJE, COMO ANTES. `conConcurrencia` guarda los errores en
+    // vez de propagarlos -- le sirve a quien puede seguir sin esa pieza --, pero aquí un clip que
+    // falta deja el timeline con un hueco que nadie detectaría hasta exportar.
+    const falló = errores.find(e => e !== undefined)
+    if (falló) throw falló
+    record.clips = cortes.map((corte, i) => ({
+      id: corte.clipId, localMixPlanId: id, name: corte.nombre,
+      type: 'video', category: corte.category, path: corte.output, url: pathToFileURL(corte.output).href,
+      startSeconds: corte.startSeconds, durationSeconds: corte.durationSeconds,
+      sceneId: corte.sceneId, resourceId: corte.resourceId, sha256: resultados[i]!.sha256,
+    }))
     record.status = 'complete'
     await atomicJson(manifestPath, record)
     return { success: true, plan: record, manifestPath, clips: record.clips }
