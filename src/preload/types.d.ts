@@ -48,6 +48,10 @@ export interface IElectronAPI {
   readyToClose: () => void;
   deleteBankClip: (params: { category: string; file: string }) => Promise<{ success: boolean; error?: string }>;
   exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' } }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
+  descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; filePath?: string; carpeta?: string; error?: string }>;
+  listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; error?: string; items: Array<{ nombre: string; ruta: string; dia: string; bytes: number }> }>;
+  abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; ruta: string }>;
+  onDescargaProgreso: (cb: (p: { fase: 'preparando' | 'descargando' | 'listo' | 'error'; porcentaje?: number; detalle?: string }) => void) => () => void;
   getElevenLabsVoices: () => Promise<{ success: boolean; voices?: any[]; error?: string }>;
   listProjects: () => Promise<{ success: boolean; projects?: any[]; error?: string }>;
   createProject: (params: { name: string }) => Promise<{ success: boolean; data?: any; projectPath?: string; error?: string }>;

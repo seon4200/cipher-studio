@@ -222,6 +222,13 @@ const GRAFICOS_VISIBLES = false;
   const [transitionsPercent, setTransitionsPercent] = useState<number>(0);
   const [showTransitionsPanel, setShowTransitionsPanel] = useState<boolean>(false);
   const [showImportPanel, setShowImportPanel] = useState<boolean>(false);
+  // ── DESCARGAR DE UNA RED SOCIAL ──
+  const [showDescargasPanel, setShowDescargasPanel] = useState<boolean>(false);
+  const [descargaUrl, setDescargaUrl] = useState<string>('');
+  const [descargaCarpeta, setDescargaCarpeta] = useState<'ideas' | 'intros'>('ideas');
+  const [descargando, setDescargando] = useState<boolean>(false);
+  const [descargaProgreso, setDescargaProgreso] = useState<{ fase: string; porcentaje?: number; detalle?: string } | null>(null);
+  const [descargas, setDescargas] = useState<Array<{ nombre: string; ruta: string; dia: string; bytes: number }>>([]);
   const [showTrendsPanel, setShowTrendsPanel] = useState<boolean>(false);
   const [importedClips, setImportedClips] = useState<any[]>([]);
   const [transitionDuration, setTransitionDuration] = useState<number>(0.5);
@@ -3111,6 +3118,46 @@ const GRAFICOS_VISIBLES = false;
     setTimelineVideoClips(prev => prev.filter(c => c.type !== 'graphic'));
   };
 
+  // ── LA DESCARGA, DE PRINCIPIO A FIN ──────────────────────────────────────────────
+  const refrescarDescargas = React.useCallback(async (carpeta: 'ideas' | 'intros') => {
+    try {
+      const r = await window.electronAPI.listarDescargas({ carpeta });
+      setDescargas(r && r.success ? r.items : []);
+    } catch (e) { setDescargas([]); }
+  }, []);
+
+  // Al abrir el panel y al cambiar de gaveta, se enseña lo que ya hay bajado.
+  React.useEffect(() => {
+    if (showDescargasPanel) void refrescarDescargas(descargaCarpeta);
+  }, [showDescargasPanel, descargaCarpeta, refrescarDescargas]);
+
+  // El progreso llega del proceso principal mientras yt-dlp trabaja. Sin esto, un video de
+  // 80 MB deja la ventana sin decir nada y parece colgada.
+  React.useEffect(() => {
+    if (!window.electronAPI || typeof window.electronAPI.onDescargaProgreso !== 'function') return;
+    return window.electronAPI.onDescargaProgreso(p => setDescargaProgreso(p));
+  }, []);
+
+  const lanzarDescarga = async () => {
+    const url = descargaUrl.trim();
+    if (!url || descargando) return;
+    setDescargando(true);
+    setDescargaProgreso({ fase: 'preparando' });
+    try {
+      const r = await window.electronAPI.descargarVideo({ url, carpeta: descargaCarpeta });
+      if (r && r.success) {
+        setDescargaUrl('');
+        await refrescarDescargas(descargaCarpeta);
+      } else {
+        setDescargaProgreso({ fase: 'error', detalle: (r && r.error) || 'No se pudo descargar' });
+      }
+    } catch (e: any) {
+      setDescargaProgreso({ fase: 'error', detalle: e?.message || 'No se pudo descargar' });
+    } finally {
+      setDescargando(false);
+    }
+  };
+
   const handleClearTransitions = () => {
     // LIMPIAR DEJABA EL MANDO ATASCADO. Ponia el porcentaje en -1, y los dos botones que
     // llaman aqui estan detras de `transitionsPercent > 0`: despues de limpiar, volver a
@@ -4085,6 +4132,20 @@ const GRAFICOS_VISIBLES = false;
               </button>
               <button
                 onClick={() => {
+                  const abrir = !showDescargasPanel;
+                  setShowDescargasPanel(abrir);
+                  if (abrir) { setShowImportPanel(false); setShowTransitionsPanel(false); setShowVoiceStudio(false); }
+                }}
+                className={`py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                  showDescargasPanel
+                    ? 'bg-rose-500/25 border border-rose-400 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.5)] ring-1 ring-rose-400/50'
+                    : 'bg-[#242426] border border-[#3a3a3c] text-slate-400 hover:text-rose-300'
+                }`}
+              >
+                ⬇ Descargar
+              </button>
+              <button
+                onClick={() => {
                   setShowVisualsStudio(true); setShowTransitionsPanel(false); setShowImportPanel(false); setShowTrendsPanel(false)
                   void refreshVisualsReadiness(); void reloadVisualsDemo()
                 }}
@@ -5023,6 +5084,73 @@ const GRAFICOS_VISIBLES = false;
             </div>
             <div className='p-2 border-t border-[#3a3a3c]/80 text-[9px] text-slate-500 text-center'>
               {selectedTransitions.length} de 38 activas
+            </div>
+          </section>
+        )}
+
+        {/* ── DESCARGAR UN VIDEO DE UNA RED SOCIAL ──────────────────────────────
+            Pegas el enlace, eliges la gaveta y se baja a
+            <userData>/descargas/<gaveta>/<dia>/. El nombre sale de la fecha, la hora y
+            la red, para que el fichero siga diciendo de donde vino aunque lo muevas. */}
+        {showDescargasPanel && (
+          <section className='w-[300px] bg-[#1C1C1E]/70 border-r border-[#3a3a3c]/80 flex flex-col flex-shrink-0 overflow-hidden'>
+            <div className='p-3 border-b border-[#3a3a3c]/80 flex justify-between items-center'>
+              <span className='text-xs font-bold text-rose-300 uppercase tracking-wider'>⬇ Descargar vídeo</span>
+              <button onClick={() => setShowDescargasPanel(false)}
+                className='text-slate-500 hover:text-red-400 text-sm transition-colors'>✕</button>
+            </div>
+
+            <div className='p-3 space-y-3 border-b border-[#3a3a3c]/60'>
+              <input
+                type='text' value={descargaUrl} placeholder='Pega aquí el enlace'
+                onChange={e => setDescargaUrl(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && !descargando) void lanzarDescarga(); }}
+                className='w-full bg-[#242426] border border-[#3a3a3c] rounded-lg px-2.5 py-2 text-[11px] text-slate-200 placeholder-slate-600 focus:border-rose-400/60 focus:outline-none'
+              />
+              <div className='grid grid-cols-2 gap-1 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]'>
+                {([['ideas', 'Idea para vídeo'], ['intros', 'Intro']] as const).map(([valor, texto]) => (
+                  <button key={valor} onClick={() => setDescargaCarpeta(valor)}
+                    className={`py-1.5 text-[10px] font-bold rounded-lg transition-all ${
+                      descargaCarpeta === valor ? 'bg-rose-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
+                    }`}>{texto}</button>
+                ))}
+              </div>
+              <button
+                onClick={() => void lanzarDescarga()}
+                disabled={descargando || !descargaUrl.trim()}
+                className='w-full py-2 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white text-xs font-bold rounded-xl disabled:opacity-40 disabled:cursor-not-allowed transition-all'
+              >
+                {descargando ? 'Descargando…' : 'Descargar'}
+              </button>
+              {descargaProgreso && (
+                <div className='space-y-1'>
+                  <div className='h-1.5 bg-[#242426] rounded-full overflow-hidden'>
+                    <div className='h-full bg-rose-500 transition-all'
+                      style={{ width: `${descargaProgreso.porcentaje ?? 0}%` }} />
+                  </div>
+                  <p className={`text-[10px] ${descargaProgreso.fase === 'error' ? 'text-red-400' : 'text-slate-400'}`}>
+                    {descargaProgreso.fase === 'error' ? 'Error: ' : ''}{descargaProgreso.detalle || descargaProgreso.fase}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className='px-3 py-2 flex items-center justify-between'>
+              <span className='text-[10px] text-slate-500 font-bold uppercase tracking-wider'>
+                {descargas.length} en {descargaCarpeta === 'ideas' ? 'ideas' : 'intros'}
+              </span>
+              <button onClick={() => void window.electronAPI.abrirCarpetaDescargas({ carpeta: descargaCarpeta })}
+                className='text-[10px] text-slate-500 hover:text-rose-300 transition-colors'>abrir carpeta</button>
+            </div>
+            <div className='flex-1 overflow-y-auto px-2 pb-2 space-y-1'>
+              {descargas.length === 0 ? (
+                <p className='text-[10px] text-slate-600 text-center py-8'>Todavía no hay nada aquí</p>
+              ) : descargas.map(d => (
+                <div key={d.ruta} className='bg-[#242426]/60 border border-[#3a3a3c]/60 rounded-lg px-2 py-1.5'>
+                  <p className='text-[10px] text-slate-300 truncate'>{d.nombre}</p>
+                  <p className='text-[9px] text-slate-600'>{d.dia} · {(d.bytes / 1048576).toFixed(1)} MB</p>
+                </div>
+              ))}
             </div>
           </section>
         )}

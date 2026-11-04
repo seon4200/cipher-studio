@@ -78,6 +78,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openProject: () => ipcRenderer.invoke('open-project'),
   deleteBankClip: (params: { category: string, file: string }) => ipcRenderer.invoke('delete-bank-clip', params),
   exportVideo: (params: any) => ipcRenderer.invoke('export-video', params),
+  descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) =>
+    ipcRenderer.invoke('descargar-video', params),
+  listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) =>
+    ipcRenderer.invoke('listar-descargas', params),
+  abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) =>
+    ipcRenderer.invoke('abrir-carpeta-descargas', params),
+  onDescargaProgreso: (cb: (p: any) => void) => {
+    const h = (_e: any, p: any) => cb(p)
+    ipcRenderer.on('descarga-progreso', h)
+    return () => ipcRenderer.removeListener('descarga-progreso', h)
+  },
   getElevenLabsVoices: () => ipcRenderer.invoke('get-elevenlabs-voices'),
   listProjects: () => ipcRenderer.invoke('list-projects'),
   createProject: (params: { name: string }) => ipcRenderer.invoke('create-project', params),

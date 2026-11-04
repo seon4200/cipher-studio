@@ -2095,6 +2095,31 @@ function construirAjustes(a: AjustesVideo | undefined, W: number, H: number): st
 }
 
 // IPC handle for exporting video (single clip or concatenating multiple clips) with aspect ratio crop
+// ── DESCARGAR UN VIDEO DE UNA RED SOCIAL ──────────────────────────────────────────────
+// La herramienta y las carpetas viven en `descargas.ts`; aqui solo se enchufa al renderer
+// y se le pasa el progreso segun llega, que en un video de 80 MB es la diferencia entre
+// una ventana viva y una que parece colgada.
+ipcMain.handle('descargar-video', async (event, { url, carpeta }) => {
+  const D = await import('./descargas')
+  return D.descargar({
+    url, carpeta, userData: app.getPath('userData'),
+    avisar: (p) => { try { event.sender.send('descarga-progreso', p) } catch (e) {} }
+  })
+})
+
+ipcMain.handle('listar-descargas', async (_e, { carpeta }) => {
+  const D = await import('./descargas')
+  try { return { success: true, items: D.listar(app.getPath('userData'), carpeta) } }
+  catch (e: any) { return { success: false, error: e.message, items: [] } }
+})
+
+ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {
+  const D = await import('./descargas')
+  const ruta = D.carpetaDestino(app.getPath('userData'), carpeta)
+  shell.openPath(ruta)
+  return { success: true, ruta }
+})
+
 ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath }) => {
   try {
     if (projectPath) requireBuildProject(projectPath);
