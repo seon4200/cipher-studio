@@ -21,6 +21,7 @@ import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 import { DURACIONES, caracteresPara, ganchoDeSegmentos, type MinutosGuion } from '../../shared/duracion-guion'
+import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
@@ -2680,8 +2681,18 @@ const GRAFICOS_VISIBLES = false;
         setActiveVersionId(versionId);
         setTimelineVideoClips(nextTimeline);
       }
+      // ── LAS TRANSICIONES SE REPARTEN AL CONSTRUIR ──
+      // Antes este boton no las repartia: solo lo hacia el camino viejo de «IA». Con 50 % o
+      // 100 % elegido, el video salia sin ninguna, y las que hubiera quedaban huerfanas porque
+      // el montaje crea clips nuevos. Ahora se reparten sobre los clips recien construidos; y
+      // con 0 % se vacian, para no arrastrar parejas que ya no existen.
+      const transicionesNuevas = result.success && result.clips
+        ? repartirTransiciones(nextTimeline, transitionsPercent, selectedTransitions)
+        : assignedTransitions;
+      if (result.success && result.clips) setAssignedTransitions(transicionesNuevas);
       const saved = await window.electronAPI.saveProjectState({ ...construirEstadoAGuardar(),
-        localMixState: next, timelineVideoClips: nextTimeline, timelineVersions: versions, activeVersionId: versionId });
+        localMixState: next, timelineVideoClips: nextTimeline, timelineVersions: versions, activeVersionId: versionId,
+        assignedTransitions: transicionesNuevas });
       if (!saved.success) throw new Error(saved.error || 'No se pudo guardar el plan.');
       setGenerationError([directionError, result.error].filter(Boolean).join(' '));
     } catch (error: any) { setGenerationError(error.message); }
@@ -3225,43 +3236,8 @@ const GRAFICOS_VISIBLES = false;
   };
 
   const handleBuildTransitions = () => {
-    if (selectedTransitions.length === 0) return;
-    const videoOnly = timelineVideoClips
-      .filter(c => c.type !== 'audio' && c.type !== 'graphic')
-      .sort((a, b) => a.startSeconds - b.startSeconds);
-    if (videoOnly.length < 2) return;
-    const totalCortes = videoOnly.length - 1;
-    const cortesConTransicion = Math.round((transitionsPercent / 100) * totalCortes);
-    const fisherYates = (arr: string[]) => {
-      const a = [...arr];
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-      }
-      return a;
-    };
-    let queue = fisherYates(selectedTransitions);
-    let lastPicked = '';
-    const pickNext = () => {
-      if (queue.length === 0) {
-        queue = fisherYates(selectedTransitions);
-        if (queue[0] === lastPicked && queue.length > 1) {
-          const swapIdx = Math.floor(Math.random() * (queue.length - 1)) + 1;
-          [queue[0], queue[swapIdx]] = [queue[swapIdx], queue[0]];
-        }
-      }
-      lastPicked = queue.shift()!;
-      return lastPicked;
-    };
-    const newAssigned: Record<string, string> = {};
-    // Reparto uniforme: la transicion n cae en el corte (n+0.5)*total/cantidad,
-    // asi quedan repartidas de punta a punta y no amontonadas al principio.
-    for (let n = 0; n < cortesConTransicion; n++) {
-      const i = Math.min(totalCortes - 1, Math.floor(((n + 0.5) * totalCortes) / cortesConTransicion));
-      const key = videoOnly[i].id + '->' + videoOnly[i + 1].id;
-      newAssigned[key] = pickNext();
-    }
-    setAssignedTransitions(newAssigned);
+    // El reparto vive en `shared/reparto-transiciones`: el montaje lo usa igual al terminar.
+    setAssignedTransitions(repartirTransiciones(timelineVideoClips, transitionsPercent, selectedTransitions));
   };
 
   const handleRegenerateGraphics = async () => {

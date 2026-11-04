@@ -300,6 +300,20 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
   } finally { await release() }
 }
 
+/**
+ * EL MISMO FOTOGRAMA, NO EL MISMO DECIMAL.
+ *
+ * Esta comprobacion exigia `!==` sobre segundos en coma flotante, y el 03-11-2026 bloqueo la
+ * exportacion de un montaje perfecto: el clip 5 empezaba en 14.733333333333334 en el timeline
+ * y en 14.733333333333333 en el plan. MEDIDO en ese proyecto: 12 de 50 tiempos diferian asi, y
+ * la peor diferencia eran 2e-13 fotogramas; ninguna era real. El montaje se mide en
+ * fotogramas, asi que se compara en fotogramas: medio fotograma de margen separa un redondeo
+ * de un cambio de verdad, que siempre es de uno entero o mas.
+ */
+export const mismoFotograma = (a: unknown, b: unknown, fps = 30): boolean =>
+  typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) &&
+  Math.abs(a - b) * fps < 0.5
+
 export async function validateLocalMixExport(projectPath: string, clips: any[]) {
   const generated = clips.filter(c => c.localMixPlanId)
   if (!generated.length) return
@@ -313,7 +327,8 @@ export async function validateLocalMixExport(projectPath: string, clips: any[]) 
     const expected = record.clips[i]
     const actual = video[i]
     if (actual.id !== expected.id || actual.localMixPlanId !== id || actual.path !== expected.path ||
-        actual.startSeconds !== expected.startSeconds || actual.durationSeconds !== expected.durationSeconds ||
+        !mismoFotograma(actual.startSeconds, expected.startSeconds) ||
+        !mismoFotograma(actual.durationSeconds, expected.durationSeconds) ||
         actual.category !== expected.category || record.mix[actual.category] <= 0)
       throw new Error('Los tiempos o las fuentes del montaje local cambiaron; vuelve a planificar.')
     if (await sha256(expected.path) !== expected.sha256) throw new Error('Un clip local cambió desde el montaje.')

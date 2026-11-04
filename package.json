@@ -23,6 +23,7 @@
     "test:respaldo": "node --test tests/reescritura-respaldo.cjs",
     "test:guion": "node --test tests/guion-para-voz.cjs",
     "test:revision": "node --test tests/revision-guion.cjs",
+    "test:transiciones-montaje": "node --test tests/transiciones-montaje.cjs",
     "test:via4": "electron tests/via4.js",
     "test:materiales": "electron tests/materiales.js",
     "test:graficos": "electron tests/graficos.js"
