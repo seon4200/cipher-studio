@@ -1522,7 +1522,52 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
     }
 
     const promptTemplate = await fs.promises.readFile(promptPath, 'utf8')
-    const finalPrompt = construirPrompt(promptTemplate, text, minutos, ganchoOriginal)
+
+    // ── LO QUE WHISPER OYO MAL SE CORRIGE ANTES DE REESCRIBIR ──
+    // El prompt manda conservar el arranque del video «identico». Si ese arranque llega en
+    // bruto, el modelo copia obediente cada error de Whisper: medido el 03-11-2026, un guion
+    // empezo con «los juegos EL ÁMBITO» y «te pusiste EL LADO». Se corrigen el texto y el
+    // gancho como texto corrido; los segmentos y sus tiempos no se tocan. Si la correccion
+    // falla o no pasa su control, se sigue con la transcripcion tal cual: nunca bloquea.
+    const RV = await import('./revision-guion')
+    loadEnv()
+    const claveDeepSeek = process.env.DEEPSEEK_API_KEY
+    const pedirJSON = async (contenido: string, maxTokens: number): Promise<any> => {
+      const r = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${claveDeepSeek}` },
+        body: JSON.stringify({ model: 'deepseek-v4-pro', temperature: 0, max_tokens: maxTokens,
+          stream: false, thinking: { type: 'disabled' }, response_format: { type: 'json_object' },
+          messages: [{ role: 'user', content: contenido }] })
+      })
+      if (!r.ok) throw new Error(`DeepSeek ${r.status}`)
+      const data = (await r.json()) as any
+      return RV.leerJSON(String(data?.choices?.[0]?.message?.content || ''))
+    }
+
+    let textoUsado = text
+    let ganchoUsado = ganchoOriginal
+    let correccion: { aplicada: boolean; motivo?: string } = { aplicada: false }
+    if (claveDeepSeek && text.trim()) {
+      try {
+        const c = await pedirJSON(RV.INSTRUCCION_CORRECCION + '\n\nTEXTO:\n' + text +
+          (ganchoOriginal ? '\n\nGANCHO:\n' + ganchoOriginal : ''),
+          Math.min(8000, Math.ceil(text.length / 2) + 600))
+        const control = RV.validarCorreccion(text, ganchoOriginal, c)
+        if (control.vale) {
+          textoUsado = String(c.texto).trim()
+          if (ganchoOriginal) ganchoUsado = String(c.gancho).trim()
+          correccion = { aplicada: true }
+        } else {
+          correccion = { aplicada: false, motivo: control.motivo }
+        }
+      } catch (e: any) {
+        correccion = { aplicada: false, motivo: e?.message || 'sin respuesta' }
+      }
+      await writeDebugLog(`[REESCRITURA] transcripcion ${correccion.aplicada ? 'CORREGIDA' : 'en bruto (' + correccion.motivo + ')'}`)
+    }
+
+    const finalPrompt = construirPrompt(promptTemplate, textoUsado, minutos, ganchoUsado)
     await writeDebugLog(`[REESCRITURA] ${text.length} car de origen | duracion pedida: ${
       minutos ? minutos + ' min' : 'sin limite'} | gancho probado: ${
       ganchoOriginal ? ganchoOriginal.length + ' car' : 'no'} | prompt final: ${finalPrompt.length} car`)
@@ -1616,7 +1661,30 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
     if (resultado.proveedor === 'gemini') {
       await writeDebugLog(`[REESCRITURA] guion escrito por ${R.MODELO_RESPALDO} (${resultado.motivoRespaldo})`)
     }
-    return { success: true, data: cleanMarkdown(resultado.data), proveedor: resultado.proveedor }
+    let guionFinal = cleanMarkdown(resultado.data)
+
+    // ── EL REVISOR DEL GUION COMPLETO ──
+    // Devuelve ARREGLOS, no un guion nuevo, y `aplicarArreglos` comprueba cada uno: el
+    // fragmento tiene que estar tal cual, cambiar algo y traer motivo. MEDIDO: sin ese filtro
+    // 35 de 36 «arreglos» copiaban la frase sin cambiarla. Con el: arregla el error real
+    // («¿Por qué esta vez...?» -> «Porque esta vez...») y en un guion bueno no toca nada.
+    let revision: { aplicados: Array<{ fragmento: string; correccion: string; motivo: string }>; descartados: number } =
+      { aplicados: [], descartados: 0 }
+    if (claveDeepSeek && guionFinal.trim()) {
+      try {
+        const rv = await pedirJSON(RV.INSTRUCCION_REVISION + '\n\nTRANSCRIPCIÓN:\n' + textoUsado +
+          '\n\nGUION:\n' + guionFinal, 4000)
+        const hecho = RV.aplicarArreglos(guionFinal, rv?.arreglos)
+        guionFinal = hecho.texto
+        revision = { aplicados: hecho.aplicados, descartados: hecho.descartados.length }
+        await writeDebugLog(`[REVISION] ${hecho.aplicados.length} arreglos aplicados, ${hecho.descartados.length} descartados` +
+          hecho.aplicados.map(a => `\n   «${a.fragmento}» -> «${a.correccion}» (${a.motivo})`).join(''))
+      } catch (e: any) {
+        await writeDebugLog(`[REVISION] no se pudo revisar: ${e?.message || e}`)
+      }
+    }
+
+    return { success: true, data: guionFinal, proveedor: resultado.proveedor, correccion, revision }
   } catch (err: any) {
     return { success: false, error: err.message || 'Error desconocido al reescribir con DeepSeek' }
   }

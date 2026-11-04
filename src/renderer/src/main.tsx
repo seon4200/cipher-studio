@@ -1465,6 +1465,9 @@ const GRAFICOS_VISIBLES = false;
   const [aiScript, setAiScript] = useState<string>('')
   const [isRewriting, setIsRewriting] = useState(false)
   const [rewriteError, setRewriteError] = useState<string>('')
+  // Lo que se corrigio por el camino. Se ENSEÑA: un arreglo que pasa en silencio no se puede
+  // comprobar, y el usuario tiene que poder ver que no se le ha cambiado el guion de mas.
+  const [rewriteInfo, setRewriteInfo] = useState<{ correccion: boolean; arreglos: Array<{ fragmento: string; correccion: string; motivo: string }> } | null>(null)
   const [isCopied, setIsCopied] = useState(false)
 
   // AI Asset Generation States
@@ -2404,6 +2407,7 @@ const GRAFICOS_VISIBLES = false;
     if (!originalTranscriptText.trim()) return
     setIsRewriting(true)
     setRewriteError('')
+    setRewriteInfo(null)
     
     try {
       // EL VIDEO DE ORIGEN YA FUNCIONO: su arranque viaja con la peticion.
@@ -2419,6 +2423,10 @@ const GRAFICOS_VISIBLES = false;
       if (res && res.success && res.data) {
         setAiScript(res.data)
         pushMilestone('Guión reescrito', { aiScript: res.data })
+        setRewriteInfo({
+          correccion: !!(res as any).correccion?.aplicada,
+          arreglos: (res as any).revision?.aplicados || []
+        })
       } else {
         setRewriteError(res.error || 'Error al conectar con la API de DeepSeek.')
       }
@@ -6198,6 +6206,24 @@ const GRAFICOS_VISIBLES = false;
                                   </div>
                                 )}
                               </div>
+
+                              {rewriteInfo && (rewriteInfo.correccion || rewriteInfo.arreglos.length > 0) && (
+                                <div className="text-[10px] text-teal-300 bg-teal-500/10 border border-teal-500/20 p-2.5 rounded-xl break-words space-y-1">
+                                  {rewriteInfo.correccion && (
+                                    <p>✔ La transcripción se corrigió antes de reescribir (lo que Whisper oyó mal).</p>
+                                  )}
+                                  {rewriteInfo.arreglos.length > 0 && (
+                                    <>
+                                      <p className="font-bold">✔ El revisor arregló {rewriteInfo.arreglos.length} {rewriteInfo.arreglos.length === 1 ? 'cosa' : 'cosas'} del guion:</p>
+                                      {rewriteInfo.arreglos.map((a, i) => (
+                                        <p key={i} className="text-[9px] text-teal-200/80">
+                                          «{a.fragmento}» → «{a.correccion}» <span className="text-slate-500">({a.motivo})</span>
+                                        </p>
+                                      ))}
+                                    </>
+                                  )}
+                                </div>
+                              )}
 
                               {rewriteError && (
                                 <div className="text-[10px] text-rose-400 bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-xl break-words">
