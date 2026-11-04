@@ -33,7 +33,12 @@ const ESPECIALES = {
   id: 'activeProjectId',            // se guarda con otro nombre
   name: 'activeProjectName',        // idem
   clips: 'clips',                   // se transforma con .map antes de guardar
-  ajustesVideo: null                // derivado de activeCrop, zoom, panOffset e isMirrored
+  ajustesVideo: null,               // derivado de activeCrop, zoom, panOffset e isMirrored
+  // LOS TRES DE ABAJO NO SE RESTAURAN, Y ESTA BIEN. La prueba los acusaba de perderse
+  // --cuatro FALLOS que no lo eran-- cuando ninguno es un ajuste del usuario:
+  projectPath: null,                // la ruta: la pone quien abre, no el usuario
+  sourceMix: null,                  // derivado de los deslizadores de la mezcla
+  localMixScenes: null              // derivado de localMixState.scenes
 }
 // Los estados de los que sale ajustesVideo: tienen que estar en las dependencias aunque la
 // clave del payload no se llame como ellos.
@@ -142,6 +147,13 @@ const MUESTRA = {
   exportResolution: '4K', exportFormat: 'mov', exportQuality: 'high',
   assignedTransitions: { 'a->b': 'circlecrop' },
   transitionDuration: 0.3,
+  selectedTransitions: ['fade', 'luma'],
+  // Estos cinco se guardaban sin que NADIE comprobara que volvian. `transitionsPercent`
+  // es justo el que deja un video sin una sola transicion cuando vuelve mal.
+  transitionsPercent: 50,
+  localMixState: { status: 'complete', scenes: [] },
+  directorProviderId: 'proveedor-x', directorModelId: 'modelo-y',
+  formatSelectionConfirmed: true,
   ajustesVideo: { crop: { left: 12, top: 5, right: 8, bottom: 3 }, zoom: 1.8,
                   panXFrac: 0.15, panYFrac: -0.07, isMirrored: true, background: 'black' }
 }

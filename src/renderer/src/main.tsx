@@ -1882,7 +1882,7 @@ const GRAFICOS_VISIBLES = false;
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -1916,7 +1916,11 @@ const GRAFICOS_VISIBLES = false;
     aspectRatio,
     formatSelectionConfirmed,
     exportResolution, exportFormat, exportQuality,
-    assignedTransitions, transitionDuration,
+    // `selectedTransitions` ES UN AJUSTE DEL USUARIO Y NO SE GUARDABA. Medido sobre los
+    // 97 proyectos del disco: la clave no existia en NINGUNO. Quien apagaba treinta de las
+    // treinta y ocho se las encontraba todas encendidas al reabrir, y no habia forma de
+    // saber por que. Las otras tres del bloque si viajaban desde siempre.
+    assignedTransitions, transitionDuration, selectedTransitions,
     // El pan se guarda como FRACCION, no en pixeles: en crudo significaria otra cosa con la
     // ventana a otro tamano. Es la misma forma que ya consume el export.
     ajustesVideo: construirAjustesVideo(),
@@ -1937,7 +1941,7 @@ const GRAFICOS_VISIBLES = false;
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -2054,6 +2058,8 @@ const GRAFICOS_VISIBLES = false;
         if (loadedData.exportQuality) setExportQuality(loadedData.exportQuality);
         if (loadedData.assignedTransitions) setAssignedTransitions(loadedData.assignedTransitions);
         if (loadedData.transitionDuration !== undefined) setTransitionDuration(loadedData.transitionDuration);
+        // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
+        if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
         const aj = loadedData.ajustesVideo;
         if (aj) {
@@ -2345,6 +2351,8 @@ const GRAFICOS_VISIBLES = false;
         if (loadedData.exportQuality) setExportQuality(loadedData.exportQuality);
         if (loadedData.assignedTransitions) setAssignedTransitions(loadedData.assignedTransitions);
         if (loadedData.transitionDuration !== undefined) setTransitionDuration(loadedData.transitionDuration);
+        // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
+        if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
         const aj = loadedData.ajustesVideo;
         if (aj) {
@@ -2473,6 +2481,31 @@ const GRAFICOS_VISIBLES = false;
       return;
     }
     
+    // ── LAS TRANSICIONES HUERFANAS SE DESCARTABAN EN SILENCIO ──
+    // Una transicion se guarda como `idClipA->idClipB`. Si el montaje se rehace, los ids
+    // cambian y esa pareja ya no existe: el export la tira y lo escribe en su registro, que
+    // el usuario no ve. MEDIDO en un export real: 5 de 38 se perdieron asi y el video salio
+    // con 33. Aqui se cuentan ANTES de empezar, con el mismo criterio que usa el export.
+    const paresVivos = new Set<string>();
+    {
+      const enOrden = timelineVideoClips
+        .filter(c => c.type !== 'audio' && c.type !== 'graphic')
+        .sort((a2, b2) => a2.startSeconds - b2.startSeconds);
+      for (let i = 0; i < enOrden.length - 1; i++) {
+        paresVivos.add(enOrden[i].id + '->' + enOrden[i + 1].id);
+      }
+    }
+    const asignadas = Object.keys(assignedTransitions);
+    const huerfanas = asignadas.filter(k => !paresVivos.has(k));
+    if (huerfanas.length > 0) {
+      const sigue = window.confirm(
+        huerfanas.length + ' de ' + asignadas.length + ' transiciones ya no encajan con ' +
+        'el montaje actual y no se van a aplicar.' +
+        '\n\nPasa cuando el montaje se rehace despues de asignarlas.' +
+        ' Puedes cancelar y volver a crearlas.' +
+        '\n\n¿Exportar de todas formas?');
+      if (!sigue) return;
+    }
     setIsExporting(true);
     setShowExportModal(false);
     
@@ -2649,6 +2682,7 @@ const GRAFICOS_VISIBLES = false;
     setTimelineWeights(siguiente);
   };
 
+  // Lo usaba el panel de Sincronizacion Perfecta, que se quito por inalcanzable.
   const handleSyncWeightChange = (index: number, newValue: number) => {
     const updated = [...syncWeights];
     const oldValue = updated[index];
@@ -2673,6 +2707,7 @@ const GRAFICOS_VISIBLES = false;
     }
     setSyncWeights(updated);
   };
+  void handleSyncWeightChange;
 
   /**
    * Renderiza los MOV de una tanda de clips de grafico y les sella el graphicMovHash.
@@ -3077,8 +3112,14 @@ const GRAFICOS_VISIBLES = false;
   };
 
   const handleClearTransitions = () => {
+    // LIMPIAR DEJABA EL MANDO ATASCADO. Ponia el porcentaje en -1, y los dos botones que
+    // llaman aqui estan detras de `transitionsPercent > 0`: despues de limpiar, volver a
+    // pulsar «crear» no hacia NADA y nada lo decia. Al reabrir el proyecto ese -1 se leia
+    // como 0, asi que el video salia sin una sola transicion. MEDIDO: los dos ultimos
+    // proyectos de John estaban en -1, y de 97 solo 5 tenian transiciones asignadas.
+    // Cero es lo que de verdad significa: ninguna transicion, y el mando sigue respondiendo.
     setAssignedTransitions({});
-    setTransitionsPercent(-1);
+    setTransitionsPercent(0);
   };
 
   const handleBuildTransitions = () => {
@@ -4436,6 +4477,7 @@ const GRAFICOS_VISIBLES = false;
                         onClick={() => {
                           if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleRegenerateGraphics();
                           if (transitionsPercent > 0) handleBuildTransitions();
+                          else alert('Elige antes cuántas transiciones quieres: 50 % o 100 %.');
                         }}
                       >
                         {isGeneratingAssets ? '...' : '⟳ Generar'}
@@ -4448,7 +4490,8 @@ const GRAFICOS_VISIBLES = false;
                         }
                         onClick={() => {
                           if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleClearGraphics();
-                          if (transitionsPercent > 0) handleClearTransitions();
+                          // limpiar vale siempre: tambien es la salida de un estado raro
+                          handleClearTransitions();
                         }}
                       >
                         🗑 Limpiar
@@ -4502,227 +4545,14 @@ const GRAFICOS_VISIBLES = false;
             )}
           </div>
           )}
-          {perfectSyncMode && (
-            <div className='p-3 border-b border-[#3a3a3c]/80 bg-violet-950/10 space-y-3 flex-shrink-0'>
-              <div className='flex items-center space-x-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider'>
-                <span>Mix de Sincronización</span>
-              </div>
-              <div className='space-y-2.5'>
-                {[
-                  // Estaban CRUZADOS respecto al panel "Mix del montaje" y respecto al timeline.
-                  {label:'Original', dot:COLORES_DE_FUENTE.original.punto, accent:COLORES_DE_FUENTE.original.acento, text:COLORES_DE_FUENTE.original.texto},
-                  {label:'Stock', dot:COLORES_DE_FUENTE.stock.punto, accent:COLORES_DE_FUENTE.stock.acento, text:COLORES_DE_FUENTE.stock.texto},
-                  {label:'IA', dot:COLORES_DE_FUENTE.ia.punto, accent:COLORES_DE_FUENTE.ia.acento, text:COLORES_DE_FUENTE.ia.texto}
-                ].map(({label, dot, accent, text}, i) => (
-                  <div key={label} className='flex items-center space-x-2.5'>
-                    <span className={`w-2 h-2 rounded-full ${dot} flex-shrink-0`} />
-                    <span className='text-[10px] font-semibold text-slate-400 w-16'>{label}</span>
-                    <input type='range' min={0} max={100}
-                      value={syncWeights[i]}
-                      onChange={(e) => handleSyncWeightChange(i, parseInt(e.target.value))}
-                      className={`flex-1 h-1 ${accent} appearance-none cursor-pointer rounded-lg outline-none transition-all`}
-                      style={{
-                        background: 
-                          i === 0 ? `linear-gradient(to right, rgb(14, 165, 233) ${syncWeights[0]}%, rgb(30, 41, 59) 0%)` :
-                          i === 1 ? `linear-gradient(to right, rgb(16, 185, 129) ${syncWeights[1]}%, rgb(30, 41, 59) 0%)` :
-                          `linear-gradient(to right, rgb(148, 163, 184) ${syncWeights[2]}%, rgb(30, 41, 59) 0%)`
-                      }}
-                    />
-                    <span className={`text-[10px] ${text} w-8 text-right`}>{syncWeights[i]}%</span>
-                  </div>
-                ))}
-              </div>
-              <div className='h-1.5 w-full rounded-full overflow-hidden flex bg-[#3a3a3c] mt-2'>
-                <div style={{ width: `${syncWeights[0]}%` }} className='h-full bg-sky-500 transition-all duration-300' />
-                <div style={{ width: `${syncWeights[1]}%` }} className='h-full bg-emerald-500 transition-all duration-300' />
-                <div style={{ width: `${syncWeights[2]}%` }} className='h-full bg-slate-400 transition-all duration-300' />
-              </div>
-              {isGeneratingAssets && generationProgress && (
-                <div className='w-full mt-2 p-2 bg-[#1C1C1E]/60 border border-[#3a3a3c] rounded-xl space-y-1'>
-                  <div className='flex items-center justify-between text-[9px] text-slate-400'>
-                    <span className='truncate'>{generationProgress.paragraph}</span>
-                    <span className='text-sky-400 font-bold uppercase text-[8px] ml-1 flex-shrink-0'>
-                      {generationProgress.type}
-                    </span>
-                  </div>
-                  <div className='h-1 w-full bg-[#0D0D0F] rounded-full overflow-hidden'>
-                    <div
-                      className='h-full bg-sky-500 transition-all duration-300'
-                      style={{ width: `${Math.min(100, (generationProgress.current / Math.max(1, generationProgress.total)) * 100)}%` }}
-                    />
-                  </div>
-                  <div className='text-[8px] text-slate-500 text-right font-mono'>
-                    {generationProgress.current}/{generationProgress.total}
-                  </div>
-                </div>
-              )}
-              <button
-                onClick={async () => {
-                  const firstVideo = clips.find(c => c.type === 'video');
-                  if (!firstVideo) return;
-                  setIsGeneratingAssets(true);
-                  setGenerationError('');
-                  try {
-                    const audioClipExisting = timelineVideoClips.find(c => c.type === 'audio');
-                    const res = await window.electronAPI.generatePerfectSync({
-                      videoPath: firstVideo.path,
-                      transcriptSegments,
-                      syncWeights,
-                      aspectRatio,
-                      audioPath: audioClipExisting?.path || firstVideo.path,
-                      iaStyle,
-                      activeProjectPath
-                    });
-                    if (res && res.success) {
-                      const v2ClipsTagged = (res.v2Clips || []).map((c: any) => ({
-                        ...c,
-                        category: 'v2_overlay'
-                      }));
-                      setTimelineVideoClips([
-                        res.v1Clip,
-                        ...v2ClipsTagged,
-                        res.audioClip
-                      ]);
-                      // Asignar transiciones automáticamente en Sync Perfecta (entre clips v2_overlay)
-                      if (transitionsPercent !== null && transitionsPercent > 0 && selectedTransitions.length > 0 && v2ClipsTagged.length > 1) {
-                        const sorted = [...v2ClipsTagged].sort((a: any, b: any) => a.startSeconds - b.startSeconds);
-                        const totalCortes = sorted.length - 1;
-                        const cortesConTransicion = Math.round((transitionsPercent / 100) * totalCortes);
-                        const fisherYates = (arr: string[]) => {
-                          const a = [...arr];
-                          for (let i = a.length - 1; i > 0; i--) {
-                            const j = Math.floor(Math.random() * (i + 1));
-                            [a[i], a[j]] = [a[j], a[i]];
-                          }
-                          return a;
-                        };
-                        let queue = fisherYates(selectedTransitions);
-                        let lastPicked = '';
-                        const pickNext = () => {
-                          if (queue.length === 0) {
-                            queue = fisherYates(selectedTransitions);
-                            if (queue[0] === lastPicked && queue.length > 1) {
-                              const swapIdx = Math.floor(Math.random() * (queue.length - 1)) + 1;
-                              [queue[0], queue[swapIdx]] = [queue[swapIdx], queue[0]];
-                            }
-                          }
-                          lastPicked = queue.shift()!;
-                          return lastPicked;
-                        };
-                        const newAssigned: Record<string, string> = {};
-                        const clips = sorted;
-                        // Reparto uniforme: la transicion n cae en el corte (n+0.5)*total/cantidad,
-                        // asi quedan repartidas de punta a punta y no amontonadas al principio.
-                        for (let n = 0; n < cortesConTransicion; n++) {
-                          const i = Math.min(totalCortes - 1, Math.floor(((n + 0.5) * totalCortes) / cortesConTransicion));
-                          const key = clips[i].id + '->' + clips[i + 1].id;
-                          newAssigned[key] = pickNext();
-                        }
-                        setAssignedTransitions(newAssigned);
-                      }
-                    } else {
-                      setGenerationError(res?.error || 'Error');
-                    }
-                  } catch (err: any) {
-                    setGenerationError(err.message || 'Error');
-                  } finally {
-                    setIsGeneratingAssets(false);
-                  }
-                }}
-                disabled={
-                  !clips.find(c => c.type === 'video') ||
-                  transcriptSegments.length === 0 ||
-                  !timelineVideoClips.find(c => c.type === 'audio') ||
-                  isGeneratingAssets
-                }
-                className='w-full mt-2 py-2 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white text-xs font-bold rounded-xl disabled:opacity-50 transition-all flex items-center justify-center space-x-2'
-              >
-                {isGeneratingAssets ? (
-                  <>
-                    <div className='w-3 h-3 rounded-full border-2 border-white/20 border-t-white animate-spin' />
-                    <span>Construyendo...</span>
-                  </>
-                ) : (
-                  <span>Construir Sincronización Perfecta</span>
-                )}
-              </button>
-              {/* Transiciones en Sync Perfecta */}
-              <div className='mt-3'>
-                <button
-                  onClick={() => setShowTransitionsPanel(!showTransitionsPanel)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                    showTransitionsPanel
-                      ? 'bg-violet-500/20 border-violet-500/40 text-violet-300'
-                      : 'bg-[#1C1C1E]/60 border-[#3a3a3c] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <span>✦ Transiciones</span>
-                  <span className='text-[10px] font-normal opacity-70'>{transitionsPercent}% activo</span>
-                </button>
-                {!showTransitionsPanel && (
-                  <div className='mt-2 grid grid-cols-3 gap-1 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]'>
-                    {[0,50,100].map((val) => (
-                      <button key={val} onClick={() => setTransitionsPercent(val)}
-                        disabled={!timelineVideoClips.find(c => c.type === 'audio')}
-                        className={`py-1.5 text-xs font-bold rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
-                          transitionsPercent===val
-                            ? 'bg-violet-600 text-white shadow-md'
-                            : 'text-slate-400 hover:text-slate-200 hover:bg-[#3a3a3c]/50'
-                        }`}>
-                        {val}%
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className='mt-3'>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    {GRAFICOS_VISIBLES ? 'Gráficos' : 'Transiciones'}
-                  </label>
-                  <div className="flex gap-1">
-                    <button
-                      className="text-xs px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-sm shadow-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
-                      disabled={
-                        (!aiScript?.trim() && !originalTranscriptText?.trim()) ||
-                        timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic').length === 0 ||
-                        isGeneratingAssets ||
-                        ((!GRAFICOS_VISIBLES || graphicsPercent <= 0) && transitionsPercent <= 0)
-                      }
-                      onClick={() => {
-                        if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleRegenerateGraphics();
-                        if (transitionsPercent > 0) handleBuildTransitions();
-                      }}
-                    >
-                      {isGeneratingAssets ? '...' : '⟳ Generar'}
-                    </button>
-                    <button
-                      className="text-xs px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/40 border border-red-500/40 text-red-400 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
-                      disabled={
-                        (!GRAFICOS_VISIBLES || graphicsPercent <= 0 || timelineVideoClips.filter(c => c.type === 'graphic').length === 0) &&
-                        (transitionsPercent <= 0 || Object.keys(assignedTransitions).length === 0)
-                      }
-                      onClick={() => {
-                        if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleClearGraphics();
-                        if (transitionsPercent > 0) handleClearTransitions();
-                      }}
-                    >
-                      🗑 Limpiar
-                    </button>
-                  </div>
-                </div>
-                {GRAFICOS_VISIBLES && <div className='grid grid-cols-3 gap-2 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]'>
-                  {[0,50,100].map((val) => (
-                    <button key={val} onClick={() => setGraphicsPercent(val)}
-                      disabled={!timelineVideoClips.find(c => c.type === 'audio')}
-                      className={`py-1.5 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${graphicsPercent===val ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/40 ring-2 ring-indigo-400/60' : 'text-slate-400'}`}>
-                      {val}%
-                    </button>
-                  ))}
-                </div>}
-              </div>
-            </div>
-          )}
+          {/* EL PANEL DE SINCRONIZACION PERFECTA SE QUITO, Y CON EL SU COPIA DE LAS
+              TRANSICIONES. `perfectSyncMode` nace en false y `setPerfectSyncMode` no se
+              llama desde ningun boton: solo aparece en el console.log de variables sin
+              usar. Eran 221 lineas inalcanzables, y entre ellas un segundo selector de
+              0/50/100 y unos botones de crear/limpiar transiciones identicos a los de
+              arriba. Dos mandos para lo mismo, uno de ellos muerto, es justo lo que hace
+              dudar de si un ajuste se aplico. El flujo vivo es el de «Construir montaje».
+              La logica (generatePerfectSync y su estado) queda intacta. */}
 
           {/* Media Items List */}
           <div 
