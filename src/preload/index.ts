@@ -78,6 +78,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openProject: () => ipcRenderer.invoke('open-project'),
   deleteBankClip: (params: { category: string, file: string }) => ipcRenderer.invoke('delete-bank-clip', params),
   exportVideo: (params: any) => ipcRenderer.invoke('export-video', params),
+  pulirGuion: (params: { guion: string }) => ipcRenderer.invoke('pulir-guion', params),
+  avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) =>
+    ipcRenderer.invoke('avisos-del-guion', params),
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) =>
     ipcRenderer.invoke('descargar-video', params),
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) =>

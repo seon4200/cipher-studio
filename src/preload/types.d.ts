@@ -48,6 +48,8 @@ export interface IElectronAPI {
   readyToClose: () => void;
   deleteBankClip: (params: { category: string; file: string }) => Promise<{ success: boolean; error?: string }>;
   exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' } }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
+  pulirGuion: (params: { guion: string }) => Promise<{ success: boolean; data?: string; error?: string; resumen?: { parrafosAntes: number; parrafosDespues: number; comasAntes: number; comasDespues: number; caracteresAntes: number; caracteresDespues: number } }>;
+  avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) => Promise<{ success: boolean; hayAlgoGrave: boolean; avisos: Array<{ clave: string; texto: string; nivel: 'grave' | 'aviso' }> }>;
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; filePath?: string; carpeta?: string; error?: string }>;
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; error?: string; items: Array<{ nombre: string; ruta: string; dia: string; bytes: number }> }>;
   abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; ruta: string }>;

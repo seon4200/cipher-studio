@@ -21,6 +21,7 @@
     "test:transiciones": "electron tests/transiciones-export.js",
     "test:descargas": "node --test tests/descargas.cjs",
     "test:respaldo": "node --test tests/reescritura-respaldo.cjs",
+    "test:guion": "node --test tests/guion-para-voz.cjs",
     "test:via4": "electron tests/via4.js",
     "test:materiales": "electron tests/materiales.js",
     "test:graficos": "electron tests/graficos.js"

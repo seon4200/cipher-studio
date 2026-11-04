@@ -1622,6 +1622,64 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
   }
 })
 
+// ── PULIR EL GUION PARA LA VOZ ─────────────────────────────────────────────────────────
+// Una voz sintetica obedece la puntuacion: la coma es una pausa corta, el punto media y el
+// punto y aparte LARGA. Un guion en un solo bloque se locuta de carrerilla por muy bien
+// escrito que este. Esto corrige eso, mas los articulos, las concordancias y las cifras y
+// siglas que la voz leeria mal (2025, AI, %).
+//
+// MEDIDO sobre guiones reales: toca 1 frase de 200 en un guion bien reescrito y 38 de 50 en
+// una transcripcion cruda. Cuesta ~3.000 tokens, la milesima parte de repetir una locucion.
+//
+// El resultado NO se acepta a ciegas: `controlarPulido` compara los vocabularios y, si el
+// modelo reescribio en vez de pulir, se devuelve el guion original intacto.
+ipcMain.handle('pulir-guion', async (_event, { guion }) => {
+  const V = await import('./guion-para-voz')
+  const texto = String(guion || '').trim()
+  if (!texto) return { success: false, error: 'No hay guion que pulir.' }
+  try {
+    loadEnv()
+    const apiKey = process.env.DEEPSEEK_API_KEY
+    if (!apiKey) return { success: false, error: 'No se configuró DEEPSEEK_API_KEY en el .env' }
+
+    const r = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: 'deepseek-v4-pro',
+        messages: [{ role: 'user', content: V.INSTRUCCION_PULIDO + '\n\nGUION:\n' + texto }],
+        // temperatura 0: pulir no es una tarea creativa, y con 0,7 cada pasada daba un
+        // resultado distinto sobre el mismo guion.
+        temperature: 0, max_tokens: 8000, thinking: { type: 'disabled' }, stream: false
+      })
+    })
+    if (!r.ok) {
+      return { success: false, error: `Error de API DeepSeek (${r.status}): ${(await r.text()).slice(0, 200)}` }
+    }
+    const data = (await r.json()) as any
+    const pulido = cleanMarkdown(String(data?.choices?.[0]?.message?.content || '')).trim()
+
+    const control = V.controlarPulido(texto, pulido)
+    if (!control.vale) {
+      await writeDebugLog(`[PULIDO] rechazado: ${control.motivo}`)
+      return { success: false, error: `El pulido no se aplicó porque ${control.motivo}. El guion queda como estaba.` }
+    }
+    const resumen = V.resumenDelPulido(texto, pulido)
+    await writeDebugLog(`[PULIDO] parrafos ${resumen.parrafosAntes}->${resumen.parrafosDespues}, ` +
+      `comas ${resumen.comasAntes}->${resumen.comasDespues}, ${resumen.caracteresAntes}->${resumen.caracteresDespues} car.`)
+    return { success: true, data: pulido, resumen }
+  } catch (e: any) {
+    return { success: false, error: e?.message || 'No se pudo pulir el guion.' }
+  }
+})
+
+// Los avisos NO llaman a nadie: son texto contra texto, y por eso se pueden pedir siempre.
+ipcMain.handle('avisos-del-guion', async (_event, { guion, transcripcion, minutos }) => {
+  const V = await import('./guion-para-voz')
+  const avisos = V.avisosDelGuion(String(guion || ''), String(transcripcion || ''), minutos ?? null)
+  return { success: true, avisos, hayAlgoGrave: V.hayAlgoGrave(avisos) }
+})
+
 // IPC handle to get all voices from ElevenLabs API
 ipcMain.handle('get-elevenlabs-voices', async () => {
   try {

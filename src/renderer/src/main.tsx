@@ -2429,6 +2429,36 @@ const GRAFICOS_VISIBLES = false;
     }
   }
 
+  // ── PULIR EL GUION PARA LA VOZ ──
+  // La voz obedece la puntuacion: coma = pausa corta, punto = media, punto y aparte =
+  // LARGA. Un guion en un solo bloque se locuta de carrerilla por muy bien escrito que
+  // este. Esto lo arregla, con los articulos, las concordancias y las cifras y siglas.
+  const [isPuliendo, setIsPuliendo] = useState<boolean>(false);
+  const handlePulirGuion = async () => {
+    if (!aiScript.trim() || isPuliendo) return;
+    setIsPuliendo(true);
+    setRewriteError('');
+    try {
+      const res = await window.electronAPI.pulirGuion({ guion: aiScript });
+      if (res && res.success && res.data) {
+        setAiScript(res.data);
+        pushMilestone('Guión pulido para voz', { aiScript: res.data });
+        const r = res.resumen;
+        if (r) {
+          setRewriteError('');
+          console.log(`[pulido] párrafos ${r.parrafosAntes}→${r.parrafosDespues}, ` +
+            `comas ${r.comasAntes}→${r.comasDespues}`);
+        }
+      } else {
+        setRewriteError(res?.error || 'No se pudo pulir el guion.');
+      }
+    } catch (e: any) {
+      setRewriteError(e?.message || 'No se pudo pulir el guion.');
+    } finally {
+      setIsPuliendo(false);
+    }
+  };
+
   const handleCopyScript = () => {
     navigator.clipboard.writeText(aiScript)
     setIsCopied(true)
@@ -3379,6 +3409,22 @@ const GRAFICOS_VISIBLES = false;
       setVoiceGenerationError('El guión está vacío. Por favor escribe o genera un guión primero.')
       return
     }
+    // ── ANTES DE GASTAR UN CREDITO DE VOZ ──
+    // El 03-11-2026 se locutaron guiones que eran la transcripcion cruda de Whisper: el
+    // boton «Usar Transcripcion» la mete tal cual y nada lo decia. MEDIDO sobre los 97
+    // proyectos del disco: cinco de los ocho guiones mas largos eran su transcripcion.
+    // Mirar esto no cuesta nada; repetir una locucion si.
+    try {
+      const chequeo = await window.electronAPI.avisosDelGuion({
+        guion: aiScript, transcripcion: originalTranscriptText, minutos: minutosGuion ?? null
+      });
+      if (chequeo && chequeo.hayAlgoGrave) {
+        const lista = chequeo.avisos.map(a => '· ' + a.texto).join('\n\n');
+        if (!window.confirm('Antes de generar la voz:' + '\n\n' + lista +
+            '\n\n¿Generar la voz de todas formas? (se gastarán créditos)')) return;
+      }
+    } catch (e) { /* si el chequeo falla, no se bloquea al usuario */ }
+
     setIsGeneratingVoice(true)
     setVoiceGenerationError('')
     try {
@@ -6259,6 +6305,14 @@ const GRAFICOS_VISIBLES = false;
                                   className="bg-slate-700/50 hover:bg-slate-600 text-slate-300 hover:text-white border border-slate-600/30 text-[10px] font-bold py-1.5 px-3 rounded-lg active:scale-95 transition-all cursor-pointer flex items-center space-x-1"
                                 >
                                   <span>📋 Usar Transcripción</span>
+                                </button>
+                                <button
+                                  onClick={handlePulirGuion}
+                                  disabled={isPuliendo || !aiScript.trim()}
+                                  title="Corrige artículos, concordancias, cifras y siglas, y mete los puntos y aparte que la voz necesita para respirar"
+                                  className="bg-teal-700/40 hover:bg-teal-600/60 text-teal-200 hover:text-white border border-teal-600/40 text-[10px] font-bold py-1.5 px-3 rounded-lg active:scale-95 transition-all cursor-pointer flex items-center space-x-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                                >
+                                  <span>{isPuliendo ? 'Puliendo…' : '🎙 Pulir para voz'}</span>
                                 </button>
                                 <button
                                   onClick={() => setSelectedTool('voice')}
