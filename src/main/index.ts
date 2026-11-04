@@ -1533,7 +1533,17 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       return { success: false, error: 'No se configuró DEEPSEEK_API_KEY en el archivo .env' }
     }
 
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
+    const SISTEMA = 'Eres un guionista experto. Tu única tarea es reescribir la transcripción siguiendo el estilo solicitado. IMPORTANTE: Entrega ÚNICAMENTE el texto corrido del guion final resultante que será hablado de forma continua frente a la cámara. Está estrictamente PROHIBIDO incluir títulos, encabezados, viñetas, formato markdown, saludos, introducciones, notas o comentarios adicionales. Empieza a responder directamente con el primer párrafo del guion.'
+    const TECHO = minutos ? Math.min(8000, Math.max(1000, Math.ceil(caracteresPara(minutos) / 2))) : 8000
+
+    const R = await import('./reescritura-respaldo')
+    const G = await import('./gemini-claves')
+
+    const resultado = await R.reescribirConRespaldo({
+      haygemini: G.clavesGemini().length > 0,
+      avisar: (m) => { void writeDebugLog('[REESCRITURA] ' + m) },
+      pedirADeepSeek: async () => {
+        const response = await fetch('https://api.deepseek.com/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1542,10 +1552,7 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       body: JSON.stringify({
         model: 'deepseek-v4-pro',
         messages: [
-          {
-            role: 'system',
-            content: 'Eres un guionista experto. Tu única tarea es reescribir la transcripción siguiendo el estilo solicitado. IMPORTANTE: Entrega ÚNICAMENTE el texto corrido del guion final resultante que será hablado de forma continua frente a la cámara. Está estrictamente PROHIBIDO incluir títulos, encabezados, viñetas, formato markdown, saludos, introducciones, notas o comentarios adicionales. Empieza a responder directamente con el primer párrafo del guion.'
-          },
+          { role: 'system', content: SISTEMA },
           { role: 'user', content: finalPrompt }
         ],
         temperature: 0.7,
@@ -1554,25 +1561,62 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
         // un minuto salia con 5.666. Con un limite proporcional el modelo no puede irse a 5x
         // aunque quiera. En español cunde ~3,5 caracteres por token, asi que dividir entre 2
         // deja holgura de sobra para que nunca corte a mitad de frase.
-        max_tokens: minutos ? Math.min(8000, Math.max(1000, Math.ceil(caracteresPara(minutos) / 2))) : 8000,
+        max_tokens: TECHO,
         thinking: { type: 'disabled' },
         stream: false
       })
     })
+        if (!response.ok) {
+          return { status: response.status, cuerpo: await response.text() }
+        }
+        const data = (await response.json()) as any
+        const texto = data?.choices?.[0]?.message?.content
+        // Una respuesta 200 SIN texto no es un exito: se trata como caida para que el
+        // respaldo entre, en vez de devolver un guion vacio que nadie puede usar.
+        return texto ? { status: 200, texto } : { status: 0, cuerpo: 'respuesta sin contenido' }
+      },
+      pedirAGemini: async () => {
+        try {
+          // Se reutiliza la rotacion que ya existe: con nueve claves, una en pausa o
+          // rechazada no deja el guion sin escribir.
+          const texto = await G.conClaveGemini<string>({
+            codigoDe: (e: any) => String(e?.code || e?.status || ''),
+            tarea: async (clave: string) => {
+              let ultimo = ''
+              // Un 404 es «ese modelo ya no existe»: se prueba el siguiente de la lista.
+              // Cualquier otro fallo sale fuera, para que la rotacion de claves lo vea.
+              for (const modelo of R.MODELOS_RESPALDO) {
+                const r = await fetch(
+                  `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${clave}`,
+                  { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(R.cuerpoGemini(SISTEMA, finalPrompt, TECHO)) })
+                if (r.status === 404) { ultimo = `${modelo}: retirado`; continue }
+                if (!r.ok) {
+                  const cuerpo = await r.text()
+                  throw Object.assign(new Error(`Gemini ${r.status}: ${cuerpo.slice(0, 160)}`),
+                    { code: r.status === 429 ? 'RATE_LIMIT' : r.status === 401 || r.status === 403 ? 'AUTH_FAILED' : 'ERROR', status: r.status })
+                }
+                const t = R.textoDeGemini(await r.json())
+                if (t) { await writeDebugLog(`[REESCRITURA] respaldo con ${modelo}`); return t }
+                ultimo = `${modelo}: sin texto`
+              }
+              throw Object.assign(new Error('Ningun modelo de respaldo respondio. ' + ultimo), { code: 'ERROR' })
+            }
+          })
+          return { texto }
+        } catch (e: any) {
+          return { error: e?.message || 'fallo desconocido' }
+        }
+      }
+    })
 
-    if (!response.ok) {
-      const errText = await response.text()
-      return { success: false, error: `Error de API DeepSeek (${response.status}): ${errText}` }
+    if (!resultado.success || !resultado.data) {
+      return { success: false, error: resultado.error || 'No se pudo reescribir el guion.' }
     }
-
-    const data = (await response.json()) as any
-    const content = data?.choices?.[0]?.message?.content
-    if (!content) {
-      return { success: false, error: 'La respuesta de DeepSeek no contiene contenido válido.' }
+    if (resultado.proveedor === 'gemini') {
+      await writeDebugLog(`[REESCRITURA] guion escrito por ${R.MODELO_RESPALDO} (${resultado.motivoRespaldo})`)
     }
-
-    const cleanContent = cleanMarkdown(content)
-    return { success: true, data: cleanContent }
+    return { success: true, data: cleanMarkdown(resultado.data), proveedor: resultado.proveedor }
   } catch (err: any) {
     return { success: false, error: err.message || 'Error desconocido al reescribir con DeepSeek' }
   }
@@ -2109,8 +2153,28 @@ ipcMain.handle('descargar-video', async (event, { url, carpeta }) => {
 
 ipcMain.handle('listar-descargas', async (_e, { carpeta }) => {
   const D = await import('./descargas')
-  try { return { success: true, items: D.listar(app.getPath('userData'), carpeta) } }
-  catch (e: any) { return { success: false, error: e.message, items: [] } }
+  try {
+    // UN VIDEO QUE NO SE PUEDE VER NI USAR NO SIRVE DE NADA. A la lista se le anaden las
+    // tres cosas que la interfaz necesita para tratarlo como a cualquier otro clip: su
+    // miniatura, cuanto dura y una url que el reproductor pueda abrir. La duracion y la
+    // miniatura salen de ffmpeg, asi que si un fichero esta a medio bajar o corrupto se
+    // queda sin ellas en vez de tumbar la lista entera.
+    const items = D.listar(app.getPath('userData'), carpeta)
+    const conDatos = await Promise.all(items.map(async (it) => {
+      let durationSeconds = 0, thumbnailUrl: string | null = null
+      try { durationSeconds = await getVideoDuration(it.ruta) } catch (e) {}
+      try {
+        // La miniatura se guarda JUNTO al video, con su mismo nombre. Asi no hay que
+        // regenerarla en cada apertura del panel, y se va con el video si se borra la
+        // carpeta del dia. El `.jpg` no se cuela en la lista: `listar` filtra por extension.
+        const miniatura = it.ruta.replace(/\.[^.]+$/, '') + '.thumb.jpg'
+        if (!fs.existsSync(miniatura)) await generateVideoThumbnail(it.ruta, miniatura)
+        if (fs.existsSync(miniatura)) thumbnailUrl = pathToFileURL(miniatura).href
+      } catch (e) {}
+      return { ...it, durationSeconds, thumbnailUrl, url: pathToFileURL(it.ruta).href }
+    }))
+    return { success: true, items: conDatos }
+  } catch (e: any) { return { success: false, error: e.message, items: [] } }
 })
 
 ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {

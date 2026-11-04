@@ -212,7 +212,9 @@ export function listar (userData: string, carpeta: Carpeta): Array<{
     try { ficheros = fs.readdirSync(path.join(raiz, dia)).sort().reverse() } catch { continue }
     for (const f of ficheros) {
       // Los `.info.json` y los restos a medio bajar no son videos del usuario.
-      if (/\.(json|part|ytdl)$/i.test(f)) continue
+      // Las miniaturas (.thumb.jpg) las genera el listado al lado del video: no son
+      // descargas del usuario y no deben salir como si lo fueran.
+      if (/\.(json|part|ytdl)$/i.test(f) || /\.thumb\.jpg$/i.test(f)) continue
       const ruta = path.join(raiz, dia, f)
       let bytes = 0
       try { bytes = fs.statSync(ruta).size } catch (e) {}

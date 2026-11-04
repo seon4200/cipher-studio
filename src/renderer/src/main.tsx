@@ -228,7 +228,7 @@ const GRAFICOS_VISIBLES = false;
   const [descargaCarpeta, setDescargaCarpeta] = useState<'ideas' | 'intros'>('ideas');
   const [descargando, setDescargando] = useState<boolean>(false);
   const [descargaProgreso, setDescargaProgreso] = useState<{ fase: string; porcentaje?: number; detalle?: string } | null>(null);
-  const [descargas, setDescargas] = useState<Array<{ nombre: string; ruta: string; dia: string; bytes: number }>>([]);
+  const [descargas, setDescargas] = useState<Array<{ nombre: string; ruta: string; dia: string; bytes: number; durationSeconds?: number; thumbnailUrl?: string | null; url?: string }>>([]);
   const [showTrendsPanel, setShowTrendsPanel] = useState<boolean>(false);
   const [importedClips, setImportedClips] = useState<any[]>([]);
   const [transitionDuration, setTransitionDuration] = useState<number>(0.5);
@@ -3138,6 +3138,23 @@ const GRAFICOS_VISIBLES = false;
     return window.electronAPI.onDescargaProgreso(p => setDescargaProgreso(p));
   }, []);
 
+  // UN VIDEO DESCARGADO ES UN CLIP COMO CUALQUIER OTRO. Entra por la misma puerta que los
+  // de la biblioteca --`addClipToTimeline`--, con categoria `original`: es material propio
+  // traido de fuera, no stock ni nada que el motor tenga que volver a buscar.
+  const usarDescarga = (d: { nombre: string; ruta: string; durationSeconds?: number; url?: string; thumbnailUrl?: string | null }) => {
+    addClipToTimeline({
+      id: 'descarga-' + d.ruta,
+      name: d.nombre,
+      path: d.ruta,
+      url: d.url,
+      type: 'video',
+      category: 'original',
+      durationSeconds: d.durationSeconds || 0,
+      duration: formatTimeMinutesSeconds(d.durationSeconds || 0),
+      thumbnailUrl: d.thumbnailUrl || undefined
+    } as any);
+  };
+
   const lanzarDescarga = async () => {
     const url = descargaUrl.trim();
     if (!url || descargando) return;
@@ -5146,9 +5163,30 @@ const GRAFICOS_VISIBLES = false;
               {descargas.length === 0 ? (
                 <p className='text-[10px] text-slate-600 text-center py-8'>Todavía no hay nada aquí</p>
               ) : descargas.map(d => (
-                <div key={d.ruta} className='bg-[#242426]/60 border border-[#3a3a3c]/60 rounded-lg px-2 py-1.5'>
-                  <p className='text-[10px] text-slate-300 truncate'>{d.nombre}</p>
-                  <p className='text-[9px] text-slate-600'>{d.dia} · {(d.bytes / 1048576).toFixed(1)} MB</p>
+                <div
+                  key={d.ruta}
+                  onClick={() => { if (d.url) { setActiveVideoUrl(d.url); setIsPlaying(false); } }}
+                  className='group/desc bg-[#242426]/60 border border-[#3a3a3c]/60 hover:border-rose-500/50 rounded-lg p-1.5 flex gap-2 cursor-pointer transition-all relative'
+                >
+                  <div className='w-16 h-11 bg-rose-950/40 rounded-md overflow-hidden flex-shrink-0 flex items-center justify-center'>
+                    {d.thumbnailUrl
+                      ? <img src={d.thumbnailUrl} className='w-full h-full object-cover' alt='' />
+                      : <Video className='h-4 w-4 text-rose-400/70' />}
+                  </div>
+                  <div className='flex-1 min-w-0'>
+                    <p className='text-[10px] text-slate-300 truncate' title={d.nombre}>{d.nombre}</p>
+                    <p className='text-[9px] text-slate-600'>
+                      {d.dia} · {(d.bytes / 1048576).toFixed(1)} MB
+                      {d.durationSeconds ? ` · ${Math.round(d.durationSeconds)}s` : ''}
+                    </p>
+                  </div>
+                  <button
+                    onClick={e => { e.stopPropagation(); usarDescarga(d); }}
+                    title='Usar en el montaje'
+                    className='absolute top-1 right-1 p-1 bg-rose-600 hover:bg-rose-500 rounded-md text-white opacity-0 group-hover/desc:opacity-100 transition-opacity'
+                  >
+                    <Plus className='h-3 w-3' />
+                  </button>
                 </div>
               ))}
             </div>
