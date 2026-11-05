@@ -3187,21 +3187,36 @@ const GRAFICOS_VISIBLES = false;
     return window.electronAPI.onDescargaProgreso(p => setDescargaProgreso(p));
   }, []);
 
-  // UN VIDEO DESCARGADO ES UN CLIP COMO CUALQUIER OTRO. Entra por la misma puerta que los
-  // de la biblioteca --`addClipToTimeline`--, con categoria `original`: es material propio
-  // traido de fuera, no stock ni nada que el motor tenga que volver a buscar.
-  const usarDescarga = (d: { nombre: string; ruta: string; durationSeconds?: number; url?: string; thumbnailUrl?: string | null }) => {
-    addClipToTimeline({
+  // UN VIDEO DESCARGADO ES UN CLIP COMO CUALQUIER OTRO, y entra igual que uno importado
+  // (`processFiles`): a la BIBLIOTECA y a la linea de tiempo, con categoria `original`.
+  // Antes solo iba a la linea de tiempo, y «Transcribir con IA» --que lee la biblioteca,
+  // `clips`-- decia «No hay videos importados» con el video ya puesto. Va el primero de la
+  // biblioteca, como un import, para que sea el que se transcribe; si ya estaba, no se repite.
+  const usarDescarga = (d: { nombre: string; ruta: string; bytes?: number; durationSeconds?: number; url?: string; thumbnailUrl?: string | null }) => {
+    const url = d.url || rutaAUrl(d.ruta);
+    const clip: Clip = {
       id: 'descarga-' + d.ruta,
       name: d.nombre,
       path: d.ruta,
-      url: d.url,
+      url,
       type: 'video',
       category: 'original',
       durationSeconds: d.durationSeconds || 0,
       duration: formatTimeMinutesSeconds(d.durationSeconds || 0),
+      size: d.bytes ? formatSize(d.bytes) : '',
       thumbnailUrl: d.thumbnailUrl || undefined
-    } as any);
+    };
+    // OJO: cambiar el PRIMER clip de la biblioteca borra transcripcion y guion (el efecto de
+    // `firstLibraryClipId`). Con guion ya hecho, la descarga es material extra para el montaje y
+    // va al final; sin guion, va la primera y es la que se transcribe. Si ya estaba, no se mueve.
+    const yaHayGuion = transcriptSegments.length > 0 || aiScript.trim() !== '';
+    setClips(prev => {
+      if (prev.some(c => c.path === d.ruta)) return prev;
+      return yaHayGuion && prev.length > 0 ? [...prev, clip] : [clip, ...prev];
+    });
+    addClipToTimeline(clip);
+    setActiveVideoUrl(url);
+    setIsPlaying(false);
   };
 
   const lanzarDescarga = async () => {
