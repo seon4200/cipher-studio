@@ -84,17 +84,46 @@ test('el dato real es la intriga, no el adorno: la regla de John esta escrita', 
 })
 
 // ── El gancho probado (camino A) ────────────────────────────────────────────────────────
-test('el bloque del gancho exige conservar las primeras palabras', () => {
+// LA REGLA ES DE JOHN (05-11-2026): «el intro del video solo debe usarse unas 5 palabras a lo
+// mucho». Antes estas pruebas fijaban lo contrario --15 s literales, «cambian ligeramente» y «lo
+// que el original narra se conserva entero»-- y con eso el guion salia el original con otras
+// palabras: 70-76 % de copia en un video real, frente a 25-30 % con cinco palabras.
+test('del original solo entran sus cinco primeras palabras', () => {
   const b = D.bloqueGanchoProbado('Existe una forma de darle superpoderes a la IA.')
-  assert.match(b, /LAS PRIMERAS PALABRAS SE CONSERVAN TAL CUAL/)
-  assert.match(b, /CAMBIAN LIGERAMENTE/)
-  assert.match(b, /Existe una forma de darle superpoderes a la IA\./)
+  assert.match(b, /"Existe una forma de darle"/)
+  assert.doesNotMatch(b, /superpoderes/)
+  assert.match(b, /Son como mucho cinco, y son lo ÚNICO que se/)
 })
 
-test('el bloque del gancho exige conservar lo que el original NARRA', () => {
-  const b = D.bloqueGanchoProbado('Algo.')
-  assert.match(b, /SE CONSERVA ENTERO/)
-  assert.match(b, /desenlace/)
+test('lo demás es de John: no se sigue el orden del original ni se reutilizan sus frases', () => {
+  const b = D.bloqueGanchoProbado('Algo que pasó.')
+  assert.match(b, /EL GUION ES TUYO/)
+  assert.match(b, /No sigas el orden del original ni reutilices sus frases/)
+  assert.doesNotMatch(b, /SE CONSERVA ENTERO/)
+  assert.doesNotMatch(b, /CAMBIAN LIGERAMENTE/)
+})
+
+test('los hechos del original se respetan y no se inventa ninguno', () => {
+  const b = D.bloqueGanchoProbado('Algo que pasó.')
+  assert.match(b, /Los datos, las/)
+  assert.match(b, /no se inventa ninguno que no esté en ella/)
+})
+
+test('un gancho más corto que cinco palabras entra entero', () => {
+  assert.match(D.bloqueGanchoProbado('¿Por qué duele?'), /"¿Por qué duele\?"/)
+})
+
+test('el «tú» es un suelo y la frase puente es propia', () => {
+  const r = D.reglasDeDuracion(1)
+  assert.match(r, /NUNCA DOS FRASES SEGUIDAS SIN SEÑALAR AL ESPECTADOR/)
+  assert.doesNotMatch(r, /EFECTO ESPEJO \("Tú"\): (una vez|dos veces|tres veces)/)
+  assert.match(r, /una frase TUYA/)
+  assert.doesNotMatch(r, /una obligatoria entre bloque y bloque/)
+})
+
+test('el cierre del prompt de John es reflexivo y no pide nada', () => {
+  assert.match(PLANTILLA, /NO pidas comentarios, ni que te sigan, ni que compartan/)
+  assert.doesNotMatch(PLANTILLA, /invite al debate en los comentarios/)
 })
 
 test('sin gancho no se inventa bloque', () => {

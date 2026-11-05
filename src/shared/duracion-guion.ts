@@ -128,12 +128,16 @@ function reglasDeEstilo(plan: Plan): string {
     `- DATOS REALES: ${plan.datos}. Cada bloque abre con un dato verificable sacado del texto`,
     '  original -- una cifra, un hallazgo, un hecho comprobable. ESE DATO ES LA INTRIGA, NO EL',
     '  ADORNO: se suelta antes de explicarlo, para que la explicación se vuelva necesaria.',
-    `- EFECTO ESPEJO ("Tú"): ${plan.espejo}. Cada vez, devuelve el dato exterior a la vida del`,
-    '  que mira.',
+    // UN SUELO, NO UN TECHO. `plan.espejo` decia «dos veces» o «una vez, en el cierre», y el
+    // prompt de John dice «nunca dos frases seguidas sin señalar al espectador»: ganaba el techo.
+    '- EFECTO ESPEJO ("Tú"): NUNCA DOS FRASES SEGUIDAS SIN SEÑALAR AL ESPECTADOR. Es un suelo, no',
+    '  un techo: devuelve cada dato exterior a la vida del que mira.',
     '- NEURO-TRADUCCIÓN: todo concepto técnico se traduce a algo visible ANTES de seguir.',
     '  Nunca dejes un término sin aterrizar.',
     '- ORACIONES CORTAS: máximo 18 palabras por frase en el gancho y en los cierres de bloque.',
-    '- FRASES PUENTE: una obligatoria entre bloque y bloque.',
+    // «Una obligatoria» empujaba a las de ejemplo del prompt, que el modelo copiaba tal cual.
+    '- FRASES PUENTE: entre bloque y bloque, una frase TUYA que convierta el dato en algo que le',
+    '  afecta al que mira. Nunca copies las de ejemplo.',
     '- DISONANCIA COGNITIVA: cada bucle cuestiona una creencia del espectador, no se limita a',
     '  prometer información.',
   ].join('\n');
@@ -181,7 +185,13 @@ export function reglasDeDuracion(minutos: MinutosGuion): string {
  * cambio ligero, y de ahí en adelante escritura normal.
  */
 export function bloqueGanchoProbado(ganchoOriginal: string): string {
-  const limpio = ganchoOriginal.trim();
+  // CINCO PALABRAS COMO MUCHO, regla de John (05-11-2026): «el intro del video solo debe usarse
+  // unas 5 palabras a lo mucho». Antes entraban los primeros 15 s enteros -- 40 a 60 palabras --
+  // y el modelo calcaba el original desde ahi. MEDIDO en dos videos reales, con las mismas dos
+  // pasadas: la copia literal del original fuera del gancho bajo de 70-76 % a 25-30 % (pareja) y
+  // de 56-30 % a 1-18 % (borracho), y las frases que le hablan al espectador subieron en la pareja
+  // de 11-7 % a 25-20 %. Ningun dato inventado en ninguna.
+  const limpio = ganchoOriginal.trim().split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
   if (!limpio) return '';
   return [
     '',
@@ -194,14 +204,16 @@ export function bloqueGanchoProbado(ganchoOriginal: string): string {
     `"${limpio}"`,
     '',
     'CÓMO SE USA:',
-    '- LAS PRIMERAS PALABRAS SE CONSERVAN TAL CUAL. Empieza el guion con ellas, idénticas.',
-    '- LAS SIGUIENTES CAMBIAN LIGERAMENTE: mismo sentido y mismo orden de revelación, con tu',
-    '  voz y tu ritmo.',
-    '- A PARTIR DE AHÍ escribes normal, con tu estilo completo.',
-    '',
-    'Y LO QUE EL ORIGINAL NARRA SE CONSERVA ENTERO: los datos, el orden en que se revelan y el',
-    'desenlace. Tu aportación es el tono, el ritmo, el Efecto Espejo y el cierre. NO es cambiar',
-    'lo que se cuenta ni el orden en que se cuenta.',
+    // Esto sustituye a «las siguientes cambian ligeramente: mismo orden de revelacion» y a «lo
+    // que el original narra se conserva entero... tu aportacion es el tono». Las dos frenaban el
+    // «REESCRIBIRLO POR COMPLETO» del prompt de John: el modelo obedecia a la que va mas cerca de
+    // la transcripcion y el guion salia el original con otras palabras.
+    '- EMPIEZA EL GUION CON ESAS PALABRAS, IDÉNTICAS. Son como mucho cinco, y son lo ÚNICO que se',
+    '  copia del original.',
+    '- DESDE LA PALABRA SIGUIENTE, EL GUION ES TUYO: tu esencia, tu estructura y tus frases, las de',
+    '  este prompt. No sigas el orden del original ni reutilices sus frases.',
+    '- La transcripción es la MATERIA PRIMA: de ella sale el tema y salen los hechos. Los datos, las',
+    '  cifras y los nombres se respetan, y no se inventa ninguno que no esté en ella.',
     '',
   ].join('\n');
 }
