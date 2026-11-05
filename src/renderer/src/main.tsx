@@ -2586,6 +2586,40 @@ const GRAFICOS_VISIBLES = false;
     }
   }
 
+  // ── CREAR UN VIDEO DESDE TENDENCIAS ──
+  // Una noticia no trae video, y la caja de la transcripcion solo se ve con un video importado.
+  // Por eso el guion lo escribe directamente la MISMA reescritura de siempre (prompt maestro,
+  // revisor y respaldo con Gemini) a partir del texto de la noticia, y cae en la herramienta de
+  // Voz, donde se pule y se locuta. El texto de la noticia queda como «transcripcion original»
+  // del proyecto. `yaCorregida`: no es audio de Whisper, no hay nada que corregir ni que pagar.
+  const crearVideoDesdeNoticia = async (idea: { titulo: string; texto: string }) => {
+    if (!idea || !idea.texto.trim()) return
+    if (activeProjectPath && hasLoaded.current) { try { await handleSaveProjectDirectly() } catch (e) {} }
+    setShowTrendsPanel(false)
+    await handleCreateProject((idea.titulo || 'Video de Tendencias').slice(0, 60))
+    setOriginalTranscriptText(idea.texto)
+    setSelectedTool('voice')
+    setIsRewriting(true)
+    setRewriteError('')
+    setRewriteInfo(null)
+    setAiScript('✍ DeepSeek está escribiendo el guion a partir de la noticia…')
+    try {
+      const res = await window.electronAPI.rewriteTranscript({ text: idea.texto, minutos: minutosGuion ?? undefined, yaCorregida: true })
+      if (res && res.success && res.data) {
+        setAiScript(res.data)
+        pushMilestone('Guión desde Tendencias', { aiScript: res.data, originalTranscriptText: idea.texto })
+      } else {
+        setAiScript('')
+        setRewriteError(res?.error || 'No se pudo escribir el guion desde la noticia.')
+      }
+    } catch (err: any) {
+      setAiScript('')
+      setRewriteError(err?.message || 'Error inesperado al escribir el guion.')
+    } finally {
+      setIsRewriting(false)
+    }
+  }
+
   // ── PULIR EL GUION PARA LA VOZ ──
   // La voz obedece la puntuacion: coma = pausa corta, punto = media, punto y aparte =
   // LARGA. Un guion en un solo bloque se locuta de carrerilla por muy bien escrito que
@@ -7920,7 +7954,7 @@ const GRAFICOS_VISIBLES = false;
         </div>
       )}
 
-      <TrendsPanel isOpen={showTrendsPanel} onClose={() => setShowTrendsPanel(false)} />
+      <TrendsPanel isOpen={showTrendsPanel} onClose={() => setShowTrendsPanel(false)} onCrearVideo={crearVideoDesdeNoticia} />
       {showVisualsStatus && (
         <VisualsStatusPanel
           readiness={visualsReadiness}

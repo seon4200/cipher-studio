@@ -245,15 +245,16 @@ function buscadorWebElegido(): 'serper' | 'brave' | null {
  * `licenciaConocida: false` y el dato viaja hasta el clip. Serper SI trae `creator` y `credit`
  * cuando Google los conoce, y se aprovechan para la atribucion.
  */
-async function buscarConSerper(consulta: string, o: OpcionesBusqueda): Promise<CandidatoImagen[]> {
+/** `null` = Serper FALLO (sin creditos, clave mala, caido); `[]` = respondio sin resultados. */
+async function buscarConSerper(consulta: string, o: OpcionesBusqueda): Promise<CandidatoImagen[] | null> {
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
   const r = await f('https://google.serper.dev/images', {
     method: 'POST',
     headers: { 'X-API-KEY': String(process.env.SERPER_API_KEY), 'Content-Type': 'application/json' },
     body: JSON.stringify({ q: consulta, num: 10 }),
     signal: AbortSignal.timeout(o.plazoMs ?? 20_000),
-  });
-  if (!r.ok) return [];
+  }).catch(() => null);
+  if (!r || !r.ok) return null;
   const d: any = await r.json().catch(() => null);
   return (d?.images || []).slice(0, limite).flatMap((x: any, i: number): CandidatoImagen[] => {
     const url = x?.imageUrl; const mini = x?.thumbnailUrl;
@@ -312,7 +313,16 @@ export async function buscarWeb(consulta: string, o: OpcionesBusqueda = {}): Pro
 async function buscarWebSinFiltro(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
   const cual = buscadorWebElegido();
   if (!cual) return [];
-  if (cual === 'serper') return buscarConSerper(consulta, o);
+  if (cual === 'serper') {
+    // SI SERPER FALLA, BRAVE. MEDIDO el 05-11-2026: Serper se quedo en -4 creditos y la web abierta
+    // devolvia vacio en silencio, en el montaje y en Tendencias. Solo entra cuando Serper FALLA (no
+    // cuando responde sin resultados) y si no se pidio Serper a proposito con CIPHER_BUSCADOR_WEB.
+    const r = await buscarConSerper(consulta, o);
+    if (r) return r;
+    const forzado = String(process.env.CIPHER_BUSCADOR_WEB || '').trim().toLowerCase() === 'serper';
+    if (forzado || !process.env.BRAVE_API_KEY) return [];
+    o.alProgreso?.('  web: Serper no respondió (¿sin créditos?); se busca con Brave');
+  }
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
   const d = await pedirJson(f, 'https://api.search.brave.com/res/v1/images/search?safesearch=strict' +
     `&count=${limite}&q=${encodeURIComponent(consulta)}`,

@@ -94,6 +94,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   tendenciasVotar: (params: { clave: string; estado: string; motivo?: string | null }) => ipcRenderer.invoke('tendencias-votar', params),
   tendenciasMostrar: (params: { fichero: string }) => ipcRenderer.invoke('tendencias-mostrar', params),
   tendenciasCopiar: (params: { texto: string }) => ipcRenderer.invoke('tendencias-copiar', params),
+  tendenciasIdeas: () => ipcRenderer.invoke('tendencias-ideas'),
+  tendenciasCategorias: () => ipcRenderer.invoke('tendencias-categorias'),
+  tendenciasClasificar: (params: { piezas: Array<{ clave: string; gancho: string; resto: string }> }) => ipcRenderer.invoke('tendencias-clasificar', params),
+  tendenciasAngulo: (params: { clave: string; titulo: string; texto: string; medios: number }) => ipcRenderer.invoke('tendencias-angulo', params),
+  tendenciasHacerImagen: (params: { eventoId: number; gancho: string; resto: string }) => ipcRenderer.invoke('tendencias-hacer-imagen', params),
+  replicaAnalizar: (params: { dataUrl: string }) => ipcRenderer.invoke('replica-analizar', params),
+  replicaFotos: (params: { casilla: any; referencia: string }) => ipcRenderer.invoke('replica-fotos', params),
+  replicaGuardar: (params: { id?: string; variante: string; jpgDataUrl: string; meta: any }) => ipcRenderer.invoke('replica-guardar', params),
+  replicaListar: () => ipcRenderer.invoke('replica-listar'),
+  replicaMostrar: (params: { fichero: string }) => ipcRenderer.invoke('replica-mostrar', params),
+  youtubeTendencias: (params: { region?: string }) => ipcRenderer.invoke('youtube-tendencias', params),
   onDescargaProgreso: (cb: (p: any) => void) => {
     const h = (_e: any, p: any) => cb(p)
     ipcRenderer.on('descarga-progreso', h)

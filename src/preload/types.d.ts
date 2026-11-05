@@ -58,6 +58,17 @@ export interface IElectronAPI {
   tendenciasVotar: (params: { clave: string; estado: string; motivo?: string | null }) => Promise<{ success: boolean; error?: string; votos?: Record<string, { estado: string; motivo: string | null; hora: string }> }>;
   tendenciasMostrar: (params: { fichero: string }) => Promise<{ success: boolean; error?: string }>;
   tendenciasCopiar: (params: { texto: string }) => Promise<{ success: boolean }>;
+  tendenciasIdeas: () => Promise<{ success: boolean; error?: string; ideas?: any[]; angulos?: Record<string, any> }>;
+  tendenciasCategorias: () => Promise<{ success: boolean; error?: string; categorias?: Record<string, string> }>;
+  tendenciasClasificar: (params: { piezas: Array<{ clave: string; gancho: string; resto: string }> }) => Promise<{ success: boolean; error?: string; categorias?: Record<string, string> }>;
+  tendenciasAngulo: (params: { clave: string; titulo: string; texto: string; medios: number }) => Promise<{ success: boolean; error?: string; angulo?: { angulo: string; gancho: string; resto: string; porque: string } }>;
+  tendenciasHacerImagen: (params: { eventoId: number; gancho: string; resto: string }) => Promise<{ success: boolean; error?: string; piezaId?: number; salida?: string }>;
+  replicaAnalizar: (params: { dataUrl: string }) => Promise<{ success: boolean; error?: string; analisis?: any }>;
+  replicaFotos: (params: { casilla: any; referencia: string }) => Promise<{ success: boolean; error?: string; fotos?: any[] }>;
+  replicaGuardar: (params: { id?: string; variante: string; jpgDataUrl: string; meta: any }) => Promise<{ success: boolean; error?: string; id?: string; fichero?: string }>;
+  replicaListar: () => Promise<{ success: boolean; error?: string; replicas?: any[] }>;
+  replicaMostrar: (params: { fichero: string }) => Promise<{ success: boolean; error?: string }>;
+  youtubeTendencias: (params: { region?: string }) => Promise<{ success: boolean; error?: string; code?: string; videos?: any[] }>;
   onDescargaProgreso: (cb: (p: { fase: 'preparando' | 'descargando' | 'listo' | 'error'; porcentaje?: number; detalle?: string }) => void) => () => void;
   getElevenLabsVoices: () => Promise<{ success: boolean; voices?: any[]; error?: string }>;
   listProjects: () => Promise<{ success: boolean; projects?: any[]; error?: string }>;

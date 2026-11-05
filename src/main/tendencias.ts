@@ -18,6 +18,10 @@
 import fs from 'fs'
 import path from 'path'
 import { pathToFileURL } from 'url'
+import { spawn } from 'child_process'
+import * as IA from './tendencias-ia'
+import * as R from './replica'
+import * as Y from './youtube'
 
 export const RAIZ_NOTICIAS_POR_DEFECTO = 'C:/graphify/cipher-noticias'
 
@@ -28,7 +32,7 @@ export const MOTIVOS = ['la foto', 'el texto', 'el tema', 'el crédito', 'otra c
 
 export type Voto = { estado: EstadoVoto; motivo: string | null; hora: string }
 export type PiezaPanel = {
-  clave: string; id: number; dia: string; creada: string
+  clave: string; id: number; eventoId: number | null; version: number; versiones: number; dia: string; creada: string
   gancho: string; resto: string; cuerpo: string[]; acento: string | null
   fichero: string; url: string | null; existe: boolean
   credito: string; estadoMotor: string; motivoMotor: string | null
@@ -99,21 +103,35 @@ export function leerPiezas (raiz: string): { dias: Array<{ dia: string; n: numbe
       FROM pieza p LEFT JOIN evento e ON e.id = p.evento_id ORDER BY p.creada DESC, p.id DESC`).all()
     const art = db.prepare(`SELECT a.url_canonica, a.titulo, f.nombre FROM articulo a LEFT JOIN fuente f ON f.id = a.fuente_id
       WHERE a.evento_id = ? ORDER BY a.nivel, a.id LIMIT 1`)
+    // El día que el motor guarde la categoría (columna `categoria` en pieza), esa manda.
+    const conCategoria = db.prepare('PRAGMA table_info(pieza)').all().some(c => c.name === 'categoria')
+    const catDe = conCategoria ? db.prepare('SELECT categoria FROM pieza WHERE id = ?') : null
     const piezas: PiezaPanel[] = filas.map(f => {
       const a = f.evento_id != null ? art.get(f.evento_id) : undefined
       const fichero = String(f.fichero || '')
       const existe = !!fichero && fs.existsSync(fichero)
       return {
-        clave: claveDe(f), id: Number(f.id), dia: diaLocal(f.creada), creada: String(f.creada || ''),
+        clave: claveDe(f), id: Number(f.id), eventoId: f.evento_id != null ? Number(f.evento_id) : null, version: 1, versiones: 1, dia: diaLocal(f.creada), creada: String(f.creada || ''),
         gancho: String(f.gancho || ''), resto: String(f.resto || ''), cuerpo: cuerpoDe(f.medidas),
         acento: f.acento || null, fichero, url: existe ? pathToFileURL(fichero).href : null, existe,
         credito: String(f.credito || ''), estadoMotor: String(f.estado || ''), motivoMotor: f.motivo || null,
         fuente: { nombre: a ? a.nombre || null : null, url: a ? a.url_canonica || null : null,
           titulo: a ? a.titulo || null : (f.evento_titulo || null), mediosDelEvento: Number(f.n_articulos || 0) },
-        // La base de Noticias aun no guarda la categoria. El panel lo dice en vez de inventarla.
-        categoria: null
+        // Si la base no la guarda, va null y la pantalla usa la que clasificó CIPHER (cache aparte).
+        categoria: catDe ? ((catDe.get(f.id) || {}).categoria || null) : null
       }
     })
+    // LA MISMA IMAGEN, UNA SOLA VEZ. Cuando el motor reintenta una pieza, guarda otra fila con el
+    // MISMO paquete y el MISMO fichero: medido el 5-11-2026, 72 filas eran 55 imágenes. Se queda la
+    // más reciente (van ordenadas de nueva a vieja); si no, un voto marcaría dos tarjetas a la vez.
+    const vistas = new Set<string>()
+    const unicas = piezas.filter(p => { if (vistas.has(p.clave)) return false; vistas.add(p.clave); return true })
+    piezas.length = 0; piezas.push(...unicas)
+    // VARIAS VERSIONES DEL MISMO EVENTO (otro color, otra foto) son imágenes distintas y se
+    // muestran todas, pero numeradas: si no, en la rejilla parecen repetidas.
+    const porEvento = new Map<number, PiezaPanel[]>()
+    for (const p of piezas) if (p.eventoId != null) porEvento.set(p.eventoId, [...(porEvento.get(p.eventoId) || []), p])
+    for (const lista of porEvento.values()) lista.slice().reverse().forEach((p, i, l) => { p.version = i + 1; p.versiones = l.length })
     const cuenta = new Map<string, number>()
     for (const p of piezas) cuenta.set(p.dia, (cuenta.get(p.dia) || 0) + 1)
     const dias = [...cuenta.entries()].sort((x, y) => y[0].localeCompare(x[0])).map(([dia, n]) => ({ dia, n }))
@@ -156,10 +174,120 @@ export function dentroDeSalida (raiz: string, fichero: string): boolean {
   return path.resolve(fichero).toLowerCase().startsWith(base.toLowerCase())
 }
 
-type Deps = { userData: () => string; mostrarEnCarpeta: (f: string) => void; copiar: (t: string) => void }
+// ── IDEAS NUEVAS · qué se está haciendo viral, medido en la base y no inventado ──────────
+export type Idea = {
+  clave: string; eventoId: number; titulo: string; texto: string; horas: number
+  medios: number; sumados6h: number; diamante: boolean; motivo: string
+  pieza: { clave: string; fichero: string; url: string | null } | null
+  fuente: { nombre: string | null; url: string | null }
+}
+
+/**
+ * LA VARA DEL DIAMANTE (decisión tomada el 5-11-2026, a revisar con datos de varios medios):
+ * 3 medios o más cubriendo el mismo evento, 2 o más sumados en las últimas 6 horas, y el evento
+ * con 24 horas o menos. Hoy las fuentes son oficiales y cada evento tiene 1 medio: ninguno lo es.
+ */
+export function esDiamante (medios: number, sumados6h: number, horas: number): { diamante: boolean; motivo: string } {
+  if (horas > 24) return { diamante: false, motivo: 'tiene más de 24 h' }
+  if (medios < 3) return { diamante: false, motivo: medios === 1 ? 'solo lo cuenta 1 medio' : `solo lo cuentan ${medios} medios` }
+  if (sumados6h < 2) return { diamante: false, motivo: 'no se han sumado medios en las últimas 6 h' }
+  return { diamante: true, motivo: `${medios} medios, ${sumados6h} en las últimas 6 h` }
+}
+
+export function leerIdeas (raiz: string, ahora = Date.now(), horasMax = 72): Idea[] {
+  const ruta = rutaBase(raiz)
+  if (!fs.existsSync(ruta)) throw new Error('No encuentro la base de Noticias en ' + ruta)
+  const db = abrir(ruta)
+  try {
+    const desde = new Date(ahora - horasMax * 3_600_000).toISOString()
+    const hace6 = new Date(ahora - 6 * 3_600_000).toISOString()
+    const eventos = db.prepare(`SELECT e.id, e.titulo, MIN(a.primera_vista) AS primera, COUNT(DISTINCT a.fuente_id) AS medios,
+        COUNT(DISTINCT CASE WHEN a.primera_vista >= ? THEN a.fuente_id END) AS sumados6h
+      FROM evento e JOIN articulo a ON a.evento_id = e.id GROUP BY e.id HAVING primera >= ? ORDER BY medios DESC, primera DESC LIMIT 60`).all(hace6, desde)
+    const art = db.prepare(`SELECT a.url_canonica, a.texto, f.nombre FROM articulo a LEFT JOIN fuente f ON f.id = a.fuente_id
+      WHERE a.evento_id = ? ORDER BY a.nivel, LENGTH(a.texto) DESC LIMIT 1`)
+    const pz = db.prepare('SELECT id, fichero, hash_paquete FROM pieza WHERE evento_id = ? ORDER BY id DESC LIMIT 1')
+    return eventos.map(e => {
+      const a = art.get(e.id) || {}
+      const p = pz.get(e.id)
+      const horas = Math.max(0, (ahora - Date.parse(e.primera)) / 3_600_000)
+      const d = esDiamante(Number(e.medios), Number(e.sumados6h), horas)
+      const existe = !!(p && p.fichero && fs.existsSync(p.fichero))
+      return {
+        clave: 'e:' + e.id, eventoId: Number(e.id), titulo: String(e.titulo || ''), texto: String(a.texto || '').slice(0, 8000),
+        horas: +horas.toFixed(1), medios: Number(e.medios), sumados6h: Number(e.sumados6h), diamante: d.diamante, motivo: d.motivo,
+        pieza: p ? { clave: claveDe(p), fichero: String(p.fichero || ''), url: existe ? pathToFileURL(p.fichero).href : null } : null,
+        fuente: { nombre: a.nombre || null, url: a.url_canonica || null }
+      }
+    }).sort((x, y) => Number(y.diamante) - Number(x.diamante) || y.medios - x.medios || x.horas - y.horas)
+  } finally { db.close() }
+}
+
+// ── HACER LA IMAGEN DE UNA IDEA · la hace el motor de Noticias, con su propio programa ───
+// CIPHER no compone piezas de noticias: se lo pide a `bin/pieza.mjs`, que respeta el tope de
+// créditos, las puertas de calidad y el registro de gasto de Noticias. Una a la vez.
+let haciendoImagen = false
+export type Lanzar = (orden: string, args: string[], cwd: string) => Promise<{ codigo: number; salida: string }>
+
+export function lanzarNode (): Lanzar {
+  return (orden, args, cwd) => new Promise(resolve => {
+    let salida = ''
+    const h = spawn(orden, args, { cwd, windowsHide: true })
+    const corte = setTimeout(() => { try { h.kill() } catch (e) {} }, 6 * 60_000)
+    h.stdout.on('data', (b: Buffer) => { salida += b.toString() })
+    h.stderr.on('data', (b: Buffer) => { salida += b.toString() })
+    h.on('error', (e: Error) => { clearTimeout(corte); resolve({ codigo: -1, salida: salida + '\n' + e.message }) })
+    h.on('close', (c: number | null) => { clearTimeout(corte); resolve({ codigo: c ?? -1, salida }) })
+  })
+}
+
+export async function hacerImagen (raiz: string, a: { eventoId: number; gancho: string; resto: string }, lanzar: Lanzar = lanzarNode()):
+  Promise<{ success: boolean; piezaId?: number; error?: string; salida?: string }> {
+  if (haciendoImagen) return { success: false, error: 'Ya se está haciendo otra imagen; espera a que termine' }
+  if (!Number.isInteger(a.eventoId) || a.eventoId <= 0) return { success: false, error: 'Evento no válido' }
+  if (!a.gancho || !a.resto) return { success: false, error: 'Falta el titular (escribe primero el ángulo)' }
+  if (!fs.existsSync(path.join(raiz, 'bin', 'pieza.mjs'))) return { success: false, error: 'No encuentro el motor de Noticias en ' + raiz }
+  haciendoImagen = true
+  try {
+    const r = await lanzar('node', [path.join('bin', 'pieza.mjs'), '--evento', String(a.eventoId), '--gancho', a.gancho, '--resto', a.resto], raiz)
+    const m = /Pieza (\d+):/.exec(r.salida)
+    if (r.codigo === 0 && m) return { success: true, piezaId: Number(m[1]), salida: r.salida.slice(-1500) }
+    const no = /No hay pieza: (.+)/.exec(r.salida) || /(tope diario[^\n]+)/i.exec(r.salida)
+    return { success: false, error: no ? no[1].trim() : 'El motor de Noticias no hizo la imagen (código ' + r.codigo + ')', salida: r.salida.slice(-1500) }
+  } finally { haciendoImagen = false }
+}
+
+type Deps = {
+  userData: () => string; mostrarEnCarpeta: (f: string) => void; copiar: (t: string) => void
+  /** DeepSeek para clasificar, ángulos y réplicas. Se pasa para poder probar sin red. */
+  pedir?: IA.Pedir
+  lanzar?: Lanzar
+}
 type IpcLike = { handle (canal: string, fn: (e: any, a: any) => any): void }
 
 export function registrar (ipc: IpcLike, deps: Deps): void {
+  const pedir = () => deps.pedir || IA.pedirConRespaldo(process.env.DEEPSEEK_API_KEY, IA.clavesGemini())
+  const envolver = (fn: (a: any) => Promise<any>) => async (_e: any, a: any) => {
+    try { return { success: true, ...(await fn(a || {})) } } catch (e: any) { return { success: false, error: e?.message || String(e), code: e?.code } }
+  }
+  ipc.handle('tendencias-ideas', envolver(async () => ({ ideas: leerIdeas(raizNoticias(deps.userData())), angulos: IA.leerCache(deps.userData(), 'angulos') })))
+  ipc.handle('tendencias-categorias', envolver(async () => ({ categorias: IA.leerCache(deps.userData(), 'categorias') })))
+  ipc.handle('tendencias-clasificar', envolver(async (a) => {
+    const piezas = Array.isArray(a.piezas) ? a.piezas.slice(0, 400) : []
+    return { categorias: await IA.clasificar(pedir(), deps.userData(), piezas) }
+  }))
+  ipc.handle('tendencias-angulo', envolver(async (a) => ({ angulo: await IA.escribirAngulo(pedir(), deps.userData(), String(a.clave), { titulo: String(a.titulo || ''), texto: String(a.texto || ''), medios: Number(a.medios || 1) }) })))
+  ipc.handle('tendencias-hacer-imagen', async (_e, a) => hacerImagen(raizNoticias(deps.userData()), { eventoId: Number(a?.eventoId), gancho: String(a?.gancho || ''), resto: String(a?.resto || '') }, deps.lanzar))
+  ipc.handle('replica-analizar', envolver(async (a) => ({ analisis: await R.analizar(pedir(), deps.userData(), String(a.dataUrl || '')) })))
+  ipc.handle('replica-fotos', envolver(async (a) => ({ fotos: await R.fotosPara(pedir(), deps.userData(), a.casilla, String(a.referencia || '')) })))
+  ipc.handle('replica-guardar', envolver(async (a) => R.guardar(deps.userData(), a)))
+  ipc.handle('replica-listar', envolver(async () => ({ replicas: R.listar(deps.userData()).map(r => ({ ...r, variantes: r.variantes.map((v: any) => ({ ...v, url: pathToFileURL(v.fichero).href })) })) })))
+  ipc.handle('replica-mostrar', async (_e, a) => {
+    const base = path.resolve(R.carpetaReplicas(deps.userData())) + path.sep
+    if (!a || !a.fichero || !path.resolve(a.fichero).toLowerCase().startsWith(base.toLowerCase()) || !fs.existsSync(a.fichero)) return { success: false, error: 'Esa réplica no existe' }
+    deps.mostrarEnCarpeta(a.fichero); return { success: true }
+  })
+  ipc.handle('youtube-tendencias', envolver(async (a) => ({ videos: await Y.videosEnTendencia({ region: a.region || 'MX' }) })))
   ipc.handle('tendencias-listar', async () => {
     const raiz = raizNoticias(deps.userData())
     try {
