@@ -1,0 +1,350 @@
+/**
+ * APARTADO PUBLICAR · la lectura de la cuenta y el almacén cifrado de las Páginas.
+ *
+ *   node --test tests/publicar-facebook.cjs
+ *   npm run test:publicar
+ *
+ * No toca la red ni Facebook: el módulo recibe el `fetcher` por parámetro, igual que
+ * `src/main/youtube.ts`, así que aquí se le pasa uno falso. El almacén recibe un cifrado de
+ * juguete (un XOR) en lugar del safeStorage de Electron, que no existe fuera de la app.
+ *
+ * La prueba que más importa es «el token no aparece en el fichero»: es la que demuestra que
+ * lo que se escribe en disco está cifrado de verdad y no solo envuelto.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const tmps = [];
+const tmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmps.push(d); return d; };
+process.on('exit', () => { for (const t of tmps) { try { fs.rmSync(t, { recursive: true, force: true }); } catch (e) {} } });
+
+const dir = tmp('publicar-');
+const compilar = (relativo, nombre) => {
+  require('esbuild').buildSync({
+    entryPoints: [path.resolve(__dirname, '..', relativo)],
+    bundle: true, platform: 'node', format: 'cjs',
+    outfile: path.join(dir, nombre), external: ['electron'],
+  });
+  return require(path.join(dir, nombre));
+};
+
+const FB = compilar('src/main/publicar/facebook.ts', 'fb.cjs');
+const ST = compilar('src/main/publicar/paginas-store.ts', 'store.cjs');
+
+const TOKEN = 'EAABsbCS1iHgBA' + 'x'.repeat(60);
+
+/* ───────────────────────── el fetcher falso ───────────────────────── */
+
+/** Guarda lo que se le pide y devuelve lo que le digas. */
+function fetcherFalso (rutas) {
+  const llamadas = [];
+  const f = async (url, opciones) => {
+    llamadas.push({ url: String(url), cabeceras: (opciones && opciones.headers) || {} });
+    for (const [trozo, cuerpo] of Object.entries(rutas)) {
+      if (String(url).includes(trozo)) {
+        return { ok: true, status: 200, json: async () => cuerpo };
+      }
+    }
+    return { ok: false, status: 404, json: async () => ({ error: { code: 803, message: 'ruta no prevista en el test' } }) };
+  };
+  f.llamadas = llamadas;
+  return f;
+}
+
+const PERMISOS_OK = {
+  data: [
+    { permission: 'pages_show_list', status: 'granted' },
+    { permission: 'pages_manage_posts', status: 'granted' },
+    { permission: 'pages_read_engagement', status: 'granted' },
+    { permission: 'publish_video', status: 'granted' },
+    { permission: 'pages_messaging', status: 'declined' },
+  ],
+};
+
+const TRES_PAGINAS = {
+  data: [
+    { id: '101', name: 'Página Uno', access_token: 'tok-uno', tasks: ['CREATE_CONTENT', 'MANAGE'] },
+    { id: '202', name: 'Página Dos', access_token: 'tok-dos', tasks: ['CREATE_CONTENT'] },
+    { id: '303', name: 'Página Tres', access_token: 'tok-tres', tasks: ['ANALYZE'] },
+  ],
+};
+
+/* ───────────────────────── limpiarToken ───────────────────────── */
+
+test('limpiarToken acepta un token normal y le quita los espacios de los bordes', () => {
+  assert.equal(FB.limpiarToken('  ' + TOKEN + '  '), TOKEN);
+});
+
+test('limpiarToken rechaza lo que no es un token', () => {
+  for (const malo of ['', '   ', null, undefined, 42, 'con espacio enmedio', TOKEN + '\n' + TOKEN, 'x'.repeat(5000)]) {
+    assert.throws(() => FB.limpiarToken(malo), /ErrorPublicar|token/i, 'debería rechazar: ' + String(malo).slice(0, 20));
+  }
+});
+
+test('limpiarToken marca el código TOKEN_MAL_FORMADO', () => {
+  try { FB.limpiarToken('pegado con saltos\r\n'); assert.fail('no lanzó'); }
+  catch (e) { assert.equal(e.codigo, 'TOKEN_MAL_FORMADO'); }
+});
+
+/* ───────────────────────── leerCuenta ───────────────────────── */
+
+test('leerCuenta devuelve los permisos concedidos y las Páginas con su token', async () => {
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': TRES_PAGINAS });
+  const lectura = await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+
+  assert.deepEqual(lectura.permisos.sort(),
+    ['pages_manage_posts', 'pages_read_engagement', 'pages_show_list', 'publish_video']);
+  assert.equal(lectura.paginas.length, 3);
+  assert.equal(lectura.paginas[0].nombre, 'Página Uno');
+  assert.equal(lectura.paginas[0].token, 'tok-uno');
+  assert.deepEqual(lectura.paginas[2].tareas, ['ANALYZE']);
+});
+
+test('un permiso declinado NO cuenta como concedido', async () => {
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': TRES_PAGINAS });
+  const lectura = await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+  assert.ok(!lectura.permisos.includes('pages_messaging'));
+});
+
+test('el token viaja en la cabecera Authorization y NUNCA en la URL', async () => {
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': TRES_PAGINAS });
+  await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+
+  assert.ok(f.llamadas.length >= 2, 'debería haber llamado dos veces');
+  for (const llamada of f.llamadas) {
+    assert.equal(llamada.cabeceras.Authorization, 'Bearer ' + TOKEN);
+    assert.ok(!llamada.url.includes(TOKEN), 'el token se colvó en la URL: ' + llamada.url);
+    assert.ok(!llamada.url.includes('access_token='), 'la URL lleva access_token=: ' + llamada.url);
+  }
+});
+
+test('si faltan permisos imprescindibles, lo dice y nombra los que faltan', async () => {
+  const flojos = { data: [{ permission: 'pages_show_list', status: 'granted' }] };
+  const f = fetcherFalso({ '/me/permissions': flojos, '/me/accounts': TRES_PAGINAS });
+  try {
+    await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'FALTAN_PERMISOS');
+    assert.match(e.message, /pages_manage_posts/);
+  }
+});
+
+test('si no hay permisos suficientes no se llega ni a pedir las Páginas', async () => {
+  const flojos = { data: [] };
+  const f = fetcherFalso({ '/me/permissions': flojos, '/me/accounts': TRES_PAGINAS });
+  await assert.rejects(() => FB.leerCuenta({ userToken: TOKEN, fetcher: f }));
+  assert.ok(!f.llamadas.some(l => l.url.includes('/me/accounts')), 'no debería haber pedido las Páginas');
+});
+
+test('una cuenta sin Páginas da SIN_PAGINAS y lo explica', async () => {
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': { data: [] } });
+  try {
+    await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'SIN_PAGINAS');
+    assert.match(e.message, /Páginas/);
+  }
+});
+
+test('una Página sin token se informa, NO se descarta en silencio', async () => {
+  const mezcla = {
+    data: [
+      { id: '101', name: 'Con llave', access_token: 'tok-uno', tasks: ['CREATE_CONTENT'] },
+      { id: '202', name: 'Sin llave', tasks: ['CREATE_CONTENT'] },
+      { id: '303', name: 'Llave vacía', access_token: '', tasks: ['CREATE_CONTENT'] },
+    ],
+  };
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': mezcla });
+  const lectura = await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+
+  assert.deepEqual(lectura.paginas.map(p => p.id), ['101'], 'solo la que trae llave se puede usar');
+  assert.deepEqual(lectura.sinToken, ['Sin llave', 'Llave vacía'], 'las otras dos deben quedar nombradas');
+});
+
+test('cuando todas traen token, sinToken va vacío', async () => {
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': TRES_PAGINAS });
+  const lectura = await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+  assert.deepEqual(lectura.sinToken, []);
+});
+
+test('si NINGUNA Página trae token, el error las nombra y dice qué hacer', async () => {
+  const ninguna = { data: [{ id: '202', name: 'Sin llave', tasks: ['CREATE_CONTENT'] }] };
+  const f = fetcherFalso({ '/me/permissions': PERMISOS_OK, '/me/accounts': ninguna });
+  try {
+    await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'SIN_PAGINAS');
+    assert.match(e.message, /Sin llave/, 'debe nombrar la Página');
+    assert.match(e.message, /business_management/, 'debe decir cómo arreglarlo');
+  }
+});
+
+test('publicar se mide con pages_manage_posts, ya no con publish_video', () => {
+  assert.equal(FB.PERMISO_PUBLICAR, 'pages_manage_posts');
+  assert.equal(FB.PERMISO_VIDEO, undefined, 'publish_video ya no debe existir en el modulo');
+});
+
+test('el error 190 pide reconectar', async () => {
+  const f = fetcherFalso({ '/me/permissions': { error: { code: 190, message: 'Session has expired' } } });
+  try {
+    await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'TOKEN_INVALIDO');
+    assert.equal(e.reconectar, true);
+  }
+});
+
+test('el límite de llamadas se distingue de un token malo', async () => {
+  const f = fetcherFalso({ '/me/permissions': { error: { code: 4, message: 'rate limit' } } });
+  try {
+    await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'LIMITE');
+    assert.equal(e.reconectar, false);
+  }
+});
+
+test('si la red falla se dice que es la red, no que el token esté mal', async () => {
+  const f = async () => { throw new Error('getaddrinfo ENOTFOUND'); };
+  try {
+    await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'RED');
+  }
+});
+
+test('se siguen las páginas de resultados de Facebook', async () => {
+  let vuelta = 0;
+  const f = async (url) => {
+    if (String(url).includes('/me/permissions')) return { ok: true, status: 200, json: async () => PERMISOS_OK };
+    vuelta++;
+    if (vuelta === 1) {
+      return { ok: true, status: 200, json: async () => ({
+        data: [{ id: '1', name: 'A', access_token: 't1', tasks: ['CREATE_CONTENT'] }],
+        paging: { next: 'https://graph.facebook.com/v25.0/me/accounts?after=xyz' },
+      }) };
+    }
+    return { ok: true, status: 200, json: async () => ({
+      data: [{ id: '2', name: 'B', access_token: 't2', tasks: ['CREATE_CONTENT'] }],
+    }) };
+  };
+  const lectura = await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+  assert.deepEqual(lectura.paginas.map(p => p.id), ['1', '2']);
+});
+
+test('un paging.next que apunte fuera de Facebook se ignora', async () => {
+  const f = async (url) => {
+    if (String(url).includes('/me/permissions')) return { ok: true, status: 200, json: async () => PERMISOS_OK };
+    return { ok: true, status: 200, json: async () => ({
+      data: [{ id: '1', name: 'A', access_token: 't1', tasks: ['CREATE_CONTENT'] }],
+      paging: { next: 'https://evil.example.com/robar?token=1' },
+    }) };
+  };
+  const lectura = await FB.leerCuenta({ userToken: TOKEN, fetcher: f });
+  assert.equal(lectura.paginas.length, 1);
+});
+
+test('puedePublicarEn exige CREATE_CONTENT', () => {
+  assert.equal(FB.puedePublicarEn({ tareas: ['CREATE_CONTENT', 'MANAGE'] }), true);
+  assert.equal(FB.puedePublicarEn({ tareas: ['ANALYZE', 'MODERATE'] }), false);
+  assert.equal(FB.puedePublicarEn({ tareas: [] }), false);
+});
+
+/* ───────────────────────── el almacén ───────────────────────── */
+
+/** Cifrado de juguete: XOR con 0x5A. Basta para que el texto plano no quede legible. */
+const xor = (b) => Buffer.from(b.map(v => v ^ 0x5A));
+const cifradoDeJuguete = (disponible = true) => ({
+  isEncryptionAvailable: () => disponible,
+  encryptString: (valor) => xor(Buffer.from(valor, 'utf8')),
+  decryptString: (buf) => xor(Buffer.from(buf)).toString('utf8'),
+});
+
+const registroDePrueba = () => ({
+  version: 1,
+  paginas: [
+    { id: '101', nombre: 'Página Uno', token: 'tok-uno-secretisimo', tareas: ['CREATE_CONTENT'] },
+    { id: '202', nombre: 'Página Dos', token: 'tok-dos-secretisimo', tareas: ['CREATE_CONTENT'] },
+  ],
+  permisos: ['pages_manage_posts'],
+  activa: '101',
+  guardadoEn: '2026-11-05T12:00:00.000Z',
+});
+
+test('guardar y leer devuelve el mismo registro', async () => {
+  const store = new ST.PaginasStore(tmp('ud-'), cifradoDeJuguete());
+  assert.equal(await store.leer(), null, 'sin guardar nada debería ser null');
+
+  await store.guardar(registroDePrueba());
+  const leido = await store.leer();
+  assert.equal(leido.paginas.length, 2);
+  assert.equal(leido.paginas[0].token, 'tok-uno-secretisimo');
+  assert.equal(leido.activa, '101');
+});
+
+test('el token NO aparece en el fichero del disco', async () => {
+  const ud = tmp('ud-');
+  const store = new ST.PaginasStore(ud, cifradoDeJuguete());
+  await store.guardar(registroDePrueba());
+
+  const ruta = path.join(ud, 'publicar', 'facebook.bin');
+  const bytes = fs.readFileSync(ruta);
+  assert.ok(!bytes.includes(Buffer.from('tok-uno-secretisimo')), 'el token está en claro en el disco');
+  assert.ok(!bytes.includes(Buffer.from('pages_manage_posts')), 'el contenido no está cifrado');
+});
+
+test('sin cifrado del sistema NO se guarda nada, ni en claro', async () => {
+  const ud = tmp('ud-');
+  const store = new ST.PaginasStore(ud, cifradoDeJuguete(false));
+  await assert.rejects(() => store.guardar(registroDePrueba()), /cifrado/i);
+  assert.equal(fs.existsSync(path.join(ud, 'publicar', 'facebook.bin')), false, 'no debería existir el fichero');
+});
+
+test('un registro vacío o mal formado no se guarda', async () => {
+  const store = new ST.PaginasStore(tmp('ud-'), cifradoDeJuguete());
+  await assert.rejects(() => store.guardar({ version: 1, paginas: [] }));
+  await assert.rejects(() => store.guardar({ version: 9, paginas: [{ id: 'x' }] }));
+  await assert.rejects(() => store.guardar(null));
+});
+
+test('tokenDe saca el token de una Página y null si no está', async () => {
+  const store = new ST.PaginasStore(tmp('ud-'), cifradoDeJuguete());
+  await store.guardar(registroDePrueba());
+  assert.equal(await store.tokenDe('202'), 'tok-dos-secretisimo');
+  assert.equal(await store.tokenDe('no-existe'), null);
+});
+
+test('marcarActiva cambia la Página y rechaza una que no esté', async () => {
+  const store = new ST.PaginasStore(tmp('ud-'), cifradoDeJuguete());
+  await store.guardar(registroDePrueba());
+
+  const tras = await store.marcarActiva('202');
+  assert.equal(tras.activa, '202');
+  assert.equal((await store.leer()).activa, '202', 'debería quedar guardado');
+  await assert.rejects(() => store.marcarActiva('999'), /no está/);
+});
+
+test('un fichero corrupto se dice, no se ignora en silencio', async () => {
+  const ud = tmp('ud-');
+  const store = new ST.PaginasStore(ud, cifradoDeJuguete());
+  await store.guardar(registroDePrueba());
+  fs.writeFileSync(path.join(ud, 'publicar', 'facebook.bin'), Buffer.from('basura que no descifra'));
+  await assert.rejects(() => store.leer(), /corrupto|descifrar|formato/i);
+});
+
+test('borrar deja el almacén como si nunca se hubiera conectado', async () => {
+  const store = new ST.PaginasStore(tmp('ud-'), cifradoDeJuguete());
+  await store.guardar(registroDePrueba());
+  await store.borrar();
+  assert.equal(await store.configurado(), false);
+  assert.equal(await store.leer(), null);
+});

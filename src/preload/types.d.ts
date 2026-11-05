@@ -1,6 +1,18 @@
 import type { BuildSummary } from '../shared/build-plan';
 import type { DirectorAuthState, DirectorModelOption, DirectorProviderId } from '../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../shared/visuals';
+import type { EstadoPublicar } from '../shared/publicar';
+
+/** Lo que devuelven los cuatro canales de Publicar. Sin tokens, por diseño. */
+export interface RespuestaPublicar {
+  success: boolean;
+  estado?: EstadoPublicar;
+  error?: string;
+  codigo?: string;
+  /** true cuando Facebook rechazó el token y hay que pegar uno nuevo. */
+  reconectar?: boolean;
+}
+
 export interface IElectronAPI {
   rutaDeFichero: (f: File) => string;
   onMainMessage: (callback: (message: string) => void) => () => void;
@@ -82,6 +94,10 @@ export interface IElectronAPI {
   readFileAsBlob: (params: { filePath: string }) => Promise<{ success: boolean; buffer?: Uint8Array; error?: string }>;
   generateThumbnail: (videoPath: string) => Promise<{ success: boolean; thumbnail?: string; error?: string }>;
   regenerateGraphics: (params: { scriptText: string; clips: any[]; graphicsPercent: number; totalPhrases?: number; audioSegments?: any[]; audioPath?: string }) => Promise<{ success: boolean; clips?: any[]; error?: string }>;
+  publicarEstado: () => Promise<RespuestaPublicar>;
+  publicarConectar: (params: { userToken: string }) => Promise<RespuestaPublicar>;
+  publicarActiva: (params: { idPagina: string }) => Promise<RespuestaPublicar>;
+  publicarDesconectar: () => Promise<RespuestaPublicar>;
 }
 
 declare global {

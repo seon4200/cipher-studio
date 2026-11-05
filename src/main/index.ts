@@ -28,6 +28,10 @@ import { normalizarVerificadorFotos } from '../shared/image-verification'
 import { configurarRegistroClaves, estadoClaves } from './gemini-claves'
 import { JevClient } from './visuals/jev'
 import { JevKeyStore } from './visuals/jev-key-store'
+import { PaginasStore } from './publicar/paginas-store'
+import { ErrorPublicar } from './publicar/facebook'
+import { conectar as conectarPublicar, desconectar as desconectarPublicar,
+  elegirActiva as elegirActivaPublicar, estadoActual as estadoDePublicar } from './publicar/servicio'
 import { cutMedia, probe } from './build/media'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
@@ -39,6 +43,7 @@ const siwc = new SiwcRuntime({ userDataPath: app.getPath('userData'), safeStorag
 const projectLocations = new ProjectLocationStore(app.getPath('userData'))
 const jevKeyStore = new JevKeyStore(app.getPath('userData'), safeStorage)
 const jev = new JevClient(() => jevKeyStore.readForRequest())
+const paginasPublicar = new PaginasStore(app.getPath('userData'), safeStorage)
 
 // Construir "file:///" concatenando la ruta FALLA con espacios, acentos y '#'. Medido en un
 // Chromium real con webSecurity:false, cargando un video desde
@@ -3500,6 +3505,34 @@ ipcMain.handle('local-mix-build', async (event, params) => {
     }
     return await buildLocalMix(params.projectPath, params.mix);
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+// ─── APARTADO PUBLICAR · Facebook ─────────────────────────────────────────────────
+// Los cuatro canales devuelven EstadoPublicar, que por su tipo NO puede llevar tokens: el
+// Page Access Token se queda en el almacén cifrado y no cruza nunca al renderer. Y los
+// cuatro pasan por requireCipherWindow, porque manejan un secreto.
+function errorPublicarResult(error: any) {
+  return {
+    success: false,
+    codigo: error instanceof ErrorPublicar ? error.codigo : 'RESPUESTA_RARA',
+    reconectar: error instanceof ErrorPublicar ? error.reconectar : false,
+    error: error instanceof Error ? error.message : 'No se pudo completar la operación de Publicar.',
+  };
+}
+ipcMain.handle('publicar-estado', async event => {
+  try { requireCipherWindow(event); return { success: true, estado: await estadoDePublicar(paginasPublicar) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-conectar', async (event, params: { userToken?: string }) => {
+  try { requireCipherWindow(event); return { success: true, estado: await conectarPublicar(paginasPublicar, String(params?.userToken ?? '')) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-activa', async (event, params: { idPagina?: string }) => {
+  try { requireCipherWindow(event); return { success: true, estado: await elegirActivaPublicar(paginasPublicar, String(params?.idPagina ?? '')) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-desconectar', async event => {
+  try { requireCipherWindow(event); return { success: true, estado: await desconectarPublicar(paginasPublicar) }; }
+  catch (error: any) { return errorPublicarResult(error); }
 });
 ipcMain.handle('visuals-run-demo', async event => {
   try {

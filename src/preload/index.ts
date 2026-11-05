@@ -122,6 +122,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readFileAsBlob: (params: { filePath: string }) => ipcRenderer.invoke('read-file-as-blob', params),
   generateThumbnail: (videoPath: string) => ipcRenderer.invoke('generate-thumbnail', videoPath),
   regenerateGraphics: (params: any) => ipcRenderer.invoke('regenerate-graphics', params),
+  // Apartado Publicar. Ninguno de estos cuatro devuelve tokens: el de cada Página se queda
+  // cifrado en el proceso principal y aquí solo cruza nombre, id y permisos.
+  publicarEstado: () => ipcRenderer.invoke('publicar-estado'),
+  publicarConectar: (params: { userToken: string }) => ipcRenderer.invoke('publicar-conectar', params),
+  publicarActiva: (params: { idPagina: string }) => ipcRenderer.invoke('publicar-activa', params),
+  publicarDesconectar: () => ipcRenderer.invoke('publicar-desconectar'),
   onSaveBeforeClose: (callback: () => void) => {
     const listener = () => callback()
     ipcRenderer.on('save-before-close', listener)

@@ -15,6 +15,7 @@
     "test:director-siwc": "node --test tests/director-siwc.cjs",
     "test:stock-selection": "node --test tests/stock-selection.cjs",
     "test:jev-verificador": "node --test tests/jev-verificador.cjs",
+    "test:publicar": "node --test tests/publicar-facebook.cjs",
     "test:verificador-los-dos": "node --test tests/verificador-los-dos.cjs",
     "test:fase1-liston": "node --test tests/fase1-liston.cjs",
     "test:fase4-iconos": "node --test tests/fase4-iconos.cjs",
