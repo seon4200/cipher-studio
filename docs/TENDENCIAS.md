@@ -55,7 +55,7 @@ No se escribe **nada** en la base de Noticias. La imagen de una idea la hace el 
 ## Cosas medidas el 5-11-2026
 
 - Las 72 filas de la base de Noticias son **55 imágenes**. El motor guarda otra fila cada vez que reintenta una pieza; el panel muestra cada imagen una vez y numera las versiones del mismo evento.
-- La clave `DEEPSEEK_API_KEY` del `.env` de CIPHER da **401 (inválida)**. Todo funcionó por el respaldo de Gemini. Hay que poner una clave válida.
+- La clave `DEEPSEEK_API_KEY` del `.env` de CIPHER **es válida**. En Windows hay además una variable de usuario `DEEPSEEK_API_KEY` con una clave **vieja**, que da 401. CIPHER no la usa, porque su `loadEnv` la sustituye por la del `.env`. Pero cualquier programa que lea esa variable sin cargar el `.env` falla. Así le pasó al banco de prueba del panel, que salió adelante por el respaldo de Gemini.
 - Serper estaba en **−4 créditos**. «Hacer imagen» no puede funcionar hasta recargar.
 
 ## Lo que falta en el motor de Noticias (no es de CIPHER)
