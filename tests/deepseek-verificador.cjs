@@ -173,16 +173,31 @@ test('si la respuesta viene cortada se dice ESO, no que el modelo no sabe', asyn
   });
 });
 
-test('cuando el JSON no se puede leer, el motivo trae lo que de verdad llegó', async () => {
-  // Sin la muestra, "no devolvió un JSON legible" no da por dónde empezar: no distingue entre
-  // vacío, envuelto en markdown, cortado a medias o con otra forma.
+test('una respuesta envuelta en ```json se lee igual: ha contestado bien', async () => {
+  // ANTES SE TIRABA, y tirarla es tirar una llamada ya pagada -- y dos seguidas declaran el
+  // verificador caído y se llevan la pasada entera. MEDIDO el 4-11-2026: con `thinking: disabled`
+  // el modelo envuelve la respuesta 6 veces de cada 13, y sin esto apagar el razonamiento es
+  // imposible aunque sea nueve veces más rápido.
+  const dentro = JSON.stringify({ sceneId: 'E8', motivo: '', veredictos: [{ id: 'c1', encaja: 9, ve: 'un penacho' }] });
   const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => ({
     ok: true, status: 200,
-    text: async () => JSON.stringify({ choices: [{ message: { content: '```json\n{"a":1}\n```' }, finish_reason: 'stop' }] }),
+    text: async () => JSON.stringify({ choices: [{ message: { content: '```json\n' + dentro + '\n```' }, finish_reason: 'stop' }] }),
+  }) });
+  const r = await v(entrada(1));
+  assert.equal(r.veredictos[0].encaja, 9);
+  assert.equal(r.elegida, 'c1');
+});
+
+test('cuando el JSON no se puede leer de verdad, el motivo trae lo que llegó', async () => {
+  // Sin la muestra, "no devolvió un JSON legible" no da por dónde empezar: no distingue entre
+  // vacío, cortado a medias o con otra forma.
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => ({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({ choices: [{ message: { content: 'Lo siento, no puedo ayudarte con eso.' }, finish_reason: 'stop' }] }),
   }) });
   await assert.rejects(v(entrada(1)), e => {
     assert.match(e.message, /Respondió:/);
-    assert.match(e.message, /```json/, 'tiene que verse el envoltorio que llegó');
+    assert.match(e.message, /no puedo ayudarte/, 'tiene que verse lo que llegó');
     return true;
   });
   // El caso de la respuesta VACÍA ya no llega hasta aquí: se vuelve a preguntar antes

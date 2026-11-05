@@ -1,5 +1,5 @@
 import {
-  instruccionesPara, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos,
+  instruccionesPara, MAX_CANDIDATAS_POR_LLAMADA, leerVeredictos, jsonDeRespuesta,
   type VerificacionImagenesInput, type VerificacionImagenesResult,
 } from '../../shared/image-verification';
 import { partirDataUrl } from './verificador-claude';
@@ -200,6 +200,10 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
     let texto = '';
     /** Respuestas en blanco seguidas (ver REINTENTOS_VACIA); se cuentan aparte de los 429. */
     let enBlanco = 0;
+    // El contrato ya declaraba estos campos y nadie los rellenaba. Sin ellos no se puede comparar
+    // lo que cuesta un verificador con lo que cuesta otro, que es lo que mide la posicion "los
+    // dos" del interruptor (ver `verificador-los-dos.ts`).
+    let uso: { prompt_tokens?: unknown; completion_tokens?: unknown } | undefined;
     for (let intento = 0; ; intento++) {
       const r = await conPlazo(fetcher(URL_DEEPSEEK, {
         method: 'POST',
@@ -230,7 +234,9 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
       if (r.ok) {
         let elegida: { message?: { content?: unknown }; finish_reason?: unknown } | undefined;
         try {
-          elegida = JSON.parse(cuerpo)?.choices?.[0];
+          const respuesta = JSON.parse(cuerpo);
+          elegida = respuesta?.choices?.[0];
+          uso = respuesta?.usage;
           texto = String(elegida?.message?.content ?? '');
         }
         catch { throw Object.assign(new Error('DeepSeek no devolvió una respuesta legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
@@ -280,7 +286,8 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
     // dos. Con el principio del texto delante se ve en un vistazo si vino vacio, envuelto en
     // ```json, cortado a medias, o con otra forma. Van 200 caracteres: la respuesta es del modelo
     // sobre imagenes publicas, no hay nada que filtrar, y la clave viaja en la cabecera.
-    try { crudo = JSON.parse(texto); }
+    // Tolera la valla de codigo: ver `jsonDeRespuesta`. Antes, un ```json delante tiraba el lote.
+    try { crudo = jsonDeRespuesta(texto); }
     catch {
       const muestra = texto.trim() ? JSON.stringify(texto.trim().slice(0, 200)) : '(vino vacía)';
       throw Object.assign(new Error('DeepSeek no devolvió un JSON legible al verificar imágenes. '
@@ -288,6 +295,9 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
     }
 
     const leido = leerVeredictos(candidatas.map(c => c.id), necesidad.escenaId, crudo);
-    return { ...leido, requestedModelId: modelo, actualModelId: modelo, evaluatedAt, durationMs: Date.now() - comenzado };
+    const entero = (n: unknown) => (Number.isSafeInteger(n) ? n as number : undefined);
+    return { ...leido, requestedModelId: modelo, actualModelId: modelo,
+      inputTokens: entero(uso?.prompt_tokens), outputTokens: entero(uso?.completion_tokens),
+      evaluatedAt, durationMs: Date.now() - comenzado };
   };
 }

@@ -15,6 +15,7 @@ import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion,
   verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
 import { conConcurrencia, topeConfigurado } from './concurrencia';
 import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../../shared/image-verification';
+import { normalizarVerificadorFotos } from '../../shared/image-verification';
 import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
 
@@ -234,6 +235,16 @@ export async function directVisualsFromProject(options: {
   modelId: string;
   siwc: SiwcRuntime;
   jev?: JevClient;
+  /**
+   * LA CLAVE DE JEV SALE DEL ALMACEN CIFRADO, NO DEL `.env`.
+   *
+   * Jev ya estaba dentro de Cipher eligiendo plantilla, y su clave vive donde la dejo
+   * `scripts/set-jev-key.ps1`: `%APPDATA%/cipher-studio/jev/key.bin`, cifrada con `safeStorage`.
+   * Pedir ademas una copia en texto plano en el `.env` seria un segundo sitio del que fiarse y
+   * una segunda forma de que se desincronice. La resuelve `index.ts`, que es quien tiene el
+   * almacen, y la pasa por aqui.
+   */
+  claveJev?: string | null;
   /** Fase 4. Por defecto activa; se apaga para medir solo con catalogo local. */
   buscarFuera?: boolean;
   /**
@@ -346,20 +357,55 @@ export async function directVisualsFromProject(options: {
     // seguian atados a Gemini -- 5 claves muertas en el .env -- y el preflight murio en 2 s con
     // AUTH_FAILED: pase bloqueado y montaje con "Faltan 49,5 segundos" al lado de un DeepSeek
     // perfectamente sano.
+    // EL TITULAR LO ELIGE EL PROYECTO, igual que en el stock (`verificadorParaStock` en index.ts).
+    // Antes el unico camino era "si hay DEEPSEEK_API_KEY, mira DeepSeek", sin sitio donde
+    // cambiarlo. La reserva y lo que pasa si el titular se cae no cambian.
+    const elegido = normalizarVerificadorFotos((state as { verificadorFotosId?: unknown }).verificadorFotosId);
+    const crearJev = async (avisa: (m: string) => void) =>
+      (await import('./verificador-jev')).crearVerificadorJev({ avisar: avisa, apiKey: options.claveJev ?? undefined });
+    const hayJev = !!options.claveJev;
+    const titular = elegido === 'jev'
+      ? { nombre: 'Jev', hay: hayJev, falta: 'la clave de Jev (guárdala con scripts/set-jev-key.ps1)', crear: crearJev }
+      : { nombre: 'DeepSeek', hay: !!process.env.DEEPSEEK_API_KEY, falta: 'DEEPSEEK_API_KEY en el .env',
+          crear: async (avisa: (m: string) => void) => (await import('./verificador-deepseek')).crearVerificadorDeepseek({ avisar: avisa }) };
+
     const verificar = options.verificador ?? await (async () => {
-      if (process.env.DEEPSEEK_API_KEY) {
+      if (titular.hay) {
         try {
           const avisa = (m: string) => options.onProgress?.({ stage: 'director', message: m });
-          const principal = (await import('./verificador-deepseek')).crearVerificadorDeepseek({ avisar: avisa });
+          let principal = await titular.crear(avisa);
+          // "Los dos" es MEDIR, no cambiar: decide DeepSeek y Jev solo se anota. Si Jev falta o se
+          // cae, se sigue con DeepSeek solo y el video sale exactamente igual.
+          // SE ANOTA SIEMPRE, no solo en "los dos": sin esto, con un verificador solo no queda ni
+          // un token guardado y "¿cuanto costo este video?" no se puede contestar. Sin sombra,
+          // `verificadorLosDos` se comporta como el titular a secas.
+          let sombra: Awaited<ReturnType<typeof crearJev>> | undefined;
+          if (elegido === 'ambos' && hayJev) {
+            try {
+              sombra = await crearJev(avisa);
+              avisa('Las imágenes las miran los dos y decide DeepSeek; lo de cada uno se anota en medicion-verificadores.jsonl.');
+            } catch (e) {
+              sombra = undefined;
+              avisa('Jev no puede acompañar la medición (' + String((e as Error)?.message || e).slice(0, 120) + '); mira DeepSeek solo.');
+            }
+          } else if (elegido === 'ambos') {
+            avisa('Falta la clave de Jev, así que no hay con quién comparar; mira DeepSeek solo. Se guarda con scripts/set-jev-key.ps1.');
+          }
+          principal = (await import('./verificador-los-dos')).verificadorLosDos({
+            decide: principal, sombra, nombreDecide: sombra ? 'deepseek' : titular.nombre.toLowerCase(),
+            nombreSombra: 'jev', carpeta: options.sourceProjectPath ?? undefined, avisar: avisa });
           const nombreReserva = conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT';
           const reserva = await delDirector().catch(() => undefined);
-          avisa('Las imágenes las verifica DeepSeek' + (reserva ? ' (reserva: ' + nombreReserva + ')' : '') + '.');
+          avisa('Las imágenes las verifica ' + titular.nombre + (reserva ? ' (reserva: ' + nombreReserva + ')' : '') + '.');
           return (await import('./verificador-con-reserva')).verificadorConReserva({
-            principal, reserva, avisar: avisa, nombrePrincipal: 'DeepSeek', nombreReserva });
+            principal, reserva, avisar: avisa, nombrePrincipal: titular.nombre, nombreReserva });
         } catch (e) {
-          options.onProgress?.({ stage: 'director', message: 'DeepSeek no está disponible ('
+          options.onProgress?.({ stage: 'director', message: titular.nombre + ' no está disponible ('
             + String((e as Error)?.message || e).slice(0, 120) + '); las imágenes las verifica el proveedor del director.' });
         }
+      } else {
+        options.onProgress?.({ stage: 'director', message: 'Falta ' + titular.falta + ', así que '
+          + titular.nombre + ' no puede mirar las imágenes; las verifica el proveedor del director.' });
       }
       return delDirector();
     })();

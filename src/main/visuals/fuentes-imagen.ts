@@ -275,7 +275,41 @@ async function buscarConSerper(consulta: string, o: OpcionesBusqueda): Promise<C
   });
 }
 
+// ── FUERA LOS BANCOS DE PAGO: SUS VISTAS PREVIAS LLEVAN MARCA DE AGUA ──────────────────────
+//
+// La web abierta devuelve tambien la vista previa de los bancos de pago, y esa vista previa es
+// la imagen con la marca encima. MEDIDO el 04-11-2026 en tres videos reales: 14 de 73 fotos
+// colocadas (el 19 %) venian de dreamstime, shutterstock, istockphoto, photos.com o vecteezy,
+// entre ellas la estatua de Sun Tzu, que en el video final lleva «dreamstime» escrito en el
+// centro, y el empresario de la escena de Jesús, con la tira del banco al pie. El verificador no
+// lo ve como fallo porque la foto SI muestra lo que dice la frase.
+//
+// Se mira la pagina y la direccion de la imagen: el banco puede servirla desde otro dominio
+// (`thumbs.dreamstime.com`, `ftcdn.net` de Adobe). La lista es de bancos cuya vista previa va
+// marcada; los gratuitos (pexels, pixabay, unsplash, wikimedia) no estan.
+const BANCOS_DE_PAGO = ['dreamstime.com', 'shutterstock.com', 'istockphoto.com', 'gettyimages.com',
+  'gettyimages.es', 'gettyimages.co.uk', 'alamy.com', 'alamy.es', 'depositphotos.com', '123rf.com',
+  'stock.adobe.com', 'ftcdn.net', 'bigstockphoto.com', 'canstockphoto.com', 'agefotostock.com',
+  'superstock.com', 'pond5.com', 'vectorstock.com', 'vecteezy.com', 'photos.com', 'stockfresh.com',
+  'colourbox.com', 'mostphotos.com', 'panthermedia.net', 'masterfile.com'];
+
+export function esBancoDePago(direccion: string | undefined): boolean {
+  if (!direccion) return false;
+  let host = '';
+  try { host = new URL(direccion).hostname.toLowerCase(); } catch { return false; }
+  return BANCOS_DE_PAGO.some(d => host === d || host.endsWith('.' + d));
+}
+
 export async function buscarWeb(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
+  const todos = await buscarWebSinFiltro(consulta, o);
+  const limpios = todos.filter(c => !esBancoDePago(c.pagina) && !esBancoDePago(c.url) &&
+    !(c.alternativas || []).some(esBancoDePago));
+  if (limpios.length < todos.length)
+    o.alProgreso?.(`  web: ${todos.length - limpios.length} de ${todos.length} eran de bancos de pago (marca de agua) y no se miran`);
+  return limpios;
+}
+
+async function buscarWebSinFiltro(consulta: string, o: OpcionesBusqueda = {}): Promise<CandidatoImagen[]> {
   const cual = buscadorWebElegido();
   if (!cual) return [];
   if (cual === 'serper') return buscarConSerper(consulta, o);

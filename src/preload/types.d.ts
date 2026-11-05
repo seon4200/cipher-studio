@@ -6,7 +6,7 @@ export interface IElectronAPI {
   onMainMessage: (callback: (message: string) => void) => () => void;
   startTranscription: (filePath: string) => void;
   onTranscriptionUpdate: (callback: (event: any, data: any) => void) => () => void;
-  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string }) => Promise<{ success: boolean; data?: string; error?: string }>;
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean }) => Promise<{ success: boolean; data?: string; error?: string }>;
   generateVoice: (params: { text: string; model: string; voiceId: string; speed: number; stability: number }) => Promise<{ success: boolean; filePath?: string; audioUrl?: string; durationSeconds?: number; newAudioSegments?: any[]; error?: string }>;
   generateMinimaxVideo: (params: { prompt: string }) => Promise<{ success: boolean; filePath?: string; durationSeconds?: number; thumbnailUrl?: string; name?: string; error?: string }>;
   loadBankClips: (params: { category: string }) => Promise<{ success: boolean; clips?: any[]; error?: string }>;
@@ -50,6 +50,7 @@ export interface IElectronAPI {
   exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' } }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
   pulirGuion: (params: { guion: string }) => Promise<{ success: boolean; data?: string; error?: string; resumen?: { parrafosAntes: number; parrafosDespues: number; comasAntes: number; comasDespues: number; caracteresAntes: number; caracteresDespues: number } }>;
   avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) => Promise<{ success: boolean; hayAlgoGrave: boolean; avisos: Array<{ clave: string; texto: string; nivel: 'grave' | 'aviso' }> }>;
+  corregirTranscripcion: (params: { segmentos: Array<{ start?: number; end?: number; text?: string }> }) => Promise<{ success: boolean; error?: string; aplicada?: boolean; motivo?: string; texto?: string; segmentos?: Array<{ start?: number; end?: number; text?: string }>; cambios?: number }>;
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; filePath?: string; carpeta?: string; error?: string }>;
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; error?: string; items: Array<{ nombre: string; ruta: string; dia: string; bytes: number }> }>;
   abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; ruta: string }>;

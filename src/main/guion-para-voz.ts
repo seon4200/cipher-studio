@@ -28,6 +28,7 @@ export const CARACTERES_POR_MINUTO = 850
 
 export type AvisoGuion = {
   clave: 'es-transcripcion' | 'encabezado' | 'cortado' | 'corto' | 'largo' | 'vacio'
+    | 'cifras' | 'frase-larga' | 'se-oye-otra-cosa'
   texto: string
   /** `grave` lo para todo hasta que el usuario decida; `aviso` solo se enseña. */
   nivel: 'grave' | 'aviso'
@@ -95,6 +96,61 @@ export function avisosDelGuion (
       })
     }
   }
+
+  // ── LO QUE SE OYE MAL AUNQUE EL TEXTO ESTE BIEN ──────────────────────────────────────
+  //
+  // MEDIDO el 4-11-2026 sobre un video real de 182 s con la voz clonada de John: el audio
+  // traia 1,2 s de silencio EN TOTAL, con 62 puntos en el guion. La voz no respira nunca, y
+  // lo que se oye son palabras atropelladas. Estas tres comprobaciones no llaman a nadie y
+  // habrian avisado de las tres causas antes de gastar un credito de ElevenLabs.
+
+  // 1 · CIFRAS. El sintetizador decide solo si "435" es "cuatrocientos treinta y cinco" o
+  // "cuatro tres cinco", y no avisa de lo que eligio. `INSTRUCCION_PULIDO` ya manda
+  // escribirlas en palabras, pero el pulido hay que pedirlo a mano y nadie recuerda.
+  const cifras = [...g.matchAll(/\b\d[\d.,]*\b/g)].map(m => m[0])
+  if (cifras.length) {
+    avisos.push({
+      clave: 'cifras', nivel: 'aviso',
+      texto: `Hay ${cifras.length} número(s) en cifra (${cifras.slice(0, 6).join(', ')}` +
+        `${cifras.length > 6 ? '…' : ''}). La voz decide sola cómo leerlos. Escríbelos en palabras.`
+    })
+  }
+
+  // 2 · FRASES LARGAS. Sin sitio donde respirar, la voz acelera. MEDIDO en ese mismo video:
+  // los cuatro tramos mas rapidos (hasta 5,4 palabras/s frente a 3,7 de media) eran las
+  // frases de mas de 20 palabras. El tope de 22 deja pasar la frase larga normal.
+  const largas = g.split(/(?<=[.?!])\s+/)
+    .map(f => f.trim()).filter(f => f.split(/\s+/).length > 22)
+  if (largas.length) {
+    avisos.push({
+      clave: 'frase-larga', nivel: 'aviso',
+      texto: `${largas.length} frase(s) de más de 22 palabras: la voz las lee atropelladas. ` +
+        `La primera empieza «${largas[0].slice(0, 46)}…».`
+    })
+  }
+
+  // 3 · LO QUE SE OYE COMO OTRA PALABRA. El articulo acabado en vocal se funde con la
+  // palabra siguiente y forma otra real. MEDIDO con la voz de John: «la tensión con Irán»
+  // se oye «la atención» -- lo oyo el, lo transcribe asi Whisper small, y NO lo arregla
+  // ninguna pausa (se probo con 2,25 s de silencio delante y sigue igual). Lo que si
+  // funciona es reescribir: «las tensiones», «hay tensión».
+  //
+  // La lista es corta A PROPOSITO: solo lo COMPROBADO contra la voz real. Añadir pares a
+  // ojo llenaria el guion de avisos falsos. Cuando aparezca uno nuevo, se mide y se añade.
+  const CONFUSIONES: { busca: RegExp; suena: string; arreglo: string }[] = [
+    { busca: /\bla\s+tensi[óo]n\b/gi, suena: 'la atención', arreglo: '«las tensiones» o «hay tensión»' }
+  ]
+  for (const c of CONFUSIONES) {
+    const n = (g.match(c.busca) || []).length
+    if (n) {
+      avisos.push({
+        clave: 'se-oye-otra-cosa', nivel: 'aviso',
+        texto: `«${(g.match(c.busca) || [])[0]}» se oye como «${c.suena}». Comprobado con esta voz. ` +
+          `Escribe ${c.arreglo}.`
+      })
+    }
+  }
+
   return avisos
 }
 
@@ -125,6 +181,24 @@ export const INSTRUCCION_PULIDO = [
   '    del gancho al planteamiento, al desarrollo, al aterrizaje y al cierre.',
   '    Da pausas largas y evita que el guion suene de carrerilla.',
   '- parte las frases demasiado largas en dos, sin cambiar las palabras',
+  '    Más de 22 palabras seguidas la voz las lee atropelladas: medido, 5,4 palabras por',
+  '    segundo frente a 3,7 de media.',
+  '',
+  'PON PAUSAS DE VERDAD, que es lo único que esta voz obedece:',
+  '- al final de cada PÁRRAFO escribe  <break time="0.5s" />  y entre ideas dentro del',
+  '  párrafo,  <break time="0.3s" />',
+  '- MEDIDO el 4-11-2026 con la voz de este CIPHER: el mismo párrafo pasa de 0,23 s a 2,25 s',
+  '  de silencio, y de 4,01 a 3,32 palabras por segundo. Los espacios, los saltos de línea y',
+  '  bajar la velocidad NO hacen nada: sólo la etiqueta.',
+  '- NO la pongas en todos los puntos. Demasiadas aceleran la voz y meten ruido.',
+  '- NADA de puntos suspensivos para pausar: añaden duda y nerviosismo a la voz.',
+  '',
+  'Y CAMBIA LO QUE SE OYE COMO OTRA PALABRA:',
+  '- un artículo acabado en vocal se funde con la palabra siguiente y forma otra real.',
+  '  COMPROBADO con esta voz: «la tensión» se oye «la atención», y ninguna pausa lo arregla.',
+  '  Se escribe «las tensiones» o «hay tensión». Mismo sentido, y se entiende.',
+  '- si al leer en alto una pareja de palabras puede ser otra, cámbiala. Es lo ÚNICO en lo',
+  '  que puedes tocar las palabras: en todo lo demás se respetan tal cual.',
   '',
   'NO HAGAS:',
   '- no reescribas frases que ya están bien, ni cambies el estilo o el orden de las ideas',
@@ -162,11 +236,22 @@ export type ControlPulido = {
  *
  * Medido sobre un guion real: 0 perdidas y 0 nuevas en 4.500 caracteres.
  */
+/**
+ * UNA ETIQUETA DE PAUSA NO ES CONTENIDO: ES UNA INSTRUCCION PARA LA VOZ.
+ *
+ * `<break time="0.4s" />` ocupa 22 caracteres y no se oye. Contarla aqui haria que el control
+ * rechazara justo lo que `INSTRUCCION_PULIDO` manda poner -- medido: cinco etiquetas en un
+ * parrafo corto lo dejan en el 155 % del original, por encima del techo del 135 %. Se quitan
+ * antes de medir, en los dos lados.
+ */
+const sinEtiquetas = (t: string): string =>
+  (t || '').replace(/<break\s[^>]*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()
+
 export function controlarPulido (antes: string, despues: string): ControlPulido {
-  const d = (despues || '').trim()
+  const d = sinEtiquetas(despues)
   if (!d) return { vale: false, motivo: 'el pulido volvió vacío', perdidas: [], nuevas: [] }
 
-  const a = palabrasDe(antes), b = palabrasDe(d)
+  const a = palabrasDe(sinEtiquetas(antes)), b = palabrasDe(d)
   const perdidas = [...a].filter(w => !b.has(w))
   const nuevas = [...b].filter(w => !a.has(w))
 
@@ -182,7 +267,7 @@ export function controlarPulido (antes: string, despues: string): ControlPulido 
       motivo: `el pulido añadió ${nuevas.length} palabras que no estaban` }
   }
   // Y que no se haya comido medio guion sin que el vocabulario lo delate.
-  const proporcion = d.length / Math.max(1, antes.trim().length)
+  const proporcion = d.length / Math.max(1, sinEtiquetas(antes).length)
   if (proporcion < 0.75 || proporcion > 1.35) {
     return { vale: false, perdidas, nuevas,
       motivo: `el pulido cambió demasiado el tamaño (${Math.round(proporcion * 100)} % del original)` }

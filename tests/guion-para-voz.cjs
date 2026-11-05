@@ -170,3 +170,67 @@ test('la instrucción dice con el mismo detalle lo que NO se toca', () => {
   assert.match(G.INSTRUCCION_PULIDO, /no añadas ni quites contenido/);
   assert.match(G.INSTRUCCION_PULIDO, /PUNTO Y APARTE/);
 });
+
+// ── LO QUE SE OYE MAL AUNQUE EL TEXTO ESTE BIEN ──────────────────────────────────────────
+//
+// Añadido el 4-11-2026 tras medir un video real: 182 s de voz con 1,2 s de silencio EN
+// TOTAL y 62 puntos en el guion. La voz no respiraba nunca y John oia palabras atropelladas.
+// Las tres causas se pueden ver en el texto, gratis, antes de gastar un credito.
+
+test('avisa de las cifras: la voz decide sola cómo leerlas', () => {
+  const a = G.avisosDelGuion('Se vota el Congreso, los 435 de la Cámara y 35 del Senado.');
+  const c = a.find(x => x.clave === 'cifras');
+  assert.ok(c, 'tiene que avisar');
+  assert.match(c.texto, /435/, 'y decir cuáles son');
+});
+
+test('no avisa de cifras cuando están escritas en palabras', () => {
+  const a = G.avisosDelGuion('Se vota el Congreso, los cuatrocientos treinta y cinco de la Cámara.');
+  assert.ok(!a.some(x => x.clave === 'cifras'), 'un aviso que salta sin motivo se ignora a la semana');
+});
+
+test('avisa de la frase larga, que es la que se lee atropellada', () => {
+  const larga = 'Sino porque el poder en Estados Unidos está diseñado para que nadie pueda avanzar '
+    + 'si no tiene la chequera de su lado y eso es justo lo que se vota este martes de noviembre.';
+  const c = G.avisosDelGuion(larga).find(x => x.clave === 'frase-larga');
+  assert.ok(c, 'más de 22 palabras tiene que avisar');
+  assert.match(c.texto, /atropellada/);
+});
+
+test('una frase normal no dispara el aviso de larga', () => {
+  const a = G.avisosDelGuion('El presidente propone. Pero el Congreso dispone. Y sin dinero, nada avanza.');
+  assert.ok(!a.some(x => x.clave === 'frase-larga'));
+});
+
+test('avisa de «la tensión», que se oye «la atención»', () => {
+  // COMPROBADO contra la voz real: no lo arregla ninguna pausa, sólo reescribirlo.
+  const c = G.avisosDelGuion('La tensión con Irán no es un titular lejano.')
+    .find(x => x.clave === 'se-oye-otra-cosa');
+  assert.ok(c, 'tiene que avisar');
+  assert.match(c.texto, /atención/);
+  assert.match(c.texto, /las tensiones/, 'y decir con qué cambiarlo');
+});
+
+test('la forma ya corregida no vuelve a avisar', () => {
+  for (const bueno of ['Las tensiones con Irán no son un titular lejano.',
+    'Hay tensión con Irán. No es un titular lejano.']) {
+    assert.ok(!G.avisosDelGuion(bueno).some(x => x.clave === 'se-oye-otra-cosa'), bueno);
+  }
+});
+
+test('ninguno de los tres avisos nuevos para la generación', () => {
+  // Son cosas que mejoran el audio, no que lo rompan: se enseñan y John decide.
+  const a = G.avisosDelGuion('La tensión con Irán. Los 435 de la Cámara.');
+  for (const x of a.filter(y => ['cifras', 'frase-larga', 'se-oye-otra-cosa'].includes(y.clave)))
+    assert.equal(x.nivel, 'aviso', x.clave + ' no puede ser grave');
+});
+
+test('el pulido puede meter etiquetas de pausa sin que el control lo rechace', () => {
+  // Las etiquetas son lo ÚNICO que esta voz obedece (medido: 0,23 s -> 2,25 s de silencio),
+  // así que `controlarPulido` no puede tomarlas por contenido inventado.
+  const antes = 'El presidente propone. Pero el Congreso dispone. Y sin dinero, las órdenes se quedan en el aire. '
+    + 'Piensa en esto. Un millón de deportaciones al año. Detrás hay contratos, vuelos y centros de detención.';
+  const despues = antes.replace(/\. /g, '. <break time="0.4s" /> ');
+  const r = G.controlarPulido(antes, despues);
+  assert.ok(r.vale, 'el control lo rechazó: ' + r.motivo);
+});

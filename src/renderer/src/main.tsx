@@ -13,6 +13,7 @@ import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
 import { DirectorSettingsPanel, type DirectorAvailability } from './components/DirectorSettingsPanel'
 import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPreference, type DirectorProviderId } from '../../shared/director-provider'
+import { DEFAULT_VERIFICADOR_FOTOS, normalizarVerificadorFotos, type VerificadorFotosId } from '../../shared/image-verification'
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
 import { COLORES_DE_FUENTE, colorDeClip } from './utils/colores-fuente'
@@ -22,6 +23,7 @@ import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 import { DURACIONES, caracteresPara, ganchoDeSegmentos, type MinutosGuion } from '../../shared/duracion-guion'
 import { repartirTransiciones } from '../../shared/reparto-transiciones'
+import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
 import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
@@ -1471,6 +1473,46 @@ const GRAFICOS_VISIBLES = false;
   const [rewriteInfo, setRewriteInfo] = useState<{ correccion: boolean; arreglos: Array<{ fragmento: string; correccion: string; motivo: string }> } | null>(null)
   const [isCopied, setIsCopied] = useState(false)
 
+  // ── LA TRANSCRIPCION CORREGIDA ES LA QUE MANDA ──────────────────────────────────────────
+  //
+  // Al terminar Whisper se corrige una vez y lo corregido SUSTITUYE a `transcriptSegments` y a
+  // `originalTranscriptText`. Asi todo lo que lee la transcripcion lee ya la version buena: el
+  // gancho (sale de los segmentos), la reescritura, los graficos cuando no se reescribe, y los
+  // cortes del montaje cuando se usa el audio original.
+  //
+  // La cruda se guarda al lado, no por nostalgia: es la unica forma de poder volver atras si
+  // una correccion se pasa de lista, y de poder comparar las dos al mirar un proyecto viejo.
+  const [transcripcionCruda, setTranscripcionCruda] = useState<{
+    texto: string
+    segmentos: { start: number; end: number; text: string; words?: { word: string; start: number; end: number }[] }[]
+  } | null>(null)
+  const [correccionTranscripcion, setCorreccionTranscripcion] = useState<
+    { aplicada: boolean; cambios: number; motivo?: string } | null>(null)
+  // Mientras llega la correccion: hay version cruda guardada y todavia no hay veredicto.
+  const corrigiendoTranscripcion = transcripcionCruda !== null && correccionTranscripcion === null
+
+  // ── LO QUE EL USUARIO ARREGLA A MANO TAMBIEN LLEGA A LOS SEGMENTOS ──
+  // El cuadro de texto y los segmentos son cosas distintas: se edita el texto, pero el gancho,
+  // el texto de cada escena y los cortes del audio original salen de los segmentos. Sin esto,
+  // arreglar a mano un nombre que la correccion se dejo no cambiaria el arranque del video.
+  // Se hace al SALIR del cuadro, no a cada tecla: a media palabra el reparto no tiene sentido.
+  const llevarTextoASegmentos = (texto: string) => {
+    if (!transcriptSegments.length) return
+    if (texto.replace(/\s+/g, ' ').trim() === textoDeSegmentos(transcriptSegments)) return
+    const nuevos = repartirCorreccion(transcriptSegments, texto)
+    // Si no se puede repartir --el texto ya es otro, no un arreglo-- los segmentos se quedan:
+    // siguen diciendo lo que dice el video, que es lo que cuadra con sus tiempos.
+    if (nuevos) setTranscriptSegments(nuevos as typeof transcriptSegments)
+  }
+
+  // Volver a lo que oyo Whisper, por si una correccion se paso de lista.
+  const volverATranscripcionCruda = () => {
+    if (!transcripcionCruda) return
+    setTranscriptSegments(transcripcionCruda.segmentos)
+    setOriginalTranscriptText(transcripcionCruda.texto)
+    setCorreccionTranscripcion({ aplicada: false, cambios: 0, motivo: 'volviste a la original' })
+  }
+
   // AI Asset Generation States
   const [isGeneratingAssets, setIsGeneratingAssets] = useState(false)
   const [generationProgress, setGenerationProgress] = useState<{ current: number; total: number; paragraph: string; type: string } | null>(null)
@@ -1604,6 +1646,10 @@ const GRAFICOS_VISIBLES = false;
   const [generatedVoices, setGeneratedVoices] = useState<GeneratedVoiceVersion[]>([])
   const [isGeneratingVoice, setIsGeneratingVoice] = useState(false)
   const [voiceGenerationError, setVoiceGenerationError] = useState<string>('')
+  // Lo que MEJORA el audio pero no lo rompe: cifras sin escribir, frases que se leen
+  // atropelladas, parejas de palabras que se oyen como otra. No frena la generación — el
+  // propio módulo avisa de que «un aviso que da falsos positivos se ignora a la semana».
+  const [avisosDeVoz, setAvisosDeVoz] = useState<string[]>([])
 
   // Bank Clips & Tabs states
   const [libraryTab, setLibraryTab] = useState('Principal')
@@ -1661,6 +1707,9 @@ const GRAFICOS_VISIBLES = false;
     mezclaDeFuentes.visuals + mezclaDeFuentes.motion, [mezclaDeFuentes])
   const [directorProviderId, setDirectorProviderId] = useState<DirectorProviderId>(DEFAULT_DIRECTOR_PROVIDER)
   const [directorModelId, setDirectorModelId] = useState(DEFAULT_DIRECTOR_MODEL)
+  // QUIEN MIRA LAS FOTOS. Es otra decision que la del director, y hasta ahora no se podia tomar:
+  // miraba DeepSeek porque habia clave suya, sin mas. Ahi van ~234 llamadas por video.
+  const [verificadorFotosId, setVerificadorFotosId] = useState<VerificadorFotosId>(DEFAULT_VERIFICADOR_FOTOS)
   const [directorProfileId, setDirectorProfileId] = useState<string | null>(null)
   const [directorAvailability, setDirectorAvailability] = useState<DirectorAvailability>({ ready: false, reason: 'Comprobando proveedor y modelo.' })
   const reportDirectorAvailability = useCallback((value: DirectorAvailability) => {
@@ -1755,6 +1804,8 @@ const GRAFICOS_VISIBLES = false;
     setTranscriptionStatus('');
     setTranscriptSegments([]);
     setOriginalTranscriptText('');
+    setTranscripcionCruda(null);
+    setCorreccionTranscripcion(null);
     setAiScript('');
     setIsRewriting(false);
     setRewriteError('');
@@ -1771,16 +1822,63 @@ const GRAFICOS_VISIBLES = false;
           setTranscriptionStatus(data.message);
         } else if (data.status === 'success') {
           setIsTranscribing(false);
-          setTranscriptionStatus('Transcripción completada con éxito.');
           if (data.result && data.result.segments) {
-            setTranscriptSegments(data.result.segments);
-            const compiled = data.result.segments.map((s: any) => s.text).join(' ');
+            const crudos = data.result.segments;
+            const compiled = crudos.map((s: any) => s.text).join(' ');
+            // Se pinta lo crudo YA: la corrección tarda unos segundos y no hay razón para
+            // tener la pantalla vacía mientras llega.
+            setTranscriptSegments(crudos);
             setOriginalTranscriptText(compiled);
-            pushMilestone('Transcripción lista', {
-              transcriptionStatus: 'Transcripción completada con éxito.',
-              transcriptSegments: data.result.segments,
-              originalTranscriptText: compiled
-            });
+            setTranscripcionCruda({ texto: compiled, segmentos: crudos });
+            setCorreccionTranscripcion(null);
+            setTranscriptionStatus('Transcripción completada. Corrigiendo lo que Whisper oyó mal...');
+
+            // ── LA CORRECCION, AQUI Y UNA SOLA VEZ ──
+            // Antes esto vivía dentro de la reescritura y su resultado se tiraba, así que el
+            // gancho y el director seguían leyendo lo que Whisper oyó mal. Ahora se corrige
+            // aquí y lo corregido es lo que se guarda. Si falla, se queda lo crudo y el
+            // proyecto sigue: la transcripción nunca se pierde por esto.
+            // Se apunta en que proyecto empezo: la correccion tarda unos segundos y, si en ese
+            // rato se abre otro proyecto, su resultado NO puede caer encima del otro.
+            const proyectoAlCorregir = activeProjectPathRef.current;
+            void (async () => {
+              try {
+                const r = await window.electronAPI.corregirTranscripcion({ segmentos: crudos });
+                if (activeProjectPathRef.current !== proyectoAlCorregir) return;
+                if (r && r.success && r.aplicada && r.segmentos && r.segmentos.length && r.texto) {
+                  setTranscriptSegments(r.segmentos as any);
+                  setOriginalTranscriptText(r.texto);
+                  setCorreccionTranscripcion({ aplicada: true, cambios: r.cambios ?? 0 });
+                  setTranscriptionStatus('Transcripción completada y corregida.');
+                  pushMilestone('Transcripción corregida', {
+                    transcriptionStatus: 'Transcripción completada y corregida.',
+                    transcriptSegments: r.segmentos,
+                    originalTranscriptText: r.texto
+                  });
+                } else {
+                  setCorreccionTranscripcion({ aplicada: false, cambios: 0,
+                    motivo: (r && (r.motivo || r.error)) || 'sin respuesta' });
+                  setTranscriptionStatus('Transcripción completada con éxito.');
+                  pushMilestone('Transcripción lista', {
+                    transcriptionStatus: 'Transcripción completada con éxito.',
+                    transcriptSegments: crudos,
+                    originalTranscriptText: compiled
+                  });
+                }
+              } catch (e: any) {
+                if (activeProjectPathRef.current !== proyectoAlCorregir) return;
+                setCorreccionTranscripcion({ aplicada: false, cambios: 0,
+                  motivo: e?.message || 'la corrección no respondió' });
+                setTranscriptionStatus('Transcripción completada con éxito.');
+                pushMilestone('Transcripción lista', {
+                  transcriptionStatus: 'Transcripción completada con éxito.',
+                  transcriptSegments: crudos,
+                  originalTranscriptText: compiled
+                });
+              }
+            })();
+          } else {
+            setTranscriptionStatus('Transcripción completada con éxito.');
           }
         } else if (data.status === 'error') {
           setIsTranscribing(false);
@@ -1893,7 +1991,7 @@ const GRAFICOS_VISIBLES = false;
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -1910,6 +2008,9 @@ const GRAFICOS_VISIBLES = false;
     timelineVideoClips, timelineVersions, activeVersionId,
     transcriptionStatus, transcriptSegments, newAudioSegments,
     aiScript, originalTranscriptText,
+    // `transcriptSegments` y `originalTranscriptText` son ya los CORREGIDOS. La cruda viaja al
+    // lado para poder volver atrás y para poder comparar las dos en un proyecto viejo.
+    transcripcionCruda, correccionTranscripcion,
     libraryWidth, toolsWidth, timelineHeight,
     voiceModel, voiceSpeaker, voiceSpeed, voiceStability,
     // SIN LA PUERTA DE `enabled`. Esa casilla era del panel duplicado: con ella sin marcar,
@@ -1918,6 +2019,8 @@ const GRAFICOS_VISIBLES = false;
     localMixState, sourceMix: mezclaDeFuentes,
     localMixScenes: localMixState.scenes || [],
     generatedVoices, graphicsPercent, timelineWeights, transitionsPercent, directorProviderId, directorModelId,
+    // Lo leen el orquestador de visuales y `verificadorParaStock` directamente de project-state.json.
+    verificadorFotosId,
 
     // ─── Lo que decide COMO sale el video exportado ───
     // aspectRatio es el mas peligroso de los siete: NO aparece en el modal de exportacion,
@@ -1952,7 +2055,7 @@ const GRAFICOS_VISIBLES = false;
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -2043,8 +2146,17 @@ const GRAFICOS_VISIBLES = false;
         setAiScript(loadedData.aiScript || '');
         const directorPrefs = normalizeDirectorPreference(loadedData.directorProviderId, loadedData.directorModelId);
         setDirectorProviderId(directorPrefs.providerId); setDirectorModelId(directorPrefs.modelId);
+        // Un proyecto de antes del interruptor no trae el campo: se queda con DeepSeek, que es lo
+        // que venia haciendo, asi que reabrirlo no cambia nada de lo suyo.
+        setVerificadorFotosId(normalizarVerificadorFotos(loadedData.verificadorFotosId));
         const loadedOriginalText = loadedData.originalTranscriptText || (loadedData.transcriptSegments || []).map((s: any) => s.text).join(' ') || '';
         setOriginalTranscriptText(loadedOriginalText);
+        setTranscripcionCruda(loadedData.transcripcionCruda || null);
+        // Un proyecto guardado A MEDIA correccion (se cerro en esos segundos) traeria version
+        // cruda y ningun veredicto, y se quedaria «corrigiendo» para siempre con Reescribir
+        // bloqueado. Se le da el veredicto que tuvo: no llego a terminar.
+        setCorreccionTranscripcion(loadedData.correccionTranscripcion ||
+          (loadedData.transcripcionCruda ? { aplicada: false, cambios: 0, motivo: 'la corrección no llegó a terminar' } : null));
         if (loadedData.libraryWidth) setLibraryWidth(loadedData.libraryWidth);
         if (loadedData.toolsWidth) setToolsWidth(loadedData.toolsWidth);
         if (loadedData.timelineHeight) setTimelineHeight(loadedData.timelineHeight);
@@ -2142,7 +2254,17 @@ const GRAFICOS_VISIBLES = false;
         setTranscriptSegments([]);
         setAiScript('');
         setOriginalTranscriptText('');
+        setTranscripcionCruda(null);
+        setCorreccionTranscripcion(null);
         setGeneratedVoices([]);
+        // EL ENCUADRE ES DE CADA PROYECTO. Sin esto, el recorte y el zoom del proyecto anterior
+        // pasaban al nuevo y el autoguardado los guardaba dentro: MEDIDO el 05-11-2026, el mismo
+        // recorte (21,9 % arriba, zoom 1,3) aparecio en cuatro proyectos seguidos, se aplico sin
+        // querer a los clips del video de la pareja y bloqueo la exportacion de uno sin clips propios.
+        setActiveCrop(null);
+        setZoom(1);
+        setPanOffset({ x: 0, y: 0 });
+        setIsMirrored(false);
         setTimelineWeights([30, 70, 0]);
         setLocalMixState(emptyLocalMix());
         setTransitionsPercent(0);
@@ -2215,7 +2337,17 @@ const GRAFICOS_VISIBLES = false;
       setNewAudioSegments([]);
       setAiScript('');
       setOriginalTranscriptText('');
+      setTranscripcionCruda(null);
+      setCorreccionTranscripcion(null);
       setGeneratedVoices([]);
+      // EL ENCUADRE ES DE CADA PROYECTO. Sin esto, el recorte y el zoom del proyecto anterior
+      // pasaban al nuevo y el autoguardado los guardaba dentro: MEDIDO el 05-11-2026, el mismo
+      // recorte (21,9 % arriba, zoom 1,3) aparecio en cuatro proyectos seguidos, se aplico sin
+      // querer a los clips del video de la pareja y bloqueo la exportacion de uno sin clips propios.
+      setActiveCrop(null);
+      setZoom(1);
+      setPanOffset({ x: 0, y: 0 });
+      setIsMirrored(false);
       
       refreshProjectsList();
     } catch (err: any) {
@@ -2336,8 +2468,17 @@ const GRAFICOS_VISIBLES = false;
         setAiScript(loadedData.aiScript || '');
         const directorPrefs = normalizeDirectorPreference(loadedData.directorProviderId, loadedData.directorModelId);
         setDirectorProviderId(directorPrefs.providerId); setDirectorModelId(directorPrefs.modelId);
+        // Un proyecto de antes del interruptor no trae el campo: se queda con DeepSeek, que es lo
+        // que venia haciendo, asi que reabrirlo no cambia nada de lo suyo.
+        setVerificadorFotosId(normalizarVerificadorFotos(loadedData.verificadorFotosId));
         const loadedOriginalText = loadedData.originalTranscriptText || (loadedData.transcriptSegments || []).map((s: any) => s.text).join(' ') || '';
         setOriginalTranscriptText(loadedOriginalText);
+        setTranscripcionCruda(loadedData.transcripcionCruda || null);
+        // Un proyecto guardado A MEDIA correccion (se cerro en esos segundos) traeria version
+        // cruda y ningun veredicto, y se quedaria «corrigiendo» para siempre con Reescribir
+        // bloqueado. Se le da el veredicto que tuvo: no llego a terminar.
+        setCorreccionTranscripcion(loadedData.correccionTranscripcion ||
+          (loadedData.transcripcionCruda ? { aplicada: false, cambios: 0, motivo: 'la corrección no llegó a terminar' } : null));
         if (loadedData.libraryWidth) setLibraryWidth(loadedData.libraryWidth);
         if (loadedData.toolsWidth) setToolsWidth(loadedData.toolsWidth);
         if (loadedData.timelineHeight) setTimelineHeight(loadedData.timelineHeight);
@@ -2415,11 +2556,18 @@ const GRAFICOS_VISIBLES = false;
       // `transcriptSegments` ya trae cada frase con su inicio, asi que el gancho real sale de
       // ahi sin pedir nada nuevo. Se cogen frases ENTERAS de los primeros 15 s: media frase no
       // es un gancho.
+      // `transcriptSegments` ya son los CORREGIDOS: se corrigen al terminar Whisper y
+      // sustituyen a los crudos. Así que el gancho sale ya bueno de aquí, y por eso se le dice
+      // al backend que no vuelva a pagar la corrección.
       const ganchoOriginal = ganchoDeSegmentos(transcriptSegments, 15)
       const res = await window.electronAPI.rewriteTranscript({
         text: originalTranscriptText,
         minutos: minutosGuion ?? undefined,
         ganchoOriginal,
+        // Solo si el cuadro y los segmentos dicen lo mismo: un texto pegado o cambiado
+        // despues no esta corregido, y entonces la reescritura lo corrige por su cuenta.
+        yaCorregida: correccionTranscripcion?.aplicada === true &&
+          originalTranscriptText.replace(/\s+/g, ' ').trim() === textoDeSegmentos(transcriptSegments),
       })
       if (res && res.success && res.data) {
         setAiScript(res.data)
@@ -3421,6 +3569,13 @@ const GRAFICOS_VISIBLES = false;
         const lista = chequeo.avisos.map(a => '· ' + a.texto).join('\n\n');
         if (!window.confirm('Antes de generar la voz:' + '\n\n' + lista +
             '\n\n¿Generar la voz de todas formas? (se gastarán créditos)')) return;
+        setAvisosDeVoz([]);
+      } else {
+        // Los que no son graves NO paran nada: se enseñan debajo del botón y ahí se quedan
+        // mientras el guion siga igual. Meterlos en la ventana haría que saltara en casi
+        // todas las locuciones --casi ningún guion viene sin un número-- y se acabaría
+        // pulsando «aceptar» sin leer, que es como muere un aviso.
+        setAvisosDeVoz((chequeo?.avisos || []).map((a: { texto: string }) => a.texto));
       }
     } catch (e) { /* si el chequeo falla, no se bloquea al usuario */ }
 
@@ -4340,6 +4495,7 @@ const GRAFICOS_VISIBLES = false;
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           <DirectorSettingsPanel providerId={directorProviderId} modelId={directorModelId} refreshToken={directorRefreshVersion}
+            verificadorFotosId={verificadorFotosId} onVerificadorFotosChange={setVerificadorFotosId}
 
             onProviderChange={setDirectorProviderId} onModelChange={setDirectorModelId}
 
@@ -6143,7 +6299,13 @@ const GRAFICOS_VISIBLES = false;
                                     <Clipboard className="h-3 w-3" />
                                   </button>
                                   <button
-                                    onClick={() => setOriginalTranscriptText('')}
+                                    onClick={() => {
+                                      // Con la transcripcion se va su marca de «ya corregida»: si
+                                      // no, un texto pegado despues pasaria por corregido sin serlo.
+                                      setOriginalTranscriptText('');
+                                      setCorreccionTranscripcion(null);
+                                      setTranscripcionCruda(null);
+                                    }}
                                     className="p-1 hover:bg-[#3a3a3c] text-slate-400 hover:text-red-400 rounded transition-colors cursor-pointer"
                                     title="Eliminar"
                                   >
@@ -6154,18 +6316,51 @@ const GRAFICOS_VISIBLES = false;
                               <textarea
                                 value={originalTranscriptText}
                                 onChange={(e) => setOriginalTranscriptText(e.target.value)}
+                                onBlur={(e) => llevarTextoASegmentos(e.target.value)}
+                                readOnly={corrigiendoTranscripcion}
                                 className="w-full h-36 bg-[#0D0D0F]/80 border border-[#3a3a3c] rounded-lg p-2 text-xs text-slate-200 outline-none focus:border-indigo-500/50 resize-y leading-relaxed font-sans scrollbar-thin select-text"
                                 placeholder="La transcripción de Whisper aparecerá aquí..."
                               />
+                              {/* LO QUE PASO CON LA CORRECCION. Se enseña siempre: es la
+                                  version que van a usar el gancho, la reescritura y el montaje,
+                                  y es aqui donde se ve un nombre que la correccion se dejo. */}
+                              {corrigiendoTranscripcion && (
+                                <div className="flex items-center space-x-1.5 text-[10px] text-indigo-300">
+                                  <div className="w-3 h-3 rounded-full border-2 border-indigo-500/20 border-t-indigo-500 animate-spin" />
+                                  <span>Corrigiendo lo que Whisper oyó mal…</span>
+                                </div>
+                              )}
+                              {correccionTranscripcion?.aplicada && (
+                                <div className="text-[10px] bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2 py-1.5 space-y-1">
+                                  <p className="text-emerald-300">
+                                    {correccionTranscripcion.cambios > 0
+                                      ? `Corregida: ${correccionTranscripcion.cambios} palabra${correccionTranscripcion.cambios === 1 ? '' : 's'} cambiada${correccionTranscripcion.cambios === 1 ? '' : 's'}.`
+                                      : 'Corregida: sólo mayúsculas y puntuación.'}
+                                    {' '}Revisa los nombres: lo que dice aquí es lo que usarán el gancho, la reescritura y el montaje.
+                                  </p>
+                                  {transcripcionCruda && (
+                                    <button onClick={volverATranscripcionCruda}
+                                      className="text-slate-400 hover:text-slate-200 underline cursor-pointer">
+                                      Volver a la que oyó Whisper
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                              {correccionTranscripcion && !correccionTranscripcion.aplicada && correccionTranscripcion.motivo && (
+                                <p className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1.5">
+                                  Sin corregir ({correccionTranscripcion.motivo}): se usa tal como la oyó Whisper.
+                                </p>
+                              )}
                             {/* Actions Group */}
                             <div className="space-y-2">
                               <div className="flex space-x-2">
                                 {!isRewriting ? (
                                   <button
                                     onClick={handleRewriteClick}
-                                    disabled={!originalTranscriptText.trim()}
+                                    disabled={!originalTranscriptText.trim() || corrigiendoTranscripcion}
+                                    title={corrigiendoTranscripcion ? 'Espera: se está corrigiendo la transcripción' : undefined}
                                     className={`flex-1 bg-gradient-to-r from-indigo-600 via-indigo-650 to-violet-650 hover:from-indigo-500 hover:to-violet-500 text-white text-xs py-2 px-3 rounded-xl font-bold active:scale-95 transition-all shadow-lg shadow-indigo-600/10 flex items-center justify-center space-x-1.5 border border-indigo-500/20 ${
-                                      originalTranscriptText.trim() ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-55'
+                                      originalTranscriptText.trim() && !corrigiendoTranscripcion ? 'cursor-pointer opacity-100' : 'cursor-not-allowed opacity-55'
                                     }`}
                                   >
                                     <Sparkles className="h-3.5 w-3.5 animate-pulse text-indigo-250 flex-shrink-0" />
@@ -6609,6 +6804,17 @@ const GRAFICOS_VISIBLES = false;
                         </div>
                       )}
 
+                      {/* Lo que haría sonar mejor la voz. En ámbar y sin botón: no hay nada que
+                          confirmar, es para leerlo y decidir si merece la pena retocar el guion. */}
+                      {avisosDeVoz.length > 0 && (
+                        <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-[10px] text-amber-300/90 break-words leading-relaxed">
+                          <span className="font-bold block mb-1">Así sonará mejor:</span>
+                          <ul className="space-y-1">
+                            {avisosDeVoz.map((t, i) => <li key={i}>· {t}</li>)}
+                          </ul>
+                        </div>
+                      )}
+
                       {firstVideoInLibrary && (
                         <button
                           onClick={() => usarAudioOriginal(firstVideoInLibrary)}
@@ -6782,6 +6988,8 @@ const GRAFICOS_VISIBLES = false;
                           <textarea
                             value={originalTranscriptText}
                             onChange={(e) => setOriginalTranscriptText(e.target.value)}
+                            onBlur={(e) => llevarTextoASegmentos(e.target.value)}
+                            readOnly={corrigiendoTranscripcion}
                             className='w-full h-32 bg-[#0D0D0F]/80 border border-[#3a3a3c] rounded-lg p-2 text-xs text-slate-200 outline-none resize-y'
                             placeholder='Transcripción aparecerá aquí...'
                           />

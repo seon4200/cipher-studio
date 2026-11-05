@@ -19,6 +19,44 @@ export const UMBRAL_ENCAJE = 8;
 export const MAX_CANDIDATAS_POR_LLAMADA = 8;
 
 /**
+ * QUIEN MIRA LAS FOTOS, Y POR QUE AHORA SE ELIGE.
+ *
+ * Hasta el 4-11-2026 no se elegia: si habia `DEEPSEEK_API_KEY`, miraba DeepSeek, y punto. No habia
+ * ningun sitio en la interfaz donde cambiarlo -- el desplegable "Director del montaje" elige quien
+ * ESCRIBE la direccion y, de paso y sin decirlo, quien hace de RESERVA; nunca al titular.
+ *
+ * Y ahi esta el dinero y el tiempo: un video hace unas 234 llamadas a mirar fotos (193 del stock y
+ * 41 de visuales) frente a un puñado de llamadas de texto. Medido el 4-11-2026 con ocho fotos
+ * reales a 512 px: DeepSeek 0,00375 USD y ~2.800 ms; Jev 0,000677 USD y 1.025 ms.
+ *
+ * LO QUE NO ESTA DECIDIDO, y por eso esto es un interruptor y no un cambio: con fotos reales, tres
+ * mediciones independientes dieron que Jev elige al nivel del azar. Pasa de sobra la prueba de
+ * admision (`comprobarVerificacion`), o sea que MIRA; lo que falta por saber es si ACIERTA. Eso lo
+ * contesta la posicion "los dos", que mide sin cambiar el video.
+ */
+export type VerificadorFotosId = 'deepseek' | 'jev' | 'ambos';
+
+export const VERIFICADORES_FOTOS: readonly {
+  id: VerificadorFotosId; etiqueta: string; detalle: string; estado: 'disponible' | 'pendiente';
+}[] = [
+  { id: 'deepseek', etiqueta: 'DeepSeek', estado: 'disponible',
+    detalle: 'Lo de siempre. Describe lo que ve con detalle; ~2,8 s por lote de ocho.' },
+  { id: 'jev', etiqueta: 'Jev', estado: 'disponible',
+    detalle: '5,5× más barato y 2,7× más rápido, pero sólo describe por categorías.' },
+  { id: 'ambos', etiqueta: 'Los dos, para medir', estado: 'disponible',
+    detalle: 'Preguntan los dos y decide DeepSeek, así que el vídeo no cambia. Lo que elige cada uno, lo que tarda y lo que gasta se anota en medicion-verificadores.jsonl, dentro del proyecto.' },
+];
+
+export const DEFAULT_VERIFICADOR_FOTOS: VerificadorFotosId = 'deepseek';
+
+/** Lo que se guardo en el proyecto es un dato del disco: se valida antes de hacerle caso. */
+export function normalizarVerificadorFotos(valor: unknown): VerificadorFotosId {
+  return VERIFICADORES_FOTOS.some(v => v.id === valor && v.estado === 'disponible')
+    ? valor as VerificadorFotosId
+    : DEFAULT_VERIFICADOR_FOTOS;
+}
+
+/**
  * EL LISTON DEL PELDAÑO DE RESCATE, Y POR QUE ES MAS BAJO QUE EL DE TODOS LOS DEMAS.
  *
  * La red de seguridad del stock (`red-de-seguridad.ts`) escribe una consulta DELIBERADAMENTE
@@ -242,6 +280,30 @@ export function instruccionesPara(medio: MedioVisual | undefined): string {
 }
 
 export class VerificacionInvalida extends Error {}
+
+/**
+ * EL JSON DE UNA RESPUESTA, AUNQUE VENGA ENVUELTO EN UNA VALLA DE CODIGO.
+ *
+ * Un modelo que contesta ```json\n{...}\n``` ha contestado BIEN: el veredicto esta entero ahi
+ * dentro y lo unico que sobra son seis caracteres. Tirar ese lote es tirar una llamada ya pagada
+ * -- y dos seguidas declaran el verificador caido y se llevan la pasada entera por delante.
+ *
+ * MEDIDO el 4-11-2026: con `thinking: disabled`, `deepseek-flash` envuelve la respuesta en una
+ * valla 6 veces de cada 13. Sin esto, apagar el razonamiento es imposible aunque sea NUEVE VECES
+ * mas rapido (3,4 s contra 29,8 s por lote de ocho, y 417 tokens de salida contra 5.034).
+ *
+ * Se busca el primer objeto y se corta en el ultimo cierre: sirve para la valla, para un "Aqui
+ * tienes:" delante y para la coletilla de detras. Lo que haya dentro lo sigue validando
+ * `leerVeredictos`, que es quien no se fia.
+ */
+export function jsonDeRespuesta(texto: string): unknown {
+  const limpio = String(texto ?? '').trim();
+  try { return JSON.parse(limpio); } catch { /* se intenta rescatar debajo */ }
+  const desde = limpio.indexOf('{');
+  const hasta = limpio.lastIndexOf('}');
+  if (desde < 0 || hasta <= desde) throw new VerificacionInvalida('La respuesta no trae ningún objeto JSON.');
+  return JSON.parse(limpio.slice(desde, hasta + 1));
+}
 
 /**
  * Lee la respuesta del modelo SIN confiar en ella. Exige un veredicto por cada id enviado, ninguno

@@ -1,4 +1,5 @@
 import type { DirectorDecision, DirectorInput, ImageSearchPlan, VisualProposal } from '../../shared/director';
+import { asegurarNombres } from '../../shared/nombres-en-escenas';
 import { BuildFailure } from '../build/media';
 
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -199,5 +200,17 @@ export function validateDirectorProposal(input: DirectorInput, proposal: unknown
       ...(Object.keys(icons).length ? { icons } : {}),
       keyword: queries[0] ?? '', sourceStart, onScreenTitle, onScreenLabels, onScreenCaption });
   }
-  return input.scenes.map(scene => decisions.get(scene.id)!);
+  const decididas = input.scenes.map(scene => decisions.get(scene.id)!);
+  // ── A QUIEN SE NOMBRA, SE BUSCA, CADA VEZ ─────────────────────────────────────────────
+  // El director busca bien a una persona la primera vez y, MEDIDO el 04-11-2026, Gemini marco
+  // como "diagrama" las cuatro menciones siguientes de los mismos cinco personajes, y ChatGPT
+  // cambio a Jesús por «person surrounded by wealth». Aqui se reconoce el mismo nombre en otra
+  // frase y se le dan las consultas que el propio director escribio para esa persona. Ver
+  // `shared/nombres-en-escenas`.
+  const { decisiones, cambios } = asegurarNombres(
+    input.scenes.map(scene => ({ id: scene.id, text: scene.text })), decididas);
+  for (const c of cambios)
+    console.log(`[director] escena ${c.escena}: nombra a ${c.nombre} y ${c.porque === 'sin-buscar'
+      ? 'no se buscaba' : 'se buscaba otra cosa'}; se busca con «${c.consultas[0]}»`);
+  return decisiones;
 }

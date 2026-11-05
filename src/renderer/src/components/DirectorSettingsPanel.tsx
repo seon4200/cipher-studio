@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { DIRECTOR_PROVIDERS } from '../../../shared/director-provider';
 import type { DirectorAuthState, DirectorModelOption, DirectorProviderId } from '../../../shared/director-provider';
+import { VERIFICADORES_FOTOS, type VerificadorFotosId } from '../../../shared/image-verification';
 
 /**
  * Los modelos que se pueden elegir para DIRIGIR con Claude y con Gemini.
@@ -28,6 +29,9 @@ export interface DirectorAvailability { ready: boolean; reason: string }
 interface Props {
   providerId: DirectorProviderId;
   modelId: string;
+  /** Quien MIRA las fotos. Es otra decisión que la del director: ver `image-verification.ts`. */
+  verificadorFotosId: VerificadorFotosId;
+  onVerificadorFotosChange: (id: VerificadorFotosId) => void;
   onProviderChange: (provider: DirectorProviderId) => void;
   onModelChange: (model: string) => void;
   onAccountChange: (profileId: string | null) => void;
@@ -38,6 +42,7 @@ interface Props {
 
 export function DirectorSettingsPanel(props: Props) {
   const { providerId, modelId, onProviderChange, onModelChange, onAccountChange, onAvailabilityChange } = props;
+  const { verificadorFotosId, onVerificadorFotosChange } = props;
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return typeof window === 'undefined' || window.localStorage.getItem('cipher_director_panel_collapsed_v1') !== 'false';
@@ -253,6 +258,35 @@ export function DirectorSettingsPanel(props: Props) {
       </select>
     </label>
     <div className="text-[9px] text-slate-400">{statusText}</div>
+    {/* ── DEEPSEEK NO PUEDE DIRIGIR, Y HASTA AHORA NO SE DECIA ────────────────────────────────
+        `orchestrator.ts` lo rechaza por escrito ("Visuales requiere ChatGPT, Claude o Gemini"),
+        y la interfaz, en vez de avisar, lo cambiaba por ChatGPT por detrás (`main.tsx`). Así que
+        se podía tener DeepSeek elegido y creer que dirigía. Se queda en la lista -- es el valor
+        por defecto de todos los proyectos guardados y quitarlo es otra decisión -- pero lo dice. */}
+    {providerId === 'deepseek' && (
+      <div role="note" className="rounded-md border border-amber-500/30 bg-amber-500/[0.07] px-2 py-1.5 text-[9px] leading-snug text-amber-200/90">
+        DeepSeek no puede dirigir los visuales: esa parte la dirige ChatGPT, y hace falta su sesión activa.
+        Para dirigir con clave propia, elige Claude o Gemini.
+      </div>
+    )}
+    {/* ── QUIEN MIRA LAS FOTOS ────────────────────────────────────────────────────────────────
+        Es la decisión donde está el dinero y el tiempo (~234 llamadas por vídeo) y hasta el
+        4-11-2026 no se podía tomar: miraba DeepSeek porque había clave suya. */}
+    <label className="block space-y-1 border-t border-white/[0.06] pt-2.5">
+      <span className="text-[9px] text-slate-500">Quien mira las fotos</span>
+      <select value={verificadorFotosId} disabled={props.disabled}
+        onChange={e => onVerificadorFotosChange(e.target.value as VerificadorFotosId)}
+        className="w-full rounded-md border border-[#3a3a3c] bg-[#1c1c1e] px-2 py-1.5 text-[10px] text-slate-200">
+        {VERIFICADORES_FOTOS.map(v => (
+          <option key={v.id} value={v.id} disabled={v.estado !== 'disponible'}>
+            {v.etiqueta}{v.estado === 'pendiente' ? ' · aún no' : ''}
+          </option>
+        ))}
+      </select>
+      <span className="block text-[9px] leading-snug text-slate-400">
+        {VERIFICADORES_FOTOS.find(v => v.id === verificadorFotosId)?.detalle}
+      </span>
+    </label>
     {providerId === 'chatgpt' && <>
       <label className="block space-y-1">
         <span className="text-[9px] text-slate-500">Cuenta ChatGPT</span>

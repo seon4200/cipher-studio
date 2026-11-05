@@ -141,3 +141,35 @@ test('leerJSON aguanta el envoltorio ```json y no lanza con basura', () => {
   assert.deepStrictEqual(R.leerJSON('```json\n{"arreglos":[]}\n```'), { arreglos: [] });
   assert.strictEqual(R.leerJSON('esto no es json'), null);
 });
+
+// ── LAS TRES COSAS QUE UN ARREGLO NO PUEDE HACER (05-11-2026) ──
+// Casos reales: el revisor devolvio un guion al video original frase por frase.
+test('un arreglo no puede quitarle el «tú» al espectador', () => {
+  const r = R.aplicarArreglos('Tu mente trabaja con dos fases que se contradicen.', [
+    { fragmento: 'Tu mente trabaja con dos fases', correccion: 'Nuestra mente funciona con dos fases', motivo: 'La transcripción dice Nuestra mente' }]);
+  assert.equal(r.aplicados.length, 0);
+  assert.match(r.descartados[0].por, /tú/);
+});
+
+test('un arreglo no puede pasar a cifra un número escrito en letras', () => {
+  const r = R.aplicarArreglos('no debe temer el resultado de cien batallas.', [
+    { fragmento: 'cien batallas', correccion: '100 batallas', motivo: 'La transcripción dice 100 batallas' }]);
+  assert.equal(r.aplicados.length, 0);
+});
+
+test('un arreglo no puede meter una frase puente que el prompt prohíbe copiar', () => {
+  const r = R.aplicarArreglos('Y aquí entra la segunda fase, la de convergencia.', [
+    { fragmento: 'Y aquí entra la segunda fase', correccion: 'Y aquí es donde entra la segunda fase', motivo: 'La transcripción dice aquí es donde' }]);
+  assert.equal(r.aplicados.length, 0);
+});
+
+test('un arreglo de verdad sigue entrando: un nombre mal oído', () => {
+  const r = R.aplicarArreglos('Que sus denazaré dijo: ¿de qué te sirve?', [
+    { fragmento: 'Que sus denazaré dijo', correccion: 'Jesús de Nazaret dijo', motivo: 'resto de mala transcripción' }]);
+  assert.equal(r.aplicados.length, 1);
+});
+
+test('la instrucción dice que la transcripción sirve para datos, no para copiar', () => {
+  assert.match(R.INSTRUCCION_REVISION, /LA TRANSCRIPCIÓN ES AUTOMÁTICA/);
+  assert.match(R.INSTRUCCION_REVISION, /Nunca cambies el guion\s+para que se parezca a la transcripción/);
+});

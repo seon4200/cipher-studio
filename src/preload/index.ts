@@ -81,6 +81,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   pulirGuion: (params: { guion: string }) => ipcRenderer.invoke('pulir-guion', params),
   avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) =>
     ipcRenderer.invoke('avisos-del-guion', params),
+  corregirTranscripcion: (params: { segmentos: Array<{ start?: number; end?: number; text?: string }> }) =>
+    ipcRenderer.invoke('corregir-transcripcion', params),
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) =>
     ipcRenderer.invoke('descargar-video', params),
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) =>

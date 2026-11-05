@@ -23,6 +23,7 @@ import { directVisualsFromProject } from './visuals/orchestrator'
 import { buildLocalMix, validateLocalMixExport } from './visuals/mix-project'
 import { prepararStockParaMezcla } from './visuals/preparar-stock'
 import { comprobarVerificacion } from './visuals/imagenes-escena'
+import { normalizarVerificadorFotos } from '../shared/image-verification'
 import { configurarRegistroClaves, estadoClaves } from './gemini-claves'
 import { JevClient } from './visuals/jev'
 import { JevKeyStore } from './visuals/jev-key-store'
@@ -1486,6 +1487,106 @@ function cleanMarkdown(text: string): string {
   return cleanedLines.join('\n\n');
 }
 
+// ── LA CORRECCION DE LA TRANSCRIPCION, EN UN SOLO SITIO ─────────────────────────────────
+//
+// POR QUE ESTA AQUI Y NO DENTRO DE LA REESCRITURA. Hasta el 04-11-2026 esto vivia dentro de
+// `rewrite-transcript`: corregia, reescribia con el texto bueno y TIRABA la correccion. Asi
+// que el texto corregido no llegaba a nada mas, y lo que Whisper oyo mal seguia en el estado
+// guardado. Comprobado en un proyecto real: el disco todavia decia «que sus denazaré» despues
+// de reescribir.
+//
+// Y de la transcripcion guardada sale mas de lo que parece: el GANCHO que el prompt manda
+// conservar literal, el texto de cada escena que lee el director para buscar fotos, los
+// cortes del montaje cuando se usa el audio original, y los graficos cuando no se reescribe.
+// Corrigiendo una vez aqui, y guardando el resultado, todas esas leen ya la version buena.
+//
+// NO BLOQUEA NUNCA. Sin clave, si el modelo falla, si el control no pasa o si el reparto sobre
+// los segmentos no cuadra, se devuelve la transcripcion tal cual: es una mejora, y una mejora
+// que se cae no puede dejar a nadie sin transcripcion.
+async function corregirTranscripcion (
+  segmentos: Array<{ start?: number; end?: number; text?: string }>,
+  textoCorrido: string,
+  gancho: string,
+): Promise<{
+  aplicada: boolean; motivo?: string; texto: string; gancho: string
+  segmentos: Array<{ start?: number; end?: number; text?: string }>; cambios: number
+}> {
+  const sinTocar = { aplicada: false, texto: textoCorrido, gancho, segmentos, cambios: 0 }
+  loadEnv()
+  const clave = process.env.DEEPSEEK_API_KEY
+  if (!clave) return { ...sinTocar, motivo: 'no hay DEEPSEEK_API_KEY' }
+  if (!textoCorrido.trim()) return { ...sinTocar, motivo: 'la transcripción está vacía' }
+
+  const RV = await import('./revision-guion')
+  try {
+    const r = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${clave}` },
+      body: JSON.stringify({
+        model: 'deepseek-v4-pro', temperature: 0,
+        max_tokens: Math.min(8000, Math.ceil(textoCorrido.length / 2) + 600),
+        stream: false, thinking: { type: 'disabled' },
+        response_format: { type: 'json_object' },
+        messages: [{ role: 'user', content: RV.INSTRUCCION_CORRECCION + '\n\nTEXTO:\n' + textoCorrido }]
+      })
+    })
+    if (!r.ok) throw new Error(`DeepSeek ${r.status}`)
+    const data = (await r.json()) as any
+    const c = RV.leerJSON(String(data?.choices?.[0]?.message?.content || ''))
+    // Solo se controla el TEXTO: el gancho ya no se le pide al modelo.
+    const control = RV.validarCorreccion(textoCorrido, '', c)
+    if (!control.vale) return { ...sinTocar, motivo: control.motivo }
+
+    const texto = String(c.texto).trim()
+    // Los segmentos son lo que de verdad lee el resto de Cipher. Si el texto corregido no se
+    // puede repartir sobre ellos sin mover un tiempo, NO se aplica nada: dejar el texto
+    // corrido corregido y los segmentos crudos seria la peor de las tres opciones, porque las
+    // dos versiones dirian cosas distintas y nadie sabria cual esta leyendo.
+    const nuevos = RV.repartirCorreccion(segmentos, texto)
+    if (!nuevos) return { ...sinTocar, motivo: 'la corrección no se pudo repartir sobre los segmentos' }
+
+    // Cuantas palabras cambiaron DE VERDAD, para poder enseñarlo en vez de pedir fe.
+    const { contarCambios } = await import('../shared/reparto-correccion')
+    const cambios = contarCambios(textoCorrido, texto)
+    // EL GANCHO CORREGIDO SE SACA DEL TEXTO CORREGIDO, no se le pide al modelo. El crudo empieza
+    // por el gancho, asi que basta partirlo en dos trozos --gancho y resto-- y repartir sobre
+    // ellos lo corregido: el primer trozo es el gancho, con sus arreglos y sin una palabra de
+    // mas. Solo lo necesita la reescritura cuando el texto no paso por aqui al salir de Whisper.
+    let ganchoCorregido = gancho
+    if (gancho) {
+      const plano = (t: string) => t.replace(/\s+/g, ' ').trim()
+      const g = plano(gancho), todo = plano(textoCorrido)
+      const dos = todo.startsWith(g) && todo.length > g.length
+        ? RV.repartirCorreccion([{ text: g }, { text: todo.slice(g.length) }], texto) : null
+      if (!dos) return { ...sinTocar, motivo: 'no se pudo sacar el gancho del texto corregido' }
+      ganchoCorregido = String(dos[0].text || '').trim()
+    }
+    return {
+      aplicada: true, texto,
+      gancho: ganchoCorregido,
+      segmentos: nuevos as Array<{ start?: number; end?: number; text?: string }>,
+      cambios,
+    }
+  } catch (e: any) {
+    return { ...sinTocar, motivo: e?.message || 'sin respuesta' }
+  }
+}
+
+// EL BOTON DE CORREGIR, Y LO QUE SE LLAMA SOLO AL TERMINAR WHISPER.
+ipcMain.handle('corregir-transcripcion', async (_event, { segmentos }) => {
+  const segs = Array.isArray(segmentos) ? segmentos : []
+  if (!segs.length) return { success: false, error: 'no hay transcripción que corregir' }
+  const textoCorrido = segs.map((s: any) => String(s?.text || '')).join(' ').replace(/\s+/g, ' ').trim()
+  // Sin gancho: aqui no hace falta. Sale despues de los segmentos corregidos, y calcularlo
+  // seria un sitio mas por donde una correccion buena podria acabar tirada.
+  const r = await corregirTranscripcion(segs, textoCorrido, '')
+  await writeDebugLog(`[CORRECCION] ${r.aplicada
+    ? r.cambios + ' palabra(s) corregida(s) en ' + segs.length + ' segmentos'
+    : 'no aplicada (' + r.motivo + ')'}`)
+  return { success: true, aplicada: r.aplicada, motivo: r.motivo,
+    texto: r.texto, segmentos: r.segmentos, cambios: r.cambios }
+})
+
 // IPC handle for rewriting transcription using DeepSeek API
 // EL BOTON DE TIEMPOS LLEGA AQUI.
 //
@@ -1500,6 +1601,8 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
   const text: string = esObjeto ? String(payload.text || '') : String(payload || '')
   const minutos: MinutosGuion | null = esObjeto && payload.minutos ? payload.minutos : null
   const ganchoOriginal: string = esObjeto ? String(payload.ganchoOriginal || '') : ''
+  // Lo pone el renderer cuando el texto que manda ya es el corregido y guardado.
+  const yaCorregida: boolean = esObjeto ? payload.yaCorregida === true : false
   try {
     let promptPath = path.join(process.cwd(), 'src/prompt-maestro.txt')
     if (!(await exists(promptPath))) {
@@ -1526,9 +1629,34 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
     // ── LO QUE WHISPER OYO MAL SE CORRIGE ANTES DE REESCRIBIR ──
     // El prompt manda conservar el arranque del video «identico». Si ese arranque llega en
     // bruto, el modelo copia obediente cada error de Whisper: medido el 03-11-2026, un guion
-    // empezo con «los juegos EL ÁMBITO» y «te pusiste EL LADO». Se corrigen el texto y el
-    // gancho como texto corrido; los segmentos y sus tiempos no se tocan. Si la correccion
-    // falla o no pasa su control, se sigue con la transcripcion tal cual: nunca bloquea.
+    // empezo con «los juegos EL ÁMBITO» y «te pusiste EL LADO».
+    //
+    // DESDE EL 04-11-2026 LA CORRECCION YA NO VIVE AQUI. Se hace una sola vez al terminar
+    // Whisper (`corregir-transcripcion`) y se GUARDA, para que la lean tambien el gancho, el
+    // director y el montaje. Si lo que llega viene de ahi, `yaCorregida` lo dice y no se paga
+    // una segunda llamada. Lo que sigue cubre los dos casos que no pasan por Whisper: un texto
+    // escrito o pegado a mano, y los proyectos de antes de este cambio.
+    let textoUsado = text
+    let ganchoUsado = ganchoOriginal
+    let correccion: { aplicada: boolean; motivo?: string } = { aplicada: false }
+    if (yaCorregida) {
+      correccion = { aplicada: true }
+      await writeDebugLog('[REESCRITURA] la transcripcion ya venia corregida y guardada: no se vuelve a corregir')
+    } else if (text.trim()) {
+      const segmentosFalsos = [{ start: 0, end: 0, text }]
+      const r = await corregirTranscripcion(segmentosFalsos, text, ganchoOriginal)
+      if (r.aplicada) {
+        textoUsado = r.texto
+        if (ganchoOriginal) ganchoUsado = r.gancho
+        correccion = { aplicada: true }
+      } else {
+        correccion = { aplicada: false, motivo: r.motivo }
+      }
+      await writeDebugLog(`[REESCRITURA] transcripcion ${correccion.aplicada ? 'CORREGIDA' : 'en bruto (' + correccion.motivo + ')'}`)
+    }
+
+    // Lo usa EL REVISOR DEL GUION COMPLETO, mas abajo: la correccion se fue de aqui, el
+    // revisor no.
     const RV = await import('./revision-guion')
     loadEnv()
     const claveDeepSeek = process.env.DEEPSEEK_API_KEY
@@ -1543,28 +1671,6 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       if (!r.ok) throw new Error(`DeepSeek ${r.status}`)
       const data = (await r.json()) as any
       return RV.leerJSON(String(data?.choices?.[0]?.message?.content || ''))
-    }
-
-    let textoUsado = text
-    let ganchoUsado = ganchoOriginal
-    let correccion: { aplicada: boolean; motivo?: string } = { aplicada: false }
-    if (claveDeepSeek && text.trim()) {
-      try {
-        const c = await pedirJSON(RV.INSTRUCCION_CORRECCION + '\n\nTEXTO:\n' + text +
-          (ganchoOriginal ? '\n\nGANCHO:\n' + ganchoOriginal : ''),
-          Math.min(8000, Math.ceil(text.length / 2) + 600))
-        const control = RV.validarCorreccion(text, ganchoOriginal, c)
-        if (control.vale) {
-          textoUsado = String(c.texto).trim()
-          if (ganchoOriginal) ganchoUsado = String(c.gancho).trim()
-          correccion = { aplicada: true }
-        } else {
-          correccion = { aplicada: false, motivo: control.motivo }
-        }
-      } catch (e: any) {
-        correccion = { aplicada: false, motivo: e?.message || 'sin respuesta' }
-      }
-      await writeDebugLog(`[REESCRITURA] transcripcion ${correccion.aplicada ? 'CORREGIDA' : 'en bruto (' + correccion.motivo + ')'}`)
     }
 
     const finalPrompt = construirPrompt(promptTemplate, textoUsado, minutos, ganchoUsado)
@@ -1935,6 +2041,34 @@ ipcMain.handle('generate-voice', async (_event, { text, model, voiceId, stabilit
         const fullErrMsg = `No se pudo transcribir el audio. Verifica que Whisper esté instalado correctamente. (Detalle: ${whisperErrorMsg})`
         console.error(`[generate-voice] ${fullErrMsg}`)
         return { success: false, error: fullErrMsg }
+      }
+
+      // ── LO QUE DICE LA VOZ YA SE SABE: ES EL GUION ──────────────────────────────────
+      //
+      // De esta segunda pasada de Whisper solo hacen falta los TIEMPOS. Su texto es lo que
+      // Whisper cree haber oido, y al reescuchar una voz sintetica rompe justo los nombres:
+      // MEDIDO el 04-11-2026 en cinco videos reales, del 12 al 16 % de las escenas llegaban
+      // al director con palabras que el guion no tenia -- «Y Sun Tzu dijo» como «y es un
+      // chudijo», «Séneca» como «Céneca», «amígdala» como «amigda la» --, y el director no
+      // buscaba a quien no reconocia: Sun Tzu se quedo sin imagen en su escena.
+      //
+      // Asi que el texto del guion, el mismo que se acaba de mandar a ElevenLabs, se reparte
+      // sobre esos segmentos sin mover un tiempo. Medido en los cinco: aceptado en 5 de 5,
+      // tiempos intactos, y los nombres reconocibles de 6 a 10 y de 12 a 19. `words` se deja
+      // como lo oyo Whisper: son los tiempos por palabra, y esos si son de verdad.
+      // Si el reparto no cuadra se queda lo que oyo Whisper, que es lo de siempre.
+      try {
+        const { repartirCorreccion } = await import('../shared/reparto-correccion')
+        const leido = String(text || '').replace(/<break\s[^>]*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()
+        const conGuion = leido ? repartirCorreccion(newAudioSegments, leido) : null
+        if (conGuion) {
+          newAudioSegments = conGuion
+          await writeDebugLog(`[VOZ] texto del guion puesto sobre ${conGuion.length} segmentos de la voz (tiempos de Whisper)`)
+        } else {
+          await writeDebugLog('[VOZ] el guion no cuadró con lo que oyó Whisper: se queda su texto')
+        }
+      } catch (e: any) {
+        await writeDebugLog(`[VOZ] no se pudo poner el guion sobre la voz: ${e?.message || e}`)
       }
 
       return { success: true, filePath, audioUrl, durationSeconds, newAudioSegments }
@@ -2475,11 +2609,15 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       if (cadenaAjustes) {
         const nOrig = videoOnly.filter((c: any) =>
           (c.category || '').toLowerCase().startsWith('original')).length;
-        if (nOrig === 0) {
-          await writeDebugLog(`[EXPORT] BLOQUEADO: hay ajustes de encuadre pero 0 de ${videoOnly.length} clips son 'original'`);
-          return { success: false, error: 'Has aplicado recorte, zoom o espejo, pero el timeline no tiene ningun clip tuyo (categoria "original"): el ajuste no se aplicaria a nada. Quita el ajuste o anade tus clips.' };
-        }
-        await writeDebugLog(`[EXPORT] Ajustes de encuadre activos en ${nOrig} de ${videoOnly.length} clips (solo 'original')`);
+        // SIN CLIPS PROPIOS NO SE BLOQUEA. El recorte, el zoom y el espejo solo se aplican a los
+        // clips 'original', asi que con cero el video sale IGUAL con ajuste o sin el: no hay nada
+        // que el usuario pierda. Bloquear solo servia para obligarle a buscar dos botones.
+        // MEDIDO el 05-11-2026: un recorte heredado de otro proyecto (ver la puesta a cero al
+        // crear proyecto) impedia exportar un video hecho solo de stock, visuales y motion.
+        if (nOrig === 0)
+          await writeDebugLog(`[EXPORT] hay ajustes de encuadre pero 0 de ${videoOnly.length} clips son 'original': no se aplican a nada y se exporta igual`);
+        else
+          await writeDebugLog(`[EXPORT] Ajustes de encuadre activos en ${nOrig} de ${videoOnly.length} clips (solo 'original')`);
       }
 
       // A1: mapear transiciones asignadas a pares de indices consecutivos de videoOnly (solo lectura + logs)
@@ -3138,20 +3276,59 @@ async function verificadorParaStock(estadoProyecto: any, avisar: (m: string) => 
     return undefined;
   };
 
-  if (process.env.DEEPSEEK_API_KEY) {
+  // EL TITULAR LO ELIGE EL PROYECTO, no la presencia de una clave. Antes el unico camino era "si
+  // hay DEEPSEEK_API_KEY, mira DeepSeek", sin ningun sitio donde cambiarlo. Lo demas -- la prueba
+  // de admision, la reserva y lo que pasa si se cae -- sigue exactamente igual para los dos.
+  const elegido = normalizarVerificadorFotos(estadoProyecto.verificadorFotosId);
+  // LA CLAVE DE JEV SALE DEL ALMACEN CIFRADO, no del `.env`: es la misma que ya usa `JevClient`
+  // para elegir plantilla, guardada por `scripts/set-jev-key.ps1`. Pedir una copia en texto plano
+  // en el `.env` seria un segundo sitio del que fiarse y una segunda forma de desincronizarse.
+  const claveJev = await jevKeyStore.readForRequest().catch(() => null);
+  const crearJev = async () => (await import('./visuals/verificador-jev')).crearVerificadorJev({ avisar, apiKey: claveJev ?? undefined });
+  const titular = elegido === 'jev'
+    ? { nombre: 'Jev', hay: !!claveJev, falta: 'la clave de Jev (guárdala con scripts/set-jev-key.ps1)', crear: crearJev }
+    : { nombre: 'DeepSeek', hay: !!process.env.DEEPSEEK_API_KEY, falta: 'DEEPSEEK_API_KEY en el .env',
+        crear: async () => (await import('./visuals/verificador-deepseek')).crearVerificadorDeepseek({ avisar }) };
+
+  if (titular.hay) {
     try {
-      const principal = (await import('./visuals/verificador-deepseek')).crearVerificadorDeepseek({ avisar });
+      let principal = await titular.crear();
       await comprobarVerificacion(principal);          // la prueba inicial, como a cualquier otro
+      // "Los dos" es MEDIR, no cambiar: decide DeepSeek, que es lo de siempre, y Jev solo se anota.
+      // Si Jev no esta o no pasa su prueba, se sigue con DeepSeek solo y el video sale igual.
+      // SE ANOTA SIEMPRE, no solo en "los dos". Con un verificador solo, Cipher no guardaba ni un
+      // token: a la pregunta "¿cuanto costo este video?" no habia forma de contestar mas que
+      // estimando. `verificadorLosDos` sin sombra se comporta como el titular a secas y escribe
+      // igual su linea, asi que anotar no cuesta nada y no haberlo hecho si costaba.
+      const carpetaMedicion = typeof estadoProyecto.projectPath === 'string' ? estadoProyecto.projectPath : undefined;
+      let sombra: Awaited<ReturnType<typeof crearJev>> | undefined;
+      if (elegido === 'ambos' && claveJev) {
+        try {
+          sombra = await crearJev();
+          await comprobarVerificacion(sombra);
+          avisar('stock: miran los dos y decide DeepSeek; lo de cada uno se anota en medicion-verificadores.jsonl');
+        } catch (e: any) {
+          sombra = undefined;
+          avisar('stock: Jev no puede acompañar la medición (' + String(e?.message || e).slice(0, 120) + '); mira DeepSeek solo');
+        }
+      } else if (elegido === 'ambos') {
+        avisar('stock: falta la clave de Jev, así que no hay con quién comparar; mira DeepSeek solo. Se guarda con scripts/set-jev-key.ps1');
+      }
+      principal = (await import('./visuals/verificador-los-dos')).verificadorLosDos({
+        decide: principal, sombra, nombreDecide: sombra ? 'deepseek' : titular.nombre.toLowerCase(),
+        nombreSombra: 'jev', carpeta: carpetaMedicion, avisar });
       const reserva = await delDirector().catch(() => undefined);
       const nombreReserva = estadoProyecto.directorProviderId === 'anthropic' ? 'Claude'
         : estadoProyecto.directorProviderId === 'chatgpt' ? 'ChatGPT' : 'Gemini';
-      avisar('stock: verifica DeepSeek' + (reserva ? ' (reserva: ' + nombreReserva + ')' : ''));
+      avisar('stock: verifica ' + titular.nombre + (reserva ? ' (reserva: ' + nombreReserva + ')' : ''));
       return (await import('./visuals/verificador-con-reserva')).verificadorConReserva({
-        principal, reserva, avisar, nombrePrincipal: 'DeepSeek', nombreReserva });
+        principal, reserva, avisar, nombrePrincipal: titular.nombre, nombreReserva });
     } catch (error: any) {
-      // DeepSeek caido ANTES de empezar (sin saldo, sin red): se dice y se sigue como siempre.
-      avisar('stock: DeepSeek no está disponible (' + String(error?.message || error).slice(0, 120) + '); se sigue con el proveedor del director');
+      // Caido ANTES de empezar (sin saldo, sin red): se dice y se sigue como siempre.
+      avisar('stock: ' + titular.nombre + ' no está disponible (' + String(error?.message || error).slice(0, 120) + '); se sigue con el proveedor del director');
     }
+  } else {
+    avisar('stock: falta ' + titular.falta + ', así que ' + titular.nombre + ' no puede mirar las fotos; se sigue con el proveedor del director');
   }
   const candidato = await delDirector(avisar);
   if (!candidato) return undefined;
@@ -3352,6 +3529,8 @@ ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: str
     return await directVisualsFromProject({
       userDataPath: app.getPath('userData'), sourceProjectPath: activeProjectPath,
       providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc, jev,
+      // La misma clave que ya usa Jev para elegir plantilla: ver `claveJev` en el orquestador.
+      claveJev: await jevKeyStore.readForRequest().catch(() => null),
       // Un montaje 100% stock solo necesita las consultas del director; renderizar visuales que
       // nadie va a usar costaria minutos y llamadas al modelo para tirarlas despues.
       soloConsultas: params?.soloConsultas === true,

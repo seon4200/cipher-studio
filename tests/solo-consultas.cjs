@@ -150,7 +150,12 @@ test('sin DEEPSEEK_API_KEY todo sigue como siempre: verifica el proveedor del di
     const e = await montar();
     const mensajes = [];
     await orquestador({ ...e.comun, soloConsultas: true, onProgress: p => mensajes.push(String(p?.message || '')) });
-    assert.ok(!mensajes.some(m => /DeepSeek/.test(m)), 'sin la clave no debe nombrar a DeepSeek: ' + mensajes.join(' | '));
+    // Desde el interruptor de «quién mira las fotos» (04-11-2026) SI se nombra a DeepSeek: es
+    // el elegido y hay que decir POR QUE no mira («falta DEEPSEEK_API_KEY»). Lo que no puede
+    // pasar es lo de antes: que se diga que DeepSeek verifica cuando no puede.
+    assert.ok(!mensajes.some(m => /las verifica DeepSeek/.test(m)), 'sin la clave no puede decir que verifica DeepSeek: ' + mensajes.join(' | '));
+    assert.ok(mensajes.some(m => /las verifica el proveedor del director/.test(m)),
+      'tiene que decir que verifica el proveedor del director: ' + mensajes.join(' | '));
   } finally { if (previa !== undefined) process.env.DEEPSEEK_API_KEY = previa; }
 });
 
