@@ -22,6 +22,7 @@
     "test:persistencia": "electron tests/persistencia.js",
     "test:transiciones": "electron tests/transiciones-export.js",
     "test:descargas": "node --test tests/descargas.cjs",
+    "test:tendencias": "node --test tests/tendencias.cjs",
     "test:respaldo": "node --test tests/reescritura-respaldo.cjs",
     "test:guion": "node --test tests/guion-para-voz.cjs",
     "test:revision": "node --test tests/revision-guion.cjs",

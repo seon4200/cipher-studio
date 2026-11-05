@@ -54,6 +54,10 @@ export interface IElectronAPI {
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; filePath?: string; carpeta?: string; error?: string }>;
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; error?: string; items: Array<{ nombre: string; ruta: string; dia: string; bytes: number }> }>;
   abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; ruta: string }>;
+  tendenciasListar: () => Promise<{ success: boolean; error?: string; raiz: string; dias: Array<{ dia: string; n: number }>; piezas: any[]; votos: Record<string, { estado: string; motivo: string | null; hora: string }> }>;
+  tendenciasVotar: (params: { clave: string; estado: string; motivo?: string | null }) => Promise<{ success: boolean; error?: string; votos?: Record<string, { estado: string; motivo: string | null; hora: string }> }>;
+  tendenciasMostrar: (params: { fichero: string }) => Promise<{ success: boolean; error?: string }>;
+  tendenciasCopiar: (params: { texto: string }) => Promise<{ success: boolean }>;
   onDescargaProgreso: (cb: (p: { fase: 'preparando' | 'descargando' | 'listo' | 'error'; porcentaje?: number; detalle?: string }) => void) => () => void;
   getElevenLabsVoices: () => Promise<{ success: boolean; voices?: any[]; error?: string }>;
   listProjects: () => Promise<{ success: boolean; projects?: any[]; error?: string }>;

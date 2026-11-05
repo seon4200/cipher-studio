@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard } from 'electron'
+import { registrar as registrarTendencias } from './tendencias'
 import { construirPrompt, caracteresPara, type MinutosGuion } from '../shared/duracion-guion'
 import path from 'path'
 import { spawn, exec } from 'child_process'
@@ -2443,6 +2444,9 @@ ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {
   shell.openPath(ruta)
   return { success: true, ruta }
 })
+
+// PANEL DE TENDENCIAS: lee Cipher Noticias en solo lectura y guarda los votos en userData.
+registrarTendencias(ipcMain, { userData: () => app.getPath('userData'), mostrarEnCarpeta: f => shell.showItemInFolder(f), copiar: t => clipboard.writeText(t) })
 
 ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath }) => {
   try {

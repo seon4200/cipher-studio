@@ -89,6 +89,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('listar-descargas', params),
   abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) =>
     ipcRenderer.invoke('abrir-carpeta-descargas', params),
+  // Panel de Tendencias: lee Cipher Noticias en solo lectura (src/main/tendencias.ts).
+  tendenciasListar: () => ipcRenderer.invoke('tendencias-listar'),
+  tendenciasVotar: (params: { clave: string; estado: string; motivo?: string | null }) => ipcRenderer.invoke('tendencias-votar', params),
+  tendenciasMostrar: (params: { fichero: string }) => ipcRenderer.invoke('tendencias-mostrar', params),
+  tendenciasCopiar: (params: { texto: string }) => ipcRenderer.invoke('tendencias-copiar', params),
   onDescargaProgreso: (cb: (p: any) => void) => {
     const h = (_e: any, p: any) => cb(p)
     ipcRenderer.on('descarga-progreso', h)
