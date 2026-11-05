@@ -259,6 +259,242 @@ test('puedePublicarEn exige CREATE_CONTENT', () => {
   assert.equal(FB.puedePublicarEn({ tareas: [] }), false);
 });
 
+/* ───────────────────────── publicar una foto ───────────────────────── */
+
+/** Fetcher que se queda con el FormData para poder mirarlo campo a campo. */
+function fetcherPost (respuesta = { id: 'foto-1', post_id: '101_999' }) {
+  const llamadas = [];
+  const f = async (url, opciones) => {
+    llamadas.push({
+      url: String(url),
+      metodo: (opciones && opciones.method) || 'GET',
+      cabeceras: (opciones && opciones.headers) || {},
+      cuerpo: opciones && opciones.body,
+    });
+    return { ok: true, status: 200, json: async () => respuesta };
+  };
+  f.llamadas = llamadas;
+  return f;
+}
+
+const FOTO = { nombre: 'portada.png', bytes: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]) };
+const AHORA = Date.UTC(2026, 10, 5, 12, 0, 0);
+const EN_UNA_HORA = AHORA + 60 * 60 * 1000;
+
+test('validarProgramacion acepta una hora con margen de sobra', () => {
+  const segundos = FB.validarProgramacion(EN_UNA_HORA, AHORA);
+  assert.equal(segundos, Math.floor(EN_UNA_HORA / 1000));
+});
+
+test('validarProgramacion rechaza menos de 10 minutos y las horas pasadas', () => {
+  for (const malo of [AHORA + 5 * 60 * 1000, AHORA, AHORA - 60 * 60 * 1000]) {
+    try { FB.validarProgramacion(malo, AHORA); assert.fail('no lanzó para ' + malo); }
+    catch (e) { assert.equal(e.codigo, 'HORA_INVALIDA'); }
+  }
+  assert.throws(() => FB.validarProgramacion(NaN, AHORA), /no se entienden/);
+});
+
+test('validarProgramacion NO pone tope máximo: una fecha lejana pasa', () => {
+  const dentroDeUnAno = AHORA + 365 * 24 * 60 * 60 * 1000;
+  assert.equal(FB.validarProgramacion(dentroDeUnAno, AHORA), Math.floor(dentroDeUnAno / 1000));
+});
+
+test('publicar ahora NO manda published ni scheduled_publish_time', async () => {
+  const f = fetcherPost();
+  await FB.publicarFoto({ pageId: '101', pageToken: 'tok', archivo: FOTO, mensaje: 'hola', fetcher: f });
+
+  const envio = f.llamadas[0];
+  assert.equal(envio.metodo, 'POST');
+  assert.match(envio.url, /\/101\/photos$/);
+  assert.equal(envio.cuerpo.get('published'), null, 'no debe mandar published');
+  assert.equal(envio.cuerpo.get('scheduled_publish_time'), null, 'no debe mandar la hora');
+  assert.equal(envio.cuerpo.get('message'), 'hola');
+  assert.ok(envio.cuerpo.get('source'), 'la foto tiene que ir en source');
+});
+
+test('programar manda SIEMPRE los dos campos juntos', async () => {
+  const f = fetcherPost();
+  await FB.publicarFoto({
+    pageId: '101', pageToken: 'tok', archivo: FOTO,
+    programarPara: EN_UNA_HORA, ahora: AHORA, fetcher: f,
+  });
+
+  const cuerpo = f.llamadas[0].cuerpo;
+  // Mandar la hora sin published=false publica al instante y Facebook ignora la hora en
+  // silencio. Esta prueba existe para que ese fallo no pueda volver a entrar.
+  assert.equal(cuerpo.get('published'), 'false');
+  assert.equal(cuerpo.get('scheduled_publish_time'), String(Math.floor(EN_UNA_HORA / 1000)));
+});
+
+test('el token de la Página va en la cabecera, también al publicar', async () => {
+  const f = fetcherPost();
+  await FB.publicarFoto({ pageId: '101', pageToken: 'tok-de-pagina', archivo: FOTO, fetcher: f });
+
+  assert.equal(f.llamadas[0].cabeceras.Authorization, 'Bearer tok-de-pagina');
+  assert.ok(!f.llamadas[0].url.includes('tok-de-pagina'), 'el token no puede ir en la URL');
+});
+
+test('un mensaje vacío o en blanco no se manda', async () => {
+  const f = fetcherPost();
+  await FB.publicarFoto({ pageId: '101', pageToken: 'tok', archivo: FOTO, mensaje: '   ', fetcher: f });
+  assert.equal(f.llamadas[0].cuerpo.get('message'), null);
+});
+
+test('devuelve los identificadores que da Facebook', async () => {
+  const f = fetcherPost({ id: 'foto-77', post_id: '101_abc' });
+  const r = await FB.publicarFoto({ pageId: '101', pageToken: 'tok', archivo: FOTO, fetcher: f });
+  assert.deepEqual(r, { idMedio: 'foto-77', idPost: '101_abc', programadaPara: null });
+});
+
+test('un archivo vacío o gigante se rechaza antes de llamar a Facebook', async () => {
+  const f = fetcherPost();
+  await assert.rejects(
+    () => FB.publicarFoto({ pageId: '101', pageToken: 'tok', archivo: { nombre: 'x.png', bytes: new Uint8Array(0) }, fetcher: f }),
+    /vac/i);
+  await assert.rejects(
+    () => FB.publicarFoto({ pageId: '101', pageToken: 'tok', archivo: { nombre: 'x.png', bytes: new Uint8Array(FB.MAXIMO_IMAGEN_BYTES + 1) }, fetcher: f }),
+    /tope/i);
+  assert.equal(f.llamadas.length, 0, 'no debería haber llamado a Facebook');
+});
+
+test('un id de Página con forma rara no se envía', async () => {
+  const f = fetcherPost();
+  await assert.rejects(() => FB.publicarFoto({ pageId: 'me', pageToken: 'tok', archivo: FOTO, fetcher: f }));
+  assert.equal(f.llamadas.length, 0);
+});
+
+test('un 190 al publicar también pide reconectar', async () => {
+  const f = async () => ({ ok: false, status: 400, json: async () => ({ error: { code: 190, message: 'expired' } }) });
+  try {
+    await FB.publicarFoto({ pageId: '101', pageToken: 'tok', archivo: FOTO, fetcher: f });
+    assert.fail('no lanzó');
+  } catch (e) {
+    assert.equal(e.codigo, 'TOKEN_INVALIDO');
+    assert.equal(e.reconectar, true);
+  }
+});
+
+/* ───────────────────────── publicar un vídeo ───────────────────────── */
+
+/** Finge las tres fases de Facebook: abre sesión, pide trozos, y cierra. */
+function fetcherVideo (o = {}) {
+  const tamano = o.tamano || 1000;
+  const trozo = o.trozo || 400;
+  const llamadas = [];
+  let desde = 0;
+  const f = async (url, init) => {
+    const cuerpo = init && init.body;
+    const fase = cuerpo && cuerpo.get ? cuerpo.get('upload_phase') : null;
+    llamadas.push({ url: String(url), fase, cuerpo });
+
+    if (fase === 'start') {
+      return { ok: true, status: 200, json: async () => ({
+        upload_session_id: 'ses-1', video_id: 'vid-9',
+        start_offset: '0', end_offset: String(Math.min(trozo, tamano)),
+      }) };
+    }
+    if (fase === 'transfer') {
+      // Un Facebook atascado devuelve siempre el mismo byte de inicio.
+      if (o.atascado) return { ok: true, status: 200, json: async () => ({ start_offset: '0', end_offset: String(tamano) }) };
+      desde = Math.min(desde + trozo, tamano);
+      return { ok: true, status: 200, json: async () => ({ start_offset: String(desde), end_offset: String(tamano) }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ success: true, post_id: '101_vid' }) };
+  };
+  f.llamadas = llamadas;
+  return f;
+}
+
+const leerCeros = async (desde, hasta) => new Uint8Array(Math.max(0, hasta - desde));
+
+test('el vídeo va al host de vídeo, no al normal', async () => {
+  const f = fetcherVideo();
+  await FB.publicarVideo({ pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros, fetcher: f });
+  for (const l of f.llamadas) assert.match(l.url, /^https:\/\/graph-video\.facebook\.com\//);
+});
+
+test('las tres fases ocurren en orden y los bloques se reparten', async () => {
+  const f = fetcherVideo({ tamano: 1000, trozo: 400 });
+  const r = await FB.publicarVideo({ pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros, fetcher: f });
+
+  assert.deepEqual(f.llamadas.map(l => l.fase), ['start', 'transfer', 'transfer', 'transfer', 'finish']);
+  assert.equal(r.idMedio, 'vid-9');
+  assert.equal(r.idPost, '101_vid');
+});
+
+test('el título y la descripción viajan en la fase de cierre, no antes', async () => {
+  const f = fetcherVideo();
+  await FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros,
+    titulo: 'Mi título', descripcion: 'Mi descripción', fetcher: f,
+  });
+  const cierre = f.llamadas.find(l => l.fase === 'finish');
+  assert.equal(cierre.cuerpo.get('title'), 'Mi título');
+  assert.equal(cierre.cuerpo.get('description'), 'Mi descripción');
+
+  const apertura = f.llamadas.find(l => l.fase === 'start');
+  assert.equal(apertura.cuerpo.get('title'), null, 'el título no va en la apertura');
+});
+
+test('programar un vídeo manda los dos campos juntos, y en el cierre', async () => {
+  const f = fetcherVideo();
+  await FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros,
+    programarPara: EN_UNA_HORA, ahora: AHORA, fetcher: f,
+  });
+  const cierre = f.llamadas.find(l => l.fase === 'finish');
+  assert.equal(cierre.cuerpo.get('published'), 'false');
+  assert.equal(cierre.cuerpo.get('scheduled_publish_time'), String(Math.floor(EN_UNA_HORA / 1000)));
+});
+
+test('una hora inválida se detecta ANTES de subir un solo byte', async () => {
+  const f = fetcherVideo();
+  await assert.rejects(() => FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros,
+    programarPara: AHORA + 60 * 1000, ahora: AHORA, fetcher: f,
+  }), /10 minutos/);
+  // Lo que importa de esta prueba: no se gastó ni una llamada. Validar al final significaría
+  // subir medio giga para que lo rechacen por la hora.
+  assert.equal(f.llamadas.length, 0);
+});
+
+test('va avisando del progreso bloque a bloque', async () => {
+  const f = fetcherVideo({ tamano: 1000, trozo: 400 });
+  const avisos = [];
+  await FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros,
+    fetcher: f, onProgreso: p => avisos.push(p),
+  });
+  assert.equal(avisos.length, 3);
+  assert.deepEqual(avisos.map(a => a.enviados), [400, 800, 1000]);
+  assert.equal(avisos[2].total, 1000);
+});
+
+test('se leen del disco exactamente los trozos que Facebook pide', async () => {
+  const f = fetcherVideo({ tamano: 1000, trozo: 400 });
+  const pedidos = [];
+  await FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, fetcher: f,
+    leerTrozo: async (desde, hasta) => { pedidos.push([desde, hasta]); return new Uint8Array(hasta - desde); },
+  });
+  assert.deepEqual(pedidos, [[0, 400], [400, 1000], [800, 1000]]);
+});
+
+test('si Facebook no avanza, la subida se para en vez de girar para siempre', async () => {
+  const f = fetcherVideo({ atascado: true });
+  await assert.rejects(() => FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 1000, leerTrozo: leerCeros, fetcher: f,
+  }), /atascada/);
+});
+
+test('un vídeo de tamaño cero no se intenta subir', async () => {
+  const f = fetcherVideo();
+  await assert.rejects(() => FB.publicarVideo({
+    pageId: '101', pageToken: 'tok', nombre: 'v.mp4', tamanoBytes: 0, leerTrozo: leerCeros, fetcher: f,
+  }), /vac/i);
+  assert.equal(f.llamadas.length, 0);
+});
+
 /* ───────────────────────── el almacén ───────────────────────── */
 
 /** Cifrado de juguete: XOR con 0x5A. Basta para que el texto plano no quede legible. */

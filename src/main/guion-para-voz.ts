@@ -84,15 +84,17 @@ export function avisosDelGuion (
 
   if (minutos && minutos > 0) {
     const esperado = minutos * CARACTERES_POR_MINUTO
+    // 30 s llega como 0.5: «0.5 min» y «~1 min de voz» no le dicen nada a nadie.
+    const cuanto = (min: number) => min < 1 ? `${Math.round(min * 60)} s` : `${Math.round(min)} min`
     if (g.length < esperado * 0.5) {
       avisos.push({
         clave: 'corto', nivel: 'aviso',
-        texto: `Se queda corto para ${minutos} min: ~${Math.round(g.length / CARACTERES_POR_MINUTO)} min de voz.`
+        texto: `Se queda corto para ${cuanto(minutos)}: ~${cuanto(g.length / CARACTERES_POR_MINUTO)} de voz.`
       })
     } else if (g.length > esperado * 1.8) {
       avisos.push({
         clave: 'largo', nivel: 'aviso',
-        texto: `Se pasa de largo para ${minutos} min: ~${Math.round(g.length / CARACTERES_POR_MINUTO)} min de voz.`
+        texto: `Se pasa de largo para ${cuanto(minutos)}: ~${cuanto(g.length / CARACTERES_POR_MINUTO)} de voz.`
       })
     }
   }

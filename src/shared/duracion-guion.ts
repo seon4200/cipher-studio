@@ -14,7 +14,10 @@
  * añade son las cifras y el andamiaje.
  */
 
-export const DURACIONES = [1, 3, 5, 8, 15] as const;
+// 0.5 = 30 SEGUNDOS. Lo pidio John el 5-11-2026 para el apartado «Crear IA». Va en minutos
+// como los demas para que todo lo que ya hace cuentas con esto (techo de tokens, avisos de
+// longitud) siga valiendo sin un caso aparte.
+export const DURACIONES = [0.5, 1, 3, 5, 8, 15] as const;
 export type MinutosGuion = (typeof DURACIONES)[number];
 
 /**
@@ -63,6 +66,18 @@ type Plan = {
  * uno cada ~90 segundos.
  */
 const PLANES: Record<MinutosGuion, Plan> = {
+  // 30 s son ~540 caracteres: unas seis frases. Ni siquiera caben los tres bloques del minuto,
+  // asi que el enigma y el nucleo van juntos y el cierre es la ultima frase del giro.
+  0.5: {
+    bloques: 'DOS bloques, no cinco: (1) Gancho con el dato, (2) Giro y cierre. A esta ' +
+      'duración no hay sitio para planteamiento ni aterrizaje: cada frase tiene que empujar ' +
+      'a la siguiente.',
+    gancho: '2 a 3 segundos: la primera frase',
+    bucles: 'UN solo bucle de curiosidad: se abre en la primera frase y se cierra en la última',
+    datos: 'UN dato real, y ese dato ES el gancho',
+    espejo: 'una vez, en el giro',
+    extra: 'Sin llamada a la acción: el cierre es la última frase del giro, y se acaba ahí.',
+  },
   1: {
     bloques: 'TRES bloques, no cinco: (1) Gancho y enigma juntos, (2) Núcleo, (3) Cierre. ' +
       'A esta duración cada acto tendría dos frases, y dos frases no son un acto: el ' +
@@ -144,6 +159,17 @@ function reglasDeEstilo(plan: Plan): string {
 }
 
 /** El bloque de reglas que se inyecta en el prompt según el botón de Tiempos. */
+/** «30 segundos», «1 minuto», «3 minutos». */
+export function nombreDeDuracion(minutos: MinutosGuion): string {
+  if (minutos < 1) return `${Math.round(minutos * 60)} segundos`;
+  return `${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`;
+}
+
+/** Corto, para botones: «30 s», «1 min». */
+export function etiquetaDeDuracion(minutos: MinutosGuion): string {
+  return minutos < 1 ? `${Math.round(minutos * 60)} s` : `${minutos} min`;
+}
+
 export function reglasDeDuracion(minutos: MinutosGuion): string {
   const plan = PLANES[minutos];
   const car = caracteresPara(minutos);
@@ -151,7 +177,7 @@ export function reglasDeDuracion(minutos: MinutosGuion): string {
     '',
     '=== LONGITUD Y ORGANIZACIÓN (OBLIGATORIO) ===',
     '',
-    `DURACIÓN OBJETIVO: ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'} hablados.`,
+    `DURACIÓN OBJETIVO: ${nombreDeDuracion(minutos)} hablados.`,
     `LONGITUD: ${car.toLocaleString('es-ES')} caracteres, con un margen del 10 % arriba o abajo.`,
     'ES UN LÍMITE DURO, NO UNA SUGERENCIA. Si no cabe todo lo que quieres contar, recorta',
     'contenido; no recortes el gancho ni el cierre.',

@@ -13,6 +13,50 @@ export interface RespuestaPublicar {
   reconectar?: boolean;
 }
 
+/** Un archivo elegido: su ruta y su tamaño. Los bytes se leen en el proceso principal. */
+export interface ArchivoElegido {
+  ruta: string;
+  nombre: string;
+  bytes: number;
+}
+
+/** Lo que devuelve el diálogo. Siempre una lista, aunque el usuario elija uno solo. */
+export interface ArchivosElegidos {
+  success: boolean;
+  cancelado?: boolean;
+  archivos?: ArchivoElegido[];
+  /** Cuántos quedaron fuera por pasarse del tope de la tanda. */
+  sobrantes?: number;
+  error?: string;
+  codigo?: string;
+}
+
+/** Lo que devuelve publicar o programar una imagen o un vídeo. */
+export interface RespuestaPublicacion {
+  success: boolean;
+  resultado?: { idMedio: string | null; idPost: string | null; programadaPara: number | null };
+  error?: string;
+  codigo?: string;
+  reconectar?: boolean;
+}
+
+/** Una pieza de Tendencias marcada como lista para subir, con su texto ya armado. */
+export interface PiezaLista {
+  clave: string;
+  titular: string;
+  texto: string;
+  fichero: string;
+  dia: string;
+  fuente: string | null;
+}
+
+/** Avance de la subida de un vídeo, bloque a bloque. */
+export interface ProgresoSubida {
+  enviados: number;
+  total: number;
+  bloque: number;
+}
+
 export interface IElectronAPI {
   rutaDeFichero: (f: File) => string;
   onMainMessage: (callback: (message: string) => void) => () => void;
@@ -98,6 +142,14 @@ export interface IElectronAPI {
   publicarConectar: (params: { userToken: string }) => Promise<RespuestaPublicar>;
   publicarActiva: (params: { idPagina: string }) => Promise<RespuestaPublicar>;
   publicarDesconectar: () => Promise<RespuestaPublicar>;
+  publicarElegirImagen: () => Promise<ArchivosElegidos>;
+  publicarImagen: (params: { idPagina: string; ruta: string; mensaje?: string; programarParaMs?: number | null; clave?: string }) => Promise<RespuestaPublicacion>;
+  publicarPiezasListas: () => Promise<{ success: boolean; piezas?: PiezaLista[]; error?: string; codigo?: string }>;
+  publicarElegirVideo: () => Promise<ArchivosElegidos>;
+  publicarTituloDelVideo: (params: { ruta: string }) => Promise<{ success: boolean; titulo?: string; error?: string; codigo?: string }>;
+  publicarMiniaturaVideo: (params: { ruta: string }) => Promise<{ success: boolean; miniatura?: string; error?: string; codigo?: string }>;
+  publicarVideo: (params: { idPagina: string; ruta: string; titulo?: string; descripcion?: string; programarParaMs?: number | null }) => Promise<RespuestaPublicacion>;
+  onPublicarProgreso: (callback: (progreso: ProgresoSubida) => void) => () => void;
 }
 
 declare global {

@@ -29,6 +29,7 @@ test('el ritmo cambia por banda: John habla mas rapido en los cortos', () => {
 })
 
 test('cada boton da los caracteres medidos', () => {
+  assert.strictEqual(D.caracteresPara(0.5), 543)
   assert.strictEqual(D.caracteresPara(1), 1086)
   assert.strictEqual(D.caracteresPara(3), 2772)
   assert.strictEqual(D.caracteresPara(5), 4950)
@@ -36,10 +37,20 @@ test('cada boton da los caracteres medidos', () => {
   assert.strictEqual(D.caracteresPara(15), 14850)
 })
 
-test('los cinco botones, y crecen', () => {
-  assert.deepStrictEqual([...D.DURACIONES], [1, 3, 5, 8, 15])
+test('los seis botones, y crecen', () => {
+  assert.deepStrictEqual([...D.DURACIONES], [0.5, 1, 3, 5, 8, 15])
   for (let i = 1; i < D.DURACIONES.length; i++)
     assert.ok(D.caracteresPara(D.DURACIONES[i]) > D.caracteresPara(D.DURACIONES[i - 1]))
+})
+
+test('30 segundos: dos bloques, se nombran en segundos y no en «0.5 minutos»', () => {
+  const r = D.reglasDeDuracion(0.5)
+  assert.match(r, /DOS bloques, no cinco/)
+  assert.match(r, /DURACIÓN OBJETIVO: 30 segundos hablados/)
+  assert.doesNotMatch(r, /0[.,]5/)
+  assert.strictEqual(D.etiquetaDeDuracion(0.5), '30 s')
+  assert.strictEqual(D.etiquetaDeDuracion(3), '3 min')
+  assert.strictEqual(D.nombreDeDuracion(1), '1 minuto')
 })
 
 // ── Lo que escala NO son los actos: son los bucles ──────────────────────────────────────

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import './styles/globals.css'
 import TrendsPanel from './TrendsPanel'
+import CrearIA, { AjustesCrear, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
 import { AnimatedGraphic } from './AnimatedGraphic'
 import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
@@ -18,10 +19,11 @@ import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, Visual
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
 import { COLORES_DE_FUENTE, colorDeClip } from './utils/colores-fuente'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
+import { PublicarPanel } from './components/PublicarPanel'
 // LocalMixPanel YA NO SE PINTA: duplicaba los porcentajes del panel canonico y, al activarse,
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
-import { DURACIONES, caracteresPara, ganchoDeSegmentos, type MinutosGuion } from '../../shared/duracion-guion'
+import { DURACIONES, caracteresPara, ganchoDeSegmentos, etiquetaDeDuracion, nombreDeDuracion, type MinutosGuion } from '../../shared/duracion-guion'
 import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
 import VoiceStudio from './components/VoiceStudio'
@@ -107,11 +109,6 @@ function App() {
   const [minutosGuion, setMinutosGuion] = useState<MinutosGuion | null>(null);
   const [abrirTiempos, setAbrirTiempos] = useState<boolean>(false);
   const [showVoiceStudio, setShowVoiceStudio] = useState<boolean>(false);
-  const [crearTab, setCrearTab] = useState<'idea' | 'guion' | 'url'>('idea');
-  const [crearDuration, setCrearDuration] = useState<string>('1m');
-  const [crearFormat, setCrearFormat] = useState<string>('9:16');
-  const [crearTone, setCrearTone] = useState<string>('documental');
-  const [crearIdea, setCrearIdea] = useState<string>('');
   const [currentTime, setCurrentTime] = useState('00:00:15:22')
   const [perfectSyncMode, setPerfectSyncMode] = useState(false)
   const [showVideoV2Track, setShowVideoV2Track] = useState(false)
@@ -233,6 +230,7 @@ const GRAFICOS_VISIBLES = false;
   const [descargaProgreso, setDescargaProgreso] = useState<{ fase: string; porcentaje?: number; detalle?: string } | null>(null);
   const [descargas, setDescargas] = useState<Array<{ nombre: string; ruta: string; dia: string; bytes: number; durationSeconds?: number; thumbnailUrl?: string | null; url?: string }>>([]);
   const [showTrendsPanel, setShowTrendsPanel] = useState<boolean>(false);
+  const [showPublicarPanel, setShowPublicarPanel] = useState<boolean>(false);
   const [importedClips, setImportedClips] = useState<any[]>([]);
   const [transitionDuration, setTransitionDuration] = useState<number>(0.5);
   const [isTransitionActive, setIsTransitionActive] = useState<boolean>(false);
@@ -2237,7 +2235,9 @@ const GRAFICOS_VISIBLES = false;
     }
   };
 
-  const handleCreateProject = async (name: string) => {
+  // Devuelve si se creó: «Crear IA» lo necesita para no seguir sobre el proyecto anterior.
+  // Los demás que la llaman ignoran el valor, así que para ellos no cambia nada.
+  const handleCreateProject = async (name: string): Promise<boolean> => {
     try {
       const res = await window.electronAPI.createProject({ name });
       if (res && res.success && res.data) {
@@ -2311,12 +2311,15 @@ const GRAFICOS_VISIBLES = false;
         setTimeout(() => {
           hasLoaded.current = true;
         }, 1000);
+        return true;
       } else {
         alert('Error al crear proyecto: ' + (res?.error || 'Desconocido'));
+        return false;
       }
     } catch (err: any) {
       console.error('Failed to create project:', err);
       alert('Excepción al crear proyecto: ' + err.message);
+      return false;
     }
   };
 
@@ -2586,40 +2589,6 @@ const GRAFICOS_VISIBLES = false;
       }
     } catch (err: any) {
       setRewriteError(err.message || 'Error inesperado al solicitar reescritura.')
-    } finally {
-      setIsRewriting(false)
-    }
-  }
-
-  // ── CREAR UN VIDEO DESDE TENDENCIAS ──
-  // Una noticia no trae video, y la caja de la transcripcion solo se ve con un video importado.
-  // Por eso el guion lo escribe directamente la MISMA reescritura de siempre (prompt maestro,
-  // revisor y respaldo con Gemini) a partir del texto de la noticia, y cae en la herramienta de
-  // Voz, donde se pule y se locuta. El texto de la noticia queda como «transcripcion original»
-  // del proyecto. `yaCorregida`: no es audio de Whisper, no hay nada que corregir ni que pagar.
-  const crearVideoDesdeNoticia = async (idea: { titulo: string; texto: string }) => {
-    if (!idea || !idea.texto.trim()) return
-    if (activeProjectPath && hasLoaded.current) { try { await handleSaveProjectDirectly() } catch (e) {} }
-    setShowTrendsPanel(false)
-    await handleCreateProject((idea.titulo || 'Video de Tendencias').slice(0, 60))
-    setOriginalTranscriptText(idea.texto)
-    setSelectedTool('voice')
-    setIsRewriting(true)
-    setRewriteError('')
-    setRewriteInfo(null)
-    setAiScript('✍ DeepSeek está escribiendo el guion a partir de la noticia…')
-    try {
-      const res = await window.electronAPI.rewriteTranscript({ text: idea.texto, minutos: minutosGuion ?? undefined, yaCorregida: true })
-      if (res && res.success && res.data) {
-        setAiScript(res.data)
-        pushMilestone('Guión desde Tendencias', { aiScript: res.data, originalTranscriptText: idea.texto })
-      } else {
-        setAiScript('')
-        setRewriteError(res?.error || 'No se pudo escribir el guion desde la noticia.')
-      }
-    } catch (err: any) {
-      setAiScript('')
-      setRewriteError(err?.message || 'Error inesperado al escribir el guion.')
     } finally {
       setIsRewriting(false)
     }
@@ -3706,6 +3675,326 @@ const GRAFICOS_VISIBLES = false;
     pushHistory(updated)
   }
 
+  // ══ CREAR IA: EL ENCADENADO ══════════════════════════════════════════════════════════════
+  //
+  // Hace en fila lo que en el editor son seis botones: descargar, transcribir (con su
+  // corrección), reescribir, voz y montaje. NO trae lógica propia de ninguno: llama a las mismas
+  // funciones que esos botones -- `usarDescarga`, `startTranscription`, `rewriteTranscript`,
+  // `handleGenerateVoiceClick`, `handleLocalMixBuild` --, así que lo que se arregle en el editor
+  // se arregla aquí.
+  //
+  // POR QUÉ CADA PASO VIVE EN UN EFECTO Y NO EN UNA FUNCIÓN LARGA: esas funciones leen el estado
+  // de la clausura (`timelineVideoClips`, `aiScript`, `clips`...). Encadenadas con await dentro
+  // de una sola función, la tercera leería el estado de cuando arrancó la primera -- el proyecto
+  // anterior --. Cada paso termina cambiando `crearRun.paso`; React vuelve a pintar, y el
+  // siguiente paso arranca desde un efecto con el estado ya al día.
+  //
+  // `intento` sube en cada cambio de paso: la clave `id:paso:intento` impide lanzar dos veces el
+  // mismo paso cuando el efecto se repite por otro motivo.
+  const [crearFuente, setCrearFuente] = useState<FuenteCrear>('enlace');
+  const [crearEnlace, setCrearEnlace] = useState('');
+  const [crearGuionPropio, setCrearGuionPropio] = useState('');
+  const [crearNoticia, setCrearNoticia] = useState<NoticiaElegida | null>(null);
+  const leerAjusteCrear = <T,>(clave: string, porDefecto: T): T => {
+    try { const v = localStorage.getItem('crear-ia:' + clave); return v == null ? porDefecto : JSON.parse(v); } catch (e) { return porDefecto; }
+  };
+  const [crearMinutos, setCrearMinutos] = useState<MinutosGuion | null>(() => leerAjusteCrear<MinutosGuion | null>('minutos', 1));
+  const [crearFormato, setCrearFormato] = useState<FormatoCrear>(() => leerAjusteCrear<FormatoCrear>('formato', 'vertical'));
+  const [crearPesos, setCrearPesos] = useState<number[]>(() => conVisuales(leerAjusteCrear<number[]>('pesos', [0, 50, 0, 30, 20])));
+  const [crearTransiciones, setCrearTransiciones] = useState<number>(() => leerAjusteCrear<number>('transiciones', 25));
+  useEffect(() => {
+    try {
+      localStorage.setItem('crear-ia:minutos', JSON.stringify(crearMinutos));
+      localStorage.setItem('crear-ia:formato', JSON.stringify(crearFormato));
+      localStorage.setItem('crear-ia:pesos', JSON.stringify(crearPesos));
+      localStorage.setItem('crear-ia:transiciones', JSON.stringify(crearTransiciones));
+    } catch (e) { /* sin almacenamiento solo se pierde la preferencia */ }
+  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones]);
+
+  const [crearRun, setCrearRun] = useState<EstadoCrear | null>(null);
+  const crearRunRef = React.useRef<EstadoCrear | null>(null);
+  crearRunRef.current = crearRun;
+  const crearLanzadoRef = React.useRef('');
+  // Lo que un paso necesita mirar DESPUÉS de un await: la clausura ya es vieja, el ref no.
+  const crearVistaRef = React.useRef<{ generatedVoices: GeneratedVoiceVersion[]; voiceGenerationError: string; activeVersionId: string; generationError: string }>(
+    { generatedVoices: [], voiceGenerationError: '', activeVersionId: '', generationError: '' });
+  crearVistaRef.current = { generatedVoices, voiceGenerationError, activeVersionId, generationError };
+
+  const crearHayVideo = crearFuente === 'enlace';
+  // El mismo reparto proporcional que `handleWeightChange`, sobre las fuentes que valen aquí.
+  const repartirPesos = (pesos: number[], indice: number, valor: number, vivas: number[]): number[] => {
+    const v = Math.max(0, Math.min(100, valor));
+    const otras = vivas.filter(i => i !== indice);
+    const resto = 100 - v;
+    const suma = otras.reduce((t, i) => t + (pesos[i] || 0), 0);
+    const s = [0, 0, 0, 0, 0];
+    s[indice] = v;
+    let quedan = resto;
+    otras.forEach((i, k) => {
+      const parte = k === otras.length - 1 ? quedan
+        : Math.round(suma > 0 ? ((pesos[i] || 0) / suma) * resto : resto / otras.length);
+      s[i] = parte; quedan -= parte;
+    });
+    return s;
+  };
+  // Sin video de origen, Original no puede llevar nada: su parte se reparte entre las demás.
+  const crearPesosEfectivos = crearHayVideo || !(crearPesos[ORIGINAL] > 0)
+    ? crearPesos : repartirPesos(crearPesos, ORIGINAL, 0, VIVAS);
+  const crearTotal = VIVAS.reduce((t, i) => t + (crearPesosEfectivos[i] || 0), 0);
+  const crearEnMarcha = !!crearRun && crearRun.paso !== 'listo' && !crearRun.error;
+  const crearConReproductor = timelineVideoClips.some(c => c.type === 'video') &&
+    !(crearRun && crearRun.paso === 'elegir' && !crearRun.error);
+  const crearBloqueo =
+    crearEnMarcha ? 'Hay un video en marcha.' :
+    isGeneratingAssets || isTranscribing || isGeneratingVoice || isRewriting ? 'El editor está trabajando en el proyecto abierto; espera a que termine.' :
+    crearFuente === 'enlace' && !/^https?:\/\/\S+$/i.test(crearEnlace.trim()) ? 'Pega un enlace que empiece por http.' :
+    crearFuente === 'tendencias' && !crearNoticia ? 'Elige una noticia o una imagen de Tendencias.' :
+    crearFuente === 'guion' && crearGuionPropio.trim().length < 40 ? 'Pega tu guion (al menos un par de frases).' :
+    crearTotal !== 100 ? `La mezcla tiene que sumar 100 % (ahora ${crearTotal} %).` :
+    !selectedVoiceId ? 'Elige una voz de ElevenLabs.' : '';
+
+  const crearIr = (paso: PasoCrear, extra: Partial<EstadoCrear> = {}) =>
+    setCrearRun(r => r ? { ...r, paso, error: '', detalle: '', ...extra, intento: r.intento + 1 } : r);
+  const crearFallar = (error: string) => setCrearRun(r => r ? { ...r, error: error || 'Error sin detalle.' } : r);
+  const crearDetalle = (detalle: string) => setCrearRun(r => r && r.detalle !== detalle ? { ...r, detalle } : r);
+  // Cancelar nunca corta una llamada que ya salió: se respeta al pasar al paso siguiente.
+  const crearSiSigue = (paso: PasoCrear, extra: Partial<EstadoCrear> = {}) => {
+    if (crearRunRef.current?.cancelado) { setCrearRun(null); setAppMode('editor'); return; }
+    crearIr(paso, extra);
+  };
+
+  const crearArrancar = () => {
+    if (crearBloqueo) return;
+    setCrearRun({
+      id: Date.now(), fuente: crearFuente, paso: 'proyecto', intento: 0, proyecto: null, video: null,
+      textoFuente: crearFuente === 'tendencias' && crearNoticia ? crearNoticia.texto
+        : crearFuente === 'guion' ? crearGuionPropio.trim() : '',
+      minutos: crearMinutos, vozColocada: false,
+      error: '', detalle: 'Creando el proyecto…', propuestas: [], elegida: 0, texto: '', puliendo: false, cancelado: false, avisos: []
+    });
+  };
+
+  // Abrir «Crear IA» con una noticia ya elegida: es lo que hace «🎬 Crear video» en Tendencias.
+  const abrirCrearConNoticia = (idea: { titulo: string; texto: string }) => {
+    if (!idea || !idea.texto.trim()) return;
+    setShowTrendsPanel(false);
+    setAppMode('crear');
+    if (!crearEnMarcha) setCrearRun(null);
+    setCrearFuente('tendencias');
+    setCrearNoticia({ clave: 'panel-' + Date.now(), titulo: idea.titulo || 'Noticia de Tendencias', texto: idea.texto, origen: 'panel de Tendencias' });
+  };
+
+  useEffect(() => {
+    const run = crearRun;
+    if (!run || run.error || run.paso === 'elegir' || run.paso === 'listo') return;
+    // El proyecto del encadenado se apunta en cuanto existe; si después cambia, se para.
+    if (run.paso !== 'proyecto') {
+      if (!activeProjectPath) { crearFallar('No se pudo crear el proyecto.'); return; }
+      if (!run.proyecto) { setCrearRun(r => r ? { ...r, proyecto: activeProjectPath } : r); return; }
+      if (run.proyecto !== activeProjectPath) {
+        setCrearRun(null);
+        alert('Se abrió otro proyecto: «Crear IA» se para. Lo hecho se quedó guardado en su proyecto.');
+        return;
+      }
+    }
+    const clave = `${run.id}:${run.paso}:${run.intento}`;
+    if (crearLanzadoRef.current === clave) return;
+    crearLanzadoRef.current = clave;
+    const proyecto = run.proyecto;
+    const sigueAqui = () => activeProjectPathRef.current === proyecto && crearRunRef.current?.id === run.id;
+
+    void (async () => {
+      try {
+        if (run.paso === 'proyecto') {
+          if (activeProjectPath && hasLoaded.current) { try { await handleSaveProjectDirectly(); } catch (e) { /* se crea igual */ } }
+          const hoy = new Date().toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+          // 40 caracteres, no 60: el nombre se vuelve carpeta, y la ruta de cada clip del montaje
+          // (build/local-mix/<uuid>/<uuid>-N.mp4) suma ~90 más. MEDIDO en el banco: pasado el límite
+          // de 260 de Windows, Chromium da «Format error» y el reproductor se queda negro.
+          const nombre = run.fuente === 'tendencias' && crearNoticia ? crearNoticia.titulo.slice(0, 40).trim()
+            : run.fuente === 'enlace' ? `Video desde enlace ${hoy}` : `Guion propio ${hoy}`;
+          // El director que John tenga elegido se conserva: un proyecto nuevo vuelve al de por
+          // defecto, y con Visuales eso es ChatGPT aunque él trabaje con Gemini o Claude.
+          const directorElegido = { providerId: directorProviderId, modelId: directorModelId };
+          if (!await handleCreateProject(nombre)) { crearFallar('No se pudo crear el proyecto nuevo.'); return; }
+          // `handleCreateProject` deja los ajustes por defecto; se ponen los de esta pantalla.
+          setDirectorProviderId(directorElegido.providerId); setDirectorModelId(directorElegido.modelId);
+          setAspectRatio(crearFormato); setFormatSelectionConfirmed(true);
+          setTimelineWeights(crearPesosEfectivos.slice());
+          setMinutosGuion(run.minutos);
+          setTransitionsPercent(crearTransiciones);
+          if (run.fuente !== 'enlace') setOriginalTranscriptText(run.textoFuente);
+          // GUION PROPIO: «como el original» lo usa tal cual; con una duración se ajusta a ella con
+          // la misma reescritura, en tres versiones, igual que una noticia.
+          if (run.fuente === 'guion' && run.minutos == null) {
+            const g = run.textoFuente;
+            crearSiSigue('elegir', { propuestas: [{ texto: g }], elegida: 0, texto: g });
+          } else {
+            crearSiSigue(run.fuente === 'enlace' ? 'descargar' : 'guiones');
+          }
+          return;
+        }
+
+        if (run.paso === 'descargar') {
+          crearDetalle('Descargando el video…');
+          const r = await window.electronAPI.descargarVideo({ url: crearEnlace.trim(), carpeta: 'ideas' });
+          if (!sigueAqui()) return;
+          if (!r || !r.success || !r.filePath) { crearFallar((r && r.error) || 'No se pudo descargar el video.'); return; }
+          const lista = await window.electronAPI.listarDescargas({ carpeta: 'ideas' });
+          const item: any = (lista && lista.success ? lista.items : []).find((i: any) => i.ruta === r.filePath)
+            || { nombre: r.filePath.replace(/\\/g, '/').split('/').pop() || 'video', ruta: r.filePath, bytes: 0 };
+          usarDescarga(item);
+          crearSiSigue('transcribir', { video: r.filePath });
+          return;
+        }
+
+        if (run.paso === 'transcribir') {
+          if (!run.video) { crearFallar('Falta el video descargado.'); return; }
+          // Se limpia lo de un intento anterior: un «Error:» viejo pararía este al instante.
+          setTranscriptionStatus('');
+          setCorreccionTranscripcion(null);
+          crearDetalle('Transcribiendo con Whisper…');
+          window.electronAPI.startTranscription(run.video);
+          return; // lo termina el vigilante de abajo, que mira la transcripción
+        }
+
+        if (run.paso === 'guiones') {
+          crearDetalle('Escribiendo 3 guiones con tu prompt maestro…');
+          const desdeVideo = run.fuente === 'enlace';
+          const texto = desdeVideo ? originalTranscriptText : run.textoFuente;
+          if (!texto.trim()) { crearFallar('No hay texto del que escribir el guion.'); return; }
+          // Igual que `handleRewriteClick`: el gancho real del video (sus 5 primeras palabras las
+          // limita el backend) y, si el texto es el corregido tal cual, no se vuelve a corregir.
+          const ganchoOriginal = desdeVideo ? ganchoDeSegmentos(transcriptSegments, 15) : undefined;
+          const yaCorregida = desdeVideo
+            ? correccionTranscripcion?.aplicada === true && texto.replace(/\s+/g, ' ').trim() === textoDeSegmentos(transcriptSegments)
+            : true;
+          const pedir = (): Promise<Propuesta> => window.electronAPI.rewriteTranscript({
+            text: texto, minutos: run.minutos ?? undefined, ganchoOriginal, yaCorregida })
+            .then(r => r && r.success && r.data && r.data.trim() ? { texto: r.data.trim() } : { texto: '', error: (r && r.error) || 'Sin respuesta' })
+            .catch((e: any) => ({ texto: '', error: e?.message || 'Sin respuesta' }));
+          // Tres a la vez: la reescritura usa temperatura 0.7, así que salen distintas sin tocar el prompt.
+          const propuestas = await Promise.all([pedir(), pedir(), pedir()]);
+          if (!sigueAqui()) return;
+          const primera = propuestas.findIndex(p => !p.error);
+          if (primera === -1) { crearFallar('Ninguna de las 3 propuestas salió: ' + propuestas[0].error); return; }
+          crearSiSigue('elegir', { propuestas, elegida: primera, texto: propuestas[primera].texto });
+          return;
+        }
+
+        if (run.paso === 'voz') {
+          crearDetalle('Generando la voz con ElevenLabs y transcribiéndola…');
+          const antes = generatedVoices[0]?.id;
+          await handleGenerateVoiceClick();
+          await new Promise(r => setTimeout(r, 0));
+          if (!sigueAqui()) return;
+          const vista = crearVistaRef.current;
+          const nueva = vista.generatedVoices[0];
+          if (nueva && nueva.id !== antes) { crearSiSigue('montaje', { vozColocada: false }); return; }
+          if (vista.voiceGenerationError) { crearFallar(vista.voiceGenerationError); return; }
+          // Ni voz ni error: John dijo que no en el aviso previo a la voz. Vuelve al guion.
+          crearIr('elegir', { avisos: ['No se generó la voz. Revisa el guion y vuelve a pulsar «Seguir».'] });
+          return;
+        }
+
+        if (run.paso === 'montaje') {
+          if (!run.vozColocada) {
+            // La voz al principio, sola: el montaje cuadra las escenas con ella.
+            const voz = generatedVoices[0];
+            if (!voz) { crearFallar('No hay voz generada.'); return; }
+            const clipVoz: TimelineClip = {
+              id: `timeline-voice-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
+              name: `Voz - ${voz.speaker}`, startSeconds: 0,
+              durationSeconds: voz.durationSeconds || Math.max(2, Math.ceil(voz.text.split(/\s+/).filter(Boolean).length / 2.5)),
+              type: 'audio', url: voz.audioUrl, path: voz.filePath
+            };
+            const updated = [...timelineVideoClips.filter(c => c.type !== 'audio'), clipVoz];
+            setTimelineVideoClips(updated);
+            pushHistory(updated);
+            crearIr('montaje', { vozColocada: true });
+            return;
+          }
+          crearDetalle('Montando: director, stock, visuales y motion. Tarda unos minutos…');
+          const versionAntes = activeVersionId;
+          await handleLocalMixBuild();
+          await new Promise(r => setTimeout(r, 0));
+          if (!sigueAqui()) return;
+          const vista = crearVistaRef.current;
+          if (vista.activeVersionId.startsWith('local-mix-') && vista.activeVersionId !== versionAntes) {
+            setCrearRun(r => r ? { ...r, paso: 'listo', detalle: '', intento: r.intento + 1,
+              avisos: vista.generationError ? [vista.generationError] : [] } : r);
+          } else {
+            crearFallar(vista.generationError || 'El montaje no devolvió clips.');
+          }
+          return;
+        }
+      } catch (e: any) {
+        crearFallar(e?.message || String(e));
+      }
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crearRun, activeProjectPath]);
+
+  // AL TERMINAR, EL REPRODUCTOR ENSEÑA EL PRIMER CLIP. El montaje cambia el timeline pero no
+  // `activeVideoUrl`, y con ella vacía el <video> no se pinta hasta mover el cursor -- es lo mismo
+  // que arregla `handleOpenProject` al reabrir --.
+  useEffect(() => {
+    if (!crearRun || crearRun.paso !== 'listo') return;
+    const primero = timelineVideoClips.filter(c => c.type === 'video' && (c.url || c.path))
+      .sort((a, b) => (a.startSeconds || 0) - (b.startSeconds || 0))[0];
+    if (primero) { setActiveVideoUrl(primero.url || rutaAUrl(primero.path!)); setIsPlaying(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crearRun?.paso, crearRun?.id]);
+
+  // EL FIN DE LA TRANSCRIPCIÓN LO DICE SU PROPIO ESTADO. El oyente de Whisper no se toca (está en la
+  // lista de NO TOCAR): se mira lo que deja escrito. Terminado = la corrección dio su veredicto.
+  useEffect(() => {
+    const run = crearRun;
+    if (!run || run.paso !== 'transcribir' || run.error) return;
+    if (transcriptionStatus.startsWith('Error')) { crearFallar(transcriptionStatus); return; }
+    if (correccionTranscripcion && transcriptSegments.length > 0) { crearSiSigue('guiones'); return; }
+    if (!isTranscribing && transcriptionStatus === 'Transcripción completada con éxito.' && transcriptSegments.length === 0) {
+      crearFallar('Whisper no encontró voz que transcribir en el video.'); return;
+    }
+    if (transcriptionStatus) crearDetalle(transcriptionStatus);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crearRun, isTranscribing, transcriptionStatus, correccionTranscripcion, transcriptSegments]);
+
+  const crearPulir = async () => {
+    const run = crearRunRef.current;
+    if (!run || run.puliendo || !run.texto.trim()) return;
+    setCrearRun(r => r ? { ...r, puliendo: true } : r);
+    try {
+      const r = await window.electronAPI.pulirGuion({ guion: run.texto });
+      setCrearRun(x => x ? { ...x, puliendo: false, texto: r && r.success && r.data ? r.data : x.texto,
+        avisos: r && r.success ? x.avisos : [...x.avisos, r?.error || 'No se pudo pulir el guion.'] } : x);
+    } catch (e: any) {
+      setCrearRun(x => x ? { ...x, puliendo: false, avisos: [...x.avisos, e?.message || 'No se pudo pulir el guion.'] } : x);
+    }
+  };
+  const crearSeguir = () => {
+    const run = crearRunRef.current;
+    if (!run || !run.texto.trim()) return;
+    setAiScript(run.texto);
+    pushMilestone('Guión de Crear IA', { aiScript: run.texto });
+    crearIr('voz', { avisos: [] });
+  };
+  const crearCancelar = () => {
+    const run = crearRunRef.current;
+    if (!run) return;
+    if (run.paso === 'elegir' || run.error) {
+      // Lo elegido no se pierde: queda como guion del proyecto para seguir a mano.
+      if (run.texto.trim()) setAiScript(run.texto);
+      setCrearRun(null); setAppMode('editor'); return;
+    }
+    setCrearRun(r => r ? { ...r, cancelado: true } : r);
+  };
+  const crearCerrar = () => {
+    const run = crearRunRef.current;
+    if (run && run.paso === 'elegir' && run.texto.trim()) setAiScript(run.texto);
+    setCrearRun(null); setAppMode('editor');
+  };
+
   // Panel drag-resize handlers
   const handleLibraryResizeMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -4409,101 +4698,24 @@ const GRAFICOS_VISIBLES = false;
               >
                 ✦ <span>Visuales</span>
               </button>
+              <button
+                onClick={() => setShowPublicarPanel(true)}
+                className="py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 bg-[#242426] border border-sky-500/30 text-sky-200 hover:border-sky-400 hover:bg-sky-600/15"
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M22 2 11 13" /><path d="M22 2l-7 20-4-9-9-4z" />
+                </svg>
+                <span>Publicar</span>
+              </button>
             </div>
           </div>
           {appMode === 'crear' ? (
-            <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
-
-              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-2">
-                <span>Mix del Montaje</span>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
-                  <span className="text-[11px] text-slate-400 w-12">Original</span>
-                  <div className="flex-1 h-1 bg-[#3a3a3c] rounded-full">
-                    <div className="h-full bg-[#555] rounded-full" style={{width:'0%'}}></div>
-                  </div>
-                  <span className="text-[10px] text-[#555] w-6 text-right">0%</span>
-                </div>
-                <div className="text-[9px] text-[#555] pl-4 -mt-2">Sube un video para activar</div>
-
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-sky-500"></div>
-                  <span className="text-[11px] text-slate-400 w-12">Stock</span>
-                  <div className="flex-1 h-1 bg-[#3a3a3c] rounded-full relative">
-                    <div className="h-full bg-sky-500 rounded-full" style={{width:'80%'}}></div>
-                  </div>
-                  <span className="text-[10px] text-sky-500 font-medium w-6 text-right">80%</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-amber-500"></div>
-                  <span className="text-[11px] text-slate-400 w-12">IA</span>
-                  <div className="flex-1 h-1 bg-[#3a3a3c] rounded-full relative">
-                    <div className="h-full bg-amber-500 rounded-full" style={{width:'20%'}}></div>
-                  </div>
-                  <span className="text-[10px] text-amber-500 font-medium w-6 text-right">20%</span>
-                </div>
-
-                <div className="h-1 rounded-full flex overflow-hidden">
-                  <div style={{width:'80%'}} className="bg-sky-500"></div>
-                  <div style={{width:'20%'}} className="bg-amber-500"></div>
-                </div>
-              </div>
-
-              <div className="border-t border-[#3a3a3c] pt-3">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Voz</div>
-                <select className="w-full bg-[#0D0D0F] border border-[#3a3a3c] rounded-lg p-1.5 text-[11px] text-slate-300 mb-2">
-                  <option>Rachel (ES) - Femenina</option>
-                  <option>Antoni (ES) - Masculina</option>
-                </select>
-                <select className="w-full bg-[#0D0D0F] border border-[#3a3a3c] rounded-lg p-1.5 text-[11px] text-slate-300">
-                  <option>Velocidad: 1.0x</option>
-                  <option>Velocidad: 0.8x</option>
-                  <option>Velocidad: 1.2x</option>
-                </select>
-              </div>
-
-              <div className="border-t border-[#3a3a3c] pt-3">
-                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Efectos</div>
-
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] text-slate-300">Transiciones</span>
-                  <div className="w-8 h-4 rounded-full bg-indigo-600 relative cursor-pointer">
-                    <div className="w-3 h-3 rounded-full bg-white absolute right-0.5 top-0.5"></div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] text-slate-300">Gráficos</span>
-                  <div className="w-8 h-4 rounded-full bg-[#3a3a3c] relative cursor-pointer">
-                    <div className="w-3 h-3 rounded-full bg-[#8e8e93] absolute left-0.5 top-0.5"></div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-300">Música ambiental</span>
-                  <div className="w-8 h-4 rounded-full bg-indigo-600 relative cursor-pointer">
-                    <div className="w-3 h-3 rounded-full bg-white absolute right-0.5 top-0.5"></div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-[#3a3a3c] pt-3">
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm">🪙</span>
-                    <div>
-                      <div className="text-[10px] font-medium text-amber-400">12 créditos</div>
-                      <div className="text-[9px] text-[#8e8e93]">4 clips IA · Tienes 45</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-            </div>
+            <AjustesCrear
+              pesos={crearPesosEfectivos} hayVideo={crearHayVideo} bloqueado={crearEnMarcha}
+              onPeso={(indice, valor) => setCrearPesos(p => repartirPesos(crearHayVideo ? p : crearPesosEfectivos, indice, valor,
+                crearHayVideo ? VIVAS : VIVAS.filter(x => x !== ORIGINAL)))}
+              voces={elevenLabsVoices} vozId={selectedVoiceId} onVoz={handleVoiceSelect}
+              transiciones={crearTransiciones} onTransiciones={setCrearTransiciones} />
           ) : (
             <>
           {/* Library Tabs */}
@@ -5559,121 +5771,34 @@ const GRAFICOS_VISIBLES = false;
         )}
 
         {/* Center: Canvas Player */}
-        {appMode === 'crear' ? (
-          <section className="flex-1 bg-[#0D0D0F] flex flex-col p-6 overflow-y-auto">
+        {/* CON VIDEO EN EL TIMELINE, «Crear IA» SE PONE AL LADO DEL REPRODUCTOR Y NO EN SU SITIO:
+            John lo pidió el 5-11-2026 -- sin esto no había play, ni atrás ni adelante para ver lo
+            que acababa de montar --. Mientras elige guion se queda sola: las tres propuestas
+            necesitan el ancho. */}
+        {appMode === 'crear' && (
+          <section className={`${crearConReproductor ? 'w-[42%] min-w-[440px] border-r border-[#3a3a3c]' : 'flex-1'} bg-[#0D0D0F] flex flex-col p-6 overflow-y-auto`}>
             <div className="flex-1 flex items-center justify-center">
-              <div className="w-full max-w-2xl">
-
-                <div className="flex gap-1 mb-5 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl p-1">
-                  {[
-                    { id: 'idea', label: '💡 Idea' },
-                    { id: 'guion', label: '📄 Guión' },
-                    { id: 'url', label: '🔗 URL' }
-                  ].map(tab => (
-                    <button key={tab.id} onClick={() => setCrearTab(tab.id as any)}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all ${
-                        crearTab === tab.id
-                          ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30'
-                          : 'text-slate-500 hover:text-slate-300 hover:bg-[#3a3a3c]/30'
-                      }`}>{tab.label}</button>
-                  ))}
-                </div>
-
-                {crearTab === 'idea' && (
-                  <textarea
-                    value={crearIdea}
-                    onChange={(e) => setCrearIdea(e.target.value)}
-                    placeholder="Describe tu idea o tema para el video..."
-                    className="w-full min-h-[100px] bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl p-4 text-white text-sm font-sans resize-y mb-4 focus:border-indigo-500/50 focus:outline-none transition-colors"
-                  />
-                )}
-                {crearTab === 'guion' && (
-                  <textarea
-                    placeholder="Pega tu guión aquí..."
-                    className="w-full min-h-[140px] bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl p-4 text-white text-sm font-sans resize-y mb-4 focus:border-indigo-500/50 focus:outline-none transition-colors"
-                  />
-                )}
-                {crearTab === 'url' && (
-                  <input
-                    type="text"
-                    placeholder="Pega la URL de un artículo o noticia..."
-                    className="w-full bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl p-4 text-white text-sm font-sans mb-4 focus:border-indigo-500/50 focus:outline-none transition-colors"
-                  />
-                )}
-
-                <div className="grid grid-cols-2 gap-3 mb-4">
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1.5">Duración</label>
-                    <div className="flex flex-wrap gap-1 bg-[#1C1C1E] border border-[#3a3a3c] rounded-lg p-1">
-                      {['30s','1m','3m','5m','10m','15m','30m'].map(d => (
-                        <button key={d} onClick={() => setCrearDuration(d)}
-                          className={`px-2 py-1.5 rounded-md text-[11px] font-medium transition-all ${
-                            crearDuration === d
-                              ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/30'
-                              : 'text-slate-500 hover:text-slate-300 hover:bg-[#3a3a3c]/40'
-                          }`}>{d}</button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-500 mb-1.5">Formato</label>
-                    <div className="grid grid-cols-3 gap-1 bg-[#1C1C1E] border border-[#3a3a3c] rounded-lg p-1">
-                      {['9:16','16:9','1:1'].map(f => (
-                        <button key={f} onClick={() => setCrearFormat(f)}
-                          className={`py-1.5 rounded-md text-[11px] font-medium transition-all ${
-                            crearFormat === f
-                              ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/30'
-                              : 'text-slate-500 hover:text-slate-300 hover:bg-[#3a3a3c]/40'
-                          }`}>{f}</button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mb-4">
-                  <label className="block text-[11px] text-slate-500 mb-1.5">Tono narrativo</label>
-                  <div className="grid grid-cols-4 gap-1 bg-[#1C1C1E] border border-[#3a3a3c] rounded-lg p-1">
-                    {[
-                      { id: 'documental', label: 'Documental' },
-                      { id: 'educativo', label: 'Educativo' },
-                      { id: 'casual', label: 'Casual' },
-                      { id: 'dramatico', label: 'Dramático' }
-                    ].map(t => (
-                      <button key={t.id} onClick={() => setCrearTone(t.id)}
-                        className={`py-1.5 rounded-md text-[11px] font-medium transition-all ${
-                          crearTone === t.id
-                            ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-500/30'
-                            : 'text-slate-500 hover:text-slate-300 hover:bg-[#3a3a3c]/40'
-                        }`}>{t.label}</button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 mb-5">
-                  <div className="bg-[#1C1C1E] border border-dashed border-[#3a3a3c] rounded-xl p-4 text-center cursor-pointer hover:border-indigo-500/60 hover:bg-indigo-500/5 transition-all">
-                    <div className="text-lg mb-1">📹</div>
-                    <div className="text-[11px] text-slate-500">Video de referencia</div>
-                    <div className="text-[9px] text-slate-600 mt-1">Opcional</div>
-                  </div>
-                  <div className="bg-[#1C1C1E] border border-dashed border-[#3a3a3c] rounded-xl p-4 text-center cursor-pointer hover:border-violet-500/60 hover:bg-violet-500/5 transition-all">
-                    <div className="text-lg mb-1">🎵</div>
-                    <div className="text-[11px] text-slate-500">Música de fondo</div>
-                    <div className="text-[9px] text-slate-600 mt-1">Opcional</div>
-                  </div>
-                </div>
-
-                <button 
-                  disabled={!crearIdea.trim() && crearTab === 'idea'}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium flex items-center justify-center gap-2 hover:from-indigo-500 hover:to-violet-500 transition-all shadow-lg shadow-indigo-600/20 disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  ✦ Generar propuestas de guión
-                </button>
-                <p className="text-center text-[10px] text-slate-600 mt-2">La IA propondrá 3 enfoques narrativos para elegir</p>
-
-              </div>
+              <CrearIA
+                fuente={crearFuente} onFuente={setCrearFuente}
+                enlace={crearEnlace} onEnlace={setCrearEnlace}
+                guionPropio={crearGuionPropio} onGuionPropio={setCrearGuionPropio}
+                noticia={crearNoticia} onNoticia={setCrearNoticia}
+                duracion={crearMinutos} onDuracion={setCrearMinutos}
+                formato={crearFormato} onFormato={setCrearFormato}
+                run={crearRun} bloqueo={crearBloqueo} descarga={descargaProgreso}
+                onCrear={crearArrancar}
+                onElegir={i => setCrearRun(r => r && r.propuestas[i] && !r.propuestas[i].error ? { ...r, elegida: i, texto: r.propuestas[i].texto } : r)}
+                onEditar={t => setCrearRun(r => r ? { ...r, texto: t } : r)}
+                onPulir={() => { void crearPulir(); }}
+                onRehacer={() => crearIr('guiones', { propuestas: [], avisos: [] })}
+                onSeguir={crearSeguir}
+                onReintentar={() => setCrearRun(r => r ? { ...r, error: '', intento: r.intento + 1 } : r)}
+                onCancelar={crearCancelar}
+                onCerrar={crearCerrar} />
             </div>
           </section>
-        ) : (
+        )}
+        {(appMode !== 'crear' || crearConReproductor) && (
         <section className="flex-1 bg-[#0D0D0F] flex flex-col p-4 overflow-hidden">
           <div 
             ref={playerWrapperRef}
@@ -6509,7 +6634,7 @@ const GRAFICOS_VISIBLES = false;
                                     title="Cuanto debe durar el guion"
                                   >
                                     <Clock className="h-3 w-3" />
-                                    <span>{minutosGuion ? `${minutosGuion} min` : 'Tiempos'}</span>
+                                    <span>{minutosGuion ? etiquetaDeDuracion(minutosGuion) : 'Tiempos'}</span>
                                   </button>
                                   {abrirTiempos && (
                                     <div className="absolute left-0 right-0 bottom-full mb-1 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl shadow-2xl z-50 p-1 space-y-0.5 min-w-[150px]">
@@ -6521,7 +6646,7 @@ const GRAFICOS_VISIBLES = false;
                                               ? 'bg-sky-950/50 text-sky-300 border border-sky-500/20'
                                               : 'text-slate-300 hover:bg-[#3a3a3c]'
                                           }`}>
-                                          <span className="font-semibold">{m} min</span>
+                                          <span className="font-semibold">{etiquetaDeDuracion(m)}</span>
                                           <span className="text-[9px] text-slate-500">
                                             ~{caracteresPara(m).toLocaleString('es-ES')} car
                                           </span>
@@ -6539,7 +6664,7 @@ const GRAFICOS_VISIBLES = false;
                                   onClick={handleRewriteClick}
                                   disabled={isRewriting}
                                   className="flex-1 min-w-[80px] bg-indigo-900/40 hover:bg-indigo-805 text-indigo-300 text-[10px] py-1 px-2 rounded-lg font-semibold active:scale-95 transition-all flex items-center justify-center space-x-1 cursor-pointer border border-indigo-700/30 disabled:opacity-50 disabled:cursor-not-allowed"
-                                  title={minutosGuion ? `Reescribir para ${minutosGuion} minutos` : 'Reescribir con DeepSeek'}
+                                  title={minutosGuion ? `Reescribir para ${nombreDeDuracion(minutosGuion)}` : 'Reescribir con DeepSeek'}
                                 >
                                   <Sparkles className="h-3 w-3" />
                                   <span>{isRewriting ? 'Procesando...' : 'Reescribir'}</span>
@@ -7959,7 +8084,8 @@ const GRAFICOS_VISIBLES = false;
         </div>
       )}
 
-      <TrendsPanel isOpen={showTrendsPanel} onClose={() => setShowTrendsPanel(false)} onCrearVideo={crearVideoDesdeNoticia} />
+      <TrendsPanel isOpen={showTrendsPanel} onClose={() => setShowTrendsPanel(false)} onCrearVideo={abrirCrearConNoticia} />
+      {showPublicarPanel && <PublicarPanel onClose={() => setShowPublicarPanel(false)} />}
       {showVisualsStatus && (
         <VisualsStatusPanel
           readiness={visualsReadiness}

@@ -128,6 +128,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   publicarConectar: (params: { userToken: string }) => ipcRenderer.invoke('publicar-conectar', params),
   publicarActiva: (params: { idPagina: string }) => ipcRenderer.invoke('publicar-activa', params),
   publicarDesconectar: () => ipcRenderer.invoke('publicar-desconectar'),
+  publicarElegirImagen: () => ipcRenderer.invoke('publicar-elegir-imagen'),
+  publicarImagen: (params: { idPagina: string; ruta: string; mensaje?: string; programarParaMs?: number | null; clave?: string }) =>
+    ipcRenderer.invoke('publicar-imagen', params),
+  publicarPiezasListas: () => ipcRenderer.invoke('publicar-piezas-listas'),
+  publicarElegirVideo: () => ipcRenderer.invoke('publicar-elegir-video'),
+  publicarTituloDelVideo: (params: { ruta: string }) => ipcRenderer.invoke('publicar-titulo-del-video', params),
+  publicarMiniaturaVideo: (params: { ruta: string }) => ipcRenderer.invoke('publicar-miniatura-video', params),
+  publicarVideo: (params: { idPagina: string; ruta: string; titulo?: string; descripcion?: string; programarParaMs?: number | null }) =>
+    ipcRenderer.invoke('publicar-video', params),
+  onPublicarProgreso: (callback: (progreso: { enviados: number; total: number; bloque: number }) => void) => {
+    const listener = (_event: any, progreso: any) => callback(progreso)
+    ipcRenderer.on('publicar-progreso', listener)
+    return () => ipcRenderer.removeListener('publicar-progreso', listener)
+  },
   onSaveBeforeClose: (callback: () => void) => {
     const listener = () => callback()
     ipcRenderer.on('save-before-close', listener)

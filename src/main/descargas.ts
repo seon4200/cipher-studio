@@ -98,6 +98,58 @@ export function enlaceValido (url: string): boolean {
   try { new URL(url.trim()); return true } catch { return false }
 }
 
+// ── LO QUE DICE YT-DLP, DICHO PARA QUIEN DESCARGA ─────────────────────────────────────────
+//
+// yt-dlp responde en ingles y para programadores: «[Instagram] DeuAh7mgqCf: This content isn't
+// available to everyone: It can't be seen by certain audiences». Eso llegaba tal cual a la caja
+// roja de DESCARGAS (04-11-2026) y no decia ni que habia pasado ni que hacer.
+//
+// Aqui solo se traducen los casos que se conocen; uno desconocido se enseña como viene, porque
+// inventarle una causa seria peor que no explicarlo. El original se conserva al final, corto, por
+// si hay que buscarlo.
+
+const NOMBRE_RED: Record<string, string> = {
+  instagram: 'Instagram', tiktok: 'TikTok', facebook: 'Facebook', youtube: 'YouTube',
+  twitter: 'X (Twitter)', vimeo: 'Vimeo',
+}
+
+type Caso = { busca: RegExp; dice: (red: string) => string }
+
+const CASOS: Caso[] = [
+  { // AMBIGUO A PROPOSITO: Instagram dice «rate-limit reached OR login required» sin aclarar cual.
+    // Decir «restringida» seria afirmar algo que no dijo.
+    busca: /rate.?limit.*(login|log in)|(login|log in).*rate.?limit/i,
+    dice: red => `${red} no dejó descargarla: o la publicación está restringida y pide una cuenta iniciada, o está frenando las descargas. Espera unos minutos y, si sigue igual, prueba con otro enlace.` },
+  { // Restringido por edad o por audiencia: hace falta una cuenta iniciada.
+    busca: /isn'?t available to everyone|can'?t be seen by certain audiences|age.?restricted|confirm your age|inappropriate for some users|login required|log ?in to|sign in to|requires? (a )?login|restricted video|cookies.*(authenticat|needed)/i,
+    dice: red => `Esta publicación de ${red} está restringida (por edad o porque su autor la limitó a ciertas audiencias) y solo se ve con una cuenta iniciada. Cipher descarga sin sesión, así que no se puede bajar. Prueba con otro enlace.` },
+  { // Cuenta o video privados.
+    busca: /private (video|account|post)|this account is private|is private/i,
+    dice: red => `Esta publicación de ${red} es privada: solo la ven quienes siguen a esa cuenta, y Cipher no puede descargarla.` },
+  { // Borrado o inexistente.
+    busca: /video unavailable|has been removed|no longer available|does not exist|not found|404|deleted/i,
+    dice: red => `Esta publicación de ${red} ya no existe o fue retirada. Comprueba el enlace.` },
+  { // La red esta frenando: hay que esperar.
+    busca: /429|too many requests|rate.?limit|temporarily (blocked|unavailable)|try again later/i,
+    dice: red => `${red} está frenando las descargas por haber hecho muchas seguidas. Espera unos minutos y vuelve a intentarlo.` },
+  { // El enlace no es de un video.
+    busca: /unsupported url|no video (formats )?found|there is no video in this post|no media found/i,
+    dice: red => `Ese enlace de ${red} no lleva a un vídeo que se pueda descargar (puede ser una foto, un perfil o una lista).` },
+]
+
+/**
+ * El mensaje que ve el usuario. `red` es la de `redDe(url)`; si no se conoce, se dice «la red».
+ */
+export function explicarErrorDescarga (linea: string, red: string): string {
+  const original = String(linea || '').replace(/^ERROR:\s*/i, '').trim()
+  const nombre = NOMBRE_RED[red] || 'la red'
+  for (const c of CASOS) if (c.busca.test(original)) {
+    const corto = original.length > 140 ? original.slice(0, 140) + '…' : original
+    return c.dice(nombre) + ' (detalle: ' + corto + ')'
+  }
+  return original || 'La descarga falló sin decir por qué.'
+}
+
 export type ResultadoDescarga = {
   success: boolean
   filePath?: string
@@ -191,7 +243,11 @@ export function descargar (opciones: {
         diga({ fase: 'listo', porcentaje: 100, detalle: path.basename(rutaFinal) })
         resolve({ success: true, filePath: rutaFinal, carpeta: destino })
       } else {
-        const msg = ultimoError || `yt-dlp termino con codigo ${codigo}`
+        // Lo que ve el usuario va traducido; el original de yt-dlp sigue al final, entre
+        // parentesis, para poder buscarlo. Uno que no se conoce se enseña tal cual.
+        const msg = ultimoError
+          ? explicarErrorDescarga(ultimoError, redDe(limpio))
+          : `yt-dlp termino con codigo ${codigo}`
         diga({ fase: 'error', detalle: msg })
         resolve({ success: false, error: msg })
       }

@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard } from 'electron'
-import { registrar as registrarTendencias } from './tendencias'
+import { registrar as registrarTendencias, RAIZ_NOTICIAS_POR_DEFECTO, votar as votarTendencias } from './tendencias'
+import { piezasListas as piezasListasDeTendencias } from './publicar/tendencias-puente'
 import { construirPrompt, caracteresPara, type MinutosGuion } from '../shared/duracion-guion'
 import path from 'path'
 import { spawn, exec } from 'child_process'
@@ -31,7 +32,9 @@ import { JevKeyStore } from './visuals/jev-key-store'
 import { PaginasStore } from './publicar/paginas-store'
 import { ErrorPublicar } from './publicar/facebook'
 import { conectar as conectarPublicar, desconectar as desconectarPublicar,
-  elegirActiva as elegirActivaPublicar, estadoActual as estadoDePublicar } from './publicar/servicio'
+  elegirActiva as elegirActivaPublicar, estadoActual as estadoDePublicar,
+  publicarImagen as publicarImagenEnPagina,
+  publicarVideoDePagina as publicarVideoEnPagina } from './publicar/servicio'
 import { cutMedia, probe } from './build/media'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
@@ -3511,11 +3514,19 @@ ipcMain.handle('local-mix-build', async (event, params) => {
 // Page Access Token se queda en el almacén cifrado y no cruza nunca al renderer. Y los
 // cuatro pasan por requireCipherWindow, porque manejan un secreto.
 function errorPublicarResult(error: any) {
+  const codigo = error instanceof ErrorPublicar ? error.codigo : 'RESPUESTA_RARA';
+  const mensaje = error instanceof Error ? error.message : 'No se pudo completar la operación de Publicar.';
+  // Todo fallo deja huella. Antes solo se registraba el éxito, y un envío que no salía no
+  // dejaba ni una línea: imposible de diagnosticar sin estar delante de la pantalla.
+  console.error('[publicar] FALLO ' + codigo + ': ' + mensaje);
+  if (!(error instanceof ErrorPublicar) && error instanceof Error && error.stack) {
+    console.error('[publicar] ' + error.stack.split('\n').slice(0, 4).join(' | '));
+  }
   return {
     success: false,
-    codigo: error instanceof ErrorPublicar ? error.codigo : 'RESPUESTA_RARA',
+    codigo,
     reconectar: error instanceof ErrorPublicar ? error.reconectar : false,
-    error: error instanceof Error ? error.message : 'No se pudo completar la operación de Publicar.',
+    error: mensaje,
   };
 }
 ipcMain.handle('publicar-estado', async event => {
@@ -3533,6 +3544,191 @@ ipcMain.handle('publicar-activa', async (event, params: { idPagina?: string }) =
 ipcMain.handle('publicar-desconectar', async event => {
   try { requireCipherWindow(event); return { success: true, estado: await desconectarPublicar(paginasPublicar) }; }
   catch (error: any) { return errorPublicarResult(error); }
+});
+// Elegir la imagen con el diálogo de Windows. Devuelve solo la ruta y el tamaño: los bytes
+// los lee el proceso principal en el momento de enviar, no se pasean por la pantalla.
+ipcMain.handle('publicar-elegir-imagen', async event => {
+  try {
+    requireCipherWindow(event);
+    // El diálogo se abre donde Noticias deja las piezas de Tendencias, que es de donde John
+    // saca las imágenes. Si esa carpeta no existe, se abre donde toque por defecto.
+    const piezasDeTendencias = path.join(RAIZ_NOTICIAS_POR_DEFECTO, 'salida', 'piezas');
+    const elegido = await dialog.showOpenDialog(win!, {
+      title: 'Elegir las imágenes que se van a publicar',
+      properties: ['openFile', 'multiSelections'],
+      defaultPath: fs.existsSync(piezasDeTendencias) ? piezasDeTendencias : undefined,
+      filters: [{ name: 'Imágenes', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }],
+    });
+    return await medirElegidos(elegido);
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+// Las piezas que John marcó como «Listas para subir» en Tendencias, con su texto ya armado.
+ipcMain.handle('publicar-piezas-listas', async event => {
+  try {
+    requireCipherWindow(event);
+    return { success: true, piezas: piezasListasDeTendencias(app.getPath('userData')) };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-imagen', async (event, params: { idPagina?: string; ruta?: string; mensaje?: string; programarParaMs?: number | null; clave?: string }) => {
+  try {
+    requireCipherWindow(event);
+    const resultado = await publicarImagenEnPagina(paginasPublicar, {
+      idPagina: String(params?.idPagina ?? ''),
+      ruta: String(params?.ruta ?? ''),
+      mensaje: typeof params?.mensaje === 'string' ? params.mensaje : '',
+      programarParaMs: typeof params?.programarParaMs === 'number' ? params.programarParaMs : null,
+    });
+    // Si venía de Tendencias, queda marcada como subida: así el contador se mueve solo y no
+    // se vuelve a publicar la misma por despiste. Que esto falle NO tumba la publicación —
+    // el post ya salió — pero se registra, que no es lo mismo que callarlo.
+    if (typeof params?.clave === 'string' && params.clave) {
+      try {
+        votarTendencias(app.getPath('userData'), params.clave, 'subida');
+      } catch (e: any) {
+        console.error('[publicar] el post salió pero no se pudo marcar "' + params.clave +
+          '" como subida en Tendencias: ' + String(e?.message || e));
+      }
+    }
+    return { success: true, resultado };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+// El mismo tope que usa Meta en su subida masiva. No es capricho: una tanda mayor tarda
+// tanto que la probabilidad de que algo se tuerza a mitad se vuelve alta.
+const MAXIMO_EN_TANDA = 50
+
+/** Pasa lo que devuelve el diálogo a una lista medida, descartando lo que ya no esté. */
+async function medirElegidos(elegido: Electron.OpenDialogReturnValue) {
+  if (elegido.canceled || !elegido.filePaths.length) return { success: true, cancelado: true, archivos: [] }
+  const rutas = elegido.filePaths.slice(0, MAXIMO_EN_TANDA)
+  const archivos: Array<{ ruta: string; nombre: string; bytes: number }> = []
+  for (const ruta of rutas) {
+    const datos = await fs.promises.stat(ruta).catch(() => null)
+    if (datos && datos.isFile() && datos.size > 0) {
+      archivos.push({ ruta, nombre: path.basename(ruta), bytes: datos.size })
+    }
+  }
+  return {
+    success: true,
+    cancelado: false,
+    archivos,
+    // Si el usuario marcó más de 50, se le dice cuántos quedaron fuera en vez de recortar
+    // en silencio y que luego no le cuadren las cuentas.
+    sobrantes: Math.max(0, elegido.filePaths.length - rutas.length),
+  }
+}
+
+// ─── El título sale del propio vídeo ──────────────────────────────────────────────
+// Se cortan los primeros segundos de audio y SOLO eso va a Whisper. Transcribir el vídeo
+// entero para quedarse con una frase sería tirar minutos de procesador, y además es lo que
+// permite que esto corra mientras CIPHER está montando otro vídeo sin pelearse con él.
+const SEGUNDOS_PARA_TITULO = 15
+const LARGO_MAXIMO_TITULO = 90
+
+function primeraFrase(texto: string): string {
+  const limpio = (texto || '').replace(/\s+/g, ' ').trim()
+  if (!limpio) return ''
+  const corte = limpio.search(/[.!?](\s|$)/)
+  let frase = corte > 0 ? limpio.slice(0, corte + 1) : limpio
+  if (frase.length > LARGO_MAXIMO_TITULO) {
+    // Se recorta por palabra entera: un título cortado a mitad de palabra queda feo y encima
+    // se publica así, que es peor.
+    const recorte = frase.slice(0, LARGO_MAXIMO_TITULO)
+    const espacio = recorte.lastIndexOf(' ')
+    frase = (espacio > 20 ? recorte.slice(0, espacio) : recorte).trim() + '…'
+  }
+  return frase
+}
+
+ipcMain.handle('publicar-titulo-del-video', async (event, params: { ruta?: string }) => {
+  const ruta = String(params?.ruta ?? '')
+  let audio = ''
+  try {
+    requireCipherWindow(event)
+    if (!ruta || !fs.existsSync(ruta)) throw new ErrorPublicar('ARCHIVO', 'No encuentro ese vídeo en el disco.')
+
+    const dir = path.join(app.getPath('temp'), 'cipher-publicar')
+    await fs.promises.mkdir(dir, { recursive: true })
+    audio = path.join(dir, 'titulo-' + randomUUID() + '.m4a')
+
+    const cmd = 'ffmpeg -y -i "' + ruta.replace(/"/g, '\\"') + '" -t ' + SEGUNDOS_PARA_TITULO +
+      ' -vn -c:a aac -b:a 96k "' + audio.replace(/"/g, '\\"') + '"'
+    await new Promise<void>((resolve, reject) => {
+      exec(cmd, { maxBuffer: 1024 * 1024 * 10 }, err => (err ? reject(err) : resolve()))
+    })
+
+    const r = await transcribirConWhisper(audio)
+    if (!r.ok) throw new ErrorPublicar('ARCHIVO', 'Whisper no pudo con ese audio: ' + r.error)
+
+    const texto = typeof r.datos?.text === 'string'
+      ? r.datos.text
+      : Array.isArray(r.datos?.segments) ? r.datos.segments.map((s: any) => s?.text || '').join(' ') : ''
+    const titulo = primeraFrase(texto)
+    if (!titulo) {
+      throw new ErrorPublicar('ARCHIVO',
+        'No se entendió ninguna frase en los primeros ' + SEGUNDOS_PARA_TITULO + ' segundos. ¿Lleva voz?')
+    }
+
+    console.log('[publicar] título sacado del audio: "' + titulo + '"')
+    return { success: true, titulo }
+  } catch (error: any) {
+    return errorPublicarResult(error)
+  } finally {
+    if (audio) { try { await fs.promises.rm(audio, { force: true }) } catch (e) { /* ya no existe */ } }
+  }
+})
+// Una miniatura para la fila: un fotograma del segundo 1, pequeño. Es solo para que John
+// reconozca el vídeo de un vistazo en una lista de cuarenta; no se envía a Facebook.
+ipcMain.handle('publicar-miniatura-video', async (event, params: { ruta?: string }) => {
+  try {
+    requireCipherWindow(event)
+    const ruta = String(params?.ruta ?? '')
+    if (!ruta || !fs.existsSync(ruta)) throw new ErrorPublicar('ARCHIVO', 'No encuentro ese vídeo en el disco.')
+
+    const dir = path.join(app.getPath('temp'), 'cipher-publicar', 'miniaturas')
+    await fs.promises.mkdir(dir, { recursive: true })
+    // Nombre determinista: el mismo vídeo reutiliza su miniatura en vez de generar una nueva
+    // cada vez que se vuelve a elegir la carpeta.
+    const huella = createHash('sha256').update(ruta).digest('hex').slice(0, 16)
+    const destino = path.join(dir, huella + '.jpg')
+
+    if (!fs.existsSync(destino)) {
+      const cmd = 'ffmpeg -y -ss 1 -i "' + ruta.replace(/"/g, '\\"') +
+        '" -frames:v 1 -vf "scale=200:-1" -q:v 4 "' + destino.replace(/"/g, '\\"') + '"'
+      await new Promise<void>((resolve, reject) => {
+        exec(cmd, { maxBuffer: 1024 * 1024 * 10 }, err => (err ? reject(err) : resolve()))
+      })
+    }
+    if (!fs.existsSync(destino)) throw new ErrorPublicar('ARCHIVO', 'No se pudo sacar un fotograma del vídeo.')
+    return { success: true, miniatura: destino }
+  } catch (error: any) { return errorPublicarResult(error) }
+});
+ipcMain.handle('publicar-elegir-video', async event => {
+  try {
+    requireCipherWindow(event);
+    const elegido = await dialog.showOpenDialog(win!, {
+      title: 'Elegir los vídeos que se van a publicar',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'Vídeos', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'] }],
+    });
+    return await medirElegidos(elegido);
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-video', async (event, params: { idPagina?: string; ruta?: string; titulo?: string; descripcion?: string; programarParaMs?: number | null }) => {
+  try {
+    requireCipherWindow(event);
+    const resultado = await publicarVideoEnPagina(paginasPublicar, {
+      idPagina: String(params?.idPagina ?? ''),
+      ruta: String(params?.ruta ?? ''),
+      titulo: typeof params?.titulo === 'string' ? params.titulo : '',
+      descripcion: typeof params?.descripcion === 'string' ? params.descripcion : '',
+      programarParaMs: typeof params?.programarParaMs === 'number' ? params.programarParaMs : null,
+    }, progreso => {
+      // La barra de la pantalla se mueve con esto. Si la ventana ya no está, se deja caer:
+      // la subida sigue su curso igualmente.
+      if (win && !win.isDestroyed()) win.webContents.send('publicar-progreso', progreso);
+    });
+    return { success: true, resultado };
+  } catch (error: any) { return errorPublicarResult(error); }
 });
 ipcMain.handle('visuals-run-demo', async event => {
   try {

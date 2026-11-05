@@ -1,4 +1,7 @@
-import { ErrorPublicar, leerCuenta, puedePublicarEn, PERMISO_PUBLICAR } from './facebook';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { ErrorPublicar, leerCuenta, publicarFoto, publicarVideo, puedePublicarEn, PERMISO_PUBLICAR,
+  type ProgresoSubida, type ResultadoPublicacion } from './facebook';
 import type { PaginasStore, RegistroPublicar } from './paginas-store';
 import { ESTADO_VACIO, type EstadoPublicar } from '../../shared/publicar';
 
@@ -94,4 +97,114 @@ export async function elegirActiva(store: PaginasStore, idPagina: string): Promi
 export async function desconectar(store: PaginasStore): Promise<EstadoPublicar> {
   await store.borrar();
   return aEstado(store, null);
+}
+
+export interface PeticionImagen {
+  idPagina: string;
+  /** Ruta en disco del archivo elegido. */
+  ruta: string;
+  mensaje?: string;
+  /** Milisegundos epoch, o null para publicar al momento. */
+  programarParaMs?: number | null;
+}
+
+/**
+ * Publica (o programa) una imagen en una de las Páginas conectadas.
+ *
+ * El token sale del almacén cifrado aquí dentro y muere al terminar la llamada: ni se guarda
+ * en una variable larga, ni vuelve a la pantalla, ni aparece en el registro.
+ */
+export async function publicarImagen(store: PaginasStore, p: PeticionImagen): Promise<ResultadoPublicacion> {
+  const token = await store.tokenDe(p.idPagina);
+  if (!token) {
+    throw new ErrorPublicar('SIN_PAGINAS',
+      'Esa Página no está entre las conectadas. Usa «Volver a leer» en la pestaña Páginas.');
+  }
+
+  let bytes: Buffer;
+  try {
+    bytes = await fs.readFile(p.ruta);
+  } catch {
+    throw new ErrorPublicar('ARCHIVO', 'No se pudo leer el archivo. ¿Lo moviste o lo borraste?');
+  }
+
+  const resultado = await publicarFoto({
+    pageId: p.idPagina,
+    pageToken: token,
+    archivo: { nombre: path.basename(p.ruta), bytes },
+    mensaje: p.mensaje,
+    programarPara: p.programarParaMs ?? null,
+  });
+
+  console.log('[publicar] IMAGEN enviada a la Página ' + p.idPagina +
+    (resultado.programadaPara ? ' · programada para ' + new Date(resultado.programadaPara * 1000).toISOString() : ' · al momento') +
+    ' · post=' + (resultado.idPost || resultado.idMedio || '(sin id)'));
+
+  return resultado;
+}
+
+export interface PeticionVideo {
+  idPagina: string;
+  ruta: string;
+  titulo?: string;
+  descripcion?: string;
+  programarParaMs?: number | null;
+}
+
+/**
+ * Publica (o programa) un vídeo. A diferencia de la imagen, el archivo NO se carga entero en
+ * memoria: se abre una vez y se va leyendo el trozo que Facebook pide en cada vuelta. Un
+ * export de media hora puede pesar medio giga, y cargarlo entero sería tirar la app abajo.
+ */
+export async function publicarVideoDePagina(
+  store: PaginasStore,
+  p: PeticionVideo,
+  onProgreso?: (progreso: ProgresoSubida) => void,
+): Promise<ResultadoPublicacion> {
+  const token = await store.tokenDe(p.idPagina);
+  if (!token) {
+    throw new ErrorPublicar('SIN_PAGINAS',
+      'Esa Página no está entre las conectadas. Usa «Volver a leer» en la pestaña Páginas.');
+  }
+
+  const datos = await fs.stat(p.ruta).catch(() => null);
+  if (!datos || !datos.isFile() || datos.size <= 0) {
+    throw new ErrorPublicar('ARCHIVO', 'No se pudo leer el vídeo. ¿Lo moviste o lo borraste?');
+  }
+  const manejador = await fs.open(p.ruta, 'r').catch(() => null);
+  if (!manejador) {
+    throw new ErrorPublicar('ARCHIVO', 'No se pudo abrir el vídeo para leerlo.');
+  }
+
+  console.log('[publicar] VÍDEO: empieza la subida de "' + path.basename(p.ruta) + '" (' +
+    Math.round(datos.size / 1048576) + ' MB) a la Página ' + p.idPagina);
+
+  try {
+    const resultado = await publicarVideo({
+      pageId: p.idPagina,
+      pageToken: token,
+      nombre: path.basename(p.ruta),
+      tamanoBytes: datos.size,
+      leerTrozo: async (desde, hasta) => {
+        const largo = Math.max(0, hasta - desde);
+        const buffer = Buffer.alloc(largo);
+        const { bytesRead } = await manejador.read(buffer, 0, largo, desde);
+        return bytesRead === largo ? buffer : buffer.subarray(0, bytesRead);
+      },
+      titulo: p.titulo,
+      descripcion: p.descripcion,
+      programarPara: p.programarParaMs ?? null,
+      onProgreso,
+    });
+
+    console.log('[publicar] VÍDEO enviado a la Página ' + p.idPagina +
+      (resultado.programadaPara ? ' · programado para ' + new Date(resultado.programadaPara * 1000).toISOString() : ' · al momento') +
+      ' · video=' + (resultado.idMedio || '(sin id)'));
+
+    return resultado;
+  } finally {
+    // Pase lo que pase, el archivo se cierra: un descriptor abierto deja el vídeo bloqueado
+    // en Windows y luego no se puede ni mover ni borrar.
+    await manejador.close().catch(() => undefined);
+  }
 }

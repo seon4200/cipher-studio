@@ -146,3 +146,41 @@ test('listar: las dos gavetas no se mezclan', () => {
   assert.deepStrictEqual(D.listar(ud, 'ideas').map(i => i.nombre), ['una-idea.mp4']);
   assert.deepStrictEqual(D.listar(ud, 'intros').map(i => i.nombre), ['una-intro.mp4']);
 });
+
+// ── Lo que dice yt-dlp, dicho para quien descarga ───────────────────────────────────────
+// El error real del 04-11-2026 llegaba en ingles a la caja roja de DESCARGAS. Solo se
+// traducen los casos conocidos; uno desconocido se enseña tal cual, sin inventarle causa.
+const E = (linea, red) => D.explicarErrorDescarga(linea, red);
+
+test('error: el de John (Instagram restringido) se explica y conserva el original', () => {
+  const r = E("ERROR: [Instagram] DeuAh7mgqCf: This content isn't available to everyone: It can't be seen by certain audiences.", 'instagram');
+  assert.match(r, /^Esta publicación de Instagram está restringida/);
+  assert.match(r, /detalle: \[Instagram\] DeuAh7mgqCf/);
+});
+
+test('error: YouTube con limite de edad', () => {
+  assert.match(E('ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users.', 'youtube'), /YouTube está restringida/);
+});
+
+test('error: Instagram ambiguo no afirma una sola causa', () => {
+  assert.match(E('ERROR: [Instagram] x: Requested content is not available, rate-limit reached or login required.', 'instagram'),
+    /o la publicación está restringida.*o está frenando/);
+});
+
+test('error: privado, borrado, frenado y enlace que no es de video', () => {
+  assert.match(E('ERROR: [TikTok] 123: This account is private', 'tiktok'), /TikTok es privada/);
+  assert.match(E('ERROR: [youtube] abc: Video unavailable. This video has been removed by the uploader', 'youtube'), /ya no existe/);
+  assert.match(E('ERROR: [facebook] HTTP Error 429: Too Many Requests', 'facebook'), /Facebook está frenando/);
+  assert.match(E('ERROR: Unsupported URL: https://example.com/foto', 'otra'), /la red no lleva a un vídeo/);
+});
+
+test('error: uno desconocido se enseña tal cual, y sin mensaje no queda vacio', () => {
+  assert.strictEqual(E('ERROR: algo rarísimo que nadie conoce', 'instagram'), 'algo rarísimo que nadie conoce');
+  assert.match(E('', 'instagram'), /falló sin decir por qué/);
+});
+
+test('error: el cierre de yt-dlp pasa por el traductor', () => {
+  const fuente = fs.readFileSync(path.resolve(__dirname, '..', 'src/main/descargas.ts'), 'utf8');
+  assert.match(fuente, /explicarErrorDescarga\(ultimoError, redDe\(limpio\)\)/,
+    'si el cierre vuelve a mandar ultimoError a pelo, el usuario lo vuelve a ver en ingles');
+});

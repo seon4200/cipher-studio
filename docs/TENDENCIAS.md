@@ -16,9 +16,8 @@ Este panel recoge lo que produce Cipher Noticias para que John lo revise y lo su
    - Vota con el teclado: → me gusta, ← no me gusta, F algo falla, C copiar.
    - Pulsa «🏷 Clasificar con IA» para que funcione el filtro por página.
 2. **Crear video**
-   - En una imagen, pulsa 🎬 Crear video.
-   - Se cierra el panel, se crea un proyecto nuevo y te pide el formato (elige vertical).
-   - El guion aparece en la herramienta de Voz a los 30-60 s. Lo escribe la reescritura de siempre (prompt maestro, revisor y respaldo con Gemini).
+   - En una imagen o una idea, pulsa 🎬 Crear video.
+   - Se cierra el panel y se abre **Crear IA** con esa noticia ya elegida. Ahí eliges la duración, el formato, la mezcla y la voz, y pulsas ▶ Crear video. Ver `docs/CREAR-IA.md`.
 3. **Ideas**
    - Pulsa ✦ Escribir el ángulo.
    - Con créditos de Serper, prueba 🖼 Hacer imagen en una idea que aún no tenga imagen.
