@@ -1799,6 +1799,11 @@ const GRAFICOS_VISIBLES = false;
     // Reabrir un proyecto cambia el proyecto y sus medios como parte de la restauración.
     // Solo borrar el guion cuando cambia el medio dentro del mismo proyecto.
     if (!current.projectId || previous.projectId !== current.projectId || previous.clipId === current.clipId) return;
+    // DE «NINGUN VIDEO» AL PRIMERO NO SE BORRA NADA. Sin medio no habia transcripcion que quedara
+    // vieja; lo unico que puede haber es un guion hecho SIN video (Crear video desde Tendencias, o
+    // escrito a mano), y es justo el que hay que conservar al meter el primer clip. Visto el
+    // 5-11-2026: con un guion de Tendencias, importar o descargar el primer clip lo borraba.
+    if (!previous.clipId) return;
 
     setIsTranscribing(false);
     setTranscriptionStatus('');
