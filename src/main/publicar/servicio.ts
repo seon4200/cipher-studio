@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { ErrorPublicar, leerCuenta, publicarFoto, publicarVideo, puedePublicarEn, PERMISO_PUBLICAR,
-  type ProgresoSubida, type ResultadoPublicacion } from './facebook';
+import { cancelarProgramada, ErrorPublicar, leerCuenta, leerProgramadas, publicarFoto, publicarVideo,
+  puedePublicarEn, PERMISO_PUBLICAR,
+  type Programada, type ProgresoSubida, type ResultadoPublicacion } from './facebook';
 import type { PaginasStore, RegistroPublicar } from './paginas-store';
 import { ESTADO_VACIO, type EstadoPublicar } from '../../shared/publicar';
 
@@ -141,6 +142,43 @@ export async function publicarImagen(store: PaginasStore, p: PeticionImagen): Pr
     ' · post=' + (resultado.idPost || resultado.idMedio || '(sin id)'));
 
   return resultado;
+}
+
+/**
+ * Todo lo que está programado en TODAS las Páginas conectadas, junto y ordenado por hora.
+ *
+ * Se pregunta a Facebook cada vez. CIPHER no lleva una lista propia: si llevara dos, acabarían
+ * diciendo cosas distintas y habría que decidir cuál miente.
+ */
+export async function programadasDeTodas(store: PaginasStore): Promise<{ programadas: Programada[]; fallos: string[] }> {
+  const registro = await store.leer();
+  if (!registro) return { programadas: [], fallos: [] };
+
+  const programadas: Programada[] = [];
+  const fallos: string[] = [];
+  for (const pagina of registro.paginas) {
+    try {
+      const suyas = await leerProgramadas({ pageId: pagina.id, pageToken: pagina.token });
+      for (const p of suyas) programadas.push({ ...p, pagina: pagina.nombre, idPagina: pagina.id });
+    } catch (e: any) {
+      // Que una Página falle no puede dejarte sin ver las otras dos; se anota y se sigue.
+      fallos.push(pagina.nombre + ': ' + String(e?.message || e));
+    }
+  }
+  programadas.sort((a, b) => a.cuando - b.cuando);
+  console.log('[publicar] programadas leídas de Facebook: ' + programadas.length +
+    (fallos.length ? ' · ' + fallos.length + ' Página(s) con error' : ''));
+  return { programadas, fallos };
+}
+
+/** Cancela una publicación programada. Hay que decir en qué Página está, por su token. */
+export async function cancelarDePagina(store: PaginasStore, idPagina: string, idPost: string): Promise<void> {
+  const token = await store.tokenDe(idPagina);
+  if (!token) {
+    throw new ErrorPublicar('SIN_PAGINAS', 'Esa Página no está entre las conectadas.');
+  }
+  await cancelarProgramada({ postId: idPost, pageToken: token });
+  console.log('[publicar] cancelada la programada ' + idPost + ' de la Página ' + idPagina);
 }
 
 export interface PeticionVideo {

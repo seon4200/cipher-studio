@@ -112,12 +112,12 @@ type Fetcher = typeof fetch;
  * una lista, por eso el plazo es regulable.
  */
 async function pedir(url: string, token: string, f: Fetcher,
-  extra?: { body?: BodyInit; timeoutMs?: number }): Promise<any> {
+  extra?: { body?: BodyInit; timeoutMs?: number; metodo?: string }): Promise<any> {
   const plazo = extra?.timeoutMs ?? 20_000;
   let respuesta: Response;
   try {
     respuesta = await f(url, {
-      method: extra?.body ? 'POST' : 'GET',
+      method: extra?.metodo ?? (extra?.body ? 'POST' : 'GET'),
       headers: { Authorization: 'Bearer ' + token },
       body: extra?.body,
       signal: AbortSignal.timeout(plazo),
@@ -339,6 +339,75 @@ export async function publicarFoto(o: {
     idPost: typeof cuerpo.post_id === 'string' ? cuerpo.post_id : null,
     programadaPara: programada,
   };
+}
+
+/* ─────────────────────────── lo que está programado ─────────────────────────── */
+
+export interface Programada {
+  id: string;
+  /** El texto del post, recortado para la lista. */
+  texto: string;
+  /** Unix en segundos al que saldrá. */
+  cuando: number;
+  /** URL de la miniatura que da Facebook, o null. */
+  miniatura: string | null;
+  /** Nombre de la Página; lo rellena quien junta las de varias Páginas. */
+  pagina?: string;
+  /** Id de la Página: hace falta para saber con qué token cancelarla. */
+  idPagina?: string;
+}
+
+/**
+ * Lo que una Página tiene programado y todavía no ha salido.
+ *
+ * Esto es el corazón de la idea de John: CIPHER no guarda una lista propia de lo programado,
+ * se la PIDE a Facebook cada vez. Así no hay dos verdades que puedan separarse — si borras
+ * algo desde Business Suite, aquí deja de estar, y al revés.
+ */
+export async function leerProgramadas(o: {
+  pageId: string;
+  pageToken: string;
+  fetcher?: Fetcher;
+}): Promise<Programada[]> {
+  const f = o.fetcher || fetch;
+  if (!/^[0-9]{1,32}$/.test(o.pageId || '')) {
+    throw new ErrorPublicar('RESPUESTA_RARA', 'El identificador de la Página no tiene forma de serlo.');
+  }
+
+  const cuerpo = await pedir(
+    GRAPH + '/' + o.pageId + '/scheduled_posts?fields=id,message,scheduled_publish_time,attachments{media}&limit=100',
+    o.pageToken, f);
+
+  const filas = Array.isArray(cuerpo.data) ? cuerpo.data : [];
+  const salida: Programada[] = [];
+  for (const fila of filas) {
+    if (!fila || typeof fila.id !== 'string') continue;
+    const cuando = Number(fila.scheduled_publish_time);
+    salida.push({
+      id: fila.id,
+      texto: typeof fila.message === 'string' ? fila.message : '',
+      cuando: Number.isFinite(cuando) ? cuando : 0,
+      miniatura: fila?.attachments?.data?.[0]?.media?.image?.src ?? null,
+    });
+  }
+  // De la más próxima a la más lejana: es el orden en que van a salir.
+  return salida.sort((a, b) => a.cuando - b.cuando);
+}
+
+/**
+ * Cancela una publicación programada. Esto BORRA el post en Facebook y no tiene vuelta atrás,
+ * así que solo se llama desde un botón que el usuario pulsa a conciencia.
+ */
+export async function cancelarProgramada(o: {
+  postId: string;
+  pageToken: string;
+  fetcher?: Fetcher;
+}): Promise<void> {
+  const f = o.fetcher || fetch;
+  if (!/^[0-9_]{1,64}$/.test(o.postId || '')) {
+    throw new ErrorPublicar('RESPUESTA_RARA', 'Ese identificador de publicación no tiene forma de serlo.');
+  }
+  await pedir(GRAPH + '/' + o.postId, o.pageToken, f, { metodo: 'DELETE' });
 }
 
 /* ─────────────────────────── publicar un vídeo ─────────────────────────── */

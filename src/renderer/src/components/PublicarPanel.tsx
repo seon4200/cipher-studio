@@ -56,31 +56,6 @@ interface Props {
   onClose: () => void;
 }
 
-interface ProgramadaDeMuestra {
-  id: string;
-  tipo: 'imagen' | 'video';
-  pagina: string;
-  texto: string;
-  cuando: string;
-  dentroDe: string;
-}
-
-/** Datos de muestra. Se borran en la fase 3, cuando esta lista se lea de Facebook. */
-const PROGRAMADAS_DE_MUESTRA: ProgramadaDeMuestra[] = [
-  { id: 'p1', tipo: 'imagen', pagina: 'Tu Página', texto: 'El gancho del guion entra aquí y lo editas antes de enviarlo.', cuando: '8 nov · 19:00', dentroDe: 'en 3 días' },
-  { id: 'p2', tipo: 'video', pagina: 'Tu Página', texto: 'El título corto del vídeo', cuando: '9 nov · 20:30', dentroDe: 'en 4 días' },
-  { id: 'p3', tipo: 'imagen', pagina: 'Otra Página', texto: 'El texto que escribiste para esta Página.', cuando: '11 nov · 08:00', dentroDe: 'en 6 días' },
-];
-
-/**
- * Los permisos que hay que marcar en el Graph API Explorer. Esta lista se gana a golpes:
- *
- * - `publish_video` ESTUVO aquí y se quitó el 5-11-2026. Meta ya no lo ofrece en el caso de
- *   uso «Administrar todos los aspectos de tu página», así que pedirlo mandaba a buscar una
- *   casilla que no existe. El vídeo en una Página va por `pages_manage_posts`, igual que una foto.
- * - `business_management` ENTRÓ el 5-11-2026. Sin él, Facebook no lista las Páginas que
- *   pertenecen a un portfolio comercial: devolvía una sola Página de tres y sin explicar por qué.
- */
 const PERMISOS_QUE_PEDIR = 'pages_show_list, pages_manage_posts, pages_read_engagement, business_management';
 
 /* ─────────────────────────── piezas pequeñas ─────────────────────────── */
@@ -189,6 +164,27 @@ const pesoLegible = (bytes: number) =>
 const horaCorta = (ms: number) =>
   new Date(ms).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/** Una publicación que Facebook tiene guardada esperando su hora. */
+interface Programada {
+  id: string;
+  texto: string;
+  cuando: number;
+  miniatura: string | null;
+  pagina?: string;
+  idPagina?: string;
+}
+
+/** «en 25 minutos», «en 3 horas»… Saber cuánto falta importa más que la hora exacta. */
+const faltaPara = (ms: number): string => {
+  const minutos = Math.round((ms - Date.now()) / 60000);
+  if (minutos < 0) return 'ya debería haber salido';
+  if (minutos < 60) return 'en ' + minutos + ' min';
+  const horas = Math.round(minutos / 60);
+  if (horas < 24) return 'en ' + horas + (horas === 1 ? ' hora' : ' horas');
+  const dias = Math.round(horas / 24);
+  return 'en ' + dias + (dias === 1 ? ' día' : ' días');
+};
+
 /** La cola: cada archivo con su hora prevista y cómo le fue cuando se envió. */
 const ListaDeTanda = ({ archivos, marcha, horaDe: horaDePieza, onQuitar, bloqueada }: {
   archivos: Archivo[];
@@ -244,8 +240,9 @@ interface PiezaLista {
  * cola con su texto y su fuente ya dentro. Antes había que buscar el archivo a mano y volver
  * a escribir el texto que la pieza ya tenía.
  */
-const SelectorDeTendencias = ({ piezas, cargando, error, onCerrar, onAnadir }: {
+const SelectorDeTendencias = ({ piezas, resumen, cargando, error, onCerrar, onAnadir }: {
   piezas: PiezaLista[];
+  resumen: { aprobada: number; rechazada: number; subida: number; revisar: number } | null;
   cargando: boolean;
   error: string | null;
   onCerrar: () => void;
@@ -277,10 +274,26 @@ const SelectorDeTendencias = ({ piezas, cargando, error, onCerrar, onAnadir }: {
           {cargando && <p role="status" className="text-[12px] text-slate-300">Leyendo lo que marcaste…</p>}
           {error && <Fallo texto={error} />}
           {!cargando && !error && piezas.length === 0 && (
-            <p className="rounded-xl border border-dashed border-[#3a3a3c] bg-[#242426] px-5 py-8 text-center text-[11.5px] leading-relaxed text-slate-400">
-              No hay ninguna marcada como «Listas para subir».<br />
-              <span className="text-slate-500">Ve al panel de Tendencias y aprueba las que quieras publicar.</span>
-            </p>
+            <div className="rounded-xl border border-dashed border-[#3a3a3c] bg-[#242426] px-5 py-7 text-center">
+              <p className="text-[12.5px] font-semibold text-slate-200">No hay ninguna marcada como «Listas para subir».</p>
+              {resumen && (
+                <>
+                  {/* Los números son el porqué: una lista vacía sin explicación parece un fallo. */}
+                  <div className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-1 text-[11.5px]">
+                    <span className="text-amber-300">{resumen.revisar} por revisar</span>
+                    <span className="text-rose-300">{resumen.rechazada} rechazadas</span>
+                    <span className="text-sky-300">{resumen.subida} ya publicadas</span>
+                  </div>
+                  <p className="mx-auto mt-4 max-w-[460px] text-[11.5px] leading-relaxed text-slate-400">
+                    {resumen.revisar > 0
+                      ? 'Tienes piezas sin votar: ve al panel de Tendencias y dale a ✔ Me gusta a las que quieras publicar.'
+                      : resumen.subida > 0
+                        ? 'Las que publicaste salieron de esta lista para que no se repitan. Para publicar más, cambia el voto de alguna rechazada o espera piezas nuevas de Noticias.'
+                        : 'Aprueba alguna en el panel de Tendencias y aparecerá aquí.'}
+                  </p>
+                </>
+              )}
+            </div>
           )}
           <div className="grid grid-cols-2 gap-2.5">
             {piezas.map(p => {
@@ -563,12 +576,26 @@ export function PublicarPanel({ onClose }: Props) {
   const [progreso, setProgreso] = useState<{ enviados: number; total: number; bloque: number } | null>(null);
   // La ruta del vídeo cuyo título se está escuchando, para que solo esa fila lo diga.
   const [sacandoTitulo, setSacandoTitulo] = useState<string | null>(null);
+  // Hasta que no se recupera lo guardado no se guarda nada, o el primer render vacío
+  // machacaría la cola que había en disco.
+  const [colaCargada, setColaCargada] = useState<boolean>(false);
+  const [avisoCola, setAvisoCola] = useState<string | null>(null);
+
+  // La pestaña Programadas. Nada de esto se guarda: viene de Facebook cada vez.
+  const [programadas, setProgramadas] = useState<Programada[]>([]);
+  const [cargandoProg, setCargandoProg] = useState<boolean>(false);
+  const [errorProg, setErrorProg] = useState<string | null>(null);
+  const [fallosProg, setFallosProg] = useState<string[]>([]);
+  const [cancelando, setCancelando] = useState<string | null>(null);
+  // Borrar un post no se hace de un clic: primero se pregunta.
+  const [porConfirmar, setPorConfirmar] = useState<string | null>(null);
 
   // La tanda: cada cuánto se reparten las piezas, y cómo va cada una.
   const [cadaMinutos, setCadaMinutos] = useState<number>(60);
   // El puente con Tendencias.
   const [mostrarTendencias, setMostrarTendencias] = useState<boolean>(false);
   const [piezasTendencias, setPiezasTendencias] = useState<PiezaLista[]>([]);
+  const [resumenTendencias, setResumenTendencias] = useState<{ aprobada: number; rechazada: number; subida: number; revisar: number } | null>(null);
   const [cargandoPiezas, setCargandoPiezas] = useState<boolean>(false);
   const [errorPiezas, setErrorPiezas] = useState<string | null>(null);
   const [titulosAuto, setTitulosAuto] = useState<boolean>(true);
@@ -673,6 +700,69 @@ export function PublicarPanel({ onClose }: Props) {
     }
   };
 
+  // Al abrir, se recupera la cola que quedó de la última vez.
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const r = await window.electronAPI.publicarColaLeer();
+        if (!vivo) return;
+        if (r.success && r.cola) {
+          const c = r.cola;
+          setImagenes(c.imagenes);
+          setVideos(c.videos);
+          // Las miniaturas no se guardan: son ficheros temporales que el sistema puede
+          // limpiar. Se vuelven a sacar, que cuesta poco.
+          if (c.videos.length) void ponerMiniaturas(c.videos);
+          setTextoImagen(c.textoImagen);
+          if (c.destino) setDestinoElegido(c.destino);
+          setCuandoImagen(c.cuandoImagen);
+          setCuandoVideo(c.cuandoVideo);
+          if (c.fechaImagen) setFechaImagen(c.fechaImagen);
+          if (c.horaImagen) setHoraImagen(c.horaImagen);
+          if (c.fechaVideo) setFechaVideo(c.fechaVideo);
+          if (c.horaVideo) setHoraVideo(c.horaVideo);
+          setCadaMinutos(c.cadaMinutos);
+          setTitulosAuto(c.titulosAuto);
+        }
+        if (r.faltan) {
+          setAvisoCola(r.faltan === 1
+            ? 'Un archivo de la cola ya no está en el disco y se quitó de la lista.'
+            : r.faltan + ' archivos de la cola ya no están en el disco y se quitaron de la lista.');
+        }
+      } catch { /* sin cola guardada se empieza vacío, que es lo correcto */ }
+      finally { if (vivo) setColaCargada(true); }
+    })();
+    return () => { vivo = false; };
+    // Solo al montar: recuperar la cola es cosa de una vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Y cada cambio se guarda, con un respiro para no escribir en cada tecla.
+  useEffect(() => {
+    if (!colaCargada) return;
+    const guardar = setTimeout(() => {
+      const sinMiniatura = (a: Archivo) => ({
+        ruta: a.ruta, nombre: a.nombre, bytes: a.bytes, texto: a.texto, clave: a.clave, titulo: a.titulo,
+      });
+      void window.electronAPI.publicarColaGuardar({
+        cola: {
+          version: 1,
+          imagenes: imagenes.map(sinMiniatura),
+          videos: videos.map(sinMiniatura),
+          textoImagen,
+          destino: destinoElegido || null,
+          cuandoImagen, cuandoVideo,
+          fechaImagen, horaImagen, fechaVideo, horaVideo,
+          cadaMinutos, titulosAuto,
+          guardadaEn: '',
+        },
+      }).catch(() => undefined);
+    }, 600);
+    return () => clearTimeout(guardar);
+  }, [colaCargada, imagenes, videos, textoImagen, destinoElegido, cuandoImagen, cuandoVideo,
+    fechaImagen, horaImagen, fechaVideo, horaVideo, cadaMinutos, titulosAuto]);
+
   /**
    * Envía la tanda entera, una pieza detrás de otra, repartiéndolas en el tiempo.
    *
@@ -753,14 +843,62 @@ export function PublicarPanel({ onClose }: Props) {
       ' El botón queda bloqueado para no repetir: elige otros archivos u otra Página para volver a enviar.');
   };
 
+  /** Le pregunta a Facebook qué hay esperando su hora, en las tres Páginas. */
+  const cargarProgramadas = useCallback(async () => {
+    setCargandoProg(true);
+    setErrorProg(null);
+    setPorConfirmar(null);
+    try {
+      const r = await window.electronAPI.publicarProgramadas();
+      if (r.success) {
+        setProgramadas(r.programadas ?? []);
+        setFallosProg(r.fallos ?? []);
+      } else {
+        setErrorProg(r.error || 'No se pudo leer lo programado.');
+      }
+    } catch (e: any) {
+      setErrorProg(String(e?.message || e));
+    } finally {
+      setCargandoProg(false);
+    }
+  }, []);
+
+  // Se lee al entrar en la pestaña, no al abrir el panel: no tiene sentido gastar llamadas
+  // a Facebook cada vez que abres Publicar para mandar una foto.
+  useEffect(() => {
+    if (pestana === 'programadas' && estado?.conectado) void cargarProgramadas();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pestana, estado?.conectado]);
+
+  /** Borra una programada en Facebook. No hay deshacer, por eso se confirma antes. */
+  const cancelarProgramada = async (p: Programada) => {
+    if (!p.idPagina) { setErrorProg('No sé de qué Página es esa publicación.'); return; }
+    setCancelando(p.id);
+    setErrorProg(null);
+    try {
+      const r = await window.electronAPI.publicarCancelar({ idPagina: p.idPagina, idPost: p.id });
+      if (r.success) setProgramadas(prev => prev.filter(x => x.id !== p.id));
+      else setErrorProg(r.error || 'No se pudo cancelar esa publicación.');
+    } catch (e: any) {
+      setErrorProg(String(e?.message || e));
+    } finally {
+      setCancelando(null);
+      setPorConfirmar(null);
+    }
+  };
+
   const abrirTendencias = async () => {
     setMostrarTendencias(true);
     setCargandoPiezas(true);
     setErrorPiezas(null);
     try {
       const r = await window.electronAPI.publicarPiezasListas();
-      if (r.success && r.piezas) setPiezasTendencias(r.piezas);
-      else setErrorPiezas(r.error || 'No se pudieron leer las piezas de Tendencias.');
+      if (r.success && r.piezas) {
+        setPiezasTendencias(r.piezas);
+        setResumenTendencias(r.resumen ?? null);
+      } else {
+        setErrorPiezas(r.error || 'No se pudieron leer las piezas de Tendencias.');
+      }
     } catch (e: any) {
       setErrorPiezas(String(e?.message || e));
     } finally {
@@ -864,6 +1002,14 @@ export function PublicarPanel({ onClose }: Props) {
             ? 'Conexión lista: las Páginas son reales. Enviar imágenes y vídeo llega en el siguiente paso, así que esos botones siguen desactivados.'
             : 'Todavía sin conectar. Empieza por la pestaña Páginas.'}
         </Aviso>
+
+        {avisoCola && (
+          <div role="status" className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/[0.07] px-6 py-2">
+            <p className="text-[11px] leading-relaxed text-amber-200/90">{avisoCola}</p>
+            <button type="button" onClick={() => setAvisoCola(null)}
+              className="shrink-0 rounded px-2 text-[11px] font-bold text-amber-200/70 hover:text-amber-100">Vale</button>
+          </div>
+        )}
 
         <nav aria-label="Secciones de Publicar" className="flex shrink-0 gap-2 border-b border-[#3a3a3c] px-6 py-3">
           {pestanas.map(p => (
@@ -1343,7 +1489,7 @@ export function PublicarPanel({ onClose }: Props) {
         ))}
 
         {/* ───────────── Programadas ───────────── */}
-        {pestana === 'programadas' && (
+        {pestana === 'programadas' && (!conectado ? <SinConexion onIr={() => setPestana('paginas')} /> : (
           <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-6 py-[18px]">
             <section className="flex items-start justify-between gap-6 rounded-xl border border-sky-500/40 bg-sky-500/[0.07] px-4 py-3.5">
               <div className="flex items-start gap-3">
@@ -1353,66 +1499,102 @@ export function PublicarPanel({ onClose }: Props) {
                   </svg>
                 </div>
                 <div>
-                  <h3 className="text-[12.5px] font-bold text-white">Esta lista no vivirá en CIPHER</h3>
+                  <h3 className="text-[12.5px] font-bold text-white">Esto se lee de Facebook, no de aquí</h3>
                   <p className="mt-1.5 max-w-[660px] text-[11.5px] leading-relaxed text-slate-300">
-                    Se leerá de Facebook cada vez que abras la pestaña. CIPHER no guarda una cola, ni una copia del archivo, ni
-                    una base de datos de publicaciones: el único sitio donde existe lo programado es Facebook. Por eso puedes
-                    cerrar la app, apagar el equipo, y el post saldrá a su hora.
+                    CIPHER no guarda ninguna lista de lo programado: se la pide a Facebook cada vez que abres esta pestaña.
+                    Es lo mismo que ves en el Planificador de Business Suite, en otra ventana. Si cancelas aquí, desaparece allí.
                   </p>
                 </div>
               </div>
-              <button type="button" disabled title="Llega en el siguiente paso"
-                className="inline-flex shrink-0 cursor-not-allowed items-center gap-1.5 rounded-lg border border-[#3a3a3c] bg-[#2e2e30] px-3 py-2 text-[11px] font-bold text-slate-500">
+              <button type="button" onClick={() => void cargarProgramadas()} disabled={cargandoProg}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#3a3a3c] bg-[#2e2e30] px-3 py-2 text-[11px] font-bold text-slate-300 hover:text-white disabled:cursor-not-allowed disabled:text-slate-500">
                 <IconoReleer />
-                Volver a leer
+                {cargandoProg ? 'Leyendo…' : 'Volver a leer'}
               </button>
             </section>
 
+            {errorProg && <Fallo texto={errorProg} />}
+            {fallosProg.length > 0 && (
+              <div role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/[0.08] p-3">
+                <div className="mb-1 text-[11.5px] font-bold text-amber-300">Alguna Página no contestó</div>
+                {fallosProg.map(f => <p key={f} className="text-[11px] leading-relaxed text-slate-300">{f}</p>)}
+              </div>
+            )}
+
             <div className="flex items-baseline justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-[0.06em] text-slate-300">Programadas en tus Páginas</h3>
-              <p className="text-[11px] text-slate-400">Datos de muestra · todavía no se lee de Facebook</p>
+              <h3 className="text-xs font-bold uppercase tracking-[0.06em] text-slate-300">
+                Programadas en tus Páginas{programadas.length ? ' · ' + programadas.length : ''}
+              </h3>
+              <p className="text-[11px] text-slate-400">De la más próxima a la más lejana</p>
             </div>
 
+            {cargandoProg && programadas.length === 0 && (
+              <p role="status" className="text-[12px] text-slate-300">Preguntándole a Facebook…</p>
+            )}
+
+            {!cargandoProg && programadas.length === 0 && !errorProg && (
+              <p className="rounded-xl border border-dashed border-[#3a3a3c] bg-[#242426] px-5 py-8 text-center text-[11.5px] leading-relaxed text-slate-400">
+                No tienes nada esperando su hora.<br />
+                <span className="text-slate-500">Lo que programes desde Imágenes o Vídeo aparecerá aquí.</span>
+              </p>
+            )}
+
             <div className="flex flex-col gap-2.5">
-              {PROGRAMADAS_DE_MUESTRA.map(p => (
-                <article key={p.id} className="flex items-center gap-3 rounded-[11px] border border-[#3a3a3c] bg-[#242426] px-[13px] py-[11px] opacity-70">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-600 bg-[#2e2e30] text-slate-400">
-                    {p.tipo === 'imagen' ? <IconoImagen size={17} /> : <IconoVideo size={17} />}
-                  </div>
+              {programadas.map(p => (
+                <article key={p.id} className="flex items-center gap-3 rounded-[11px] border border-[#3a3a3c] bg-[#242426] px-[13px] py-[11px]">
+                  {p.miniatura
+                    ? <img src={p.miniatura} alt="" className="h-11 w-11 shrink-0 rounded-lg border border-[#3a3a3c] object-cover" />
+                    : <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-600 bg-[#2e2e30] text-slate-400">
+                        <IconoImagen size={17} />
+                      </div>}
                   <div className="min-w-0 grow">
                     <div className="flex items-center gap-2">
-                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${p.tipo === 'imagen'
-                        ? 'border-sky-500/45 bg-sky-500/[0.14] text-sky-300'
-                        : 'border-violet-400/45 bg-violet-400/[0.14] text-violet-300'}`}>
-                        {p.tipo === 'imagen' ? 'Imagen' : 'Vídeo'}
-                      </span>
-                      <span className="text-[11.5px] font-bold text-slate-100">{p.pagina}</span>
+                      <span className="truncate text-[11.5px] font-bold text-slate-100">{p.pagina ?? 'Página'}</span>
                     </div>
-                    <p className="mt-[5px] truncate text-[11.5px] text-slate-400">{p.texto}</p>
+                    <p className="mt-[5px] truncate text-[11.5px] text-slate-400">
+                      {p.texto || <span className="text-slate-500">Sin texto</span>}
+                    </p>
                   </div>
-                  <div className="min-w-[104px] shrink-0 text-right">
-                    <div className="text-xs font-bold text-slate-100">{p.cuando}</div>
-                    <div className="mt-0.5 text-[10.5px] text-slate-400">{p.dentroDe}</div>
+                  <div className="min-w-[128px] shrink-0 text-right">
+                    <div className="text-xs font-bold text-slate-100">{p.cuando ? horaCorta(p.cuando * 1000) : '—'}</div>
+                    <div className="mt-0.5 text-[10.5px] text-slate-400">{p.cuando ? faltaPara(p.cuando * 1000) : ''}</div>
                   </div>
                   <div className="flex shrink-0 gap-[7px]">
-                    <button type="button" disabled className="cursor-not-allowed rounded-lg border border-[#3a3a3c] bg-[#2e2e30] px-[11px] py-[7px] text-[11px] font-bold text-slate-500">Abrir</button>
-                    <button type="button" disabled className="cursor-not-allowed rounded-lg border border-slate-600 px-[11px] py-[7px] text-[11px] font-bold text-slate-500">Cancelar</button>
+                    {porConfirmar === p.id ? (
+                      <>
+                        <button type="button" onClick={() => void cancelarProgramada(p)} disabled={cancelando === p.id}
+                          className="rounded-lg border border-rose-500 bg-rose-500/20 px-[11px] py-[7px] text-[11px] font-bold text-rose-200 hover:bg-rose-500/30 disabled:cursor-not-allowed">
+                          {cancelando === p.id ? 'Borrando…' : 'Sí, bórrala'}
+                        </button>
+                        <button type="button" onClick={() => setPorConfirmar(null)} disabled={cancelando === p.id}
+                          className="rounded-lg border border-slate-600 px-[11px] py-[7px] text-[11px] font-bold text-slate-400 hover:text-slate-200">
+                          No
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => setPorConfirmar(p.id)} disabled={!!cancelando}
+                        className="rounded-lg border border-slate-600 px-[11px] py-[7px] text-[11px] font-bold text-slate-400 hover:border-rose-500/60 hover:text-rose-300 disabled:cursor-not-allowed">
+                        Cancelar
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}
             </div>
 
             <p className="mt-auto border-t border-[#3a3a3c] pt-3.5 text-[11px] leading-relaxed text-slate-400">
-              Cancelar borrará el post programado en Facebook, no un registro de aquí. Si alguien lo cambia desde Meta Business
-              Suite, al volver a leer aparecerá como esté allí: la verdad es la suya.
+              Cancelar borra la publicación en Facebook y no tiene vuelta atrás. Si alguien la cambia desde Business Suite,
+              al volver a leer aparecerá como esté allí: la verdad es la suya.
             </p>
           </div>
-        )}
+        ))}
+
       </section>
 
       {mostrarTendencias && (
         <SelectorDeTendencias
           piezas={piezasTendencias}
+          resumen={resumenTendencias}
           cargando={cargandoPiezas}
           error={errorPiezas}
           onCerrar={() => setMostrarTendencias(false)}

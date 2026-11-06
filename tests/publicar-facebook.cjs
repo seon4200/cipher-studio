@@ -33,6 +33,7 @@ const compilar = (relativo, nombre) => {
 
 const FB = compilar('src/main/publicar/facebook.ts', 'fb.cjs');
 const ST = compilar('src/main/publicar/paginas-store.ts', 'store.cjs');
+const CO = compilar('src/main/publicar/cola-store.ts', 'cola.cjs');
 
 const TOKEN = 'EAABsbCS1iHgBA' + 'x'.repeat(60);
 
@@ -374,6 +375,58 @@ test('un 190 al publicar también pide reconectar', async () => {
   }
 });
 
+/* ───────────────────────── lo programado ───────────────────────── */
+
+const PROGRAMADAS_FB = {
+  data: [
+    { id: '101_c', message: 'la tercera', scheduled_publish_time: 3000 },
+    { id: '101_a', message: 'la primera', scheduled_publish_time: 1000,
+      attachments: { data: [{ media: { image: { src: 'https://scontent/x.jpg' } } }] } },
+    { id: '101_b', message: 'la segunda', scheduled_publish_time: 2000 },
+  ],
+};
+
+test('lo programado llega ordenado de lo más próximo a lo más lejano', async () => {
+  const f = fetcherFalso({ '/scheduled_posts': PROGRAMADAS_FB });
+  const lista = await FB.leerProgramadas({ pageId: '101', pageToken: 'tok', fetcher: f });
+
+  assert.deepEqual(lista.map(p => p.id), ['101_a', '101_b', '101_c']);
+  assert.equal(lista[0].texto, 'la primera');
+  assert.equal(lista[0].miniatura, 'https://scontent/x.jpg');
+  assert.equal(lista[1].miniatura, null, 'sin adjunto, miniatura null en vez de reventar');
+});
+
+test('se piden los campos que hacen falta y el token va en la cabecera', async () => {
+  const f = fetcherFalso({ '/scheduled_posts': PROGRAMADAS_FB });
+  await FB.leerProgramadas({ pageId: '101', pageToken: 'tok-pagina', fetcher: f });
+
+  const url = f.llamadas[0].url;
+  assert.match(url, /\/101\/scheduled_posts\?/);
+  assert.match(url, /scheduled_publish_time/);
+  assert.equal(f.llamadas[0].cabeceras.Authorization, 'Bearer tok-pagina');
+  assert.ok(!url.includes('tok-pagina'));
+});
+
+test('cancelar manda DELETE a la publicación', async () => {
+  const llamadas = [];
+  const f = async (url, init) => {
+    llamadas.push({ url: String(url), metodo: (init && init.method) || 'GET' });
+    return { ok: true, status: 200, json: async () => ({ success: true }) };
+  };
+  await FB.cancelarProgramada({ postId: '101_999', pageToken: 'tok', fetcher: f });
+
+  assert.equal(llamadas[0].metodo, 'DELETE');
+  assert.match(llamadas[0].url, /\/101_999$/);
+});
+
+test('un identificador de publicación con forma rara no se borra', async () => {
+  const llamadas = [];
+  const f = async (url) => { llamadas.push(String(url)); return { ok: true, status: 200, json: async () => ({}) }; };
+  // Sin esta guarda, un id venido de fuera podría apuntar a otra cosa de la API.
+  await assert.rejects(() => FB.cancelarProgramada({ postId: 'me/feed', pageToken: 'tok', fetcher: f }));
+  assert.equal(llamadas.length, 0, 'no debería haber llamado a Facebook');
+});
+
 /* ───────────────────────── publicar un vídeo ───────────────────────── */
 
 /** Finge las tres fases de Facebook: abre sesión, pide trozos, y cierra. */
@@ -583,4 +636,78 @@ test('borrar deja el almacén como si nunca se hubiera conectado', async () => {
   await store.borrar();
   assert.equal(await store.configurado(), false);
   assert.equal(await store.leer(), null);
+});
+
+/* ───────────────────────── la cola guardada ───────────────────────── */
+
+/** Crea ficheros de verdad, porque leerCola comprueba que sigan existiendo. */
+function colaConArchivos (ud, cuantos) {
+  const carpeta = path.join(ud, 'media');
+  fs.mkdirSync(carpeta, { recursive: true });
+  const archivos = [];
+  for (let i = 0; i < cuantos; i++) {
+    const ruta = path.join(carpeta, 'pieza-' + i + '.jpg');
+    fs.writeFileSync(ruta, 'jpg');
+    archivos.push({ ruta, nombre: 'pieza-' + i + '.jpg', bytes: 3, texto: 'texto ' + i });
+  }
+  return {
+    version: 1, imagenes: archivos, videos: [],
+    textoImagen: 'comun', destino: '101',
+    cuandoImagen: 'programar', cuandoVideo: 'programar',
+    fechaImagen: '2026-11-08', horaImagen: '19:00',
+    fechaVideo: '2026-11-09', horaVideo: '20:30',
+    cadaMinutos: 30, titulosAuto: true, guardadaEn: '',
+  };
+}
+
+test('la cola se guarda y se recupera entera', async () => {
+  const ud = tmp('ud-');
+  const cola = colaConArchivos(ud, 3);
+  await CO.guardarCola(ud, cola);
+
+  const { cola: leida, faltan } = await CO.leerCola(ud);
+  assert.equal(faltan, 0);
+  assert.equal(leida.imagenes.length, 3);
+  assert.equal(leida.imagenes[1].texto, 'texto 1');
+  assert.equal(leida.cadaMinutos, 30);
+  assert.equal(leida.destino, '101');
+  assert.ok(leida.guardadaEn, 'debe anotar cuándo se guardó');
+});
+
+test('los archivos que ya no están se quitan Y se cuentan', async () => {
+  const ud = tmp('ud-');
+  const cola = colaConArchivos(ud, 3);
+  await CO.guardarCola(ud, cola);
+  fs.rmSync(cola.imagenes[0].ruta);
+  fs.rmSync(cola.imagenes[2].ruta);
+
+  const { cola: leida, faltan } = await CO.leerCola(ud);
+  // Quitarlos sin decir nada dejaría a John con menos piezas de las que preparó y sin saberlo.
+  assert.equal(faltan, 2);
+  assert.deepEqual(leida.imagenes.map(a => a.nombre), ['pieza-1.jpg']);
+});
+
+test('sin nada guardado devuelve vacío, no revienta', async () => {
+  const { cola, faltan } = await CO.leerCola(tmp('ud-'));
+  assert.equal(cola, null);
+  assert.equal(faltan, 0);
+});
+
+test('un fichero corrupto o de otra versión no se usa', async () => {
+  const ud = tmp('ud-');
+  fs.mkdirSync(path.join(ud, 'publicar'), { recursive: true });
+  const ruta = path.join(ud, 'publicar', 'cola.json');
+
+  fs.writeFileSync(ruta, 'esto no es json');
+  assert.equal((await CO.leerCola(ud)).cola, null);
+
+  fs.writeFileSync(ruta, JSON.stringify({ version: 9, imagenes: [] }));
+  assert.equal((await CO.leerCola(ud)).cola, null);
+});
+
+test('borrarCola deja el apartado sin memoria', async () => {
+  const ud = tmp('ud-');
+  await CO.guardarCola(ud, colaConArchivos(ud, 1));
+  await CO.borrarCola(ud);
+  assert.equal((await CO.leerCola(ud)).cola, null);
 });

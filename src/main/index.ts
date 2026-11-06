@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard } from 'electron'
 import { registrar as registrarTendencias, RAIZ_NOTICIAS_POR_DEFECTO, votar as votarTendencias } from './tendencias'
 import { piezasListas as piezasListasDeTendencias } from './publicar/tendencias-puente'
+import { guardarCola, leerCola, type ColaGuardada } from './publicar/cola-store'
 import { construirPrompt, caracteresPara, type MinutosGuion } from '../shared/duracion-guion'
 import path from 'path'
 import { spawn, exec } from 'child_process'
@@ -34,7 +35,8 @@ import { ErrorPublicar } from './publicar/facebook'
 import { conectar as conectarPublicar, desconectar as desconectarPublicar,
   elegirActiva as elegirActivaPublicar, estadoActual as estadoDePublicar,
   publicarImagen as publicarImagenEnPagina,
-  publicarVideoDePagina as publicarVideoEnPagina } from './publicar/servicio'
+  publicarVideoDePagina as publicarVideoEnPagina,
+  programadasDeTodas, cancelarDePagina } from './publicar/servicio'
 import { cutMedia, probe } from './build/media'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
@@ -3562,11 +3564,42 @@ ipcMain.handle('publicar-elegir-imagen', async event => {
     return await medirElegidos(elegido);
   } catch (error: any) { return errorPublicarResult(error); }
 });
+// Lo programado NO lo guarda CIPHER: se le pregunta a Facebook cada vez que abres la pestaña.
+// Dos listas acabarían diciendo cosas distintas; con una sola, la de Facebook, no hay duda.
+ipcMain.handle('publicar-programadas', async event => {
+  try {
+    requireCipherWindow(event);
+    return { success: true, ...(await programadasDeTodas(paginasPublicar)) };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-cancelar', async (event, params: { idPagina?: string; idPost?: string }) => {
+  try {
+    requireCipherWindow(event);
+    await cancelarDePagina(paginasPublicar, String(params?.idPagina ?? ''), String(params?.idPost ?? ''));
+    return { success: true };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+// La cola sobrevive al cierre de la app: se guarda en la carpeta de datos de usuario y se
+// recupera al abrir el apartado. Sin esto, preparar veinte piezas y cerrar CIPHER las perdía.
+ipcMain.handle('publicar-cola-leer', async event => {
+  try {
+    requireCipherWindow(event);
+    return { success: true, ...(await leerCola(app.getPath('userData'))) };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('publicar-cola-guardar', async (event, params: { cola?: ColaGuardada }) => {
+  try {
+    requireCipherWindow(event);
+    if (!params?.cola) throw new ErrorPublicar('RESPUESTA_RARA', 'No llegó ninguna cola que guardar.');
+    await guardarCola(app.getPath('userData'), params.cola);
+    return { success: true };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
 // Las piezas que John marcó como «Listas para subir» en Tendencias, con su texto ya armado.
 ipcMain.handle('publicar-piezas-listas', async event => {
   try {
     requireCipherWindow(event);
-    return { success: true, piezas: piezasListasDeTendencias(app.getPath('userData')) };
+    return { success: true, ...piezasListasDeTendencias(app.getPath('userData')) };
   } catch (error: any) { return errorPublicarResult(error); }
 });
 ipcMain.handle('publicar-imagen', async (event, params: { idPagina?: string; ruta?: string; mensaje?: string; programarParaMs?: number | null; clave?: string }) => {

@@ -50,6 +50,53 @@ export interface PiezaLista {
   fuente: string | null;
 }
 
+/** Una publicación que Facebook tiene guardada esperando su hora. */
+export interface Programada {
+  id: string;
+  texto: string;
+  /** Unix en segundos. */
+  cuando: number;
+  miniatura: string | null;
+  pagina?: string;
+  idPagina?: string;
+}
+
+/** Cuántas piezas de Tendencias hay en cada estado. Explica una lista vacía. */
+export interface ResumenDeTendencias {
+  aprobada: number;
+  rechazada: number;
+  subida: number;
+  revisar: number;
+}
+
+/** Un archivo tal y como se guarda en la cola, para recuperarlo al volver a abrir. */
+export interface ArchivoGuardado {
+  ruta: string;
+  nombre: string;
+  bytes: number;
+  texto?: string;
+  clave?: string;
+  titulo?: string;
+}
+
+/** La cola guardada en disco: lo que ibas a publicar y cómo lo ibas a repartir. */
+export interface ColaGuardada {
+  version: 1;
+  imagenes: ArchivoGuardado[];
+  videos: ArchivoGuardado[];
+  textoImagen: string;
+  destino: string | null;
+  cuandoImagen: 'ahora' | 'programar';
+  cuandoVideo: 'ahora' | 'programar';
+  fechaImagen: string;
+  horaImagen: string;
+  fechaVideo: string;
+  horaVideo: string;
+  cadaMinutos: number;
+  titulosAuto: boolean;
+  guardadaEn: string;
+}
+
 /** Avance de la subida de un vídeo, bloque a bloque. */
 export interface ProgresoSubida {
   enviados: number;
@@ -144,7 +191,11 @@ export interface IElectronAPI {
   publicarDesconectar: () => Promise<RespuestaPublicar>;
   publicarElegirImagen: () => Promise<ArchivosElegidos>;
   publicarImagen: (params: { idPagina: string; ruta: string; mensaje?: string; programarParaMs?: number | null; clave?: string }) => Promise<RespuestaPublicacion>;
-  publicarPiezasListas: () => Promise<{ success: boolean; piezas?: PiezaLista[]; error?: string; codigo?: string }>;
+  publicarPiezasListas: () => Promise<{ success: boolean; piezas?: PiezaLista[]; resumen?: ResumenDeTendencias; error?: string; codigo?: string }>;
+  publicarProgramadas: () => Promise<{ success: boolean; programadas?: Programada[]; fallos?: string[]; error?: string; codigo?: string }>;
+  publicarCancelar: (params: { idPagina: string; idPost: string }) => Promise<{ success: boolean; error?: string; codigo?: string }>;
+  publicarColaLeer: () => Promise<{ success: boolean; cola?: ColaGuardada | null; faltan?: number; error?: string; codigo?: string }>;
+  publicarColaGuardar: (params: { cola: ColaGuardada }) => Promise<{ success: boolean; error?: string; codigo?: string }>;
   publicarElegirVideo: () => Promise<ArchivosElegidos>;
   publicarTituloDelVideo: (params: { ruta: string }) => Promise<{ success: boolean; titulo?: string; error?: string; codigo?: string }>;
   publicarMiniaturaVideo: (params: { ruta: string }) => Promise<{ success: boolean; miniatura?: string; error?: string; codigo?: string }>;

@@ -39,18 +39,41 @@ export function textoDePieza(p: PiezaPanel): string {
   return partes.join('\n\n');
 }
 
+/** Cuántas piezas hay en cada estado. Sirve para explicar una lista vacía. */
+export interface ResumenDeTendencias {
+  aprobada: number;
+  rechazada: number;
+  subida: number;
+  revisar: number;
+}
+
 /**
- * Las piezas marcadas como «aprobada» y cuya imagen sigue existiendo.
+ * Las piezas marcadas como «aprobada» y cuya imagen sigue existiendo, y de paso el recuento
+ * de todas por estado.
+ *
+ * El recuento no es adorno: cuando la lista sale vacía, lo único que no sirve de nada es un
+ * recuadro que diga «no hay ninguna». Con los números delante —tantas rechazadas, tantas ya
+ * subidas— se entiende al momento por qué está vacía y qué hacer.
  *
  * `dentroDeSalida` no es paranoia de más: la ruta del fichero sale de una base de datos de
  * otro programa, y de ahí no se publica nada que no esté dentro de la carpeta de Noticias.
  */
-export function piezasListas(userData: string): PiezaLista[] {
+export function piezasListas(userData: string): { piezas: PiezaLista[]; resumen: ResumenDeTendencias } {
   const raiz = raizNoticias(userData);
   const { piezas } = leerPiezas(raiz);
   const votos = leerVotos(userData);
 
-  return piezas
+  const resumen: ResumenDeTendencias = { aprobada: 0, rechazada: 0, subida: 0, revisar: 0 };
+  for (const p of piezas) {
+    const estado = votos[p.clave]?.estado;
+    // Sin voto, la pieza está por revisar: es como la cuenta el propio panel de Tendencias.
+    if (estado === 'aprobada') resumen.aprobada++;
+    else if (estado === 'rechazada') resumen.rechazada++;
+    else if (estado === 'subida') resumen.subida++;
+    else resumen.revisar++;
+  }
+
+  const listas = piezas
     .filter(p => votos[p.clave]?.estado === 'aprobada')
     .filter(p => p.existe && dentroDeSalida(raiz, p.fichero))
     .map(p => ({
@@ -61,4 +84,6 @@ export function piezasListas(userData: string): PiezaLista[] {
       dia: p.dia,
       fuente: p.fuente?.nombre || p.fuente?.titulo || null,
     }));
+
+  return { piezas: listas, resumen };
 }

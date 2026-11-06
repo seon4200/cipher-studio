@@ -132,6 +132,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   publicarImagen: (params: { idPagina: string; ruta: string; mensaje?: string; programarParaMs?: number | null; clave?: string }) =>
     ipcRenderer.invoke('publicar-imagen', params),
   publicarPiezasListas: () => ipcRenderer.invoke('publicar-piezas-listas'),
+  publicarProgramadas: () => ipcRenderer.invoke('publicar-programadas'),
+  publicarCancelar: (params: { idPagina: string; idPost: string }) => ipcRenderer.invoke('publicar-cancelar', params),
+  publicarColaLeer: () => ipcRenderer.invoke('publicar-cola-leer'),
+  publicarColaGuardar: (params: { cola: any }) => ipcRenderer.invoke('publicar-cola-guardar', params),
   publicarElegirVideo: () => ipcRenderer.invoke('publicar-elegir-video'),
   publicarTituloDelVideo: (params: { ruta: string }) => ipcRenderer.invoke('publicar-titulo-del-video', params),
   publicarMiniaturaVideo: (params: { ruta: string }) => ipcRenderer.invoke('publicar-miniatura-video', params),
