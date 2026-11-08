@@ -43,6 +43,7 @@ import { conectar as conectarPublicar, desconectar as desconectarPublicar,
   publicarVideoDePagina as publicarVideoEnPagina,
   programadasDeTodas, cancelarDePagina } from './publicar/servicio'
 import { cutMedia, probe } from './build/media'
+import { entradaDeClip } from './export-entrada'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
 // same userData folder in dev and packaged launches.
@@ -3199,7 +3200,8 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
             exec(`ffprobe -v error -show_entries format=duration -of csv=p=0 "${clip.path.replace(/"/g, '\\"')}"`,
               (err, stdout) => resolve(err ? 0 : (parseFloat(String(stdout).trim().replace(',', '.')) || 0)));
           });
-          const desfase = slotSeg - real;
+          // Lo que queda de archivo DESDE donde empieza el clip (la segunda mitad de un Ctrl+B no empieza en 0).
+          const desfase = slotSeg - (real - (Number(clip.segmentStartOffset) || 0));
           if (real > 0 && desfase > MAX_CLONADO) {
             await writeDebugLog(`[EXPORT] AVISO B1: clip ${i} (${path.basename(clip.path)}) tiene un slot de ` +
               `${slotSeg.toFixed(1)}s pero solo ${real.toFixed(1)}s de metraje. Faltan ${desfase.toFixed(1)}s que NO ` +
@@ -3215,7 +3217,6 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
           message: `Normalizando clip ${i + 1} de ${videoOnly.length}...` 
         });
         const normPath = path.join(normDir, `norm_${String(i).padStart(4, '0')}.mp4`);
-        const escapedIn = clip.path.replace(/"/g, '\\"');
         const escapedNorm = normPath.replace(/"/g, '\\"');
         try {
           await new Promise<void>((resolve, reject) => {
@@ -3228,7 +3229,8 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
               ? construirVF(`,tpad=stop_mode=clone:stop_duration=${MAX_CLONADO},setsar=1`, conAjustes)
               : construirVF(',setsar=1', conAjustes);
             const trim = frames > 0 ? `-frames:v ${frames} ` : '';
-            const cmd = `ffmpeg -y -i "${escapedIn}" ${vf} -r 30 -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -an ${trim}"${escapedNorm}"`;
+            // Desde el segundo del archivo donde empieza el clip: ver `export-entrada.ts`.
+            const cmd = `ffmpeg -y ${entradaDeClip(clip.path, clip.segmentStartOffset)} ${vf} -r 30 -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -an ${trim}"${escapedNorm}"`;
             exec(cmd, { maxBuffer: 1024 * 1024 * 50 }, (err) => {
               if (err) reject(err); else resolve();
             });

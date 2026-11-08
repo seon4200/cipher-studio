@@ -85,8 +85,11 @@ test('QUITAR un clip: pasa si otro cubre su tiempo; si la imagen acaba antes que
 
 test('cortar con Ctrl+B: la primera mitad se queda con su id y la segunda no lleva plan: pasa', async () => {
   const a = { ...delPlan(2), durationSeconds: 1 };
-  const b = { id: 'timeline-0.5', type: 'video', name: 'clip 2 (Part 2)', path: plan[2].path, category: 'stock', durationSeconds: 1.5 };
+  const b = { id: 'timeline-0.5', type: 'video', name: 'clip 2 (Part 2)', path: plan[2].path, category: 'stock', durationSeconds: 1.5,
+    segmentStartOffset: 1 };
   await pasa(seguidos([delPlan(0), delPlan(1), a, b, delPlan(3)]));
+  // Desde el segundo 1,5 de un archivo de 2,5 solo quedan 1,0 s: 1,5 s de hueco no caben.
+  await falla(seguidos([delPlan(0), delPlan(1), a, { ...b, segmentStartOffset: 1.5 }, delPlan(3)]), /ocupa 1,50 s y su archivo solo da para 1,00 s/);
 });
 
 test('los gráficos y la voz no cuentan como clips del vídeo', async () => {

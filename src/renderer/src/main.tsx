@@ -29,6 +29,7 @@ import { DURACIONES, caracteresPara, ganchoDeSegmentos, etiquetaDeDuracion, nomb
 import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
 import { repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
+import { partirClip } from './partir-clip'
 import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
@@ -953,27 +954,11 @@ const GRAFICOS_VISIBLES = false;
       return
     }
     
-    const secondClip: TimelineClip = {
-      id: `timeline-${Math.random()}`,
-      name: `${clipToSplit.name} (Part 2)`,
-      startSeconds: targetTime,
-      durationSeconds: clipToSplit.durationSeconds - splitOffset,
-      type: clipToSplit.type,
-      path: clipToSplit.path,
-      url: clipToSplit.url,
-      category: clipToSplit.category,
-      thumbnailUrl: clipToSplit.thumbnailUrl
-    }
-    
-    const updated = clips.map(c => {
-      if (c.id === clipToSplit.id) {
-        return {
-          ...c,
-          durationSeconds: splitOffset
-        }
-      }
-      return c
-    }).concat(secondClip)
+    // La segunda mitad empieza donde se cortó, no al principio del archivo: ver `partir-clip.ts`.
+    const { primera, segunda } = partirClip(clipToSplit, splitOffset, `timeline-${Math.random()}`)
+    const secondClip = segunda as TimelineClip
+
+    const updated = clips.map(c => c.id === clipToSplit.id ? primera : c).concat(secondClip)
     
     const magneticallyAligned = applyMagneticLayout(updated)
     setTimelineVideoClips(magneticallyAligned)
