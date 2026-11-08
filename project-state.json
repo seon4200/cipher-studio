@@ -11,6 +11,8 @@
   "newAudioSegments": [],
   "aiScript": "",
   "originalTranscriptText": "",
+  "transcripcionCruda": null,
+  "correccionTranscripcion": null,
   "libraryWidth": 360,
   "toolsWidth": 320,
   "timelineHeight": 256,
@@ -23,9 +25,16 @@
     "mix": {
       "original": 0,
       "stock": 0,
-      "visuals": 100
+      "visuals": 100,
+      "motion": 0
     },
     "scenes": []
+  },
+  "sourceMix": {
+    "original": 30,
+    "stock": 70,
+    "visuals": 0,
+    "motion": 0
   },
   "localMixScenes": [],
   "generatedVoices": [],
@@ -33,11 +42,14 @@
   "timelineWeights": [
     30,
     70,
+    0,
+    0,
     0
   ],
   "transitionsPercent": 0,
   "directorProviderId": "deepseek",
   "directorModelId": "deepseek-chat",
+  "verificadorFotosId": "deepseek",
   "aspectRatio": "horizontal",
   "formatSelectionConfirmed": false,
   "exportResolution": "1080p",
@@ -45,6 +57,46 @@
   "exportQuality": "medium",
   "assignedTransitions": {},
   "transitionDuration": 0.5,
+  "selectedTransitions": [
+    "fade",
+    "dissolve",
+    "morph",
+    "CrossZoom",
+    "pixelize",
+    "GlitchDisplace",
+    "ripple",
+    "crosswarp",
+    "fadegrayscale",
+    "fadecolor",
+    "burn",
+    "luma",
+    "flyeye",
+    "randomsquares",
+    "wipeUp",
+    "LinearBlur",
+    "colorphase",
+    "rotate_scale_fade",
+    "multiply_blend",
+    "kaleidoscope",
+    "powerKaleido",
+    "TVStatic",
+    "static_wipe",
+    "SimpleZoom",
+    "SimpleZoomOut",
+    "zoomInOut",
+    "StereoViewer",
+    "displacement",
+    "DirectionalScaled",
+    "HSVfade",
+    "StaticFade",
+    "parametric_glitch",
+    "mosaic_transition",
+    "ButterflyWaveScrawler",
+    "old_tv_lost_signal",
+    "DefocusBlur",
+    "directionalwipe",
+    "Revolve_Left"
+  ],
   "ajustesVideo": {
     "crop": null,
     "zoom": 1,
@@ -53,5 +105,5 @@
     "isMirrored": false,
     "background": "black"
   },
-  "date": 1792126688717
+  "date": 1793929434213
 }
