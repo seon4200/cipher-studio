@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import './styles/globals.css'
 import TrendsPanel from './TrendsPanel'
-import CrearIA, { AjustesCrear, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
+import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
 import { AnimatedGraphic } from './AnimatedGraphic'
 import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
@@ -17,6 +17,8 @@ import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPre
 import { DEFAULT_VERIFICADOR_FOTOS, normalizarVerificadorFotos, type VerificadorFotosId } from '../../shared/image-verification'
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
+import { CapaSubtitulos, PanelSubtitulos, useBloquesSubtitulo, decidirAutomatico, aplicarAutomatico, CONFIG_SUBTITULOS_POR_DEFECTO, type ConfigSubtitulos, type ClipDelMontaje } from './components/PanelSubtitulos'
+import { estiloEfectivo } from '../../shared/subtitulos-estilo'
 import { COLORES_DE_FUENTE, colorDeClip } from './utils/colores-fuente'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 import { PublicarPanel } from './components/PublicarPanel'
@@ -26,6 +28,7 @@ import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 import { DURACIONES, caracteresPara, ganchoDeSegmentos, etiquetaDeDuracion, nombreDeDuracion, type MinutosGuion } from '../../shared/duracion-guion'
 import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
+import { repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
 import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
@@ -200,6 +203,10 @@ function App() {
   const [cropRect, setCropRect] = useState({ left: 10, top: 10, right: 10, bottom: 10 })
   const [activeCrop, setActiveCrop] = useState<{ left: number; top: number; right: number; bottom: number } | null>(null)
   const [isMirrored, setIsMirrored] = useState(false)
+  // SUBTITULOS: `isSubtitling` es solo "el apartado esta abierto" (como `isCropping`); lo que se
+  // guarda en el proyecto es `subtitulos`, igual que `activeCrop`.
+  const [isSubtitling, setIsSubtitling] = useState(false)
+  const [subtitulos, setSubtitulos] = useState<ConfigSubtitulos>(CONFIG_SUBTITULOS_POR_DEFECTO)
   const [copiedClip, setCopiedClip] = useState<TimelineClip | null>(null)
   // Porcentaje global de generación de gráficos (valor por defecto 50%)
 // ── GRAFICOS APAGADOS A PROPOSITO (pedido por John, 23/10/2026) ─────────────────────
@@ -1463,6 +1470,24 @@ const GRAFICOS_VISIBLES = false;
   const [newAudioSegments, setNewAudioSegments] = useState<{ start: number; end: number; text: string; words?: { word: string; start: number; end: number }[] }[]>([])
   const [originalTranscriptText, setOriginalTranscriptText] = useState<string>('')
   const transcription = originalTranscriptText
+  // El texto de los subtitulos NO se pide a nadie: sale de lo que ya tiene el proyecto. La voz
+  // generada manda; si ese proyecto no la tiene (medido: pasa en la mitad de los de disco), se
+  // cae a la transcripcion original, y el panel dice cual esta usando.
+  const estiloSubtitulos = useMemo(() => estiloEfectivo(subtitulos), [subtitulos])
+  const { bloques: bloquesSubtitulo, fuente: fuenteSubtitulos } = useBloquesSubtitulo(
+    newAudioSegments, transcriptSegments, estiloSubtitulos)
+  // LO AUTOMATICO: el estilo y la altura se deciden solos a partir del texto y del montaje.
+  // Se apaga en cuanto John toca un mando, y entonces esto ya no vuelve a pisarle nada.
+  const decisionSubtitulos = useMemo(
+    () => decidirAutomatico(bloquesSubtitulo, timelineVideoClips as ClipDelMontaje[]),
+    [bloquesSubtitulo, timelineVideoClips])
+  // `subtitulos.auto` entra en las dependencias a proposito: sin el, pulsar «volver a
+  // automatico» encendia la bandera pero la altura se quedaba donde John la habia dejado,
+  // porque la decision no habia cambiado y el efecto no volvia a correr. Medido en el banco.
+  useEffect(() => {
+    if (!decisionSubtitulos) return
+    setSubtitulos(prev => aplicarAutomatico(prev, decisionSubtitulos))
+  }, [decisionSubtitulos, subtitulos.auto])
   const [aiScript, setAiScript] = useState<string>('')
   const [isRewriting, setIsRewriting] = useState(false)
   const [rewriteError, setRewriteError] = useState<string>('')
@@ -1675,7 +1700,9 @@ const GRAFICOS_VISIBLES = false;
   const conVisuales = (pesos: unknown): number[] => {
     const base = Array.isArray(pesos) ? pesos.map(x => (Number.isFinite(Number(x)) ? Number(x) : 0)) : [];
     while (base.length < 5) base.push(0);
-    return base.slice(0, 5);
+    // Un proyecto guardado con un negativo (el fallo del reparto viejo) se limpia al abrirlo:
+    // ver `sanearPesos`. Sin negativos no cambia nada.
+    return sanearPesos(base.slice(0, 5), VIVAS);
   };
 
   // CUATRO RANURAS: [Original, Stock, IA, Visuales]. Visuales entra al FINAL y no ocupando la
@@ -1683,6 +1710,11 @@ const GRAFICOS_VISIBLES = false;
   // como si siempre hubieran sido Visuales, y eso es falsear proyectos ya guardados.
   // Visuales arranca en 0 para que un proyecto existente se comporte exactamente igual.
   const [timelineWeights, setTimelineWeights] = useState<number[]>([30, 70, 0, 0, 0])
+  // EL ESTILO DE MOTION: objetos (el de siempre), mapa o auto (mapa donde se nombran sitios y
+  // objetos en el resto). Vive DENTRO del porcentaje de Motion: no toca los pesos. Un proyecto
+  // guardado antes de esto se abre en objetos y se monta igual; uno nuevo empieza en auto.
+  // Ver docs/MOTION-MAPA.md y src/main/visuals/motion-mapa.ts.
+  const [motionEstilo, setMotionEstilo] = useState<'objetos' | 'mapa' | 'auto'>('objetos')
   // `localMixState` ya NO guarda porcentajes propios: conserva el plan y el manifiesto que
   // devuelve el montaje. Los porcentajes viven en UN solo sitio, `timelineWeights`.
   const [localMixState, setLocalMixState] = useState<LocalMixState>(emptyLocalMix)
@@ -1994,7 +2026,7 @@ const GRAFICOS_VISIBLES = false;
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -2022,6 +2054,9 @@ const GRAFICOS_VISIBLES = false;
     localMixState, sourceMix: mezclaDeFuentes,
     localMixScenes: localMixState.scenes || [],
     generatedVoices, graphicsPercent, timelineWeights, transitionsPercent, directorProviderId, directorModelId,
+    // El estilo de Motion. Va en las DOS listas de dependencias del guardado: sin eso, cambiarlo
+    // no disparaba el autoguardado (lo que le pasó a `selectedTransitions` en 97 proyectos).
+    motionEstilo,
     // Lo leen el orquestador de visuales y `verificadorParaStock` directamente de project-state.json.
     verificadorFotosId,
 
@@ -2041,6 +2076,9 @@ const GRAFICOS_VISIBLES = false;
     // El pan se guarda como FRACCION, no en pixeles: en crudo significaria otra cosa con la
     // ventana a otro tamano. Es la misma forma que ya consume el export.
     ajustesVideo: construirAjustesVideo(),
+    // Los subtitulos (estilo, colores y posicion en % del cuadro). Va tambien en las DOS listas
+    // de dependencias de abajo: es justo el olvido que dejo `selectedTransitions` sin guardar.
+    subtitulos,
   })
 
   // Save-on-close handler
@@ -2058,7 +2096,7 @@ const GRAFICOS_VISIBLES = false;
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, activeCrop, zoom, panOffset, isMirrored]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -2186,6 +2224,8 @@ const GRAFICOS_VISIBLES = false;
         if (loadedData.transitionDuration !== undefined) setTransitionDuration(loadedData.transitionDuration);
         // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
+        // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
+        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
         const aj = loadedData.ajustesVideo;
         if (aj) {
@@ -2194,6 +2234,9 @@ const GRAFICOS_VISIBLES = false;
           setIsMirrored(!!aj.isMirrored);
           setPanFraccionPendiente({ x: aj.panXFrac ?? 0, y: aj.panYFrac ?? 0 });
         }
+        // Los subtitulos son de cada proyecto. Un proyecto viejo no trae la clave y entra con
+        // los valores por defecto (apagados): no cambia nada de lo que ya funcionaba.
+        setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ?? {}) });
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         
         setActiveProjectPath(projectPath);
@@ -2270,7 +2313,10 @@ const GRAFICOS_VISIBLES = false;
         setZoom(1);
         setPanOffset({ x: 0, y: 0 });
         setIsMirrored(false);
+        setSubtitulos(CONFIG_SUBTITULOS_POR_DEFECTO);
         setTimelineWeights([30, 70, 0]);
+        // Un proyecto NUEVO empieza en auto: el mapa solo entra donde la voz nombra sitios.
+        setMotionEstilo('auto');
         setLocalMixState(emptyLocalMix());
         setTransitionsPercent(0);
         setNewAudioSegments([]);
@@ -2356,7 +2402,8 @@ const GRAFICOS_VISIBLES = false;
       setZoom(1);
       setPanOffset({ x: 0, y: 0 });
       setIsMirrored(false);
-      
+      setSubtitulos(CONFIG_SUBTITULOS_POR_DEFECTO);
+
       refreshProjectsList();
     } catch (err: any) {
       console.error('Failed to close project:', err);
@@ -2513,6 +2560,8 @@ const GRAFICOS_VISIBLES = false;
         if (loadedData.transitionDuration !== undefined) setTransitionDuration(loadedData.transitionDuration);
         // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
+        // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
+        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
         const aj = loadedData.ajustesVideo;
         if (aj) {
@@ -2521,6 +2570,9 @@ const GRAFICOS_VISIBLES = false;
           setIsMirrored(!!aj.isMirrored);
           setPanFraccionPendiente({ x: aj.panXFrac ?? 0, y: aj.panYFrac ?? 0 });
         }
+        // Los subtitulos son de cada proyecto. Un proyecto viejo no trae la clave y entra con
+        // los valores por defecto (apagados): no cambia nada de lo que ya funcionaba.
+        setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ?? {}) });
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         
         setActiveProjectPath(res.projectPath);
@@ -2722,7 +2774,12 @@ const GRAFICOS_VISIBLES = false;
         quality: exportQuality,
         assignedTransitions: assignedTransitions,
         transitionDuration: transitionDuration,
-        ajustesVideo: construirAjustesVideo()
+        ajustesVideo: construirAjustesVideo(),
+        // Los subtitulos se mandan desde aqui y no se leen del project-state: el autoguardado
+        // tarda 2 s, y exportar justo despues de mover el bloque grabaria la posicion vieja.
+        subtitulos,
+        segmentosVoz: newAudioSegments,
+        segmentosOriginal: transcriptSegments
       });
       
       if (res && res.success && res.filePath) {
@@ -2808,7 +2865,7 @@ const GRAFICOS_VISIBLES = false;
           // ruta. Sin pasarla, Motion buscaba el acta en la carpeta del proyecto y no la
           // encontraba nunca.
           ? window.electronAPI.prepareMotion({ projectPath: project, mix: mezclaDeFuentes,
-              actaDir: direction.projectPath })
+              actaDir: direction.projectPath, motionEstilo })
               .catch((e: any) => ({ success: false, error: String(e?.message || e) }))
           : null;
         // Se espera AQUÍ, antes de mezclar: el montaje necesita los clips de stock ya puestos.
@@ -2860,34 +2917,13 @@ const GRAFICOS_VISIBLES = false;
     // IA NO SE TOCA. Ya estaba clavada a 0 antes de Visuales y sigue igual: su camino historico
     // se conserva para poder leer proyectos viejos, pero no se habilita desde aqui.
     if (index === IA) return;
-    const value = Math.max(0, Math.min(100, newValue));
-    const otras = VIVAS.filter(i => i !== index);
-    const resto = 100 - value;
-    const sumaOtras = otras.reduce((t, i) => t + (timelineWeights[i] || 0), 0);
-    // CINCO CASILLAS. Con cuatro, mover CUALQUIER deslizador borraba el porcentaje de Motion
-    // -- el array salia de aqui sin su quinta ranura.
-    const siguiente = [0, 0, 0, 0, 0];
-    siguiente[index] = value;
-    // EL RESTO SE REPARTE EN PROPORCION a lo que ya tenian, igual que `handleSyncWeightChange`
-    // unas lineas mas abajo. Con las dos a cero, se reparte a partes iguales en vez de dejar
-    // el total por debajo de 100 -- un total que no suma 100 es el error que el panel existe
-    // para impedir.
-    if (sumaOtras > 0) {
-      let quedan = resto;
-      otras.forEach((i, k) => {
-        const parte = k === otras.length - 1 ? quedan : Math.round((timelineWeights[i] / sumaOtras) * resto);
-        siguiente[i] = parte; quedan -= parte;
-      });
-    } else {
-      // A PARTES IGUALES ENTRE LAS QUE QUEDEN, SEAN DOS O TRES. Estaba escrito a mano para dos
-      // (`otras[0]` y `otras[1]`), y con Motion dentro quedan tres: la tercera se quedaba a 0 y
-      // el total no llegaba a 100, que es el error que este panel existe para impedir.
-      let quedan = resto;
-      otras.forEach((i, k) => {
-        const parte = k === otras.length - 1 ? quedan : Math.round(resto / otras.length);
-        siguiente[i] = parte; quedan -= parte;
-      });
-    }
+    // EL RESTO SE REPARTE EN PROPORCION a lo que ya tenian, en CINCO casillas (con cuatro se
+    // borraba Motion), y a partes iguales si las demas estaban a cero. Lo hace `repartirPesos`
+    // (shared/repartir-pesos.ts), el mismo que usa Crear IA. Antes estaba escrito aqui y
+    // redondeaba cada parte por su cuenta: la ultima se llevaba lo que sobrase, que podia ser
+    // NEGATIVO -- con 33/33/34/0 y Visuales a 35 dejaba Motion en -1, el panel decia "100 %" y
+    // el montaje se rechazaba. Ahora ninguna parte baja de 0 y la suma es siempre 100.
+    const siguiente = repartirPesos(timelineWeights, index, newValue, VIVAS);
     // Y YA ESTA: `mezclaDeFuentes` se deriva de aqui, asi que el motor de cuotas
     // -- tests/local-mix.cjs, 11 casos, incluido 100 s -> 30 Stock / 70 Visuales / 0 Original --
     // recibe estos mismos numeros sin que nadie tenga que copiarlos a otro estado.
@@ -3695,6 +3731,7 @@ const GRAFICOS_VISIBLES = false;
   const [crearEnlace, setCrearEnlace] = useState('');
   const [crearGuionPropio, setCrearGuionPropio] = useState('');
   const [crearNoticia, setCrearNoticia] = useState<NoticiaElegida | null>(null);
+  const [crearIdea, setCrearIdea] = useState('');
   const leerAjusteCrear = <T,>(clave: string, porDefecto: T): T => {
     try { const v = localStorage.getItem('crear-ia:' + clave); return v == null ? porDefecto : JSON.parse(v); } catch (e) { return porDefecto; }
   };
@@ -3702,14 +3739,26 @@ const GRAFICOS_VISIBLES = false;
   const [crearFormato, setCrearFormato] = useState<FormatoCrear>(() => leerAjusteCrear<FormatoCrear>('formato', 'vertical'));
   const [crearPesos, setCrearPesos] = useState<number[]>(() => conVisuales(leerAjusteCrear<number[]>('pesos', [0, 50, 0, 30, 20])));
   const [crearTransiciones, setCrearTransiciones] = useState<number>(() => leerAjusteCrear<number>('transiciones', 25));
+  // Fase 3 de docs/ESTILOS-NARRATIVOS.md: la ficha de estilo y la investigación del tema.
+  const [crearEstilo, setCrearEstilo] = useState<EstiloElegido>(() => {
+    const e = leerAjusteCrear<any>('estilo', MI_ESTILO);
+    return e && typeof e.id === 'string' && typeof e.nombre === 'string'
+      ? { id: e.id, nombre: e.nombre, formato: e.formato === 'corto' || e.formato === 'largo' ? e.formato : undefined,
+          ...(e.receta === 'legal-actos' ? { receta: 'legal-actos' as const } : {}) } : MI_ESTILO;
+  });
+  const [crearInvestigar, setCrearInvestigar] = useState<boolean>(() => leerAjusteCrear<boolean>('investigar', false) === true);
+  const [crearPais, setCrearPais] = useState<string>(() => { const v = leerAjusteCrear<any>('pais', 'México'); return typeof v === 'string' ? v : 'México'; });
   useEffect(() => {
     try {
       localStorage.setItem('crear-ia:minutos', JSON.stringify(crearMinutos));
       localStorage.setItem('crear-ia:formato', JSON.stringify(crearFormato));
       localStorage.setItem('crear-ia:pesos', JSON.stringify(crearPesos));
       localStorage.setItem('crear-ia:transiciones', JSON.stringify(crearTransiciones));
+      localStorage.setItem('crear-ia:estilo', JSON.stringify(crearEstilo));
+      localStorage.setItem('crear-ia:investigar', JSON.stringify(crearInvestigar));
+      localStorage.setItem('crear-ia:pais', JSON.stringify(crearPais));
     } catch (e) { /* sin almacenamiento solo se pierde la preferencia */ }
-  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones]);
+  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones, crearEstilo, crearInvestigar, crearPais]);
 
   const [crearRun, setCrearRun] = useState<EstadoCrear | null>(null);
   const crearRunRef = React.useRef<EstadoCrear | null>(null);
@@ -3721,22 +3770,8 @@ const GRAFICOS_VISIBLES = false;
   crearVistaRef.current = { generatedVoices, voiceGenerationError, activeVersionId, generationError };
 
   const crearHayVideo = crearFuente === 'enlace';
-  // El mismo reparto proporcional que `handleWeightChange`, sobre las fuentes que valen aquí.
-  const repartirPesos = (pesos: number[], indice: number, valor: number, vivas: number[]): number[] => {
-    const v = Math.max(0, Math.min(100, valor));
-    const otras = vivas.filter(i => i !== indice);
-    const resto = 100 - v;
-    const suma = otras.reduce((t, i) => t + (pesos[i] || 0), 0);
-    const s = [0, 0, 0, 0, 0];
-    s[indice] = v;
-    let quedan = resto;
-    otras.forEach((i, k) => {
-      const parte = k === otras.length - 1 ? quedan
-        : Math.round(suma > 0 ? ((pesos[i] || 0) / suma) * resto : resto / otras.length);
-      s[i] = parte; quedan -= parte;
-    });
-    return s;
-  };
+  // El reparto de los porcentajes es `repartirPesos` (shared/repartir-pesos.ts), el mismo que
+  // `handleWeightChange`: aquí tenía su propia copia, con el mismo redondeo que podía dar -1.
   // Sin video de origen, Original no puede llevar nada: su parte se reparte entre las demás.
   const crearPesosEfectivos = crearHayVideo || !(crearPesos[ORIGINAL] > 0)
     ? crearPesos : repartirPesos(crearPesos, ORIGINAL, 0, VIVAS);
@@ -3744,12 +3779,17 @@ const GRAFICOS_VISIBLES = false;
   const crearEnMarcha = !!crearRun && crearRun.paso !== 'listo' && !crearRun.error;
   const crearConReproductor = timelineVideoClips.some(c => c.type === 'video') &&
     !(crearRun && crearRun.paso === 'elegir' && !crearRun.error);
+  // El plan legal (por escenas) solo vale desde un enlace o un guion pegado, de 1 o 3 minutos.
+  const crearBloqueoLegal = bloqueoPlanLegal(crearEstilo, crearFuente, crearMinutos);
   const crearBloqueo =
     crearEnMarcha ? 'Hay un video en marcha.' :
+    crearBloqueoLegal ? crearBloqueoLegal :
     isGeneratingAssets || isTranscribing || isGeneratingVoice || isRewriting ? 'El editor está trabajando en el proyecto abierto; espera a que termine.' :
     crearFuente === 'enlace' && !/^https?:\/\/\S+$/i.test(crearEnlace.trim()) ? 'Pega un enlace que empiece por http.' :
     crearFuente === 'tendencias' && !crearNoticia ? 'Elige una noticia o una imagen de Tendencias.' :
     crearFuente === 'guion' && crearGuionPropio.trim().length < 40 ? 'Pega tu guion (al menos un par de frases).' :
+    crearFuente === 'idea' && crearIdea.trim().split(/\s+/).filter(Boolean).length < 5 ? 'Escribe la idea con algo más de detalle (5 palabras o más).' :
+    crearFuente === 'idea' && crearMinutos == null ? 'Con una idea, elige una duración.' :
     crearTotal !== 100 ? `La mezcla tiene que sumar 100 % (ahora ${crearTotal} %).` :
     !selectedVoiceId ? 'Elige una voz de ElevenLabs.' : '';
 
@@ -3765,12 +3805,19 @@ const GRAFICOS_VISIBLES = false;
 
   const crearArrancar = () => {
     if (crearBloqueo) return;
+    const estiloUsado = seReescribe(crearFuente, crearMinutos) && estiloValeEn(crearEstilo) ? crearEstilo : MI_ESTILO;
     setCrearRun({
       id: Date.now(), fuente: crearFuente, paso: 'proyecto', intento: 0, proyecto: null, video: null,
       textoFuente: crearFuente === 'tendencias' && crearNoticia ? crearNoticia.texto
-        : crearFuente === 'guion' ? crearGuionPropio.trim() : '',
+        : crearFuente === 'guion' ? crearGuionPropio.trim() : crearFuente === 'idea' ? crearIdea.trim() : '',
       minutos: crearMinutos, vozColocada: false,
-      error: '', detalle: 'Creando el proyecto…', propuestas: [], elegida: 0, texto: '', puliendo: false, cancelado: false, avisos: []
+      error: '', detalle: 'Creando el proyecto…', propuestas: [], elegida: 0, texto: '', puliendo: false, cancelado: false, avisos: [],
+      // Lo que no vale con esta duración se apaga AQUÍ, no en el paso: el encadenado no decide nada.
+      estilo: estiloUsado,
+      // Con una idea se investiga siempre: es de donde salen todos los hechos. Con el plan legal, nunca
+      // el tema: el plan investiga la pena de cada delito por su cuenta.
+      investigar: !conPlanLegal(estiloUsado) && (crearFuente === 'idea' || (seReescribe(crearFuente, crearMinutos) && crearInvestigar)),
+      pais: crearPais.trim() || 'México', dosier: null, planLegal: null
     });
   };
 
@@ -3812,7 +3859,9 @@ const GRAFICOS_VISIBLES = false;
           // (build/local-mix/<uuid>/<uuid>-N.mp4) suma ~90 más. MEDIDO en el banco: pasado el límite
           // de 260 de Windows, Chromium da «Format error» y el reproductor se queda negro.
           const nombre = run.fuente === 'tendencias' && crearNoticia ? crearNoticia.titulo.slice(0, 40).trim()
-            : run.fuente === 'enlace' ? `Video desde enlace ${hoy}` : `Guion propio ${hoy}`;
+            : run.fuente === 'enlace' ? `Video desde enlace ${hoy}`
+            : run.fuente === 'idea' ? ('Idea ' + run.textoFuente.replace(/[\\/:*?"<>|¿¡!.,;]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 40).trim()
+            : `Guion propio ${hoy}`;
           // El director que John tenga elegido se conserva: un proyecto nuevo vuelve al de por
           // defecto, y con Visuales eso es ChatGPT aunque él trabaje con Gemini o Claude.
           const directorElegido = { providerId: directorProviderId, modelId: directorModelId };
@@ -3830,7 +3879,7 @@ const GRAFICOS_VISIBLES = false;
             const g = run.textoFuente;
             crearSiSigue('elegir', { propuestas: [{ texto: g }], elegida: 0, texto: g });
           } else {
-            crearSiSigue(run.fuente === 'enlace' ? 'descargar' : 'guiones');
+            crearSiSigue(run.fuente === 'enlace' ? 'descargar' : conPlanLegal(run.estilo) ? 'plan' : 'guiones');
           }
           return;
         }
@@ -3858,27 +3907,84 @@ const GRAFICOS_VISIBLES = false;
           return; // lo termina el vigilante de abajo, que mira la transcripción
         }
 
+        if (run.paso === 'plan') {
+          // EL PLAN LEGAL POR ESCENAS (receta «legal-actos»), de una vez: escenas, fiscal, penas, gancho y giro
+          // (un minuto y medio). Se guarda en el proyecto; «Reintentar» lo rehace entero.
+          if (run.planLegal) { crearSiSigue('guiones'); return; }
+          const desdeVideo = run.fuente === 'enlace';
+          crearDetalle('Buscando las escenas donde se podría acusar a alguien…');
+          const rp = await window.electronAPI.planLegalPreparar({
+            segmentos: desdeVideo ? transcriptSegments.map(s => ({ start: s.start, end: s.end, text: s.text })) : undefined,
+            texto: desdeVideo ? undefined : run.textoFuente, minutos: run.minutos === 3 ? 3 : 1, pais: run.pais, projectPath: proyecto || undefined })
+            .catch((e: any) => ({ success: false, error: e?.message } as any));
+          if (!sigueAqui()) return;
+          if (crearRunRef.current?.cancelado || rp?.cancelado) { crearSiSigue('guiones'); return; }
+          if (!rp || !rp.success || !rp.estado) { crearFallar(`No se pudo hacer el plan legal: ${(rp && rp.error) || 'sin respuesta'}`); return; }
+          crearSiSigue('guiones', { planLegal: rp.estado });
+          return;
+        }
+
         if (run.paso === 'guiones') {
-          crearDetalle('Escribiendo 3 guiones con tu prompt maestro…');
           const desdeVideo = run.fuente === 'enlace';
           const texto = desdeVideo ? originalTranscriptText : run.textoFuente;
           if (!texto.trim()) { crearFallar('No hay texto del que escribir el guion.'); return; }
+          // INVESTIGAR ANTES DE ESCRIBIR (fase 3). Una sola vez por video: «Rehacer los 3» reutiliza
+          // el dosier. Si falla, NO para nada: los guiones salen del texto de origen y se avisa.
+          let dosier = run.dosier;
+          const avisos: string[] = [];
+          if (run.investigar && !dosier) {
+            crearDetalle('Investigando el tema en la web (alrededor de 1 minuto)…');
+            const ri = await window.electronAPI.investigarTema({ tema: texto, pais: run.pais,
+              idEstilo: run.estilo.id || undefined, projectPath: proyecto || undefined }).catch((e: any) => ({ success: false, error: e?.message } as any));
+            if (!sigueAqui()) return;
+            if (crearRunRef.current?.cancelado) { crearSiSigue('elegir'); return; }
+            if (ri && ri.success && ri.dosier && ri.dosier.datos.length) dosier = ri.dosier;
+            else if (run.fuente === 'idea') {
+              // Sin datos no hay guion: con una idea, todos los hechos tienen que salir de aquí.
+              crearFallar(`No se pudo investigar la idea (${(ri && ri.error) || 'no salió ningún dato comprobado'}).\nCon una idea, sin datos comprobados no se escribe el guion: reintenta o cambia la idea.`);
+              return;
+            }
+            else avisos.push(`No se pudo investigar el tema (${(ri && ri.error) || 'no salió ningún dato comprobado'}): los guiones salen solo del texto de origen.`);
+          }
+          // ELEGIR LOS DATOS QUE ENCAJAN, una vez por vídeo (fase 4): «Rehacer los 3» la reutiliza. Sin
+          // esto, con todo el dosier el guion forzaba leyes que no encajaban. Si falla, siguen todos.
+          if (dosier && !dosier.eleccion) {
+            crearDetalle('Eligiendo los datos que encajan con el tema…');
+            const re = await window.electronAPI.elegirDatos({ tema: texto, dosier, minutos: run.minutos ?? null })
+              .catch((e: any) => ({ success: false, error: e?.message } as any));
+            if (!sigueAqui()) return;
+            if (crearRunRef.current?.cancelado) { crearSiSigue('elegir'); return; }
+            if (re && re.success && re.eleccion) dosier = { ...dosier, eleccion: re.eleccion };
+            else avisos.push(`No se pudieron elegir los datos (${(re && re.error) || 'sin respuesta'}): el guion los recibe todos.`);
+          }
+          // EL PLAN LEGAL: ya viene hecho del paso «plan». Sin la receta no se entra aquí.
+          const planLegal = run.planLegal;
+          if (conPlanLegal(run.estilo) && !planLegal) { crearFallar('Falta el plan legal de este vídeo: vuelve a crearlo.'); return; }
+          crearDetalle(planLegal ? `Escribiendo 2 guiones con el estilo «${run.estilo.nombre}», uno por ángulo…`
+            : run.estilo.id ? `Escribiendo 3 guiones con el estilo «${run.estilo.nombre}»…` : 'Escribiendo 3 guiones con tu prompt maestro…');
           // Igual que `handleRewriteClick`: el gancho real del video (sus 5 primeras palabras las
           // limita el backend) y, si el texto es el corregido tal cual, no se vuelve a corregir.
           const ganchoOriginal = desdeVideo ? ganchoDeSegmentos(transcriptSegments, 15) : undefined;
           const yaCorregida = desdeVideo
             ? correccionTranscripcion?.aplicada === true && texto.replace(/\s+/g, ' ').trim() === textoDeSegmentos(transcriptSegments)
             : true;
-          const pedir = (): Promise<Propuesta> => window.electronAPI.rewriteTranscript({
-            text: texto, minutos: run.minutos ?? undefined, ganchoOriginal, yaCorregida })
-            .then(r => r && r.success && r.data && r.data.trim() ? { texto: r.data.trim() } : { texto: '', error: (r && r.error) || 'Sin respuesta' })
+          const pedir = (version: number): Promise<Propuesta> => window.electronAPI.rewriteTranscript({
+            text: texto, minutos: run.minutos ?? undefined, ganchoOriginal, yaCorregida,
+            idEstilo: run.estilo.id || undefined, dosier: dosier || undefined, esIdea: run.fuente === 'idea' || undefined,
+            planLegal: planLegal || undefined, versionLegal: planLegal ? version : undefined })
+            .then(r => r && r.success && r.data && r.data.trim()
+              ? { texto: r.data.trim(), avisos: r.revisionLegal?.fallosFinales.length ? r.revisionLegal.fallosFinales : undefined }
+              : { texto: '', error: (r && r.error) || 'Sin respuesta' })
             .catch((e: any) => ({ texto: '', error: e?.message || 'Sin respuesta' }));
-          // Tres a la vez: la reescritura usa temperatura 0.7, así que salen distintas sin tocar el prompt.
-          const propuestas = await Promise.all([pedir(), pedir(), pedir()]);
+          // Tres a la vez: la reescritura usa temperatura 0.7, así que salen distintas sin tocar el prompt. Con el
+          // plan legal, dos, cada una con su ángulo, y John elige leyendo su inicio.
+          const propuestas = await Promise.all(planLegal ? [pedir(0), pedir(1)] : [pedir(0), pedir(0), pedir(0)]);
           if (!sigueAqui()) return;
           const primera = propuestas.findIndex(p => !p.error);
-          if (primera === -1) { crearFallar('Ninguna de las 3 propuestas salió: ' + propuestas[0].error); return; }
-          crearSiSigue('elegir', { propuestas, elegida: primera, texto: propuestas[primera].texto });
+          if (primera === -1) { setCrearRun(r => r ? { ...r, dosier, planLegal } : r); crearFallar('Ninguna de las 3 propuestas salió: ' + propuestas[0].error); return; }
+          // Lo que la revisión del plan legal no pudo arreglar se enseña, por propuesta: no para nada.
+          const avisosLegales = propuestas.flatMap((pr, i) => (pr.avisos || []).map(a => `Propuesta ${String.fromCharCode(65 + i)}: ${a}`));
+          crearSiSigue('elegir', { propuestas, elegida: primera, texto: propuestas[primera].texto, dosier, planLegal, avisos: [...run.avisos, ...avisos, ...avisosLegales] });
           return;
         }
 
@@ -3952,7 +4058,7 @@ const GRAFICOS_VISIBLES = false;
     const run = crearRun;
     if (!run || run.paso !== 'transcribir' || run.error) return;
     if (transcriptionStatus.startsWith('Error')) { crearFallar(transcriptionStatus); return; }
-    if (correccionTranscripcion && transcriptSegments.length > 0) { crearSiSigue('guiones'); return; }
+    if (correccionTranscripcion && transcriptSegments.length > 0) { crearSiSigue(conPlanLegal(run.estilo) ? 'plan' : 'guiones'); return; }
     if (!isTranscribing && transcriptionStatus === 'Transcripción completada con éxito.' && transcriptSegments.length === 0) {
       crearFallar('Whisper no encontró voz que transcribir en el video.'); return;
     }
@@ -3983,12 +4089,27 @@ const GRAFICOS_VISIBLES = false;
     const run = crearRunRef.current;
     if (!run) return;
     if (run.paso === 'elegir' || run.error) {
-      // Lo elegido no se pierde: queda como guion del proyecto para seguir a mano.
+      // Lo elegido no se pierde: queda como guion del proyecto para seguir a mano. El plan legal ya
+      // está guardado en el proyecto (plan-legal.json).
       if (run.texto.trim()) setAiScript(run.texto);
       setCrearRun(null); setAppMode('editor'); return;
     }
+    // La investigación sí se puede cortar a medias: es un minuto y no ha gastado lo caro.
+    if (run.paso === 'guiones') void window.electronAPI.investigarCancelar();
+    // El plan legal también: se para entre un acto y el siguiente.
+    if (run.paso === 'plan' || (run.paso === 'guiones' && run.planLegal)) void window.electronAPI.planLegalCancelar();
     setCrearRun(r => r ? { ...r, cancelado: true } : r);
   };
+  // El avance del plan legal (escenas, fiscal, penas…), en la línea de lo que se está haciendo.
+  useEffect(() => {
+    if (!window.electronAPI?.onPlanLegalProgreso) return;
+    return window.electronAPI.onPlanLegalProgreso(p => {
+      const run = crearRunRef.current;
+      if (!run || (run.paso !== 'plan' && run.paso !== 'guiones') || run.error || !p.detalle) return;
+      crearDetalle(p.detalle + '…');
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const crearCerrar = () => {
     const run = crearRunRef.current;
     if (run && run.paso === 'elegir' && run.texto.trim()) setAiScript(run.texto);
@@ -4855,6 +4976,39 @@ const GRAFICOS_VISIBLES = false;
                 />
                 <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.motion.texto} font-bold w-8 text-right select-none`}>{timelineWeights[MOTION] ?? 0}%</span>
               </div>
+
+              {/* EL ESTILO DE MOTION, solo con Motion por encima de 0. No toca los porcentajes:
+                  el mapa sale DENTRO de la parte de Motion. Fuera de vertical, Mapa y Automatico
+                  van apagados y dicen por que (el mapa es 1080 x 1920; horizontal es la fase 6). */}
+              {(timelineWeights[MOTION] ?? 0) > 0 && (() => {
+                const vertical = aspectRatio === 'vertical';
+                const opciones: { id: 'auto' | 'mapa' | 'objetos'; nombre: string; ayuda: string }[] = [
+                  { id: 'auto', nombre: 'Automático', ayuda: 'Mapa en las escenas que nombran sitios; objetos en el resto' },
+                  { id: 'mapa', nombre: 'Mapa', ayuda: 'Todas las escenas de Motion sobre el mapamundi' },
+                  { id: 'objetos', nombre: 'Objetos', ayuda: 'Motion de siempre, con piezas dibujadas' },
+                ];
+                return (
+                  <div className="flex items-center space-x-2.5 pl-[18px]">
+                    <span className="text-[9px] text-slate-500 w-[50px] select-none">Estilo</span>
+                    <div className="flex-1 flex gap-1">
+                      {opciones.map(o => {
+                        const apagado = isGeneratingAssets || (!vertical && o.id !== 'objetos');
+                        const activo = (vertical ? motionEstilo : 'objetos') === o.id;
+                        return (
+                          <button key={o.id} type="button" disabled={apagado}
+                            onClick={() => setMotionEstilo(o.id)}
+                            title={!vertical && o.id !== 'objetos' ? 'De momento el mapa solo sale en vídeos verticales' : o.ayuda}
+                            className={`flex-1 text-[9px] font-semibold rounded px-1 py-0.5 border transition-colors select-none ${activo
+                              ? 'bg-rose-500/20 border-rose-500 text-rose-300'
+                              : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${apagado ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                            {o.nombre}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* EL TOTAL, A LA VISTA. Un reparto que no suma 100 es el fallo que este panel
                   existe para impedir, y hasta ahora no se mostraba en ninguna parte. */}
@@ -5782,9 +5936,13 @@ const GRAFICOS_VISIBLES = false;
                 fuente={crearFuente} onFuente={setCrearFuente}
                 enlace={crearEnlace} onEnlace={setCrearEnlace}
                 guionPropio={crearGuionPropio} onGuionPropio={setCrearGuionPropio}
+                idea={crearIdea} onIdea={setCrearIdea}
                 noticia={crearNoticia} onNoticia={setCrearNoticia}
                 duracion={crearMinutos} onDuracion={setCrearMinutos}
                 formato={crearFormato} onFormato={setCrearFormato}
+                estilo={crearEstilo} onEstilo={setCrearEstilo}
+                investigar={crearInvestigar} onInvestigar={setCrearInvestigar}
+                pais={crearPais} onPais={setCrearPais}
                 run={crearRun} bloqueo={crearBloqueo} descarga={descargaProgreso}
                 onCrear={crearArrancar}
                 onElegir={i => setCrearRun(r => r && r.propuestas[i] && !r.propuestas[i].error ? { ...r, elegida: i, texto: r.propuestas[i].texto } : r)}
@@ -5918,6 +6076,31 @@ const GRAFICOS_VISIBLES = false;
                     muted
                   />
                 </div>
+
+                {/* Subtítulos: un solo <canvas> encima del vídeo. Al arrastrarlo se mueve el
+                    bloque entero (es un dibujo, no palabras sueltas), como en CapCut. */}
+                <CapaSubtitulos
+                  config={subtitulos}
+                  onConfig={setSubtitulos}
+                  bloques={bloquesSubtitulo}
+                  tiempo={currentTimeForUI}
+                  tiempoRef={currentTimeRef}
+                  editando={isSubtitling && !isCropping}
+                />
+                {isSubtitling && (
+                  <PanelSubtitulos
+                    config={subtitulos}
+                    onConfig={setSubtitulos}
+                    fuente={fuenteSubtitulos}
+                    totalBloques={bloquesSubtitulo.length}
+                    onCerrar={() => setIsSubtitling(false)}
+                    hayVideo={!!firstVideoInLibrary?.path}
+                    transcribiendo={isTranscribing}
+                    onTranscribir={() => {
+                      if (firstVideoInLibrary?.path) window.electronAPI.startTranscription(firstVideoInLibrary.path)
+                    }}
+                  />
+                )}
 
                 {/* Crop Editor Overlay */}
                 {isCropping && (
@@ -7293,7 +7476,7 @@ const GRAFICOS_VISIBLES = false;
 
             {/* Crop */}
             <button 
-              onClick={() => setIsCropping(!isCropping)}
+              onClick={() => { setIsCropping(!isCropping); if (!isCropping) setIsSubtitling(false) }}
               className={`flex items-center space-x-1 transition-all active:scale-95 ${
                 isCropping 
                   ? 'text-indigo-400 hover:text-indigo-300 font-bold' 
@@ -7313,6 +7496,27 @@ const GRAFICOS_VISIBLES = false;
                 Reset Crop
               </button>
             )}
+
+            {/* Subtítulos — justo al lado de Crop, como pidió John.
+                Va apagado mientras no haya nada en el cuadro: el panel vive DENTRO del preview,
+                así que con el Timeline vacío el botón se encendía y no aparecía nada. */}
+            <button
+              disabled={!activeVideoUrl}
+              onClick={() => { setIsSubtitling(!isSubtitling); if (!isSubtitling) setIsCropping(false) }}
+              className={`flex items-center space-x-1 transition-all active:scale-95 ${
+                !activeVideoUrl
+                  ? 'text-slate-600 cursor-not-allowed'
+                  : isSubtitling
+                    ? 'text-indigo-400 hover:text-indigo-300 font-bold'
+                    : 'text-slate-300 hover:text-indigo-400 cursor-pointer'
+              }`}
+              title={activeVideoUrl
+                ? 'Subtítulos: estilo, color y posición (usa el texto ya transcrito del proyecto)'
+                : 'Pon un vídeo en el Timeline para poder ponerle subtítulos'}
+            >
+              <Type className="h-3.5 w-3.5" />
+              <span>Subtítulos</span>
+            </button>
 
             <div className="w-[1px] h-4 bg-[#3a3a3c] mx-1" />
 

@@ -51,3 +51,41 @@ export const ESTADO_VACIO: EstadoPublicar = {
   sinToken: [],
   guardadoEn: null,
 };
+
+/* ─────────────────────────── YOUTUBE ─────────────────────────── */
+
+/** Un canal tal y como lo ve la pantalla: sin el permiso permanente. */
+export interface CanalPublicable {
+  id: string;
+  titulo: string;
+  conectadoEn: string;
+}
+
+export interface EstadoYoutube {
+  /** El almacén de Windows está disponible. Si es false no se puede ni guardar ni leer. */
+  cifradoDisponible: boolean;
+  /** Están guardadas las credenciales de la app de Google (el paso que se hace una vez). */
+  credenciales: boolean;
+  /**
+   * El ID de cliente, que NO es un secreto: viaja en la propia dirección que abre la pantalla
+   * de Google, a la vista en el navegador. Se deja ver para que sepas qué proyecto de Google
+   * está configurado. El secreto y los permisos de cada canal no salen del proceso principal.
+   */
+  cliente: string | null;
+  /** Hay al menos un canal conectado y descifrable en este equipo. */
+  conectado: boolean;
+  canales: CanalPublicable[];
+  /** id del canal marcado, o null. */
+  activo: string | null;
+  guardadoEn: string | null;
+}
+
+export const YOUTUBE_VACIO: EstadoYoutube = {
+  cifradoDisponible: false,
+  credenciales: false,
+  cliente: null,
+  conectado: false,
+  canales: [],
+  activo: null,
+  guardadoEn: null,
+};

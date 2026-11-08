@@ -273,16 +273,25 @@ export function ganchoDeSegmentos(
   return dentro.join(' ');
 }
 
-/** Pega las reglas y el gancho en la plantilla, justo antes de la línea de la transcripción. */
+/**
+ * Pega las reglas y el gancho en la plantilla, justo antes de la línea de la transcripción.
+ *
+ * `datos` (fase 3 de docs/ESTILOS-NARRATIVOS.md) es el dosier ya escrito para el guionista, y va
+ * el ÚLTIMO: el bloque del gancho dice que no hay más datos que los de la transcripción, y el
+ * dosier lo amplía. Sin `datos` el prompt sale letra por letra como antes; lo clava
+ * `tests/prompt-estilo.cjs` contra una copia congelada de este fichero.
+ */
 export function construirPrompt(
   plantilla: string,
   texto: string,
   minutos: MinutosGuion | null,
   ganchoOriginal?: string,
+  datos?: string,
 ): string {
   const añadidos = [
     minutos ? reglasDeDuracion(minutos) : '',
     ganchoOriginal ? bloqueGanchoProbado(ganchoOriginal) : '',
+    datos || '',
   ].filter(Boolean).join('\n');
   if (!añadidos) return plantilla.replace('[TRANSCRIPCIÓN]', texto);
   // El marcador vive en la ÚLTIMA línea de la plantilla ("Transcripción a reescribir:

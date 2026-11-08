@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('transcription-update', callback)
     }
   },
-  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string }) => ipcRenderer.invoke('rewrite-transcript', payload),
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: unknown; esIdea?: boolean; planLegal?: unknown; versionLegal?: number }) => ipcRenderer.invoke('rewrite-transcript', payload),
   generateVoice: (params: any) => ipcRenderer.invoke('generate-voice', params),
   generateMinimaxVideo: (params: { prompt: string }) => ipcRenderer.invoke('generate-minimax-video', params),
   loadBankClips: (params: { category: string }) => ipcRenderer.invoke('load-bank-clips', params),
@@ -89,6 +89,42 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('listar-descargas', params),
   abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) =>
     ipcRenderer.invoke('abrir-carpeta-descargas', params),
+  // Estilos narrativos (src/main/estilos.ts): la ficha del estilo de un canal.
+  estilosListar: () => ipcRenderer.invoke('estilos-listar'),
+  estilosLeer: (params: { id: string }) => ipcRenderer.invoke('estilos-leer', params),
+  estilosActualizar: (params: { id: string; cambios: any }) => ipcRenderer.invoke('estilos-actualizar', params),
+  estilosBorrar: (params: { id: string }) => ipcRenderer.invoke('estilos-borrar', params),
+  estilosVideos: (params: { texto: string }) => ipcRenderer.invoke('estilos-videos', params),
+  estilosCrear: (params: { nombre: string; canal?: string; videos: any[] }) => ipcRenderer.invoke('estilos-crear', params),
+  estilosCancelar: () => ipcRenderer.invoke('estilos-cancelar'),
+  estilosElegirCarpeta: () => ipcRenderer.invoke('estilos-elegir-carpeta'),
+  estilosTranscribir: (params: { archivos: string[] }) => ipcRenderer.invoke('estilos-transcribir', params),
+  estilosLotes: () => ipcRenderer.invoke('estilos-lotes'),
+  estilosLote: (params: { id: string }) => ipcRenderer.invoke('estilos-lote', params),
+  estilosLoteCorregir: (params: { id: string; cambios: Array<{ ruta: string; texto?: string; descartado?: boolean }> }) => ipcRenderer.invoke('estilos-lote-corregir', params),
+  estilosLoteBorrar: (params: { id: string }) => ipcRenderer.invoke('estilos-lote-borrar', params),
+  estilosCrearDesdeLote: (params: { id: string; nombre: string }) => ipcRenderer.invoke('estilos-crear-lote', params),
+  onEstilosProgreso: (cb: (p: any) => void) => {
+    const h = (_e: any, p: any) => cb(p)
+    ipcRenderer.on('estilos-progreso', h)
+    return () => ipcRenderer.removeListener('estilos-progreso', h)
+  },
+  investigarTema: (params: { tema: string; pais?: string; idEstilo?: string; projectPath?: string }) => ipcRenderer.invoke('investigar-tema', params),
+  investigarCancelar: () => ipcRenderer.invoke('investigar-cancelar'),
+  elegirDatos: (params: { tema: string; dosier: unknown; minutos: number | null }) => ipcRenderer.invoke('elegir-datos', params),
+  onInvestigarProgreso: (cb: (p: any) => void) => {
+    const h = (_e: any, p: any) => cb(p)
+    ipcRenderer.on('investigar-progreso', h)
+    return () => ipcRenderer.removeListener('investigar-progreso', h)
+  },
+  // El plan legal por escenas (receta «legal-actos»): src/main/plan-legal.ts.
+  planLegalPreparar: (params: { segmentos?: unknown; texto?: string; minutos: number; pais?: string; projectPath?: string }) => ipcRenderer.invoke('plan-legal-preparar', params),
+  planLegalCancelar: () => ipcRenderer.invoke('plan-legal-cancelar'),
+  onPlanLegalProgreso: (cb: (p: any) => void) => {
+    const h = (_e: any, p: any) => cb(p)
+    ipcRenderer.on('plan-legal-progreso', h)
+    return () => ipcRenderer.removeListener('plan-legal-progreso', h)
+  },
   // Panel de Tendencias: lee Cipher Noticias en solo lectura (src/main/tendencias.ts).
   tendenciasListar: () => ipcRenderer.invoke('tendencias-listar'),
   tendenciasVotar: (params: { clave: string; estado: string; motivo?: string | null }) => ipcRenderer.invoke('tendencias-votar', params),
@@ -145,6 +181,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = (_event: any, progreso: any) => callback(progreso)
     ipcRenderer.on('publicar-progreso', listener)
     return () => ipcRenderer.removeListener('publicar-progreso', listener)
+  },
+  youtubeEstado: () => ipcRenderer.invoke('youtube-estado'),
+  youtubeCredenciales: (params: { clientId: string; clientSecret: string }) => ipcRenderer.invoke('youtube-credenciales', params),
+  youtubeConectar: () => ipcRenderer.invoke('youtube-conectar'),
+  youtubeConectarCancelar: () => ipcRenderer.invoke('youtube-conectar-cancelar'),
+  youtubeActivo: (params: { idCanal: string }) => ipcRenderer.invoke('youtube-activo', params),
+  youtubeQuitar: (params: { idCanal: string }) => ipcRenderer.invoke('youtube-quitar', params),
+  youtubeDesconectar: () => ipcRenderer.invoke('youtube-desconectar'),
+  youtubeVideo: (params: { idCanal: string; ruta: string; titulo: string; descripcion?: string; programarParaMs?: number | null; paraNinos?: boolean }) =>
+    ipcRenderer.invoke('youtube-video', params),
+  onYoutubeProgreso: (callback: (progreso: { enviados: number; total: number; bloque: number }) => void) => {
+    const listener = (_event: any, progreso: any) => callback(progreso)
+    ipcRenderer.on('youtube-progreso', listener)
+    return () => ipcRenderer.removeListener('youtube-progreso', listener)
   },
   onSaveBeforeClose: (callback: () => void) => {
     const listener = () => callback()

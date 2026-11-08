@@ -198,6 +198,10 @@ export function descargar (opciones: {
       '--fragment-retries', '2',
       // bv+ba/b: la mejor imagen con el mejor sonido y, si vienen juntos, el mejor de los dos
       '--format', 'bv+ba/b',
+      // ...PERO 1080 COMO MUCHO. Sin esto YouTube daba 4K en AV1: MEDIDO el 06-11-2026, un video de
+      // 13 min pesaba 515 MB en 4K y 94 MB en 1080p, y el montaje no necesita mas. `res` es el LADO
+      // CORTO, asi que un vertical de TikTok sigue en 1080x1920 (con `height<=1080` bajaria a 720).
+      '-S', 'res:1080',
       '--output', path.join(destino, base + '.%(ext)s'),
       '--print', 'after_move:__RUTA__%(filepath)s'
     ]

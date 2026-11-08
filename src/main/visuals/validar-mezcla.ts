@@ -15,7 +15,8 @@ import type { SourceMix } from '../../shared/local-mix';
  *
  * Devuelve el MOTIVO del rechazo, o null si la mezcla puede intentarse.
  */
-export function validarMezcla(state: unknown, mix: SourceMix, entorno: NodeJS.ProcessEnv = process.env): string | null {
+export function validarMezcla(state: unknown, mix: SourceMix, entorno: NodeJS.ProcessEnv = process.env,
+  opciones: { motionEstilo?: string } = {}): string | null {
   const st = (state ?? {}) as Record<string, unknown>;
   const partes: Array<[string, unknown]> = [['original', (mix as Record<string, unknown>)?.original],
     ['stock', (mix as Record<string, unknown>)?.stock], ['visuals', (mix as Record<string, unknown>)?.visuals],
@@ -60,6 +61,19 @@ export function validarMezcla(state: unknown, mix: SourceMix, entorno: NodeJS.Pr
   if (motion > 0 && !entorno.MOTION_DIR)
     return 'la mezcla pide ' + motion + '% de Motion IA pero no está configurada la carpeta del motor '
       + '(MOTION_DIR en el .env); añádela o pon Motion a 0';
+
+  // ── MOTION MAPA ──────────────────────────────────────────────────────────
+  //
+  // Con estilo Mapa o Automático lo imposible es que el mapamundi no este
+  // configurado (MAPA_DIR). Que este y falle (DeepSeek, el tope, un clip) es
+  // DEGRADADO: `motion-mapa.ts` usa objetos y lo avisa. Fuera de vertical el
+  // mapa no se usa todavia (va con objetos), asi que ahi no hace falta.
+  const estilo = String(opciones.motionEstilo || 'objetos');
+  const aspecto = String(st.aspectRatio || '').toLowerCase();
+  const vertical = aspecto === '' || aspecto === 'vertical' || aspecto === '9:16';
+  if (motion > 0 && (estilo === 'mapa' || estilo === 'auto') && vertical && !entorno.MAPA_DIR)
+    return 'Motion está en estilo ' + (estilo === 'auto' ? 'Automático' : 'Mapa') + ' pero no está configurada la carpeta del mapamundi '
+      + '(MAPA_DIR en el .env); añádela o pon Motion en Objetos';
 
   return null;
 }

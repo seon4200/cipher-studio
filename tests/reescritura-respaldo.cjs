@@ -142,13 +142,43 @@ test('sin clave de Gemini, el error DICE que hacer', async () => {
 });
 
 // ── LA FORMA DE LA PETICION A GEMINI ─────────────────────────────────────────────────
+// MEDIDO el 07-11-2026: con las 4 claves validas, el pro da 429 y el flash 200 con la MISMA
+// clave. Si el 429 del pro hiciera rotar la clave, nunca se probaria el flash.
+test('pasaAlSiguienteModelo: un 404, o un 429 que no es del ultimo modelo, prueban el siguiente con la misma clave', () => {
+  const [pro, flash] = R.MODELOS_RESPALDO;
+  assert.strictEqual(R.pasaAlSiguienteModelo(404, pro), true);
+  assert.strictEqual(R.pasaAlSiguienteModelo(404, flash), true);
+  assert.strictEqual(R.pasaAlSiguienteModelo(429, pro), true);
+  // El 429 del ultimo sale fuera: entonces es la clave, y la rotacion la pone en pausa.
+  assert.strictEqual(R.pasaAlSiguienteModelo(429, flash), false);
+  for (const s of [400, 401, 403, 500, 503]) assert.strictEqual(R.pasaAlSiguienteModelo(s, pro), false, String(s));
+});
+
 test('cuerpoGemini: el papel de sistema va donde Gemini lo espera', () => {
   // Gemini NO tiene un turno `system` como DeepSeek: si se le manda como mensaje de
   // usuario, el modelo se lo toma como parte del guion y lo escribe dentro.
   const c = R.cuerpoGemini('eres un guionista', 'reescribe esto', 1234);
   assert.strictEqual(c.systemInstruction.parts[0].text, 'eres un guionista');
   assert.strictEqual(c.contents[0].parts[0].text, 'reescribe esto');
-  assert.strictEqual(c.generationConfig.maxOutputTokens, 1234);
+  // Lo que piensa sale del mismo tope: se piensa poco y con margen, para que 1234 sea lo que ESCRIBE.
+  assert.strictEqual(c.generationConfig.maxOutputTokens, 1234 + R.MARGEN_PENSAR);
+  assert.strictEqual(c.generationConfig.thinkingConfig.thinkingLevel, 'low');
+});
+
+test('conReintento503: un 503 se espera y se repite; lo demás sale a la primera', async () => {
+  const esperas = [];
+  const dormir = async ms => { esperas.push(ms); };
+  const seguidas = (...st) => { let k = 0; const f = async () => ({ status: st[Math.min(k++, st.length - 1)] }); f.veces = () => k; return f; };
+  const a = seguidas(503, 503, 200);
+  assert.strictEqual((await R.conReintento503(a, { dormir })).status, 200);
+  assert.deepStrictEqual([a.veces(), esperas], [3, R.ESPERAS_503_MS]);
+  // Si sigue en 503 tras las esperas, se devuelve el 503: lo trata quien llama, como siempre.
+  assert.strictEqual((await R.conReintento503(seguidas(503), { dormir, esperas: [1, 1] })).status, 503);
+  for (const s of [200, 404, 429, 500]) {
+    const f = seguidas(s);
+    assert.strictEqual((await R.conReintento503(f, { dormir })).status, s);
+    assert.strictEqual(f.veces(), 1, String(s));
+  }
 });
 
 test('textoDeGemini: junta las partes, y aguanta una respuesta rara', () => {

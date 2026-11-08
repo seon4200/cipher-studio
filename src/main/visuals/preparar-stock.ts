@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { atomicJson } from '../build/storage';
 import { traerStockParaEscenas, type EscenaStock } from './stock-para-mezcla';
 import { sceneIdFrom, cuadrosDeEscena } from '../../shared/local-mix';
 import type { SourceMix } from '../../shared/local-mix';
@@ -48,7 +49,12 @@ export async function guardarClipsDeStock(statePath: string, nuevos: unknown[], 
   const fresco = JSON.parse(await fs.readFile(statePath, 'utf8'));
   fresco.timelineVideoClips = [...(fresco.timelineVideoClips || []), ...nuevos];
   fresco.stockAutoState = resumen;
-  await fs.writeFile(statePath, JSON.stringify(fresco, null, 2));
+  // ESCRITURA ATOMICA, como todos los demas que guardan el proyecto. Con `fs.writeFile` el
+  // fichero (11 MB, la voz va dentro) se escribia a trozos de 512 KB, y quien lo leyera en ese
+  // momento lo encontraba cortado. MEDIDO en xcccc (6-11-2026): "Unterminated string in JSON
+  // at position 524288", justo el primer trozo. `atomicJson` escribe una copia aparte y la
+  // cambia de golpe, y ademas pone en cola las escrituras al mismo fichero.
+  await atomicJson(statePath, fresco);
 }
 
 export async function prepararStockParaMezcla(projectPath: string, mix: SourceMix,

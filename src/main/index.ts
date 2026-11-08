@@ -31,6 +31,11 @@ import { configurarRegistroClaves, estadoClaves } from './gemini-claves'
 import { JevClient } from './visuals/jev'
 import { JevKeyStore } from './visuals/jev-key-store'
 import { PaginasStore } from './publicar/paginas-store'
+import { CanalesStore } from './publicar/canales-store'
+import { estadoActual as estadoDeYoutube, guardarCredenciales as guardarCredencialesYoutube,
+  conectarCanal as conectarCanalYoutube, cancelarConexion as cancelarConexionYoutube,
+  elegirActivo as elegirCanalYoutube, quitarCanal as quitarCanalYoutube,
+  desconectar as desconectarYoutube, subirVideoACanal } from './publicar/servicio-youtube'
 import { ErrorPublicar } from './publicar/facebook'
 import { conectar as conectarPublicar, desconectar as desconectarPublicar,
   elegirActiva as elegirActivaPublicar, estadoActual as estadoDePublicar,
@@ -49,6 +54,7 @@ const projectLocations = new ProjectLocationStore(app.getPath('userData'))
 const jevKeyStore = new JevKeyStore(app.getPath('userData'), safeStorage)
 const jev = new JevClient(() => jevKeyStore.readForRequest())
 const paginasPublicar = new PaginasStore(app.getPath('userData'), safeStorage)
+const canalesYoutube = new CanalesStore(app.getPath('userData'), safeStorage)
 
 // Construir "file:///" concatenando la ruta FALLA con espacios, acentos y '#'. Medido en un
 // Chromium real con webSecurity:false, cargando un video desde
@@ -237,6 +243,20 @@ async function initClipFolders() {
 
 app.whenReady().then(async () => {
   await initClipFolders()
+  // Textos y audios de un estilo que quedaron de un cierre a medias: no se quedan en disco.
+  try {
+    const S = await import('./estilos')
+    S.barrerTrabajo(app.getPath('userData'))
+    // Las transcripciones de una carpeta viven 5 dias: se barren al arrancar y cada 6 horas.
+    const barrer = () => {
+      try {
+        const n = S.barrerCargas(app.getPath('userData'))
+        if (n) void writeDebugLog(`[ESTILOS] ${n} carga(s) de más de ${S.DIAS_CARGA} días borradas`)
+      } catch (e) {}
+    }
+    barrer()
+    setInterval(barrer, 6 * 3600 * 1000)
+  } catch (e) {}
   createWindow()
 })
 
@@ -418,6 +438,12 @@ ipcMain.on('start-transcription', async (event, filePath) => {
   })
 
   const resultado = await transcribirConWhisper(filePath, {
+    // TIEMPOS POR PALABRA. Este era el UNICO de los cinco sitios que transcriben que NO los
+    // pedia, y es justo el del video importado. Medido el 07-11-2026 sobre tres proyectos del
+    // disco: 0 de 172 segmentos de `transcriptSegments` traian `words`. Sin ellos, los
+    // subtitulos de un video de fuera reparten el tiempo de cada frase entre sus palabras por
+    // su longitud -- funciona, pero es un calculo, no una medicion.
+    wordTimestamps: true,
     // Whisper escupe el avance por stdout y la carga del modelo por stderr; las dos cosas
     // se enseñaban al usuario como progreso y se siguen enseñando.
     onLinea: (linea) => event.reply('transcription-update', { status: 'progress', message: linea })
@@ -1637,6 +1663,50 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
 
     const promptTemplate = await fs.promises.readFile(promptPath, 'utf8')
 
+    // ── EL ESTILO NARRATIVO Y LOS DATOS INVESTIGADOS (fase 3 de docs/ESTILOS-NARRATIVOS.md) ──
+    // Sin estilo y sin dosier no se entra aqui y el prompt sale por la misma linea de siempre.
+    // Se comprueba ANTES de la correccion: un estilo que no se puede aplicar no paga nada.
+    const idEstilo: string = esObjeto && typeof payload.idEstilo === 'string' ? payload.idEstilo.trim() : ''
+    // Fase 4: el texto es solo una IDEA. Sin datos investigados no se escribe nada (ver abajo).
+    const esIdea: boolean = esObjeto ? payload.esIdea === true : false
+    let plantillaEstilo = ''
+    let segundosEstilo: number | null = null
+    let datos = { escritor: '', revisor: '', n: 0 }
+    let PE: typeof import('./prompt-estilo') | null = null
+    // EL PLAN LEGAL POR ACTOS: solo con una ficha con la receta «legal-actos» (ver `planParaReescritura`).
+    let PL: typeof import('./plan-legal') | null = null
+    let planLegal: { estado: import('./plan-legal').EstadoPlanLegal; escritor: string; revisor: string; version: number } | null = null
+    if (idEstilo || esIdea || (esObjeto && payload.dosier)) {
+      PE = await import('./prompt-estilo')
+      if (idEstilo) {
+        const S = await import('./estilos')
+        const estilo = S.leerEstilo(app.getPath('userData'), idEstilo)
+        if (!estilo) return { success: false, error: 'No encuentro la ficha de estilo elegida (¿se borró?). Elige otra o «Mi estilo».' }
+        // CUALQUIER FICHA VALE PARA CUALQUIER DURACION (John, 06-11-2026): no se rechaza, se adapta.
+        // Para eso el prompt necesita saber cuanto duraban los videos de los que sale.
+        segundosEstilo = typeof estilo.medidas?.segundos === 'number' ? estilo.medidas.segundos : null
+        const aplicado = PE.aplicarEstilo(promptTemplate, estilo.ficha)
+        if (!aplicado.ok) return { success: false, error: aplicado.motivo }
+        plantillaEstilo = aplicado.plantilla
+        // Sin la receta, `usar` es false y no cambia nada (lo clava tests/plan-legal.cjs). Con ella, o
+        // llega un plan completo, o no se escribe: el bloque de la ficha habla de «los actos del plan».
+        if (estilo.ficha.receta) {
+          PL = await import('./plan-legal')
+          // `versionLegal`: cada propuesta lleva su ángulo (la 0, el primero; la 1, el segundo).
+          const pl = PL.planParaReescritura({ receta: estilo.ficha.receta, planLegal: esObjeto ? payload.planLegal : null, minutos, esIdea,
+            version: esObjeto ? payload.versionLegal : 0 })
+          if (pl.error) return { success: false, error: pl.error }
+          if (pl.usar && pl.estado) planLegal = { estado: pl.estado, escritor: pl.escritor || '', revisor: pl.revisor || '', version: pl.version || 0 }
+        }
+      }
+      // Con el plan legal, el guionista recibe el plan (sus delitos y penas ya investigados) y no el dosier.
+      datos = planLegal ? { escritor: planLegal.escritor, revisor: planLegal.revisor, n: 0 }
+        : PE.datosDelDosier(esObjeto ? payload.dosier : null, { idea: esIdea })
+      if (esIdea && !datos.n) {
+        return { success: false, error: 'Con una idea, el guion solo se escribe con datos investigados, y no hay ninguno. Reintenta la investigación o cambia la idea.' }
+      }
+    }
+
     // ── LO QUE WHISPER OYO MAL SE CORRIGE ANTES DE REESCRIBIR ──
     // El prompt manda conservar el arranque del video «identico». Si ese arranque llega en
     // bruto, el modelo copia obediente cada error de Whisper: medido el 03-11-2026, un guion
@@ -1684,10 +1754,17 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       return RV.leerJSON(String(data?.choices?.[0]?.message?.content || ''))
     }
 
-    const finalPrompt = construirPrompt(promptTemplate, textoUsado, minutos, ganchoUsado)
+    // CON UN ESTILO, EL GANCHO ES EL DEL ESTILO (John, 06-11-2026): no se pasa el del original.
+    const finalPrompt = plantillaEstilo && PE
+      ? PE.promptConEstilo(plantillaEstilo, textoUsado, minutos, datos.escritor, segundosEstilo, planLegal ? 'legal-actos' : null)
+      : datos.escritor
+        ? construirPrompt(promptTemplate, textoUsado, minutos, ganchoUsado, datos.escritor)
+        : construirPrompt(promptTemplate, textoUsado, minutos, ganchoUsado)
     await writeDebugLog(`[REESCRITURA] ${text.length} car de origen | duracion pedida: ${
       minutos ? minutos + ' min' : 'sin limite'} | gancho probado: ${
-      ganchoOriginal ? ganchoOriginal.length + ' car' : 'no'} | prompt final: ${finalPrompt.length} car`)
+      plantillaEstilo ? 'no, manda el del estilo' : ganchoOriginal ? ganchoOriginal.length + ' car' : 'no'} | prompt final: ${finalPrompt.length} car${
+      plantillaEstilo ? ' | estilo: ' + idEstilo : ''}${datos.n ? ' | dosier: ' + datos.n + ' datos' : ''}${
+      planLegal ? ' | plan legal: ' + planLegal.estado.escenas.length + ' escenas, ángulo ' + (planLegal.version + 1) : ''}`)
 
     loadEnv() // Refresh env
     const apiKey = process.env.DEEPSEEK_API_KEY
@@ -1745,14 +1822,16 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
             codigoDe: (e: any) => String(e?.code || e?.status || ''),
             tarea: async (clave: string) => {
               let ultimo = ''
-              // Un 404 es «ese modelo ya no existe»: se prueba el siguiente de la lista.
+              // Un 404 es «ese modelo ya no existe», y un 429 del pro es que ESE modelo no tiene
+              // cuota (el flash si, con la misma clave): se prueba el siguiente de la lista.
               // Cualquier otro fallo sale fuera, para que la rotacion de claves lo vea.
               for (const modelo of R.MODELOS_RESPALDO) {
-                const r = await fetch(
+                const r = await R.conReintento503(() => fetch(
                   `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${clave}`,
                   { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(R.cuerpoGemini(SISTEMA, finalPrompt, TECHO)) })
-                if (r.status === 404) { ultimo = `${modelo}: retirado`; continue }
+                    body: JSON.stringify(R.cuerpoGemini(SISTEMA, finalPrompt, TECHO)) }),
+                  { avisar: (m) => { void writeDebugLog('[REESCRITURA] ' + m) } })
+                if (R.pasaAlSiguienteModelo(r.status, modelo)) { ultimo = `${modelo}: ${r.status === 404 ? 'retirado' : 'sin cuota'}`; continue }
                 if (!r.ok) {
                   const cuerpo = await r.text()
                   throw Object.assign(new Error(`Gemini ${r.status}: ${cuerpo.slice(0, 160)}`),
@@ -1789,8 +1868,10 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       { aplicados: [], descartados: 0 }
     if (claveDeepSeek && guionFinal.trim()) {
       try {
+        // Con dosier, el revisor lo ve tambien: si no, «corregiria» un dato comprobado solo por no
+        // estar en la transcripcion. Sin dosier la cadena es la de siempre.
         const rv = await pedirJSON(RV.INSTRUCCION_REVISION + '\n\nTRANSCRIPCIÓN:\n' + textoUsado +
-          '\n\nGUION:\n' + guionFinal, 4000)
+          (datos.revisor ? '\n\n' + datos.revisor : '') + '\n\nGUION:\n' + guionFinal, 4000)
         const hecho = RV.aplicarArreglos(guionFinal, rv?.arreglos)
         guionFinal = hecho.texto
         revision = { aplicados: hecho.aplicados, descartados: hecho.descartados.length }
@@ -1801,7 +1882,23 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       }
     }
 
-    return { success: true, data: guionFinal, proveedor: resultado.proveedor, correccion, revision }
+    // ── EL PLAN LEGAL: VERIFICADOR DE HECHOS, REVISIÓN POR CÓDIGO Y ARREGLOS (solo con el plan) ──
+    // Va después del revisor de siempre y nunca deja el guion peor (ver `revisarGuionLegal`). Si falla,
+    // el guion sale como lo dejó el revisor y se apunta por qué.
+    let revisionLegal: { fallos: string[]; fallosFinales: string[]; hechos: number; arreglos: number; avisos: string[] } | null = null
+    if (planLegal && PL && guionFinal.trim()) {
+      try {
+        const r = await PL.revisarGuionLegal({ guion: guionFinal, estado: planLegal.estado, version: planLegal.version, pedirIA: pedirIAEstilo })
+        guionFinal = r.guion
+        revisionLegal = { fallos: r.fallos, fallosFinales: r.fallosFinales, hechos: r.hechos.length, arreglos: r.arreglos.length, avisos: r.avisos }
+        await writeDebugLog(`[PLAN LEGAL] guion revisado: ${r.hechos.length} hecho(s) añadido(s) quitado(s), ${r.arreglos.length} arreglo(s), quedan ${r.fallosFinales.length} fallo(s)` +
+          r.hechos.map(h => `\n   hecho: «${h.anadido}» (${h.porque})`).join('') + r.fallosFinales.map(f => '\n   queda: ' + f).join(''))
+      } catch (e: any) {
+        await writeDebugLog(`[PLAN LEGAL] no se pudo revisar el guion: ${e?.message || e}`)
+      }
+    }
+
+    return { success: true, data: guionFinal, proveedor: resultado.proveedor, correccion, revision, ...(revisionLegal ? { revisionLegal } : {}) }
   } catch (err: any) {
     return { success: false, error: err.message || 'Error desconocido al reescribir con DeepSeek' }
   }
@@ -2410,6 +2507,368 @@ function construirAjustes(a: AjustesVideo | undefined, W: number, H: number): st
 }
 
 // IPC handle for exporting video (single clip or concatenating multiple clips) with aspect ratio crop
+// ── ESTILOS NARRATIVOS (fase 1): LA FICHA DEL ESTILO DE UN CANAL ───────────────────────
+// Toda la logica vive en `estilos.ts`, que se prueba sin abrir CIPHER. Aqui solo se le dan las
+// piezas de verdad: el yt-dlp de Descargas, el mismo Whisper y DeepSeek con Gemini de respaldo,
+// igual que la reescritura. Solo se crea un estilo a la vez. Plan: docs/ESTILOS-NARRATIVOS.md.
+let estiloEnCurso: import('./estilos').Control | null = null
+
+async function pedirIAEstilo (sistema: string, prompt: string, maxTokens: number) {
+  loadEnv()
+  const R = await import('./reescritura-respaldo')
+  const G = await import('./gemini-claves')
+  const apiKey = process.env.DEEPSEEK_API_KEY
+  let uso: { e?: number; s?: number } = {}
+  const r = await R.reescribirConRespaldo({
+    haygemini: G.clavesGemini().length > 0,
+    avisar: (m) => { void writeDebugLog('[ESTILOS] ' + m) },
+    pedirADeepSeek: async () => {
+      if (!apiKey) return { status: 0, cuerpo: 'falta DEEPSEEK_API_KEY' }
+      const res = await fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+        body: JSON.stringify({
+          model: 'deepseek-v4-pro', temperature: 0.3, max_tokens: maxTokens,
+          response_format: { type: 'json_object' }, thinking: { type: 'disabled' }, stream: false,
+          messages: [{ role: 'system', content: sistema }, { role: 'user', content: prompt }]
+        })
+      })
+      if (!res.ok) return { status: res.status, cuerpo: await res.text() }
+      const d = (await res.json()) as any
+      uso = { e: d?.usage?.prompt_tokens, s: d?.usage?.completion_tokens }
+      const texto = d?.choices?.[0]?.message?.content
+      return texto ? { status: 200, texto } : { status: 0, cuerpo: 'respuesta sin contenido' }
+    },
+    pedirAGemini: async () => {
+      try {
+        const texto = await G.conClaveGemini<string>({
+          codigoDe: (e: any) => String(e?.code || e?.status || ''),
+          tarea: async (clave: string) => {
+            let ultimo = ''
+            for (const modelo of R.MODELOS_RESPALDO) {
+              const res = await R.conReintento503(() => fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${clave}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(R.cuerpoGemini(sistema, prompt, maxTokens)) }),
+                { avisar: (m) => { void writeDebugLog('[ESTILOS] ' + m) } })
+              // Como en la reescritura: un 429 del pro pasa al flash con la misma clave.
+              if (R.pasaAlSiguienteModelo(res.status, modelo)) { ultimo = `${modelo}: ${res.status === 404 ? 'retirado' : 'sin cuota'}`; continue }
+              if (!res.ok) {
+                const cuerpo = await res.text()
+                throw Object.assign(new Error(`Gemini ${res.status}: ${cuerpo.slice(0, 160)}`),
+                  { code: res.status === 429 ? 'RATE_LIMIT' : res.status === 401 || res.status === 403 ? 'AUTH_FAILED' : 'ERROR', status: res.status })
+              }
+              const t = R.textoDeGemini(await res.json())
+              if (t) return t
+              ultimo = `${modelo}: sin texto`
+            }
+            throw Object.assign(new Error('Ningun modelo de respaldo respondio. ' + ultimo), { code: 'ERROR' })
+          }
+        })
+        return { texto }
+      } catch (e: any) {
+        return { error: e?.message || 'fallo desconocido' }
+      }
+    }
+  })
+  if (!r.success || !r.data) throw new Error(r.error || 'La IA no respondió.')
+  const deDeepSeek = r.proveedor !== 'gemini'
+  return {
+    texto: r.data, proveedor: r.proveedor || 'deepseek',
+    tokensEntrada: deDeepSeek ? uso.e : undefined, tokensSalida: deDeepSeek ? uso.s : undefined
+  }
+}
+
+/** Lo que llega del renderer se rehace: solo enlaces https, y solo los campos que se usan. */
+function videosDeEstilo (videos: any): Array<{ url: string; id: string; titulo: string; segundos: number | null; vistas: number | null; canal?: string }> {
+  if (!Array.isArray(videos)) return []
+  return videos.filter((v: any) => v && typeof v.url === 'string' && /^https:[/][/]/i.test(v.url)).map((v: any) => ({
+    url: v.url, id: String(v.id || ''), titulo: String(v.titulo || v.url),
+    segundos: typeof v.segundos === 'number' ? v.segundos : null,
+    vistas: typeof v.vistas === 'number' ? v.vistas : null,
+    canal: typeof v.canal === 'string' ? v.canal : undefined
+  }))
+}
+
+ipcMain.handle('estilos-listar', async () => {
+  const S = await import('./estilos')
+  return { success: true, estilos: S.listarEstilos(app.getPath('userData')) }
+})
+
+ipcMain.handle('estilos-leer', async (_e, { id }) => {
+  const S = await import('./estilos')
+  const estilo = S.leerEstilo(app.getPath('userData'), String(id || ''))
+  return estilo ? { success: true, estilo } : { success: false, error: 'No existe ese estilo.' }
+})
+
+ipcMain.handle('estilos-actualizar', async (_e, { id, cambios }) => {
+  const S = await import('./estilos')
+  try {
+    const estilo = S.actualizarEstilo(app.getPath('userData'), String(id || ''), cambios || {})
+    return estilo ? { success: true, estilo } : { success: false, error: 'No existe ese estilo.' }
+  } catch (e: any) { return { success: false, error: e?.message || String(e) } }
+})
+
+ipcMain.handle('estilos-borrar', async (_e, { id }) => {
+  const S = await import('./estilos')
+  return { success: S.borrarEstilo(app.getPath('userData'), String(id || '')) }
+})
+
+// Lo pegado: un canal se lista (con sus 10 mas vistos marcados) y los videos sueltos van tal cual.
+ipcMain.handle('estilos-videos', async (_e, { texto }) => {
+  const S = await import('./estilos')
+  const entrada = S.entradaDe(String(texto || ''))
+  if (entrada.error) return { success: false, error: entrada.error }
+  if (entrada.videos) return { success: true, canal: '', videos: entrada.videos.map(v => ({ ...v, marcado: true })) }
+  const D = await import('./descargas')
+  const yt = D.buscarYtDlp(app.getPath('userData'))
+  if (!yt) return { success: false, error: 'No se encuentra yt-dlp.exe' }
+  const r = await S.listarCanal(entrada.canal as string, S.ejecutorYtDlp(yt), new S.Control(), S.buscarNode())
+  return r.error ? { success: false, error: r.error } : { success: true, canal: r.canal, videos: r.videos }
+})
+
+ipcMain.handle('estilos-crear', async (event, { nombre, canal, videos }) => {
+  if (estiloEnCurso) return { success: false, error: 'Ya se está creando un estilo: espera a que termine o cancélalo.' }
+  const S = await import('./estilos')
+  const D = await import('./descargas')
+  const ud = app.getPath('userData')
+  const yt = D.buscarYtDlp(ud)
+  if (!yt) return { success: false, error: 'No se encuentra yt-dlp.exe' }
+  const control = new S.Control()
+  estiloEnCurso = control
+  try {
+    const r = await S.crearEstilo({
+      userData: ud, nombre: String(nombre || ''), canal: typeof canal === 'string' && canal ? canal : undefined,
+      videos: videosDeEstilo(videos), ejecutar: S.ejecutorYtDlp(yt), control, node: S.buscarNode(),
+      pedirIA: pedirIAEstilo,
+      // Si Whisper falla, ese video se queda sin texto y se avisa; no tumba la ficha entera.
+      transcribir: async (ruta) => {
+        const w = await transcribirConWhisper(ruta, { wordTimestamps: true })
+        if (!w.ok) { await writeDebugLog('[ESTILOS] Whisper: ' + w.error); return null }
+        return w.datos
+      },
+      avisar: (p) => { try { event.sender.send('estilos-progreso', p) } catch (e) {} }
+    })
+    await writeDebugLog(`[ESTILOS] ${r.success ? 'ficha ' + r.estilo?.id + ' (' + r.estilo?.videos.length + ' videos)' : 'sin ficha: ' + r.error}`)
+    return r
+  } finally {
+    estiloEnCurso = null
+  }
+})
+
+ipcMain.handle('estilos-cancelar', async () => {
+  estiloEnCurso?.cancelar()
+  return { success: true }
+})
+
+// ── ESTILOS NARRATIVOS: DESDE UNA CARPETA DE VIDEOS ─────────────────────────────────────
+// John baja los videos (TikTok, Facebook...) a una carpeta; aqui se transcriben con Whisper, se
+// guardan 5 dias para revisarlos y de ahi sale la ficha. La logica vive en `estilos.ts`.
+//
+// SOLO SE TRANSCRIBE LO QUE SALIO DEL DIALOGO: el renderer no puede mandar una ruta cualquiera.
+let carpetaDeEstilo: { carpeta: string; rutas: Set<string> } | null = null
+
+ipcMain.handle('estilos-elegir-carpeta', async () => {
+  const S = await import('./estilos')
+  const r = await dialog.showOpenDialog(win!, { title: 'La carpeta con los vídeos del estilo', properties: ['openDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return { success: false, cancelado: true }
+  const carpeta = r.filePaths[0]
+  const archivos = S.archivosDeCarpeta(carpeta)
+  carpetaDeEstilo = { carpeta, rutas: new Set(archivos.map(a => a.ruta)) }
+  if (!archivos.length) return { success: false, carpeta, error: 'En esa carpeta no hay vídeos ni audios (mp4, mov, webm, mp3, m4a…).' }
+  return { success: true, carpeta, archivos }
+})
+
+ipcMain.handle('estilos-transcribir', async (event, { archivos }) => {
+  if (estiloEnCurso) return { success: false, error: 'Ya se está creando un estilo: espera a que termine o cancélalo.' }
+  const elegida = carpetaDeEstilo
+  if (!elegida) return { success: false, error: 'Elige primero la carpeta.' }
+  const lista = (Array.isArray(archivos) ? archivos : []).filter((a: unknown): a is string => typeof a === 'string' && elegida.rutas.has(a))
+  const S = await import('./estilos')
+  const control = new S.Control()
+  estiloEnCurso = control
+  try {
+    const r = await S.transcribirLote({
+      userData: app.getPath('userData'), carpeta: elegida.carpeta, archivos: lista, control,
+      // Si Whisper falla, ese video queda marcado y se sigue con los demas.
+      transcribir: async (ruta) => {
+        const w = await transcribirConWhisper(ruta, { wordTimestamps: true })
+        if (!w.ok) { await writeDebugLog('[ESTILOS] Whisper: ' + w.error); return null }
+        return w.datos
+      },
+      // La misma correccion que al terminar Whisper en un proyecto. Sobre un solo segmento, como
+      // hace la reescritura con un texto pegado: aqui no hay segmentos que repartir.
+      corregir: async (texto) => {
+        const c = await corregirTranscripcion([{ start: 0, end: 0, text: texto }], texto, '')
+        if (!c.aplicada) { await writeDebugLog('[ESTILOS] correccion no aplicada: ' + c.motivo); return null }
+        return { texto: c.texto, cambios: c.cambios }
+      },
+      avisar: (p) => { try { event.sender.send('estilos-progreso', p) } catch (e) {} }
+    })
+    await writeDebugLog(r.success && r.lote
+      ? `[ESTILOS] carpeta transcrita: ${r.lote.videos.filter(v => !v.error).length} de ${r.lote.videos.length} con texto (${r.lote.id})`
+      : `[ESTILOS] carpeta sin transcribir: ${r.error}`)
+    return r
+  } finally {
+    estiloEnCurso = null
+  }
+})
+
+ipcMain.handle('estilos-lotes', async () => {
+  const S = await import('./estilos')
+  return { success: true, lotes: S.listarLotes(app.getPath('userData')) }
+})
+
+ipcMain.handle('estilos-lote', async (_e, { id }) => {
+  const S = await import('./estilos')
+  try {
+    const lote = S.leerLote(app.getPath('userData'), String(id || ''))
+    return lote ? { success: true, lote } : { success: false, error: 'Esa carga ya no existe (se borran a los 5 días).' }
+  } catch (e: any) { return { success: false, error: e?.message || String(e) } }
+})
+
+ipcMain.handle('estilos-lote-corregir', async (_e, { id, cambios }) => {
+  const S = await import('./estilos')
+  try {
+    const lote = S.corregirLote(app.getPath('userData'), String(id || ''), Array.isArray(cambios) ? cambios : [])
+    return lote ? { success: true, lote } : { success: false, error: 'Esa carga ya no existe.' }
+  } catch (e: any) { return { success: false, error: e?.message || String(e) } }
+})
+
+ipcMain.handle('estilos-lote-borrar', async (_e, { id }) => {
+  const S = await import('./estilos')
+  try { return { success: S.borrarLote(app.getPath('userData'), String(id || '')) } } catch (e) { return { success: false } }
+})
+
+ipcMain.handle('estilos-crear-lote', async (event, { id, nombre }) => {
+  if (estiloEnCurso) return { success: false, error: 'Ya se está creando un estilo: espera a que termine o cancélalo.' }
+  const S = await import('./estilos')
+  const control = new S.Control()
+  estiloEnCurso = control
+  try {
+    const r = await S.crearEstiloDesdeLote({
+      userData: app.getPath('userData'), idLote: String(id || ''), nombre: String(nombre || ''),
+      pedirIA: pedirIAEstilo, control,
+      avisar: (p) => { try { event.sender.send('estilos-progreso', p) } catch (e) {} }
+    })
+    await writeDebugLog(r.success && r.estilo
+      ? `[ESTILOS] ficha «${r.estilo.nombre}» desde una carpeta (${r.estilo.formato}, ${r.estilo.videos.length} videos)`
+      : `[ESTILOS] sin ficha desde la carpeta: ${r.error}`)
+    return r
+  } finally {
+    estiloEnCurso = null
+  }
+})
+
+// ── ESTILOS NARRATIVOS (fase 2): INVESTIGAR EL TEMA ─────────────────────────────────────
+// La logica vive en `investigar.ts`. El buscador es Serper y, si falla, Brave, como las fotos.
+// Cada dato del dosier trae una cita literal de su pagina, y el codigo comprueba que esta ahi.
+let investigacionEnCurso: { cancelado: boolean } | null = null
+
+ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectPath }) => {
+  if (investigacionEnCurso) return { success: false, error: 'Ya hay una investigación en marcha: espera a que termine o cancélala.' }
+  const I = await import('./investigar')
+  const S = await import('./estilos')
+  loadEnv()
+  const estilo = idEstilo ? S.leerEstilo(app.getPath('userData'), String(idEstilo)) : null
+  const control = { cancelado: false }
+  investigacionEnCurso = control
+  try {
+    const r = await I.investigar({
+      tema: String(tema || ''), pais: typeof pais === 'string' ? pais : undefined,
+      tipoDeInformacion: estilo?.ficha.tipoDeInformacion,
+      buscar: I.buscadorWeb({ serper: process.env.SERPER_API_KEY, brave: process.env.BRAVE_API_KEY,
+        avisar: (m) => { void writeDebugLog('[INVESTIGAR] ' + m) } }),
+      pedirIA: pedirIAEstilo, control,
+      avisar: (p) => { try { event.sender.send('investigar-progreso', p) } catch (e) {} }
+    })
+    // Solo se guarda en el proyecto ABIERTO: una ruta cualquiera que llegue del renderer no vale.
+    if (r.success && r.dosier && typeof projectPath === 'string' && projectPath && projectPath === activeProjectPath) {
+      try { I.guardarDosier(projectPath, r.dosier) } catch (e: any) { await writeDebugLog('[INVESTIGAR] no se pudo guardar: ' + (e?.message || e)) }
+    }
+    await writeDebugLog(r.success && r.dosier
+      ? `[INVESTIGAR] ${r.dosier.datos.length} datos de ${r.dosier.fuentes.length} paginas (${r.dosier.coste.busquedas} busquedas, ${r.dosier.descartados} descartados)`
+      : `[INVESTIGAR] sin dosier: ${r.error}`)
+    return r
+  } finally {
+    investigacionEnCurso = null
+  }
+})
+
+ipcMain.handle('investigar-cancelar', async () => {
+  if (investigacionEnCurso) investigacionEnCurso.cancelado = true
+  return { success: true }
+})
+
+// ── ESTILOS NARRATIVOS (fase 4): ELEGIR LOS DATOS QUE ENCAJAN ─────────────────────────────
+// Una vez por video, antes de los 3 guiones: pocos datos, y de cada uno si se aplica directamente
+// o solo por analogia. Si falla, Crear IA sigue con todos y lo avisa. Ver `elegirDatos`.
+ipcMain.handle('elegir-datos', async (_e, { tema, dosier, minutos }) => {
+  const I = await import('./investigar')
+  loadEnv()
+  try {
+    const r = await I.elegirDatos({ tema: String(tema || ''), minutos: typeof minutos === 'number' ? minutos : null, dosier, pedirIA: pedirIAEstilo })
+    await writeDebugLog(r.success && r.eleccion
+      ? `[INVESTIGAR] elegidos ${r.eleccion.datos.length} datos para el guion (${r.eleccion.datos.filter(d => d.encaje === 'analogia').length} por analogia)`
+      : `[INVESTIGAR] sin elegir datos: ${r.error}`)
+    return r
+  } catch (e: any) {
+    await writeDebugLog('[INVESTIGAR] sin elegir datos: ' + (e?.message || e))
+    return { success: false, error: e?.message || String(e) }
+  }
+})
+
+// ── ESTILOS NARRATIVOS · EL PLAN LEGAL POR ESCENAS (receta «legal-actos») ─────────────────────
+// La logica vive en `plan-legal.ts` y se prueba sin abrir Cipher (tests/plan-legal.cjs). Aqui solo se le dan
+// las piezas de verdad: la IA de los estilos (DeepSeek con Gemini de respaldo) y la misma investigacion, con el
+// MISMO candado que `investigar-tema`: un plan que investiga y una investigacion del tema no van a la vez.
+// UN SOLO PASO desde el 07-11-2026 (antes, con actos, eran cuatro y John elegia el angulo a mitad): escenas,
+// fiscal, penas, gancho y giro. Despues, `rewrite-transcript` con `planLegal` y `versionLegal` (0 o 1).
+let planLegalEnCurso: { cancelado: boolean } | null = null
+
+async function guardarPlanLegalSiToca (projectPath: unknown, estado: any) {
+  if (typeof projectPath !== 'string' || !projectPath || projectPath !== activeProjectPath) return
+  try {
+    const PL = await import('./plan-legal')
+    PL.guardarPlanLegal(projectPath, estado)
+  } catch (e: any) { await writeDebugLog('[PLAN LEGAL] no se pudo guardar: ' + (e?.message || e)) }
+}
+
+ipcMain.handle('plan-legal-preparar', async (event, { segmentos, texto, minutos, pais, projectPath }) => {
+  if (planLegalEnCurso || investigacionEnCurso) return { success: false, error: 'Ya hay un plan legal o una investigación en marcha: espera a que termine o cancélalo.' }
+  const PL = await import('./plan-legal')
+  const I = await import('./investigar')
+  loadEnv()
+  // Con la transcripcion de Whisper, por segmentos (cada bloque con su segundo); con un guion pegado, el texto.
+  const fuente = Array.isArray(segmentos) && segmentos.length ? PL.fuenteDeSegmentos(segmentos) : PL.fuenteDeTexto(String(texto || ''))
+  const control = { cancelado: false }
+  planLegalEnCurso = control
+  investigacionEnCurso = control
+  try {
+    const buscar = I.buscadorWeb({ serper: process.env.SERPER_API_KEY, brave: process.env.BRAVE_API_KEY,
+      avisar: (m) => { void writeDebugLog('[PLAN LEGAL] ' + m) } })
+    const r = await PL.prepararEscenas({
+      fuente, minutos: Number(minutos) as 1 | 3, pedirIA: pedirIAEstilo, control,
+      investigar: (o) => I.investigar({ tema: o.tema, pais: typeof pais === 'string' ? pais : undefined, tipoDeInformacion: o.tipoDeInformacion, buscar, pedirIA: pedirIAEstilo, control }),
+      avisar: (p) => { try { event.sender.send('plan-legal-progreso', p) } catch (e) {} }
+    })
+    if (r.success && r.estado) await guardarPlanLegalSiToca(projectPath, r.estado)
+    await writeDebugLog(r.success && r.estado
+      ? `[PLAN LEGAL] ${r.estado.escenas.map(e => `${e.delito} (${e.acusado}): ${e.pena}`).join(' | ')} · ${r.estado.angulos.length} ángulo(s) · giro: ${r.estado.giro ? 'sí' : 'no'} · ${r.estado.coste.llamadas} llamadas` +
+        (r.estado.caidas.length ? '\n   tumbadas: ' + r.estado.caidas.join(' | ') : '') + (r.estado.avisos.length ? '\n   avisos: ' + r.estado.avisos.join(' | ') : '')
+      : `[PLAN LEGAL] sin plan: ${r.error}`)
+    return r
+  } finally {
+    planLegalEnCurso = null
+    investigacionEnCurso = null
+  }
+})
+
+ipcMain.handle('plan-legal-cancelar', async () => {
+  if (planLegalEnCurso) planLegalEnCurso.cancelado = true
+  return { success: true }
+})
+
 // ── DESCARGAR UN VIDEO DE UNA RED SOCIAL ──────────────────────────────────────────────
 // La herramienta y las carpetas viven en `descargas.ts`; aqui solo se enchufa al renderer
 // y se le pasa el progreso segun llega, que en un video de 80 MB es la diferencia entre
@@ -2458,7 +2917,7 @@ ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {
 // PANEL DE TENDENCIAS: lee Cipher Noticias en solo lectura y guarda los votos en userData.
 registrarTendencias(ipcMain, { userData: () => app.getPath('userData'), mostrarEnCarpeta: f => shell.showItemInFolder(f), copiar: t => clipboard.writeText(t) })
 
-ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath }) => {
+ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal }) => {
   try {
     if (projectPath) requireBuildProject(projectPath);
     let aspectRatio = requestedAspectRatio;
@@ -3048,11 +3507,37 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       await writeDebugLog(`[EXPORT] Concat: ${((Date.now() - concatStart) / 1000).toFixed(1)}s`);
     }
 
-    event.sender.send('export-progress', { 
-      step: 'done', 
-      current: videoClipsOnly.length, 
-      total: videoClipsOnly.length, 
-      message: 'Exportacion completada' 
+    // ─── SUBTITULOS: la ultima pasada, encima de todo ───
+    // Va DESPUES del concat a proposito: dentro de cada clip, cada transicion se llevaria el
+    // texto por delante. Si estan apagados no se hace nada y el archivo sale igual que siempre.
+    if (subtitulos?.activo) {
+      event.sender.send('export-progress', {
+        step: 'subtitling', current: videoClipsOnly.length, total: videoClipsOnly.length,
+        message: 'Grabando subtitulos...'
+      });
+      try {
+        const { grabarSubtitulos } = await import('./subtitulos-export');
+        const r = await grabarSubtitulos({
+          entrada: filePath,
+          config: subtitulos,
+          segmentosVoz, segmentosOriginal,
+          userDataPath: app.getPath('userData'),
+          avisar: (m) => { void writeDebugLog(m); },
+        });
+        await writeDebugLog(r.ok
+          ? `[EXPORT] Subtitulos grabados en ${r.segundos?.toFixed(1)}s — ${r.motivo}`
+          : `[EXPORT] AVISO: el video se exporto SIN subtitulos — ${r.motivo}`);
+      } catch (e: any) {
+        // Un fallo aqui NO puede costarle a John el video entero: ya esta exportado y entero.
+        await writeDebugLog(`[EXPORT] AVISO: fallo la pasada de subtitulos — ${e.message}`);
+      }
+    }
+
+    event.sender.send('export-progress', {
+      step: 'done',
+      current: videoClipsOnly.length,
+      total: videoClipsOnly.length,
+      message: 'Exportacion completada'
     });
 
     const exportEnd = Date.now();
@@ -3406,10 +3891,16 @@ ipcMain.handle('motion-prepare', async (event, params) => {
     loadEnv();
     const avisar = avisadorDeStock(event);
     const comenzado = Date.now();
+    // EL ESTILO DE MOTION (objetos, mapa o auto). Sin el, objetos: el camino de siempre no
+    // cambia. Ver `visuals/motion-mapa.ts` y docs/MOTION-MAPA.md.
+    const { estiloDeMotion, noEsVertical } = await import('./visuals/motion-mapa');
+    const estilo = estiloDeMotion(params?.motionEstilo);
+    let horizontal = false;
     // LO IMPOSIBLE SE RECHAZA AQUI, igual que con el stock: ver `visuals/validar-mezcla.ts`.
     {
       const st = JSON.parse(await fs.promises.readFile(path.join(params.projectPath, 'project-state.json'), 'utf8'));
-      const motivo = (await import('./visuals/validar-mezcla')).validarMezcla(st, params.mix);
+      horizontal = noEsVertical(st?.aspectRatio);
+      const motivo = (await import('./visuals/validar-mezcla')).validarMezcla(st, params.mix, process.env, { motionEstilo: estilo });
       if (motivo) { avisar('motion: mezcla rechazada: ' + motivo); return { success: false, error: motivo }; }
     }
     // ── EL ACTA NO VIVE EN LA CARPETA DEL PROYECTO ────────────────────────────────────────
@@ -3435,8 +3926,7 @@ ipcMain.handle('motion-prepare', async (event, params) => {
         return { success: true, clips: [], omitido: 'sin acta del director' };
       }
     }
-    const { prepararMotion } = await import('./visuals/motion');
-    const clips = await prepararMotion({
+    const opcionesMotion = {
       motionDir: String(process.env.MOTION_DIR || ''),
       acta,
       destino: path.join(params.projectPath, 'motion'),
@@ -3447,8 +3937,29 @@ ipcMain.handle('motion-prepare', async (event, params) => {
       mirar: true,
       python: process.env.MOTION_PYTHON || 'python',
       alProgreso: avisar,
-    });
-    return { success: true, clips, durationMs: Date.now() - comenzado };
+    };
+    if (estilo === 'objetos') {
+      const { prepararMotion } = await import('./visuals/motion');
+      const clips = await prepararMotion(opcionesMotion);
+      return { success: true, clips, durationMs: Date.now() - comenzado };
+    }
+    // MAPA O AUTO: un pase por proyecto (F12); un segundo clic se rechaza en vez de lanzar otro.
+    const M = await import('./visuals/motion-mapa');
+    if (!M.tomarTurno(params.projectPath)) {
+      avisar('motion: ya hay una pasada de Motion con mapa en este proyecto');
+      return { success: false, error: 'ya hay una pasada de Motion con mapa en este proyecto' };
+    }
+    try {
+      const clips = await M.prepararMotionConEstilo({
+        estilo, horizontal, motion: opcionesMotion,
+        mapaDir: String(process.env.MAPA_DIR || ''),
+        estado: path.join(params.projectPath, 'project-state.json'),
+        claveDeepSeek: process.env.DEEPSEEK_API_KEY,
+        motionPaquete: process.env.MAPA_MOTION_PAQUETE || undefined,
+        node: process.env.MAPA_NODE || 'node',
+      });
+      return { success: true, clips, durationMs: Date.now() - comenzado };
+    } finally { M.soltarTurno(params.projectPath); }
   } catch (error: any) {
     return { success: false, error: String(error?.message || error) };
   }
@@ -3759,6 +4270,65 @@ ipcMain.handle('publicar-video', async (event, params: { idPagina?: string; ruta
       // La barra de la pantalla se mueve con esto. Si la ventana ya no está, se deja caer:
       // la subida sigue su curso igualmente.
       if (win && !win.isDestroyed()) win.webContents.send('publicar-progreso', progreso);
+    });
+    return { success: true, resultado };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+// ─── APARTADO PUBLICAR · YouTube ─────────────────────────────────────
+// Misma regla que en los de Facebook: todo devuelve EstadoYoutube, que por su tipo no puede
+// llevar el secreto de la app ni el permiso permanente de un canal. Y todos pasan por
+// requireCipherWindow, porque manejan secretos.
+ipcMain.handle('youtube-estado', async event => {
+  try { requireCipherWindow(event); return { success: true, estado: await estadoDeYoutube(canalesYoutube) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('youtube-credenciales', async (event, params: { clientId?: string; clientSecret?: string }) => {
+  try {
+    requireCipherWindow(event);
+    const estado = await guardarCredencialesYoutube(canalesYoutube,
+      String(params?.clientId ?? ''), String(params?.clientSecret ?? ''));
+    return { success: true, estado };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+// Abre la pantalla de Google en el navegador del sistema y espera la vuelta en un servidor
+// local de un solo uso. El navegador es el del sistema a propósito: una ventana de Electron
+// para iniciar sesión es justo lo que Google rechaza, y además así la sesión de Google del
+// usuario no pasa por dentro de CIPHER.
+ipcMain.handle('youtube-conectar', async event => {
+  try {
+    requireCipherWindow(event);
+    const estado = await conectarCanalYoutube(canalesYoutube, url => shell.openExternal(url));
+    return { success: true, estado };
+  } catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('youtube-conectar-cancelar', async event => {
+  try { requireCipherWindow(event); cancelarConexionYoutube(); return { success: true }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('youtube-activo', async (event, params: { idCanal?: string }) => {
+  try { requireCipherWindow(event); return { success: true, estado: await elegirCanalYoutube(canalesYoutube, String(params?.idCanal ?? '')) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('youtube-quitar', async (event, params: { idCanal?: string }) => {
+  try { requireCipherWindow(event); return { success: true, estado: await quitarCanalYoutube(canalesYoutube, String(params?.idCanal ?? '')) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('youtube-desconectar', async event => {
+  try { requireCipherWindow(event); return { success: true, estado: await desconectarYoutube(canalesYoutube) }; }
+  catch (error: any) { return errorPublicarResult(error); }
+});
+ipcMain.handle('youtube-video', async (event, params: { idCanal?: string; ruta?: string; titulo?: string; descripcion?: string; programarParaMs?: number | null; paraNinos?: boolean }) => {
+  try {
+    requireCipherWindow(event);
+    const resultado = await subirVideoACanal(canalesYoutube, {
+      idCanal: String(params?.idCanal ?? ''),
+      ruta: String(params?.ruta ?? ''),
+      titulo: typeof params?.titulo === 'string' ? params.titulo : '',
+      descripcion: typeof params?.descripcion === 'string' ? params.descripcion : '',
+      programarParaMs: typeof params?.programarParaMs === 'number' ? params.programarParaMs : null,
+      paraNinos: params?.paraNinos === true,
+    }, progreso => {
+      if (win && !win.isDestroyed()) win.webContents.send('youtube-progreso', progreso);
     });
     return { success: true, resultado };
   } catch (error: any) { return errorPublicarResult(error); }

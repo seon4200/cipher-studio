@@ -31,13 +31,27 @@
  *   gemini-3-flash-preview  200 · respondio
  *
  * Google retira modelos sin avisar, asi que fijar uno es dejar el respaldo a merced de una
- * fecha. Se prueban en orden y se pasa al siguiente SOLO ante un 404 --el modelo ya no
- * esta--; el 429 no cambia de modelo porque es la CLAVE la que se quedo sin cuota, y de eso
- * ya se encarga la rotacion de las nueve.
+ * fecha. Se prueban en orden y se pasa al siguiente con la MISMA clave ante un 404 --el
+ * modelo ya no esta-- y ante un 429 que no sea del ultimo: ver `pasaAlSiguienteModelo`.
  *
  * El pro va primero a proposito: el guion es la pieza de la que cuelga todo el video.
  */
 export const MODELOS_RESPALDO = ['gemini-3.1-pro-preview', 'gemini-3-flash-preview'] as const
+
+/**
+ * SI UN FALLO DE GEMINI PASA AL SIGUIENTE MODELO, CON LA MISMA CLAVE.
+ *   · 404: ese modelo ya no esta.
+ *   · 429 en un modelo que no es el ultimo. MEDIDO el 07-11-2026 clave por clave: las 4 claves
+ *     validas dan 429 en gemini-3.1-pro-preview y 200 en gemini-3-flash-preview. La cuota es
+ *     POR MODELO, no por clave. Antes un 429 del pro hacia rotar la clave y nunca se probaba el
+ *     flash, asi que con DeepSeek caido Cipher no escribia nada.
+ * El 429 del ultimo modelo SI sale fuera: entonces es la clave la que no puede, y de eso se
+ * encarga la rotacion de las nueve.
+ */
+export function pasaAlSiguienteModelo (status: number, modelo: string): boolean {
+  if (status === 404) return true
+  return status === 429 && modelo !== MODELOS_RESPALDO[MODELOS_RESPALDO.length - 1]
+}
 
 /** El primero de la lista, para los mensajes. */
 export const MODELO_RESPALDO = MODELOS_RESPALDO[0]
@@ -61,14 +75,44 @@ export function motivoDe (status: number): string {
   return `DeepSeek ${status}`
 }
 
+/**
+ * LO QUE GEMINI PIENSA SALE DEL MISMO TOPE QUE LO QUE ESCRIBE. MEDIDO el 07-11-2026 con el
+ * flash y el plan de actos de *La Mascara* (tope 6000): penso 4.884 tokens, escribio 1.112 y la
+ * respuesta salio cortada; en otra vuelta penso 5.760 y escribio 236. Con `thinkingLevel: 'low'`
+ * penso 0, escribio 2.159 y salio entera en 10 s. Ademas se le deja un margen para pensar, para
+ * que `maxTokens` siga siendo lo que se puede ESCRIBIR, como en DeepSeek.
+ */
+export const MARGEN_PENSAR = 2048
+
 /** El cuerpo de una peticion a Gemini, con el papel de sistema donde Gemini lo espera. */
 export function cuerpoGemini (sistema: string, prompt: string, maxTokens: number) {
   return {
     // Gemini no tiene un turno `system` como DeepSeek: va en su propio campo.
     systemInstruction: { parts: [{ text: sistema }] },
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens }
+    generationConfig: { temperature: 0.7, maxOutputTokens: maxTokens + MARGEN_PENSAR, thinkingConfig: { thinkingLevel: 'low' } }
   }
+}
+
+/**
+ * UN 503 DE GEMINI («mucha demanda») SE PASA ESPERANDO. MEDIDO el 07-11-2026: con un prompt
+ * largo (la transcripcion de 44 minutos) dio 503, 503 y a los 40 s respondio; las llamadas
+ * cortas, mientras, respondian. Ni es la clave ni el modelo, asi que no se rota: se espera y se
+ * repite la misma peticion. Cualquier otra respuesta sale tal cual.
+ */
+export const ESPERAS_503_MS = [20000, 40000]
+export async function conReintento503<T extends { status: number }> (pedir: () => Promise<T>, o: {
+  esperas?: number[]; dormir?: (ms: number) => Promise<void>; avisar?: (m: string) => void
+} = {}): Promise<T> {
+  const dormir = o.dormir || ((ms: number) => new Promise<void>(ok => setTimeout(ok, ms)))
+  let r = await pedir()
+  for (const ms of o.esperas || ESPERAS_503_MS) {
+    if (r.status !== 503) break
+    try { o.avisar && o.avisar(`Gemini con mucha demanda (503): se reintenta en ${Math.round(ms / 1000)} s`) } catch (e) {}
+    await dormir(ms)
+    r = await pedir()
+  }
+  return r
 }
 
 /** El texto que trae una respuesta de Gemini, o cadena vacia si no trae ninguno. */

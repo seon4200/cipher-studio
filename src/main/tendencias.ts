@@ -93,7 +93,7 @@ export function claveDe (f: Fila): string {
   return f.hash_paquete ? 'h:' + f.hash_paquete : 'p:' + f.id + ':' + path.basename(String(f.fichero || ''))
 }
 
-export function leerPiezas (raiz: string): { dias: Array<{ dia: string; n: number }>; piezas: PiezaPanel[] } {
+export function leerPiezas (raiz: string): { dias: Array<{ dia: string; n: number }>; piezas: PiezaPanel[]; aviso: string | null } {
   const ruta = rutaBase(raiz)
   if (!fs.existsSync(ruta)) throw new Error('No encuentro la base de Noticias en ' + ruta)
   const db = abrir(ruta)
@@ -135,8 +135,47 @@ export function leerPiezas (raiz: string): { dias: Array<{ dia: string; n: numbe
     const cuenta = new Map<string, number>()
     for (const p of piezas) cuenta.set(p.dia, (cuenta.get(p.dia) || 0) + 1)
     const dias = [...cuenta.entries()].sort((x, y) => y[0].localeCompare(x[0])).map(([dia, n]) => ({ dia, n }))
-    return { dias, piezas }
+    // Antes de cerrar: por qué no hay piezas nuevas, si es que no las hay.
+    return { dias, piezas, aviso: saludDelSondeo(db) }
   } finally { db.close() }
+}
+
+/**
+ * LA SALUD DEL SONDEO · por qué no hay piezas nuevas, dicho donde John mira.
+ *
+ * Noticias deja constancia de cada llamada en su tabla `llamada`, pero el panel sólo leia `pieza`:
+ * cuando el buscador llevaba dos dias rechazando TODAS las llamadas (5-11-2026, Serper sin saldo,
+ * 35 rechazos seguidos), la pantalla ponia «Nada en este filtro» y «no hay eventos recientes»,
+ * mensajes tranquilizadores, sin una palabra del motivo. El error no se tragaba: era invisible
+ * desde aqui. Esto lo trae.
+ *
+ * Es SOLO LECTURA sobre la base que ya esta abierta y no cuesta una llamada. Si la tabla no existe
+ * (base vieja) devuelve null en vez de reventar: un aviso que rompe el panel es peor que no tenerlo.
+ */
+export function saludDelSondeo (db: Base, ahoraMs = Date.now()): string | null {
+  try {
+    if (!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='llamada'").get()) return null
+    const ultimo = db.prepare('SELECT proveedor, endpoint, estado, http, detalle, iniciado FROM llamada ORDER BY id DESC LIMIT 1').get()
+    if (!ultimo || ultimo.estado === 'ok') return null
+    const ultimoOk = db.prepare("SELECT iniciado FROM llamada WHERE estado = 'ok' ORDER BY id DESC LIMIT 1").get()
+    const desde = ultimoOk ? String(ultimoOk.iniciado) : ''
+    const seguidos = db.prepare(`SELECT COUNT(*) AS n FROM llamada WHERE estado <> 'ok'${desde ? ' AND iniciado > ?' : ''}`)
+      .get(...(desde ? [desde] : [])) as { n: number }
+    const horas = Math.round((ahoraMs - Date.parse(String(ultimo.iniciado))) / 3_600_000)
+    const cuando = !Number.isFinite(horas) ? '' : horas < 1 ? ' (hace menos de 1 h)' : ` (hace ${horas} h)`
+    const quien = [ultimo.proveedor, ultimo.endpoint].filter(Boolean).join(' ')
+    const porque = String(ultimo.detalle || ultimo.estado || '').slice(0, 120)
+    return `El sondeo de Noticias está fallando: ${seguidos.n} llamada${seguidos.n === 1 ? '' : 's'} rechazada${seguidos.n === 1 ? '' : 's'}`
+      + `${desde ? ' desde la última que funcionó' : ''}. La última, ${quien}${ultimo.http ? ` HTTP ${ultimo.http}` : ''}: «${porque}»${cuando}.`
+  } catch (e) { return null }
+}
+
+/** El aviso abriendo y cerrando la base, para quien no esté ya dentro de una consulta. */
+export function avisoDelSondeo (raiz: string): string | null {
+  const ruta = rutaBase(raiz)
+  if (!fs.existsSync(ruta)) return null
+  let db: Base | null = null
+  try { db = abrir(ruta); return saludDelSondeo(db) } catch (e) { return null } finally { try { db?.close() } catch (e) { /* ya cerrada */ } }
 }
 
 // ── LOS VOTOS · un JSON de CIPHER, escrito entero y de golpe ─────────────────────────────
@@ -270,7 +309,12 @@ export function registrar (ipc: IpcLike, deps: Deps): void {
   const envolver = (fn: (a: any) => Promise<any>) => async (_e: any, a: any) => {
     try { return { success: true, ...(await fn(a || {})) } } catch (e: any) { return { success: false, error: e?.message || String(e), code: e?.code } }
   }
-  ipc.handle('tendencias-ideas', envolver(async () => ({ ideas: leerIdeas(raizNoticias(deps.userData())), angulos: IA.leerCache(deps.userData(), 'angulos') })))
+  // La pestaña de Ideas enseña «no hay eventos recientes», que es verdad pero no dice por qué:
+  // lleva el mismo aviso que la de Imágenes.
+  ipc.handle('tendencias-ideas', envolver(async () => {
+    const raiz = raizNoticias(deps.userData())
+    return { ideas: leerIdeas(raiz), angulos: IA.leerCache(deps.userData(), 'angulos'), aviso: avisoDelSondeo(raiz) }
+  }))
   ipc.handle('tendencias-categorias', envolver(async () => ({ categorias: IA.leerCache(deps.userData(), 'categorias') })))
   ipc.handle('tendencias-clasificar', envolver(async (a) => {
     const piezas = Array.isArray(a.piezas) ? a.piezas.slice(0, 400) : []
@@ -291,10 +335,10 @@ export function registrar (ipc: IpcLike, deps: Deps): void {
   ipc.handle('tendencias-listar', async () => {
     const raiz = raizNoticias(deps.userData())
     try {
-      const { dias, piezas } = leerPiezas(raiz)
-      return { success: true, raiz, dias, piezas, votos: leerVotos(deps.userData()) }
+      const { dias, piezas, aviso } = leerPiezas(raiz)
+      return { success: true, raiz, dias, piezas, aviso, votos: leerVotos(deps.userData()) }
     } catch (e: any) {
-      return { success: false, raiz, error: e.message, dias: [], piezas: [], votos: leerVotos(deps.userData()) }
+      return { success: false, raiz, error: e.message, aviso: null, dias: [], piezas: [], votos: leerVotos(deps.userData()) }
     }
   })
   ipc.handle('tendencias-votar', async (_e, a: { clave: string; estado: string; motivo?: string | null }) => {

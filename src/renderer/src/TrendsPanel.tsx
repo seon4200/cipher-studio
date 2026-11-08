@@ -73,6 +73,10 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
   const [votos, setVotos] = useState<Record<string, Voto>>({});
   const [cats, setCats] = useState<Record<string, string>>({});
   const [error, setError] = useState(''); const [raiz, setRaiz] = useState('');
+  // POR QUÉ NO HAY PIEZAS NUEVAS. No es lo mismo que `error`: leer Noticias puede salir perfecto y
+  // aun así el sondeo llevar dos días sin traer nada porque el buscador rechaza cada llamada. Eso
+  // pasó el 5-11-2026 y la pantalla sólo decía «Nada en este filtro 🎉».
+  const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false); const [clasificando, setClasificando] = useState(false);
   const [dia, setDia] = useState('todos'); const [fEstado, setFEstado] = useState<Estado | 'todas'>('revisar');
   const [fPagina, setFPagina] = useState('todas');
@@ -86,6 +90,7 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
       setRaiz(r.raiz || ''); setPiezas(r.piezas || []); setDias(r.dias || []); setVotos(r.votos || {});
       setCats((c && c.categorias) || {});
       setError(r.success ? '' : (r.error || 'No se pudo leer Noticias'));
+      setAviso(r.aviso || null);
     } catch (e: any) { setError(e?.message || 'No se pudo leer Noticias'); } finally { setCargando(false); }
   }, [api]);
   useEffect(() => { cargar(); }, [cargar]);
@@ -156,6 +161,7 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
         </div>
       </div>
       {error && <div className="mx-5 mt-3 text-[12px] rounded-xl px-4 py-2.5 bg-amber-500/10 border border-amber-500/30 text-amber-300">⚠ {error}{raiz ? <span className="text-amber-200/60"> · Noticias se busca en {raiz}</span> : null}</div>}
+      {aviso && <div className="mx-5 mt-3 text-[12px] rounded-xl px-4 py-2.5 bg-rose-500/10 border border-rose-500/30 text-rose-300">🛑 {aviso}</div>}
       <div className="flex-1 flex min-h-0">
         <div className="w-[210px] border-r border-[#3a3a3c] p-3 overflow-y-auto flex-shrink-0">
           <p className="text-[10px] uppercase text-slate-500 mb-1.5">Estado</p>
@@ -229,10 +235,13 @@ function Ideas ({ api, decir, crearVideo }: { api: any; decir: (t: string, ms?: 
   const [ideas, setIdeas] = useState<Idea[]>([]); const [angulos, setAngulos] = useState<Record<string, Angulo>>({});
   const [error, setError] = useState(''); const [cargando, setCargando] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
+  // Igual que en Imágenes: «no hay eventos recientes» es verdad, pero no dice por qué.
+  const [aviso, setAviso] = useState<string | null>(null);
   const cargar = useCallback(async () => {
     setCargando(true);
     const r = await api.tendenciasIdeas();
     setCargando(false);
+    setAviso((r && r.aviso) || null);
     if (r && r.success) { setIdeas(r.ideas || []); setAngulos(r.angulos || {}); setError(''); } else setError(r?.error || 'No se pudo leer Noticias');
   }, [api]);
   useEffect(() => { cargar(); }, [cargar]);
@@ -285,6 +294,7 @@ function Ideas ({ api, decir, crearVideo }: { api: any; decir: (t: string, ms?: 
       <div className="flex items-center gap-3 mb-1"><h3 className="text-[15px] font-bold">💎 Ideas nuevas</h3><button onClick={cargar} className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-[#3a3a3c]"><RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} /></button></div>
       <p className="text-[12px] text-slate-500 mb-4">Los eventos de las últimas 72 h con sus señales medidas en la base. <b className="text-slate-300">Diamante</b> = 3 o más medios, 2 o más sumados en las últimas 6 h y 24 h o menos. Cada idea sirve para <b className="text-slate-300">hacer la imagen</b> (la hace el motor de Noticias y gasta créditos de Serper) o <b className="text-slate-300">crear un video</b>.</p>
       {error && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-3 bg-amber-500/10 border border-amber-500/30 text-amber-300">⚠ {error}</div>}
+      {aviso && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-3 bg-rose-500/10 border border-rose-500/30 text-rose-300">🛑 {aviso}</div>}
       {!cargando && !error && diamantes.length === 0 && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-4 bg-sky-500/10 border border-sky-500/30 text-sky-200">Hoy no hay ningún diamante: {ideas.length ? 'todos los eventos los cuenta un solo medio' : 'no hay eventos recientes'}. Llegarán cuando Noticias lea temas que cubren varios medios (Serper por tema, Google Tendencias).</div>}
       {diamantes.length > 0 && <div className="grid gap-3 mb-6" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(380px,1fr))' }}>{diamantes.map(tarjeta)}</div>}
       {resto.length > 0 && <><p className="text-[10px] uppercase text-slate-500 mb-2">Otras noticias recientes ({resto.length})</p><div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(380px,1fr))' }}>{resto.map(tarjeta)}</div></>}

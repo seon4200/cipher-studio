@@ -1,0 +1,261 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { prepararMotion, type ClipDeMotion, type OpcionesDeMotion } from './motion';
+
+/**
+ * MOTION MAPA · EL MISMO PORCENTAJE DE MOTION, OTRO ESTILO.
+ *
+ * Motion tiene tres estilos (plan: docs/MOTION-MAPA.md):
+ *   - objetos:  el de siempre (`motion.ts`, el motor de Python).
+ *   - mapa:     todas las escenas de Motion sobre el mapamundi.
+ *   - auto:     mapa en las escenas que nombran un sitio, un camino o un recurso de mapa, y
+ *               objetos en el resto. Es el de por defecto en proyectos nuevos: solo 3 de 47 videos
+ *               medidos nombran sitios en un tercio de sus escenas, y un video entero de mapa
+ *               "queda aburrido" (John, 06-11-2026).
+ *
+ * EL MAPA VIVE DENTRO DE MOTION. No es una quinta fuente: sus clips salen en `motion/manifiesto.json`
+ * con `maqueta: 'mapa'`, y la mezcla los coloca con la cuota de Motion. Original, stock y visuales
+ * no se enteran.
+ *
+ * EL MAPAMUNDI ES OTRO REPOSITORIO (`MAPA_DIR`, en el .env). Se lanza con `node cipher.js`, que
+ * hace el director de mapa y los clips y deja `motion/mapa/manifiesto-mapa.json`. Lo que se le pasa
+ * va por argumentos y por el entorno, nunca por rutas escritas a mano (F10 y F15 del plan).
+ *
+ * LO QUE NO PARA EL MONTAJE. Si el mapa falla (no esta, se pasa del tope, DeepSeek no contesta),
+ * se usa objetos y se avisa: es la misma regla que el stock -- una fuente que no entrega no para el
+ * montaje. Solo se RECHAZA al arrancar que `MAPA_DIR` no este configurado (`validar-mezcla.ts`).
+ */
+
+export type EstiloMotion = 'objetos' | 'mapa' | 'auto';
+
+/** Lo que no sea `mapa` ni `auto` es `objetos`: un proyecto guardado antes del selector sigue igual. */
+export function estiloDeMotion(v: unknown): EstiloMotion {
+  return v === 'mapa' || v === 'auto' ? v : 'objetos';
+}
+
+/**
+ * El mapa solo es vertical de momento (1080 x 1920; el horizontal es la fase 6 del plan). Horizontal
+ * y cuadrado van con objetos. Sin formato guardado cuenta como vertical: es lo que asume la mezcla
+ * (`state.aspectRatio || '9:16'`).
+ */
+export function noEsVertical(aspectRatio: unknown): boolean {
+  const a = String(aspectRatio || '').toLowerCase();
+  return !(a === '' || a === 'vertical' || a === '9:16');
+}
+
+/**
+ * El techo del proceso entero. MEDIDO el 07-11-2026: 165 s de video con 27 escenas, 9 min de render
+ * mas 1 min de Whisper; `cipher.js` lleva ademas su propio tope por clip. Generoso a proposito, como
+ * el de Motion: cortar antes de tiempo es peor que esperar.
+ */
+export const TOPE_MAPA_MS = 45 * 60 * 1000;
+
+// ── UNA PASADA POR PROYECTO (F12 del plan) ────────────────────────────────────────────────────
+// Dos clics en Construir lanzaron una vez dos pases de stock y quemaron la cuota de Pexels. El
+// mapa tarda minutos y paga una llamada a DeepSeek: un segundo pase sobre el mismo proyecto se
+// rechaza. `cipher.js` tiene ademas su cerrojo en la carpeta, por si otro proceso lo lanza.
+const enCurso = new Set<string>();
+export function tomarTurno(projectPath: string): boolean {
+  const k = path.resolve(projectPath).toLowerCase();
+  if (enCurso.has(k)) return false;
+  enCurso.add(k);
+  return true;
+}
+export function soltarTurno(projectPath: string): void { enCurso.delete(path.resolve(projectPath).toLowerCase()); }
+
+/** Node, Chromium y ffmpeg: al cortar se cierra el arbol entero (F16). */
+function matarArbol(p: ChildProcess | null): void {
+  if (!p || p.exitCode !== null || !p.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+  else try { process.kill(-p.pid, 'SIGKILL'); } catch { p.kill('SIGKILL'); }
+}
+
+/** Los clips de un manifiesto (de Motion o del mapa), solo los que estan en disco. */
+export function leerClipsDe(rutaManifiesto: string): ClipDeMotion[] {
+  const man = JSON.parse(fs.readFileSync(rutaManifiesto, 'utf8')) as { clips?: Array<Record<string, unknown>> };
+  const clips: ClipDeMotion[] = [];
+  for (const c of man.clips || []) {
+    const ruta = String(c.ruta || '');
+    const frames = Number(c.fotogramas);
+    if (!ruta || !fs.existsSync(ruta) || !Number.isFinite(frames) || frames <= 0) continue;
+    clips.push({ sceneId: String(c.escena), maqueta: String(c.maqueta || ''), renderPath: ruta,
+      sha256: String(c.sha256 || ''), frames, seconds: Number(c.segundos) || frames / 30 });
+  }
+  return clips;
+}
+
+export interface OpcionesDeMapa {
+  /** La carpeta del mapamundi (`MAPA_DIR`). */
+  mapaDir: string;
+  /** El acta del director (`visuals-attempt.json`). */
+  acta: string;
+  /** El `project-state.json` del proyecto: de ahi salen las palabras de la voz y el audio. */
+  estado: string;
+  /** `<proyecto>/motion/mapa`. */
+  destino: string;
+  /** Solo las escenas que el director de mapa lleno (estilo Automatico). */
+  soloMapa: boolean;
+  /** La clave de DeepSeek. Se pasa explicita: el mapa no la busca en ningun otro sitio. */
+  claveDeepSeek?: string;
+  /** El paquete de Motion que dibuja las piezas (si no, el de siempre del mapamundi). */
+  motionPaquete?: string;
+  /** El ejecutable de Node. Electron no es Node, asi que hace falta el de verdad. */
+  node?: string;
+  /** Para las pruebas: reutilizar la respuesta de la IA guardada y grabar solo estas escenas. */
+  reusar?: boolean;
+  escenas?: string[];
+  topeMs?: number;
+  alProgreso?: (mensaje: string) => void;
+}
+
+export interface ResultadoDeMapa {
+  ok: boolean;
+  clips: ClipDeMotion[];
+  /** Las escenas que el director lleno con algo de mapa. */
+  mapaEn: string[];
+  motivo?: string;
+}
+
+/**
+ * Lanza `cipher.js` del mapamundi y recoge sus clips. No lanza excepcion: si algo falla devuelve
+ * `ok: false` con el motivo, y quien llama usa objetos.
+ */
+export async function prepararMapa(o: OpcionesDeMapa): Promise<ResultadoDeMapa> {
+  const avisa = o.alProgreso || (() => {});
+  const vacio = (motivo: string): ResultadoDeMapa => { avisa('mapa: ' + motivo); return { ok: false, clips: [], mapaEn: [], motivo }; };
+  if (!o.mapaDir || !fs.existsSync(path.join(o.mapaDir, 'cipher.js'))) return vacio('no encuentro el mapamundi en ' + (o.mapaDir || '(MAPA_DIR vacío)'));
+  if (!fs.existsSync(o.acta)) return vacio('el director no ha dejado acta');
+  if (!o.reusar && !o.claveDeepSeek) return vacio('falta la clave de DeepSeek');
+  fs.mkdirSync(o.destino, { recursive: true });
+
+  const args = [path.join(o.mapaDir, 'cipher.js'), '--acta', o.acta, '--estado', o.estado, '--salida', o.destino];
+  if (o.soloMapa) args.push('--solo-mapa');
+  if (o.reusar) args.push('--reusar');
+  if (o.escenas && o.escenas.length) args.push('--escenas', o.escenas.join(','));
+  const entorno: NodeJS.ProcessEnv = { ...process.env };
+  if (o.claveDeepSeek) entorno.MAPA_DEEPSEEK_KEY = o.claveDeepSeek;
+  if (o.motionPaquete) entorno.MOTION_PAQUETE = o.motionPaquete;
+  avisa('mapa: director de mapa y clips' + (o.soloMapa ? ' (solo las escenas con sitios)' : '') + '…');
+
+  const tope = o.topeMs || TOPE_MAPA_MS;
+  let salida = '';
+  const codigo = await new Promise<number | string>(resolve => {
+    let p: ChildProcess;
+    try {
+      p = spawn(o.node || 'node', args, { cwd: o.mapaDir, env: entorno, stdio: ['ignore', 'pipe', 'pipe'],
+        detached: process.platform !== 'win32', windowsHide: true });
+    } catch (e: any) { resolve('no arranca: ' + String(e?.message || e)); return; }
+    const plazo = setTimeout(() => { matarArbol(p); resolve('pasó el tope de ' + Math.round(tope / 60000) + ' min'); }, tope);
+    p.stdout!.on('data', (d: Buffer) => { salida += String(d); });
+    // Las líneas del mapa son su única traza (qué escenas, qué avisos). La de la cámara es enorme
+    // y no le sirve a nadie en el registro.
+    let resto = '';
+    p.stderr!.on('data', (d: Buffer) => {
+      const lineas = (resto + String(d)).split(/\r?\n/); resto = lineas.pop() || '';
+      for (const l of lineas) if (l.trim() && !l.startsWith('cámara ')) avisa('mapa: ' + l.trim().slice(0, 300));
+    });
+    p.on('error', e => { clearTimeout(plazo); resolve('no se pudo ejecutar: ' + String(e?.message || e)); });
+    p.on('close', c => { clearTimeout(plazo); resolve(c ?? -1); });
+  });
+  if (typeof codigo === 'string') return vacio(codigo);
+
+  // La última línea de stdout es el resumen en JSON (ver la cabecera de cipher.js).
+  let resumen: any = null;
+  try { resumen = JSON.parse(salida.trim().split(/\r?\n/).pop() || ''); } catch { /* sin resumen */ }
+  if (codigo !== 0 && codigo !== 4) return vacio('terminó con código ' + codigo + (resumen?.error ? ': ' + resumen.error : ''));
+  try {
+    const clips = leerClipsDe(path.join(o.destino, 'manifiesto-mapa.json'));
+    const mapaEn: string[] = Array.isArray(resumen?.mapaEn) ? resumen.mapaEn.map(String) : [];
+    (resumen?.avisos || []).slice(0, 8).forEach((a: string) => avisa('mapa: aviso: ' + a));
+    avisa('mapa: ' + clips.length + ' clips listos · mapa en ' + mapaEn.length + ' de ' + (resumen?.escenas ?? '?') + ' escenas'
+      + (resumen?.palabrasDe === 'whisper-mapa' ? ' · palabras de una pasada de Whisper' : ''));
+    return { ok: true, clips, mapaEn };
+  } catch (e: any) {
+    return vacio('no se pudo leer su manifiesto: ' + String(e?.message || e));
+  }
+}
+
+/**
+ * QUÉ CLIP VA EN CADA ESCENA. Puro: lo prueba `tests/motion-mapa.cjs`.
+ *   - auto: el del mapa si la escena es de mapa y su clip existe; si no, el de objetos.
+ *   - mapa: el del mapa; si una escena no tiene clip de mapa, el de objetos (si se hizo).
+ * Una escena aparece una vez como mucho: la mezcla empareja por id y dos clips de la misma escena
+ * serían dos candidatos para un solo hueco.
+ */
+export function combinarClips(estilo: EstiloMotion, objetos: ClipDeMotion[], mapa: ClipDeMotion[], mapaEn: string[]):
+  { clips: ClipDeMotion[]; fuentes: Record<string, 'mapa' | 'objetos'> } {
+  const deMapa = new Map(mapa.map(c => [c.sceneId, c]));
+  const usarMapa = (id: string) => deMapa.has(id) && (estilo === 'mapa' || mapaEn.includes(id));
+  const ids: string[] = [];
+  for (const c of [...objetos, ...mapa]) if (!ids.includes(c.sceneId)) ids.push(c.sceneId);
+  const clips: ClipDeMotion[] = [], fuentes: Record<string, 'mapa' | 'objetos'> = {};
+  for (const id of ids) {
+    if (usarMapa(id)) { clips.push(deMapa.get(id)!); fuentes[id] = 'mapa'; continue; }
+    const ob = objetos.find(c => c.sceneId === id);
+    if (ob) { clips.push(ob); fuentes[id] = 'objetos'; }
+  }
+  return { clips, fuentes };
+}
+
+/** Se escribe a un temporal y se renombra: la mezcla nunca lee un manifiesto a medias (F7). */
+function escribirAtomico(ruta: string, texto: string): void {
+  const tmp = ruta + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, texto);
+  fs.renameSync(tmp, ruta);
+}
+
+export interface OpcionesDeEstilo {
+  estilo: EstiloMotion;
+  /** El proyecto no es vertical (ver `noEsVertical`): el mapa no se usa. */
+  horizontal: boolean;
+  /** Lo de siempre, para objetos. `destino` es `<proyecto>/motion`. */
+  motion: OpcionesDeMotion;
+  mapaDir: string;
+  estado: string;
+  claveDeepSeek?: string;
+  motionPaquete?: string;
+  node?: string;
+}
+
+/**
+ * Motion con su estilo. EL ÚNICO QUE ESCRIBE `motion/manifiesto.json` cuando hay mapa es esto, al
+ * final y de golpe: objetos lo escribe primero (el motor de Python) y aquí se sustituye por la
+ * combinación. Se guardan al lado `manifiesto-objetos.json` y `mapa/manifiesto-mapa.json`, para
+ * saber de dónde salió cada clip.
+ */
+export async function prepararMotionConEstilo(o: OpcionesDeEstilo): Promise<ClipDeMotion[]> {
+  const avisa = o.motion.alProgreso || (() => {});
+  if (o.estilo === 'objetos') return prepararMotion(o.motion);
+  if (o.horizontal) {
+    avisa('mapa: de momento el mapa solo sale en vertical; este proyecto no lo es y va con objetos');
+    return prepararMotion(o.motion);
+  }
+  const dir = o.motion.destino;
+  const opcMapa: OpcionesDeMapa = { mapaDir: o.mapaDir, acta: o.motion.acta, estado: o.estado, destino: path.join(dir, 'mapa'),
+    soloMapa: o.estilo === 'auto', claveDeepSeek: o.claveDeepSeek, motionPaquete: o.motionPaquete, node: o.node, alProgreso: avisa };
+
+  let objetos: ClipDeMotion[] = [];
+  if (o.estilo === 'auto') {
+    objetos = await prepararMotion(o.motion);
+    // Lo que dejó objetos, aparte: `manifiesto.json` se va a sustituir.
+    const manObj = path.join(dir, 'manifiesto.json');
+    if (objetos.length && fs.existsSync(manObj)) fs.copyFileSync(manObj, path.join(dir, 'manifiesto-objetos.json'));
+  }
+  const mapa = await prepararMapa(opcMapa);
+  if (!mapa.ok || !mapa.clips.length) {
+    if (o.estilo === 'auto') { avisa('mapa: sin clips de mapa; Motion va entero con objetos'); return objetos; }
+    avisa('mapa: sin clips de mapa; uso objetos');
+    return prepararMotion(o.motion);
+  }
+  const { clips, fuentes } = combinarClips(o.estilo, objetos, mapa.clips, mapa.mapaEn);
+  // Los campos de objetos (la ruta del acta, etc.) se conservan; los clips se sustituyen.
+  let base: Record<string, unknown> = {};
+  if (objetos.length) try { base = JSON.parse(fs.readFileSync(path.join(dir, 'manifiesto-objetos.json'), 'utf8')); } catch { /* sin base */ }
+  fs.mkdirSync(dir, { recursive: true });
+  escribirAtomico(path.join(dir, 'manifiesto.json'), JSON.stringify({ ...base, schemaVersion: 1, fps: 30, estilo: o.estilo, fuentes,
+    clips: clips.map(c => ({ escena: c.sceneId, maqueta: c.maqueta, ruta: c.renderPath, sha256: c.sha256, fotogramas: c.frames, segundos: c.seconds })) }, null, 1));
+  const n = Object.values(fuentes).filter(f => f === 'mapa').length;
+  avisa(`motion: ${clips.length} clips · ${n} de mapa y ${clips.length - n} de objetos`);
+  return clips;
+}

@@ -1,7 +1,7 @@
 import type { BuildSummary } from '../shared/build-plan';
 import type { DirectorAuthState, DirectorModelOption, DirectorProviderId } from '../shared/director-provider';
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../shared/visuals';
-import type { EstadoPublicar } from '../shared/publicar';
+import type { EstadoPublicar, EstadoYoutube } from '../shared/publicar';
 
 /** Lo que devuelven los cuatro canales de Publicar. Sin tokens, por diseño. */
 export interface RespuestaPublicar {
@@ -10,6 +10,25 @@ export interface RespuestaPublicar {
   error?: string;
   codigo?: string;
   /** true cuando Facebook rechazó el token y hay que pegar uno nuevo. */
+  reconectar?: boolean;
+}
+
+/** Lo que devuelven los canales de YouTube. Sin el secreto de la app ni permisos, por diseño. */
+export interface RespuestaYoutube {
+  success: boolean;
+  estado?: EstadoYoutube;
+  error?: string;
+  codigo?: string;
+  /** true cuando Google rechazó el permiso y hay que volver a conectar el canal. */
+  reconectar?: boolean;
+}
+
+/** Lo que devuelve subir o programar un vídeo en YouTube. */
+export interface RespuestaVideoYoutube {
+  success: boolean;
+  resultado?: { idVideo: string | null; programadaPara: number | null };
+  error?: string;
+  codigo?: string;
   reconectar?: boolean;
 }
 
@@ -109,7 +128,7 @@ export interface IElectronAPI {
   onMainMessage: (callback: (message: string) => void) => () => void;
   startTranscription: (filePath: string) => void;
   onTranscriptionUpdate: (callback: (event: any, data: any) => void) => () => void;
-  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean }) => Promise<{ success: boolean; data?: string; error?: string }>;
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: import('../shared/estilos-tipos').Dosier; esIdea?: boolean; planLegal?: import('../shared/plan-legal-tipos').EstadoPlanLegal; versionLegal?: number }) => Promise<{ success: boolean; data?: string; error?: string; revisionLegal?: { fallos: string[]; fallosFinales: string[]; hechos: number; arreglos: number; avisos: string[] } }>;
   generateVoice: (params: { text: string; model: string; voiceId: string; speed: number; stability: number }) => Promise<{ success: boolean; filePath?: string; audioUrl?: string; durationSeconds?: number; newAudioSegments?: any[]; error?: string }>;
   generateMinimaxVideo: (params: { prompt: string }) => Promise<{ success: boolean; filePath?: string; durationSeconds?: number; thumbnailUrl?: string; name?: string; error?: string }>;
   loadBankClips: (params: { category: string }) => Promise<{ success: boolean; clips?: any[]; error?: string }>;
@@ -125,7 +144,7 @@ export interface IElectronAPI {
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** El pase de stock por separado, para poder lanzarlo a la vez que los visuales. */
   prepareStock: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; clips?: any[]; pendientes?: any[]; omitido?: string | null; durationMs?: number; error?: string }>;
-  prepareMotion: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; buscar?: boolean; actaDir?: string }) => Promise<{ success: boolean; clips?: import('../main/visuals/motion').ClipDeMotion[]; omitido?: string | null; durationMs?: number; error?: string }>;
+  prepareMotion: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; buscar?: boolean; actaDir?: string; motionEstilo?: 'objetos' | 'mapa' | 'auto' }) => Promise<{ success: boolean; clips?: import('../main/visuals/motion').ClipDeMotion[]; omitido?: string | null; durationMs?: number; error?: string }>;
   abandonStockWait: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string }>;
   runVisualsDemo: () => Promise<VisualsDemoResult>;
   getVisualsDemoState: () => Promise<{ success: boolean; data?: any; error?: string }>;
@@ -150,13 +169,36 @@ export interface IElectronAPI {
   onSaveBeforeClose: (callback: () => void) => () => void;
   readyToClose: () => void;
   deleteBankClip: (params: { category: string; file: string }) => Promise<{ success: boolean; error?: string }>;
-  exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' } }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
+  exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' }; subtitulos?: import('../shared/subtitulos-estilo').ConfigSubtitulos; segmentosVoz?: import('../shared/subtitulos-estilo').SegmentoTranscrito[]; segmentosOriginal?: import('../shared/subtitulos-estilo').SegmentoTranscrito[] }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
   pulirGuion: (params: { guion: string }) => Promise<{ success: boolean; data?: string; error?: string; resumen?: { parrafosAntes: number; parrafosDespues: number; comasAntes: number; comasDespues: number; caracteresAntes: number; caracteresDespues: number } }>;
   avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) => Promise<{ success: boolean; hayAlgoGrave: boolean; avisos: Array<{ clave: string; texto: string; nivel: 'grave' | 'aviso' }> }>;
   corregirTranscripcion: (params: { segmentos: Array<{ start?: number; end?: number; text?: string }> }) => Promise<{ success: boolean; error?: string; aplicada?: boolean; motivo?: string; texto?: string; segmentos?: Array<{ start?: number; end?: number; text?: string }>; cambios?: number }>;
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; filePath?: string; carpeta?: string; error?: string }>;
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; error?: string; items: Array<{ nombre: string; ruta: string; dia: string; bytes: number }> }>;
   abrirCarpetaDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; ruta: string }>;
+  estilosListar: () => Promise<{ success: boolean; estilos: Array<import('../shared/estilos-tipos').ResumenEstilo> }>;
+  estilosLeer: (params: { id: string }) => Promise<{ success: boolean; error?: string; estilo?: import('../shared/estilos-tipos').Estilo }>;
+  estilosActualizar: (params: { id: string; cambios: { nombre?: string; ficha?: import('../shared/estilos-tipos').CambiosFicha } }) => Promise<{ success: boolean; error?: string; estilo?: import('../shared/estilos-tipos').Estilo }>;
+  estilosBorrar: (params: { id: string }) => Promise<{ success: boolean }>;
+  estilosVideos: (params: { texto: string }) => Promise<{ success: boolean; error?: string; canal?: string; videos?: import('../shared/estilos-tipos').VideoElegible[] }>;
+  estilosCrear: (params: { nombre: string; canal?: string; videos: import('../shared/estilos-tipos').VideoFuente[] }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; estilo?: import('../shared/estilos-tipos').Estilo }>;
+  estilosCancelar: () => Promise<{ success: boolean }>;
+  estilosElegirCarpeta: () => Promise<{ success: boolean; cancelado?: boolean; error?: string; carpeta?: string; archivos?: Array<import('../shared/estilos-tipos').ArchivoCarpeta> }>;
+  estilosTranscribir: (params: { archivos: string[] }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; lote?: import('../shared/estilos-tipos').Lote }>;
+  estilosLotes: () => Promise<{ success: boolean; lotes: Array<import('../shared/estilos-tipos').ResumenLote> }>;
+  estilosLote: (params: { id: string }) => Promise<{ success: boolean; error?: string; lote?: import('../shared/estilos-tipos').Lote }>;
+  estilosLoteCorregir: (params: { id: string; cambios: Array<{ ruta: string; texto?: string; descartado?: boolean }> }) => Promise<{ success: boolean; error?: string; lote?: import('../shared/estilos-tipos').Lote }>;
+  estilosLoteBorrar: (params: { id: string }) => Promise<{ success: boolean }>;
+  estilosCrearDesdeLote: (params: { id: string; nombre: string }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; estilo?: import('../shared/estilos-tipos').Estilo }>;
+  onEstilosProgreso: (cb: (p: import('../shared/estilos-tipos').Progreso) => void) => () => void;
+  investigarTema: (params: { tema: string; pais?: string; idEstilo?: string; projectPath?: string }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; dosier?: import('../shared/estilos-tipos').Dosier }>;
+  investigarCancelar: () => Promise<{ success: boolean }>;
+  elegirDatos: (params: { tema: string; dosier: import('../shared/estilos-tipos').Dosier; minutos: number | null }) => Promise<{ success: boolean; error?: string; eleccion?: import('../shared/estilos-tipos').EleccionDatos }>;
+  onInvestigarProgreso: (cb: (p: import('../shared/estilos-tipos').ProgresoInvestigacion) => void) => () => void;
+  // El plan legal por escenas (receta «legal-actos»): un solo paso, de la transcripción (o el guion pegado) al plan.
+  planLegalPreparar: (params: { segmentos?: Array<{ start: number; end?: number; text: string }>; texto?: string; minutos: 1 | 3; pais?: string; projectPath?: string }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; estado?: import('../shared/plan-legal-tipos').EstadoPlanLegal }>;
+  planLegalCancelar: () => Promise<{ success: boolean }>;
+  onPlanLegalProgreso: (cb: (p: import('../shared/plan-legal-tipos').ProgresoPlanLegal) => void) => () => void;
   tendenciasListar: () => Promise<{ success: boolean; error?: string; raiz: string; dias: Array<{ dia: string; n: number }>; piezas: any[]; votos: Record<string, { estado: string; motivo: string | null; hora: string }> }>;
   tendenciasVotar: (params: { clave: string; estado: string; motivo?: string | null }) => Promise<{ success: boolean; error?: string; votos?: Record<string, { estado: string; motivo: string | null; hora: string }> }>;
   tendenciasMostrar: (params: { fichero: string }) => Promise<{ success: boolean; error?: string }>;
@@ -201,6 +243,15 @@ export interface IElectronAPI {
   publicarMiniaturaVideo: (params: { ruta: string }) => Promise<{ success: boolean; miniatura?: string; error?: string; codigo?: string }>;
   publicarVideo: (params: { idPagina: string; ruta: string; titulo?: string; descripcion?: string; programarParaMs?: number | null }) => Promise<RespuestaPublicacion>;
   onPublicarProgreso: (callback: (progreso: ProgresoSubida) => void) => () => void;
+  youtubeEstado: () => Promise<RespuestaYoutube>;
+  youtubeCredenciales: (params: { clientId: string; clientSecret: string }) => Promise<RespuestaYoutube>;
+  youtubeConectar: () => Promise<RespuestaYoutube>;
+  youtubeConectarCancelar: () => Promise<{ success: boolean; error?: string; codigo?: string }>;
+  youtubeActivo: (params: { idCanal: string }) => Promise<RespuestaYoutube>;
+  youtubeQuitar: (params: { idCanal: string }) => Promise<RespuestaYoutube>;
+  youtubeDesconectar: () => Promise<RespuestaYoutube>;
+  youtubeVideo: (params: { idCanal: string; ruta: string; titulo: string; descripcion?: string; programarParaMs?: number | null; paraNinos?: boolean }) => Promise<RespuestaVideoYoutube>;
+  onYoutubeProgreso: (callback: (progreso: ProgresoSubida) => void) => () => void;
 }
 
 declare global {

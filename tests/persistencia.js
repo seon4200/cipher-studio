@@ -151,6 +151,9 @@ const MUESTRA = {
   // Estos cinco se guardaban sin que NADIE comprobara que volvian. `transitionsPercent`
   // es justo el que deja un video sin una sola transicion cuando vuelve mal.
   transitionsPercent: 50,
+  // El estilo de Motion (docs/MOTION-MAPA.md). 'mapa' y no 'auto' ni 'objetos': un proyecto
+  // nuevo empieza en 'auto' y uno viejo se abre en 'objetos', y los dos taparian una perdida.
+  motionEstilo: 'mapa',
   localMixState: { status: 'complete', scenes: [] },
   directorProviderId: 'proveedor-x', directorModelId: 'modelo-y',
   formatSelectionConfirmed: true,
