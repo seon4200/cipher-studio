@@ -7,6 +7,7 @@ import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan'
 import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
 import { conConcurrencia } from './concurrencia'
+import { encuadrarCortes } from './encuadre-corte'
 
 /**
  * REPARTE UN INTERVALO EN TROZOS PAREJOS, SIN DEJAR RESTOS DIMINUTOS.
@@ -277,12 +278,17 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
         consumed.set(key, used)
       }
     }
+    // EL ENCUADRE DE LOS CLIPS DEL ORIGINAL, DECIDIDO ANTES DE CORTAR: sin franjas, centrado en lo
+    // importante de cada plano y apartado de la marca. Nunca lanza; lo que no se pueda encuadrar
+    // no esta en el mapa y se corta como hoy. Ver `encuadre-corte.ts`.
+    const encuadres = await encuadrarCortes(projectPath, cortes, state.aspectRatio || '9:16', folder)
     const { resultados, errores } = await conConcurrencia(cortes, async corte =>
       // El tope de Visuales: los trozos ahora llegan a 3,5s y el de construccion son 3.
       cutMedia(corte.fichero, corte.output, corte.desde, corte.frames,
         // 'center' recorta llenando el cuadro; 'fit' metia barras negras y ademas no es
         // un encuadre valido cuando la fuente no trae ya la relacion de salida.
-        state.aspectRatio || '9:16', undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES))
+        state.aspectRatio || '9:16', undefined, undefined, 1, 'center', MAX_VISUALS_CLIP_FRAMES,
+        false, encuadres.get(corte.clipId)))
     // UN RECORTE QUE FALLA TUMBA EL MONTAJE, COMO ANTES. `conConcurrencia` guarda los errores en
     // vez de propagarlos -- le sirve a quien puede seguir sin esa pieza --, pero aquí un clip que
     // falta deja el timeline con un hueco que nadie detectaría hasta exportar.
@@ -314,25 +320,80 @@ export const mismoFotograma = (a: unknown, b: unknown, fps = 30): boolean =>
   typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) &&
   Math.abs(a - b) * fps < 0.5
 
+/**
+ * LO QUE SE COMPRUEBA ANTES DE EXPORTAR UN MONTAJE: QUE LOS FICHEROS ESTÉN SANOS Y QUE NO HAYA
+ * HUECOS, NO QUE NADIE HAYA TOCADO EL TIMELINE.
+ *
+ * Antes se exigía el MISMO orden, el mismo número de clips y los mismos tiempos que el plan, y
+ * cualquier edición a mano daba "Los tiempos o las fuentes del montaje local cambiaron; vuelve a
+ * planificar". MEDIDO el 08-11-2026 en el vídeo de Noah: John movió UN clip de stock (sin querer)
+ * del segundo 13 al 2 y el vídeo, listo y "muy logrado" en sus palabras, ya no se podía exportar.
+ * Arrastrar y mover clips es una función de Cipher (lista NO TOCAR); el export no debe castigarla.
+ *
+ * Lo que sí sigue parando el export, porque estropearía el vídeo:
+ *   · un clip del montaje cuyo fichero cambió o se dañó (sha256 y duración del plan);
+ *   · un clip, del montaje o añadido, cuyo fichero no existe o dura menos que su hueco;
+ *   · un clip del montaje repetido, o uno que dice ser del montaje y el plan no conoce;
+ *   · HUECOS O SOLAPES: el export pega los clips uno tras otro (`concat`), así que un hueco
+ *     adelantaría todo lo que viene después y la imagen se desfasaría de la voz.
+ * Mover, añadir de la biblioteca y quitar clips se permite. La construcción antigua
+ * (`runner.validateExport`) ya comprobaba así: ordena por tiempo y exige continuidad.
+ */
 export async function validateLocalMixExport(projectPath: string, clips: any[]) {
   const generated = clips.filter(c => c.localMixPlanId)
   if (!generated.length) return
   const id = generated[0].localMixPlanId
   if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw new Error('Plan local inválido.')
+  if (generated.some(c => c.localMixPlanId !== id))
+    throw new Error('El timeline mezcla clips de dos montajes distintos. Quédate con una versión y vuelve a exportar.')
   const record = JSON.parse(await fs.readFile(path.join(projectPath, 'build', 'local-mix', id, 'plan.json'), 'utf8'))
   if (record.status !== 'complete' || record.pendingFrames) throw new Error('El montaje local tiene cobertura pendiente.')
-  const video = clips.filter(c => c.type !== 'audio')
-  if (video.length !== record.clips.length) throw new Error('El timeline no coincide con el plan local.')
-  for (let i = 0; i < record.clips.length; i++) {
-    const expected = record.clips[i]
-    const actual = video[i]
-    if (actual.id !== expected.id || actual.localMixPlanId !== id || actual.path !== expected.path ||
-        !mismoFotograma(actual.startSeconds, expected.startSeconds) ||
-        !mismoFotograma(actual.durationSeconds, expected.durationSeconds) ||
-        actual.category !== expected.category || record.mix[actual.category] <= 0)
-      throw new Error('Los tiempos o las fuentes del montaje local cambiaron; vuelve a planificar.')
-    if (await sha256(expected.path) !== expected.sha256) throw new Error('Un clip local cambió desde el montaje.')
-    const meta = await probe(expected.path)
-    if (Math.abs(meta.duration - expected.durationSeconds) > 0.001) throw new Error('La duración del clip local cambió.')
+  const delPlan = new Map<string, any>((record.clips || []).map((c: any) => [String(c.id), c]))
+  // LOS MISMOS CLIPS QUE PEGA EL EXPORT (`videoOnly` en `export-video`), en el orden del timeline.
+  const video = clips.filter(c => c.path && c.type !== 'audio' && c.type !== 'graphic' && c.category !== 'v2_overlay')
+    .sort((a, b) => Number(a.startSeconds) - Number(b.startSeconds))
+  const quien = (c: any, i: number) => 'el clip ' + (i + 1) + ' («' + String(c.name || c.id).slice(0, 50) + '»)'
+  const vistos = new Set<string>()
+  let finAnterior = 0
+  for (let i = 0; i < video.length; i++) {
+    const c = video[i]
+    const inicio = Number(c.startSeconds), dura = Number(c.durationSeconds)
+    if (!Number.isFinite(inicio) || !Number.isFinite(dura) || dura <= 0)
+      throw new Error('No se puede exportar: ' + quien(c, i) + ' no tiene tiempos válidos.')
+    if (!mismoFotograma(inicio, finAnterior)) {
+      const s = Math.abs(inicio - finAnterior).toFixed(2).replace('.', ',')
+      throw new Error('No se puede exportar: ' + (inicio > finAnterior
+        ? 'hay un hueco de ' + s + ' s ' + (i ? 'entre el clip ' + i + ' y ' + quien(c, i) : 'antes de ' + quien(c, 0))
+        : quien(c, i) + ' se monta ' + s + ' s encima del anterior') + '. Junta los clips y vuelve a exportar.')
+    }
+    finAnterior = inicio + dura
+    let fichero: number
+    if (c.localMixPlanId) {
+      const esperado = delPlan.get(String(c.id))
+      if (!esperado) throw new Error('No se puede exportar: ' + quien(c, i) + ' dice ser del montaje, pero el montaje no lo tiene. Vuelve a construirlo.')
+      if (vistos.has(String(c.id))) throw new Error('No se puede exportar: ' + quien(c, i) + ' está dos veces.')
+      vistos.add(String(c.id))
+      if (c.path !== esperado.path || c.category !== esperado.category || !(record.mix[c.category] > 0))
+        throw new Error('No se puede exportar: ' + quien(c, i) + ' ya no es el que construyó el montaje. Vuelve a construirlo.')
+      if (await sha256(esperado.path) !== esperado.sha256) throw new Error('No se puede exportar: el archivo de ' + quien(c, i) + ' cambió desde el montaje.')
+      fichero = (await probe(esperado.path)).duration
+      if (Math.abs(fichero - esperado.durationSeconds) > 0.001) throw new Error('No se puede exportar: la duración del archivo de ' + quien(c, i) + ' cambió.')
+    } else {
+      // AÑADIDO A MANO (de la biblioteca, o la segunda mitad de un corte con Ctrl+B): basta con que
+      // el fichero exista y se pueda leer.
+      try { fichero = (await probe(c.path)).duration }
+      catch { throw new Error('No se puede exportar: el archivo de ' + quien(c, i) + ' no existe o no se puede leer.') }
+    }
+    // Más corto que su hueco, el export congelaría el último fotograma. Medio fotograma de margen,
+    // el mismo que en el resto del montaje.
+    if (dura > fichero - (Number(c.segmentStartOffset) || 0) + 0.5 / 30)
+      throw new Error('No se puede exportar: ' + quien(c, i) + ' ocupa ' + dura.toFixed(2).replace('.', ',') +
+        ' s y su archivo solo da para ' + Math.max(0, fichero - (Number(c.segmentStartOffset) || 0)).toFixed(2).replace('.', ',') + ' s.')
   }
+  // QUITAR CLIPS NO PUEDE DEJAR LA VOZ SIN IMAGEN: el export corta con `-shortest`, así que un
+  // vídeo más corto que el montaje se comería el final de la narración. Más largo sí vale.
+  const finPlan = (record.clips || []).reduce((m: number, c: any) => Math.max(m, Number(c.startSeconds) + Number(c.durationSeconds)), 0)
+  if (finAnterior < finPlan && !mismoFotograma(finAnterior, finPlan))
+    throw new Error('No se puede exportar: la imagen acaba en el segundo ' + finAnterior.toFixed(1).replace('.', ',') +
+      ' y la voz sigue hasta el ' + finPlan.toFixed(1).replace('.', ',') + '. Añade o alarga un clip al final.')
 }

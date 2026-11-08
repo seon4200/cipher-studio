@@ -551,24 +551,32 @@ const GRAFICOS_VISIBLES = false;
   const activeProjectPathRef = React.useRef(activeProjectPath)
   useEffect(() => { activeProjectPathRef.current = activeProjectPath }, [activeProjectPath])
 
+  // ── DESHACER PASO A PASO: LOS REFS SE ACTUALIZAN EN EL MOMENTO ──
+  //
+  // El índice y la lista se leían de dos refs que solo se ponen al día DESPUÉS de pintar (el
+  // useEffect de arriba). Dos pasos seguidos en el mismo evento -- p. ej. 'Timeline construido'
+  // y la edición que va detrás -- recortaban la lista con el índice viejo: el primero se perdía
+  // y el índice quedaba UNO MÁS ALLÁ del final, así que el primer Ctrl+Z "restauraba" el estado
+  // actual y parecía no hacer nada. Ahora cada paso escribe los refs a la vez que el estado.
   const pushMilestone = (label: string, customState?: Partial<MilestoneState>) => {
-    setMilestoneHistory(prev => {
-      const nextHistory = prev.slice(0, milestoneIndexRef.current + 1)
-      const newState: MilestoneState = {
-        label,
-        clips: customState?.clips ?? clips,
-        timelineVideoClips: customState?.timelineVideoClips ?? timelineVideoClips,
-        transcriptionStatus: customState?.transcriptionStatus ?? transcriptionStatus,
-        transcriptSegments: customState?.transcriptSegments ?? transcriptSegments,
-        newAudioSegments: customState?.newAudioSegments ?? newAudioSegments,
-        aiScript: customState?.aiScript ?? aiScript,
-        originalTranscriptText: customState?.originalTranscriptText ?? originalTranscriptText,
-        generatedVoices: customState?.generatedVoices ?? generatedVoices,
-        graphicsPercent: customState?.graphicsPercent ?? graphicsPercent,
-      }
-      return [...nextHistory, newState]
-    })
-    setMilestoneIndex(prev => prev + 1)
+    const nextHistory = milestoneHistoryRef.current.slice(0, milestoneIndexRef.current + 1)
+    const newState: MilestoneState = {
+      label,
+      clips: customState?.clips ?? clips,
+      timelineVideoClips: customState?.timelineVideoClips ?? timelineVideoClips,
+      transcriptionStatus: customState?.transcriptionStatus ?? transcriptionStatus,
+      transcriptSegments: customState?.transcriptSegments ?? transcriptSegments,
+      newAudioSegments: customState?.newAudioSegments ?? newAudioSegments,
+      aiScript: customState?.aiScript ?? aiScript,
+      originalTranscriptText: customState?.originalTranscriptText ?? originalTranscriptText,
+      generatedVoices: customState?.generatedVoices ?? generatedVoices,
+      graphicsPercent: customState?.graphicsPercent ?? graphicsPercent,
+    }
+    const next = [...nextHistory, newState]
+    milestoneHistoryRef.current = next
+    milestoneIndexRef.current = next.length - 1
+    setMilestoneHistory(next)
+    setMilestoneIndex(next.length - 1)
   }
 
   const pushHistory = (newClips: TimelineClip[]) => {
@@ -580,6 +588,7 @@ const GRAFICOS_VISIBLES = false;
     const hist = milestoneHistoryRef.current
     if (idx > 0) {
       const newIndex = idx - 1
+      milestoneIndexRef.current = newIndex
       setMilestoneIndex(newIndex)
       const state = hist[newIndex]
       setClips(state.clips)
@@ -599,6 +608,7 @@ const GRAFICOS_VISIBLES = false;
     const hist = milestoneHistoryRef.current
     if (idx < hist.length - 1) {
       const newIndex = idx + 1
+      milestoneIndexRef.current = newIndex
       setMilestoneIndex(newIndex)
       const state = hist[newIndex]
       setClips(state.clips)
@@ -2255,6 +2265,9 @@ const GRAFICOS_VISIBLES = false;
           generatedVoices: loadedData.generatedVoices || [],
           graphicsPercent: loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent
         };
+        // Los refs, a la vez: un paso que llegue antes de pintar no puede caer en la lista del proyecto anterior.
+        milestoneHistoryRef.current = [loadedMilestone];
+        milestoneIndexRef.current = 0;
         setMilestoneHistory([loadedMilestone]);
         setMilestoneIndex(0);
         setIsDirty(false);
@@ -2339,6 +2352,8 @@ const GRAFICOS_VISIBLES = false;
           generatedVoices: [],
           graphicsPercent: 0
         };
+        milestoneHistoryRef.current = [initialMilestone];
+        milestoneIndexRef.current = 0;
         setMilestoneHistory([initialMilestone]);
         setMilestoneIndex(0);
         setIsDirty(false);
@@ -2893,6 +2908,9 @@ const GRAFICOS_VISIBLES = false;
         setTimelineVersions(versions);
         setActiveVersionId(versionId);
         setTimelineVideoClips(nextTimeline);
+        // EL MONTAJE ES UN PASO DE DESHACER. Sin él, mover un clip y pulsar Ctrl+Z no devolvía el
+        // clip a su sitio: saltaba a ANTES del montaje, y Ctrl+Y ya no podía traerlo de vuelta.
+        pushMilestone('Montaje construido', { timelineVideoClips: nextTimeline });
       }
       // ── LAS TRANSICIONES SE REPARTEN AL CONSTRUIR ──
       // Antes este boton no las repartia: solo lo hacia el camino viejo de «IA». Con 50 % o
@@ -3313,10 +3331,11 @@ const GRAFICOS_VISIBLES = false;
           }
           setAssignedTransitions(newAssigned);
         }
+        // UN SOLO PASO: aquí había además un `pushHistory` con el MISMO timeline, y deshacer
+        // necesitaba dos Ctrl+Z para moverse (el primero "no hacía nada").
         pushMilestone('Timeline construido', {
           timelineVideoClips: finalTimelineClips
         });
-        pushHistory(finalTimelineClips);
       } else {
         const errorMsg = res?.error || 'Error al generar los clips de la IA.';
         setGenerationError(errorMsg);
@@ -3738,7 +3757,12 @@ const GRAFICOS_VISIBLES = false;
   const [crearMinutos, setCrearMinutos] = useState<MinutosGuion | null>(() => leerAjusteCrear<MinutosGuion | null>('minutos', 1));
   const [crearFormato, setCrearFormato] = useState<FormatoCrear>(() => leerAjusteCrear<FormatoCrear>('formato', 'vertical'));
   const [crearPesos, setCrearPesos] = useState<number[]>(() => conVisuales(leerAjusteCrear<number[]>('pesos', [0, 50, 0, 30, 20])));
-  const [crearTransiciones, setCrearTransiciones] = useState<number>(() => leerAjusteCrear<number>('transiciones', 25));
+  // TRANSICIONES: CADA VÍDEO NUEVO EMPIEZA EN 50 %. Antes arrancaba en 25 y RECORDABA la última
+  // elección; John la había dejado en «ninguna» y el vídeo de Noah (08-11-2026) salió sin ninguna
+  // sin que él lo supiera. Pidió: "en Crear con IA, por defecto transiciones al 50; desde el editor
+  // se deben poder quitar o poner al 100". Aquí se elige para ESTE vídeo; al empezar vuelve a 50.
+  const TRANSICIONES_CREAR = 50;
+  const [crearTransiciones, setCrearTransiciones] = useState<number>(TRANSICIONES_CREAR);
   // Fase 3 de docs/ESTILOS-NARRATIVOS.md: la ficha de estilo y la investigación del tema.
   const [crearEstilo, setCrearEstilo] = useState<EstiloElegido>(() => {
     const e = leerAjusteCrear<any>('estilo', MI_ESTILO);
@@ -3753,7 +3777,6 @@ const GRAFICOS_VISIBLES = false;
       localStorage.setItem('crear-ia:minutos', JSON.stringify(crearMinutos));
       localStorage.setItem('crear-ia:formato', JSON.stringify(crearFormato));
       localStorage.setItem('crear-ia:pesos', JSON.stringify(crearPesos));
-      localStorage.setItem('crear-ia:transiciones', JSON.stringify(crearTransiciones));
       localStorage.setItem('crear-ia:estilo', JSON.stringify(crearEstilo));
       localStorage.setItem('crear-ia:investigar', JSON.stringify(crearInvestigar));
       localStorage.setItem('crear-ia:pais', JSON.stringify(crearPais));
@@ -3872,6 +3895,7 @@ const GRAFICOS_VISIBLES = false;
           setTimelineWeights(crearPesosEfectivos.slice());
           setMinutosGuion(run.minutos);
           setTransitionsPercent(crearTransiciones);
+          setCrearTransiciones(TRANSICIONES_CREAR); // el siguiente vídeo vuelve a empezar en 50 %
           if (run.fuente !== 'enlace') setOriginalTranscriptText(run.textoFuente);
           // GUION PROPIO: «como el original» lo usa tal cual; con una duración se ajusta a ella con
           // la misma reescritura, en tres versiones, igual que una noticia.

@@ -116,7 +116,14 @@ export async function cutMedia(source: string, output: string, requestedStart: n
    *
    * Apagado por defecto: el camino de construccion viejo no cambia.
    */
-  permitirBucle = false) {
+  permitirBucle = false,
+  /**
+   * QUE PARTE DEL ORIGINAL SE VE EN CADA PLANO (sin franjas, centrada en lo importante y apartada
+   * de la marca). Lo calcula `visuals/encuadre-corte.ts` y solo lo pasa el montaje, solo para los
+   * clips del video original. Sin el, este corte es EXACTAMENTE el de siempre: el stock, las vistas
+   * previas, "Cortar en Clips" y la construccion vieja no lo pasan.
+   */
+  encuadre?: EncuadreDelCorte) {
   const meta = await probe(source, signal);
   const duration = frames / BUILD_FPS;
   // MEDIO FOTOGRAMA DE TOLERANCIA (ver abajo): asi se decide si hay que repetir la fuente.
@@ -135,6 +142,15 @@ export async function cutMedia(source: string, output: string, requestedStart: n
     throw new BuildFailure('SOURCE_INTERVAL', 'El vídeo fuente no permite un recorte válido de esta duración.');
   // En bucle se empieza por el principio: `-ss` sobre una fuente repetida no tiene sentido.
   const sourceStart = enBucle ? 0 : Math.max(0, Math.min(requestedStart, meta.duration - duration));
+  // EL ENCUADRE SE DECIDIO PARA UN TRAMO EXACTO: sus planos se midieron desde `encuadre.desde`.
+  // Si el corte empieza en otro sitio (o va en bucle), los cambios de plano caerian en otro
+  // fotograma, y un encuadre mal colocado es peor que ninguno: se para aqui en vez de sacar un
+  // clip raro.
+  if (encuadre) {
+    if (enBucle || !Number.isFinite(encuadre.desde) || Math.abs(sourceStart - encuadre.desde) > 0.5 / BUILD_FPS)
+      throw new BuildFailure('CROP_INVALID', 'El encuadre se calculó para otro tramo del vídeo.');
+    comprobarEncuadre(encuadre, meta.width, meta.height, frames);
+  }
   const vertical = aspectRatio === '9:16' || aspectRatio === 'vertical';
   const square = aspectRatio === '1:1' || aspectRatio === 'square';
   const width = outputWidth || (vertical || square ? 1080 : 1920);
@@ -145,7 +161,7 @@ export async function cutMedia(source: string, output: string, requestedStart: n
   const allowedCrops = fits ? ['fit', 'center'] : sourceRatio > targetRatio ? ['left', 'center', 'right'] : ['top', 'center', 'bottom'];
   if (!allowedCrops.includes(cropChoice))
     throw new BuildFailure('CROP_INVALID', 'El encuadre seleccionado no es válido para el formato de salida.');
-  const cropFilter = cropFrameFilter(width, height, cropChoice);
+  const cropFilter = encuadre ? filtroConEncuadre(width, height, encuadre) : cropFrameFilter(width, height, cropChoice);
   await fs.mkdir(path.dirname(output), { recursive: true });
   const partial = `${output}.${randomUUID()}.part.mp4`;
   try {
@@ -170,4 +186,54 @@ export function cropFrameFilter(width: number, height: number, cropChoice: strin
   return cropChoice === 'fit'
     ? 'scale=' + width + ':' + height + ':force_original_aspect_ratio=decrease,pad=' + width + ':' + height + ':(ow-iw)/2:(oh-ih)/2,setsar=1'
     : 'scale=' + width + ':' + height + ':force_original_aspect_ratio=increase,crop=' + width + ':' + height + ':' + x + ':' + y + ',setsar=1';
+}
+
+// ── EL ENCUADRE DE UN CLIP DEL ORIGINAL ──────────────────────────────────────────────────────
+
+/** Una ventana del original, en pixeles del original ENTERO, desde el fotograma `desdeFotograma` del clip. */
+export interface VentanaDelCorte { desdeFotograma: number; x: number; y: number; w: number; h: number }
+/**
+ * Una ventana por plano. La primera empieza en el fotograma 0; todas miden lo mismo. `desde` es el
+ * segundo del original para el que se midieron los planos: el que `cutMedia` usara de verdad, ya
+ * con el tope del final del video aplicado.
+ */
+export interface EncuadreDelCorte { desde: number; ventanas: VentanaDelCorte[] }
+
+/** Un encuadre que no cuadra con el video se rechaza entero: nada de recortar a medias. */
+export function comprobarEncuadre(e: EncuadreDelCorte, anchoFuente: number, altoFuente: number, frames: number) {
+  const v = e?.ventanas;
+  const mal = (por: string) => new BuildFailure('CROP_INVALID', 'El encuadre del clip no es válido: ' + por + '.');
+  if (!Array.isArray(v) || !v.length || v.length > 64) throw mal('no trae ventanas');
+  const { w, h } = v[0];
+  for (let i = 0; i < v.length; i++) {
+    const { desdeFotograma: f, x, y } = v[i];
+    if (![f, x, y, v[i].w, v[i].h].every(Number.isInteger)) throw mal('medidas que no son enteras');
+    if (v[i].w !== w || v[i].h !== h) throw mal('ventanas de distinto tamaño');
+    if (i === 0 ? f !== 0 : f <= v[i - 1].desdeFotograma || f >= frames) throw mal('cambios de plano fuera de orden');
+    // h264 con yuv420p no admite medidas impares, y una ventana fuera del cuadro no existe.
+    if (w < 2 || h < 2 || w % 2 || h % 2) throw mal('medidas impares');
+    if (x < 0 || y < 0 || x + w > anchoFuente || y + h > altoFuente) throw mal('ventana fuera del vídeo');
+  }
+}
+
+/**
+ * EL MISMO FILTRO DE SIEMPRE, PRECEDIDO DE UN `crop` QUE SE MUEVE EN CADA CAMBIO DE PLANO.
+ *
+ * `crop` evalua x e y en cada fotograma, y `n` es el numero de fotograma que le llega. Como va
+ * detras de `fps=30`, `n` es el fotograma del clip: la ventana salta justo en el corte de plano,
+ * donde la imagen cambia de todas formas y el salto no se ve. Despues, el `scale` y el `crop` al
+ * centro de `cropFrameFilter`, que solo ajustan los pocos pixeles de redondeo de la ventana.
+ * Las comas de `if()` van entre comillas simples: si no, el filtro se partiria en ellas.
+ */
+export function filtroConEncuadre(width: number, height: number, e: EncuadreDelCorte) {
+  const v = e.ventanas;
+  const eje = (k: 'x' | 'y') => {
+    // Solo cuentan los planos donde ESTE eje cambia: en vertical la y no se mueve nunca.
+    const cambios = v.filter((w, i) => i === 0 || w[k] !== v[i - 1][k]);
+    let expr = String(cambios[cambios.length - 1][k]);
+    for (let i = cambios.length - 2; i >= 0; i--)
+      expr = 'if(lt(n,' + cambios[i + 1].desdeFotograma + '),' + cambios[i][k] + ',' + expr + ')';
+    return cambios.length > 1 ? "'" + expr + "'" : expr;
+  };
+  return 'crop=' + v[0].w + ':' + v[0].h + ':' + eje('x') + ':' + eje('y') + ',' + cropFrameFilter(width, height, 'center');
 }
