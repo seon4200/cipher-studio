@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R54",
+      "duration": 3,
+      "title": [
+        "Esto no empezo",
+        "de un dia para otro."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "AL PRINCIPIO",
+        "HOY"
+      ],
+      "caption": "La misma calle, fotografiada cada cinco anos.",
+      "fit": {
+        "antes": "cover",
+        "despues": "cover"
+      },
+      "images": {
+        "antes": "externas/_vacio.png",
+        "despues": "externas/_vacio.png"
+      }
+    },
+    {
+      "id": "R55",
+      "duration": 3,
+      "title": [
+        "Y despues",
+        "se cayo."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "CUANDO ESTABA",
+        "COMO ACABO"
+      ],
+      "caption": "El edificio en su ultimo ano en pie.",
+      "fit": {
+        "antes": "cover",
+        "despues": "cover"
+      },
+      "images": {
+        "antes": "externas/_vacio.png",
+        "despues": "externas/_vacio.png"
+      }
+    },
+    {
+      "id": "R56",
+      "duration": 3,
+      "title": [
+        "Todas parecidas,",
+        "menos una."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "LA QUE SE SALE",
+        "LAS DEMAS"
+      ],
+      "caption": "El caso que no encajaba en ninguna tabla.",
+      "fit": {
+        "caso": "cover",
+        "detalle": "cover"
+      },
+      "images": {
+        "caso": "externas/_vacio.png",
+        "detalle": "externas/_vacio.png"
+      }
+    },
+    {
+      "id": "R57",
+      "duration": 3,
+      "title": [
+        "Dos caminos,",
+        "y no pesan igual."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "UNA OPCION",
+        "LA OTRA"
+      ],
+      "caption": "Los dos trayectos, el mismo dia.",
+      "fit": {
+        "uno": "cover",
+        "otro": "cover"
+      },
+      "images": {
+        "uno": "externas/_vacio.png",
+        "otro": "externas/_vacio.png"
+      }
+    },
+    {
+      "id": "R58",
+      "duration": 3,
+      "title": [
+        "Aqui mismo,",
+        "y asi va."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LA ESCENA",
+        "EL DETALLE"
+      ],
+      "caption": "Lo que se ve desde el mirador del norte.",
+      "fit": {
+        "escena": "cover",
+        "detalle": "cover"
+      },
+      "images": {
+        "escena": "externas/_vacio.png",
+        "detalle": "externas/_vacio.png"
+      }
+    }
+  ]
+}

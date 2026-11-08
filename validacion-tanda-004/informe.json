@@ -1,0 +1,370 @@
+{
+  "tanda": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\plantillas\\tanda-004",
+  "fecha": "2026-10-28T02:40:43.105Z",
+  "plantillas": 12,
+  "errores": 0,
+  "avisos": 0,
+  "hallazgos": [],
+  "render": [
+    {
+      "id": "R69",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1754,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1779,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1096,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2931,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R69.jpg"
+    },
+    {
+      "id": "R70",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1592,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1554,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1074,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2518,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R70.jpg"
+    },
+    {
+      "id": "R71",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1859,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1913,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1106,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 3161,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R71.jpg"
+    },
+    {
+      "id": "R72",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 2141,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 2123,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1270,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 3696,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R72.jpg"
+    },
+    {
+      "id": "R73",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1581,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1700,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1087,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2657,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R73.jpg"
+    },
+    {
+      "id": "R74",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1702,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1738,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1051,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2858,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R74.jpg"
+    },
+    {
+      "id": "R75",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1820,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1977,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1172,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 3154,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R75.jpg"
+    },
+    {
+      "id": "R76",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1737,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1927,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1200,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2966,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R76.jpg"
+    },
+    {
+      "id": "R77",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1611,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1663,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1148,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2653,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R77.jpg"
+    },
+    {
+      "id": "R78",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1685,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1691,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1118,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2767,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R78.jpg"
+    },
+    {
+      "id": "R79",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1675,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1810,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1109,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 3005,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R79.jpg"
+    },
+    {
+      "id": "R80",
+      "escenarios": [
+        {
+          "nombre": "vacío 3 s",
+          "ok": true,
+          "ms": 1630,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 3 s",
+          "ok": true,
+          "ms": 1709,
+          "frames": 90
+        },
+        {
+          "nombre": "lleno 1,33 s",
+          "ok": true,
+          "ms": 1047,
+          "frames": 40
+        },
+        {
+          "nombre": "lleno 6 s",
+          "ok": true,
+          "ms": 2804,
+          "frames": 180
+        }
+      ],
+      "hoja": "C:\\graphify\\_worktrees\\cipher-visuales-20261014\\validacion-tanda-004\\hojas\\R80.jpg"
+    }
+  ]
+}

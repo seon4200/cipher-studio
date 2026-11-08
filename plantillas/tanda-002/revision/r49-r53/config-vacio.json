@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R49",
+      "duration": 3,
+      "title": [
+        "El sitio donde",
+        "empezo todo."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "EL ORIGEN"
+      ],
+      "images": {
+        "sujeto": "externas/_vacio.png"
+      },
+      "fit": {
+        "sujeto": "cover"
+      },
+      "caption": "La primera estacion, fotografiada el ano de su apertura."
+    },
+    {
+      "id": "R50",
+      "duration": 3,
+      "title": [
+        "Lo que habia,",
+        "y lo que hay."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "ANTES",
+        "AHORA"
+      ],
+      "images": {
+        "antes": "externas/_vacio.png",
+        "despues": "externas/_vacio.png"
+      },
+      "fit": {
+        "antes": "cover",
+        "despues": "cover"
+      },
+      "caption": "Mismo encuadre, veinte anos despues."
+    },
+    {
+      "id": "R51",
+      "duration": 3,
+      "title": [
+        "No es un caso:",
+        "son tres."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "EL PRIMERO",
+        "EL SEGUNDO",
+        "EL TERCERO"
+      ],
+      "images": {
+        "caso1": "externas/_vacio.png",
+        "caso2": "externas/_vacio.png",
+        "caso3": "externas/_vacio.png"
+      },
+      "fit": {
+        "caso1": "cover",
+        "caso2": "cover",
+        "caso3": "cover"
+      },
+      "caption": "Tres ciudades distintas, el mismo patron."
+    },
+    {
+      "id": "R52",
+      "duration": 3,
+      "title": [
+        "La escena,",
+        "y lo que dice."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "LO QUE SE VE",
+        "QUIEN LO CUENTA"
+      ],
+      "images": {
+        "escena": "externas/_vacio.png"
+      },
+      "fit": {
+        "escena": "cover"
+      },
+      "caption": "Lo que la camara recogio aquella manana."
+    },
+    {
+      "id": "R53",
+      "duration": 3,
+      "title": [
+        "Un asunto,",
+        "y sus detalles."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "EL CONJUNTO",
+        "EL DETALLE",
+        "EL REVERSO"
+      ],
+      "images": {
+        "principal": "externas/_vacio.png",
+        "apoyo1": "externas/_vacio.png",
+        "apoyo2": "externas/_vacio.png"
+      },
+      "fit": {
+        "principal": "cover",
+        "apoyo1": "cover",
+        "apoyo2": "cover"
+      }
+    }
+  ]
+}

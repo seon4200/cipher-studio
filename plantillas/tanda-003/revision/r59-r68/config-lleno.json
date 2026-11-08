@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "background": "assets/fondo-negro.png",
+  "palette": {
+    "blue": "#55b7ff",
+    "orange": "#ff955f",
+    "teal": "#41debc"
+  },
+  "scenes": [
+    {
+      "id": "R59",
+      "duration": 3,
+      "title": [
+        "Para entenderlo,",
+        "piensa en esto."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "LO QUE EXPLICO",
+        "LO QUE YA CONOCES"
+      ],
+      "caption": "Las dos cosas, pieza por pieza.",
+      "fit": {
+        "asunto": "cover",
+        "conocido": "cover"
+      },
+      "images": {
+        "asunto": "externas/foto-01.jpg",
+        "conocido": "externas/foto-02.png"
+      },
+      "icons": {
+        "par1": "cog",
+        "par2": "box",
+        "par3": "arrow-right-left"
+      }
+    },
+    {
+      "id": "R60",
+      "duration": 3,
+      "title": [
+        "Lo que todos creen,",
+        "y lo que pasa."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LO QUE SE CREE",
+        "LO QUE ES"
+      ],
+      "caption": "La creencia, y lo que se midio de verdad.",
+      "fit": {
+        "creencia": "cover",
+        "realidad": "cover"
+      },
+      "images": {
+        "creencia": "externas/foto-03.jpg",
+        "realidad": "externas/foto-04.jpg"
+      }
+    },
+    {
+      "id": "R61",
+      "duration": 3,
+      "title": [
+        "Alguien lo midio.",
+        "Asi lo hizo."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "UN LABORATORIO",
+        "NUEVA YORK, 2022",
+        "64 VOLUNTARIOS"
+      ],
+      "caption": "El montaje del estudio y su muestra.",
+      "fit": {
+        "montaje": "cover",
+        "detalle": "cover"
+      },
+      "images": {
+        "montaje": "externas/foto-05.jpg",
+        "detalle": "externas/foto-06.jpg"
+      },
+      "icons": {
+        "dato1": "users",
+        "dato2": "map-pin",
+        "dato3": "ruler"
+      }
+    },
+    {
+      "id": "R62",
+      "duration": 3,
+      "title": [
+        "Hay dos explicaciones",
+        "y ninguna gana."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "UNA EXPLICACION",
+        "LA OTRA"
+      ],
+      "caption": "Las dos siguen en pie.",
+      "fit": {
+        "una": "cover",
+        "otra": "cover"
+      },
+      "images": {
+        "una": "externas/foto-07.jpg",
+        "otra": "externas/foto-08.jpg"
+      }
+    },
+    {
+      "id": "R63",
+      "duration": 3,
+      "title": [
+        "De todos estos,",
+        "solo unos pocos."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "DE CIENTOS DE MILLONES",
+        "SOLO 7 LLEGAN"
+      ],
+      "caption": "La proporcion, sin numeros.",
+      "fit": {
+        "muchos": "cover",
+        "pocos": "cover"
+      },
+      "images": {
+        "muchos": "externas/foto-09.jpg",
+        "pocos": "externas/foto-10.jpg"
+      }
+    },
+    {
+      "id": "R64",
+      "duration": 3,
+      "title": [
+        "Pero ojo:",
+        "no hace eso."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LO QUE PARECE",
+        "LO QUE NO HACE"
+      ],
+      "caption": "El matiz que cambia la conclusion.",
+      "fit": {
+        "asunto": "cover",
+        "matiz": "cover"
+      },
+      "images": {
+        "asunto": "externas/foto-11.jpg",
+        "matiz": "externas/foto-12.jpg"
+      }
+    },
+    {
+      "id": "R65",
+      "duration": 3,
+      "title": [
+        "La cadena iba bien",
+        "hasta que algo se puso."
+      ],
+      "accent": "#eebd44",
+      "labels": [
+        "LA CADENA",
+        "LO QUE LA PARA"
+      ],
+      "caption": "Donde se detiene, y por que.",
+      "fit": {
+        "cadena": "cover",
+        "tapon": "cover"
+      },
+      "images": {
+        "cadena": "externas/foto-13.jpg",
+        "tapon": "externas/foto-14.jpg"
+      },
+      "icons": {
+        "paso1": "droplet",
+        "paso2": "activity",
+        "paso3": "circle-stop",
+        "paso4": "circle-slash",
+        "freno": "shield"
+      }
+    },
+    {
+      "id": "R66",
+      "duration": 3,
+      "title": [
+        "Lo cruza entero",
+        "de punta a punta."
+      ],
+      "accent": "#41debc",
+      "labels": [
+        "ANTES DEL FRENTE",
+        "POR DONDE PASO"
+      ],
+      "caption": "El frente avanza y lo cambia todo a su paso.",
+      "fit": {
+        "escena": "cover",
+        "detalle": "cover"
+      },
+      "images": {
+        "escena": "externas/foto-15.jpg",
+        "detalle": "externas/foto-16.jpg"
+      }
+    },
+    {
+      "id": "R67",
+      "duration": 3,
+      "title": [
+        "Dentro solo hay",
+        "esto y esto."
+      ],
+      "accent": "#55b7ff",
+      "labels": [
+        "EL CONJUNTO",
+        "UNA PIEZA",
+        "LA OTRA"
+      ],
+      "caption": "Cada pieza, y el trabajo que hace.",
+      "fit": {
+        "conjunto": "cover"
+      },
+      "images": {
+        "conjunto": "externas/foto-01.jpg"
+      },
+      "icons": {
+        "pieza1": "wrench",
+        "pieza2": "timer"
+      }
+    },
+    {
+      "id": "R68",
+      "duration": 3,
+      "title": [
+        "Lo probaron tres veces.",
+        "Una no salio."
+      ],
+      "accent": "#ff955f",
+      "labels": [
+        "LA PRIMERA",
+        "LA SEGUNDA",
+        "LA TERCERA"
+      ],
+      "caption": "Dos funcionaron; la tercera, no.",
+      "fit": {
+        "prueba1": "cover",
+        "prueba2": "cover",
+        "prueba3": "cover"
+      },
+      "images": {
+        "prueba1": "externas/foto-04.jpg",
+        "prueba2": "externas/foto-05.jpg",
+        "prueba3": "externas/foto-06.jpg"
+      }
+    }
+  ]
+}
