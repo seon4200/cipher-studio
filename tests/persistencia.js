@@ -154,6 +154,17 @@ const MUESTRA = {
   // El estilo de Motion (docs/MOTION-MAPA.md). 'mapa' y no 'auto' ni 'objetos': un proyecto
   // nuevo empieza en 'auto' y uno viejo se abre en 'objetos', y los dos taparian una perdida.
   motionEstilo: 'mapa',
+  // Distinto del defecto en todo, y con la casilla «solo sobre original y stock» DESMARCADA: si
+  // se perdiera al reabrir, volveria marcada y los subtitulos desaparecerian de visuales sin aviso.
+  subtitulos: { activo: true, estiloId: 'acento', colorPersonalizado: '#FFEE00', acentoPersonalizado: null,
+    x: 47, y: 83, auto: false, soloSobreVideo: false },
+  // La pista de musica (a2), con todo distinto del defecto: volumen 40 % y sin bajar al hablar.
+  musica: { ruta: 'C:\\musica\\fondo.mp3', nombre: 'fondo.mp3', duracion: 93.5, volumen: 0.4, bajarAlHablar: false },
+  // Los videos de encima: dos capas en dos pistas, una ralentizada (cubre) y otra con su principio recortado (desde).
+  capas: [
+    { id: 'capa-1', ruta: 'C:\\clips\\intro.mp4', nombre: 'intro.mp4', pista: 2, inicio: 0, duracion: 2.4, desde: 0, duracionArchivo: 2.1, cubre: 2.05 },
+    { id: 'capa-2', ruta: 'C:\\clips\\b.mp4', nombre: 'b.mp4', pista: 3, inicio: 1.5, duracion: 3, desde: 4.2, duracionArchivo: 30 },
+  ],
   localMixState: { status: 'complete', scenes: [] },
   directorProviderId: 'proveedor-x', directorModelId: 'modelo-y',
   formatSelectionConfirmed: true,

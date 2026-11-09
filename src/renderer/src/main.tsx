@@ -4,7 +4,7 @@ import {
   Play, Pause, FastForward, Rewind, Video, Volume2, VolumeX, Sparkles, Clock, 
   Scissors, Type, Languages, Download, Upload, Plus, 
   FolderOpen, Trash2, Maximize, Copy, Clipboard, Crop, FlipHorizontal,
-  Undo, Redo, Sliders, ChevronDown, Save
+  Undo, Redo, Sliders, ChevronDown, Save, Music
 } from 'lucide-react'
 import './styles/globals.css'
 import TrendsPanel from './TrendsPanel'
@@ -17,8 +17,8 @@ import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPre
 import { DEFAULT_VERIFICADOR_FOTOS, normalizarVerificadorFotos, type VerificadorFotosId } from '../../shared/image-verification'
 import type { VisualsAutomaticResult, VisualsDemoResult, VisualsProgress, VisualsReadiness } from '../../shared/visuals'
 import { VisualsStatusPanel } from './components/VisualsStatusPanel'
-import { CapaSubtitulos, PanelSubtitulos, useBloquesSubtitulo, decidirAutomatico, aplicarAutomatico, CONFIG_SUBTITULOS_POR_DEFECTO, type ConfigSubtitulos, type ClipDelMontaje } from './components/PanelSubtitulos'
-import { estiloEfectivo } from '../../shared/subtitulos-estilo'
+import { CapaSubtitulos, PanelSubtitulos, useBloquesSubtitulo, decidirAutomatico, aplicarAutomatico, tramosSinSubtitulo, CONFIG_SUBTITULOS_POR_DEFECTO, type ConfigSubtitulos, type ClipDelMontaje } from './components/PanelSubtitulos'
+import { estiloEfectivo, subtitulosSoloSobreVideo } from '../../shared/subtitulos-estilo'
 import { COLORES_DE_FUENTE, colorDeClip } from './utils/colores-fuente'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 import { PublicarPanel } from './components/PublicarPanel'
@@ -30,6 +30,9 @@ import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
 import { repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
 import { partirClip } from './partir-clip'
+import { encajarClip, type ClipDeTimeline } from './encajar-clip'
+import { musicaValida, VOLUMEN_MUSICA_POR_DEFECTO, type PistaMusica } from '../../shared/musica'
+import { capasValidas, cortesDelMontaje, capaSoltada, colocarCapa, recortarCapa, partirCapa, encuadreDeCapa, capaEn, segundoDeArchivo, tramosDeCapas, restarTramos, pistaLibre, aFotograma, type Capa } from '../../shared/capas'
 import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
@@ -46,6 +49,19 @@ import VoiceStudio from './components/VoiceStudio'
 // Esta version escapa por segmentos dejando la unidad ("C:") intacta. Sobre-escapa & + = [ ]
 // respecto a pathToFileURL, y eso es INOCUO: medido cargando ficheros reales con esos
 // caracteres, las dos formas cargan igual.
+// Zoom de la línea de tiempo en % del ancho visible: 100 % = todo el vídeo cabe; 2000 % = 20 veces,
+// para cortar casi fotograma a fotograma. Cada paso multiplica por 1,25, así se nota igual de cerca
+// y de lejos. Fuera del componente a propósito: el atajo de teclado vive en un efecto que se crea
+// una sola vez y tiene que usar siempre las mismas funciones.
+const ZOOM_MIN = 100
+const ZOOM_MAX = 2000
+const PASO_ZOOM = 1.25
+const acercarZoom = (z: number) => Math.min(ZOOM_MAX, Math.round(z * PASO_ZOOM))
+const alejarZoom = (z: number) => Math.max(ZOOM_MIN, Math.round(z / PASO_ZOOM))
+const zoomABarra = (z: number) =>
+  (Math.log(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) / ZOOM_MIN) / Math.log(ZOOM_MAX / ZOOM_MIN)) * 1000
+const barraAZoom = (v: number) => Math.round(ZOOM_MIN * Math.pow(ZOOM_MAX / ZOOM_MIN, Math.max(0, Math.min(1000, v)) / 1000))
+
 const rutaAUrl = (p: string) =>
   'file:///' + p.replace(/\\/g, '/').split('/')
     .map((seg, i) => (i === 0 ? seg : encodeURIComponent(seg))).join('/')
@@ -160,6 +176,8 @@ function App() {
   const [clips, setClips] = useState<Clip[]>([])
 
   const [timelineVideoClips, setTimelineVideoClips] = useState<TimelineClip[]>([])
+  // Los videos de ENCIMA (pistas v2, v3...), aparte de la pista de abajo. Ver `shared/capas.ts`.
+  const [capas, setCapas] = useState<Capa[]>([])
   const [timelineVersions, setTimelineVersions] = useState<TimelineVersion[]>([])
   const [activeVersionId, setActiveVersionId] = useState<string>('')
 
@@ -182,8 +200,15 @@ function App() {
   const audioRef = React.useRef<HTMLAudioElement | null>(null)
   
   // Timeline zoom and container refs
-  const [timelineZoom, setTimelineZoom] = useState(1200)
+  // ZOOM DE LA LÍNEA DE TIEMPO, en % del ancho visible (09-11-2026). Antes era un ancho mínimo en
+  // píxeles (1200-6000): en una pantalla ancha la línea ya medía ~1780 px, así que de 100 % a casi
+  // 150 % no cambiaba nada y John dijo «no sirve hacer zoom». Ahora 100 % = todo el vídeo cabe, y
+  // cada paso (x1,25) se nota. Ver ZOOM_MIN, ZOOM_MAX, acercarZoom y alejarZoom.
+  const [timelineZoom, setTimelineZoom] = useState(ZOOM_MIN)
   const timelineTracksRef = React.useRef<HTMLDivElement>(null)
+  // El mismo elemento como ESTADO: la línea de tiempo aparece después de abrir un proyecto, y lo que
+  // se le engancha (la rueda) tiene que enterarse de cuándo existe. Ver el efecto de la rueda.
+  const [pistasEl, setPistasEl] = useState<HTMLDivElement | null>(null)
   
   // Track volume states
   const [videoTrackVolume, setVideoTrackVolume] = useState(1.0)
@@ -428,7 +453,10 @@ const GRAFICOS_VISIBLES = false;
   }, []);
 
   // Dynamic total timeline duration (minimum 120 seconds, or max clip end + 10s buffer)
-  const totalDuration = useMemo(() => Math.max(120, timelineVideoClips.reduce((max, c) => Math.max(max, c.startSeconds + c.durationSeconds), 0) + 10), [timelineVideoClips]);
+  // Cuenta tambien las capas: una capa entera puede pasar del final del montaje y tiene que verse
+  // completa para recortarla a mano (09-11-2026).
+  const totalDuration = useMemo(() => Math.max(120, timelineVideoClips.reduce((max, c) => Math.max(max, c.startSeconds + c.durationSeconds), 0) + 10,
+    capas.reduce((max, c) => Math.max(max, c.inicio + c.duracion + 5), 0)), [timelineVideoClips, capas]);
   const [currentClipIndex, setCurrentClipIndex] = useState(0);
   
   const sortedVideoClips = useMemo(() => {
@@ -436,6 +464,18 @@ const GRAFICOS_VISIBLES = false;
       .filter(c => c.type !== 'audio' && c.type !== 'graphic' && c.category !== 'v2_base')
       .sort((a, b) => a.startSeconds - b.startSeconds);
   }, [timelineVideoClips]);
+
+  // La velocidad propia del clip que suena: un clip ralentizado al encajarlo (`encajar-clip.ts`)
+  // avanza `origDurationSeconds / durationSeconds` de archivo por segundo de timeline. El salto
+  // (`seekGlobalTime`) ya lo tenia en cuenta; al reproducir seguido iba a velocidad normal y se
+  // quedaba congelado al final del archivo antes de acabar su hueco.
+  const escalaClipActivo = useMemo(() => {
+    const c = sortedVideoClips[currentClipIndex];
+    const orig = Number(c?.origDurationSeconds), dur = Number(c?.durationSeconds);
+    if (!(orig > 0) || !(dur > 0)) return 1;
+    const e = orig / dur;
+    return e >= 0.5 && e <= 2 ? e : 1;
+  }, [sortedVideoClips, currentClipIndex]);
 
   const graphicClips = useMemo(() => {
     return timelineVideoClips.filter(c => c.type === 'graphic');
@@ -530,6 +570,8 @@ const GRAFICOS_VISIBLES = false;
     generatedVoices: any[];
     /** optional percentage (0‑100) of graphic clips for this milestone */
     graphicsPercent?: number;
+    /** Los videos de encima (09-11-2026). Opcional: un paso sin ellas no las toca al deshacer. */
+    capas?: Capa[];
   }
 
   const [isDirty, setIsDirty] = useState(false)
@@ -572,6 +614,8 @@ const GRAFICOS_VISIBLES = false;
       originalTranscriptText: customState?.originalTranscriptText ?? originalTranscriptText,
       generatedVoices: customState?.generatedVoices ?? generatedVoices,
       graphicsPercent: customState?.graphicsPercent ?? graphicsPercent,
+      // Cada paso guarda tambien como estaban las capas, para que Ctrl+Z las devuelva.
+      capas: customState?.capas ?? capas,
     }
     const next = [...nextHistory, newState]
     milestoneHistoryRef.current = next
@@ -582,6 +626,338 @@ const GRAFICOS_VISIBLES = false;
 
   const pushHistory = (newClips: TimelineClip[]) => {
     pushMilestone('Edición de Timeline', { timelineVideoClips: newClips })
+  }
+
+  // ── CAMBIAR UN CLIP SOLTANDO OTRO ENCIMA (09-11-2026) ─────────────────────────────────────────
+  // John arrastra un vídeo desde Windows, desde Descargas o desde Clips importados, y lo suelta
+  // ENCIMA de un clip de la pista Vídeo. El nuevo ocupa justo ese hueco (ver `encajar-clip.ts`):
+  // no hay que recortar a mano y nada de lo que viene detrás se mueve.
+  const [clipBajoArrastre, setClipBajoArrastre] = useState<string | null>(null)
+  const TIPO_CLIP_ARRASTRADO = 'application/x-cipher-clip'
+  const esRutaDeVideo = (r: string) => /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(r)
+  // Con TOPE de 6 s: si el reproductor no contesta, devuelve 0 y quien llama lo dice, en vez de
+  // quedarse esperando para siempre sin aviso.
+  const medirDuracion = (url: string) => new Promise<number>((resolve) => {
+    const v = document.createElement('video')
+    v.preload = 'metadata'
+    let hecho = false
+    const fin = (n: number) => {
+      if (hecho) return
+      hecho = true
+      window.clearTimeout(tope)
+      try { v.removeAttribute('src'); v.load() } catch { /* nada */ }
+      resolve(n)
+    }
+    const tope = window.setTimeout(() => fin(0), 6000)
+    v.onloadedmetadata = () => fin(Number.isFinite(v.duration) ? v.duration : 0)
+    v.onerror = () => fin(0)
+    v.src = url
+  })
+  // Lo que se ha soltado: un vídeo de Descargas / Clips importados (arrastre interno) o de Windows.
+  const leerArrastrado = async (e: React.DragEvent): Promise<{ ruta: string; nombre: string; duracion: number; thumbnailUrl?: string } | null> => {
+    let ruta = ''
+    let nombre = ''
+    const interno = e.dataTransfer.getData(TIPO_CLIP_ARRASTRADO)
+    if (interno) {
+      try { const d = JSON.parse(interno); ruta = String(d.ruta || ''); nombre = String(d.nombre || '') } catch { /* nada */ }
+    } else if (e.dataTransfer.files?.length) {
+      const f = e.dataTransfer.files[0]
+      ruta = window.electronAPI.rutaDeFichero(f) || (f as any).path || ''
+      nombre = f.name
+    }
+    if (!ruta) { alert('No se pudo saber qué archivo es. Arrástralo desde Windows, Descargas o Clips importados.'); return null }
+    if (!esRutaDeVideo(ruta)) { alert('Solo se pueden poner vídeos encima (mp4, mov, webm…).'); return null }
+    if (!nombre) nombre = ruta.split(/[\\/]/).pop() || 'clip'
+    const duracion = await medirDuracion(rutaAUrl(ruta))
+    if (!(duracion > 0)) { alert('No se pudo medir cuánto dura «' + nombre + '» (el reproductor no lo abrió en 6 s). ¿Es un vídeo válido?'); return null }
+    // La miniatura es un adorno: como mucho 5 s, y sin ella también vale.
+    let thumbnailUrl: string | undefined
+    try {
+      const t = await Promise.race([
+        window.electronAPI.generateThumbnail(ruta),
+        new Promise<null>(r => window.setTimeout(() => r(null), 5000)),
+      ])
+      if (t && t.success && t.thumbnail) thumbnailUrl = t.thumbnail
+    } catch { /* sin miniatura tambien vale */ }
+    return { ruta, nombre, duracion, thumbnailUrl }
+  }
+  const idDeCapa = () => 'capa-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8)
+  const ponerCapas = (nuevas: Capa[], paso: string) => {
+    setCapas(nuevas)
+    pushMilestone(paso, { capas: nuevas })
+  }
+  // Soltado ENCIMA DE UN CLIP de abajo: la capa toma justo el tiempo de ese clip (encaje automático,
+  // con hasta un 20 % de cámara lenta si le falta), en una pista de arriba. El de abajo no se toca.
+  const soltarClipEncima = async (e: React.DragEvent, viejo: TimelineClip) => {
+    e.preventDefault()
+    // Que no llegue al soltar general de la ventana: ese lo importaria ademas a la biblioteca.
+    e.stopPropagation()
+    setClipBajoArrastre(null)
+    setIsDragging(false)
+    const a = await leerArrastrado(e)
+    if (!a) return
+    const r = encajarClip(viejo as ClipDeTimeline, { ruta: a.ruta, url: rutaAUrl(a.ruta), nombre: a.nombre, duracion: a.duracion }, idDeCapa())
+    if (!r.ok) { alert(r.motivo); return }
+    const inicio = aFotograma(viejo.startSeconds), duracion = aFotograma(viejo.durationSeconds)
+    const capa: Capa = {
+      id: r.clip.id, ruta: a.ruta, nombre: a.nombre, inicio, duracion, desde: 0, duracionArchivo: a.duracion,
+      pista: pistaLibre(capas, { desde: inicio, hasta: inicio + duracion }),
+      ...(r.clip.origDurationSeconds ? { cubre: r.clip.origDurationSeconds } : {}),
+      ...(a.thumbnailUrl ? { thumbnailUrl: a.thumbnailUrl } : {}),
+    }
+    ponerCapas([...capas, capa], 'Vídeo encima: ' + a.nombre)
+    if (r.aviso) console.log('[capas] ' + r.aviso)
+  }
+  // Soltado EN LAS PISTAS DE ARRIBA: cae donde se suelta, pegado al corte más cercano, con su duración.
+  const [arrastreSobrePistas, setArrastreSobrePistas] = useState(false)
+  const finDelMontaje = useMemo(() => sortedVideoClips.reduce((m, c) => Math.max(m, c.startSeconds + c.durationSeconds), 0), [sortedVideoClips])
+  const cortesMontaje = useMemo(() => cortesDelMontaje(sortedVideoClips), [sortedVideoClips])
+  const segundoEnPista = (clientX: number, pista: HTMLElement) => {
+    const r = pista.getBoundingClientRect()
+    return Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width))) * totalDuration
+  }
+  const soltarEnPistasDeArriba = async (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setArrastreSobrePistas(false)
+    setIsDragging(false)
+    if (!(finDelMontaje > 0)) { alert('Primero tiene que haber vídeo en la pista de abajo.'); return }
+    const t = segundoEnPista(e.clientX, e.currentTarget as HTMLElement)
+    const a = await leerArrastrado(e)
+    if (!a) return
+    // ENTERA: John la recorta a mano (09-11-2026). Lo que pase del final de la voz no sale al exportar.
+    const capa = capaSoltada({ id: idDeCapa(), ruta: a.ruta, nombre: a.nombre, duracionArchivo: a.duracion, entera: true,
+      thumbnailUrl: a.thumbnailUrl, t, cortes: cortesMontaje, finVideo: finDelMontaje, capas })
+    if (!capa) { alert('Ahí no cabe: suéltalo antes del final del vídeo.'); return }
+    ponerCapas([...capas, capa], 'Vídeo encima: ' + a.nombre)
+  }
+  // MOVER O RECORTAR UNA CAPA, FLUIDO COMO EN CAPCUT (09-11-2026). John: «no es fluido, es como si
+  // estuvieran anclados». Dos causas: el imán (0,35 s) la hacía saltar de corte en corte, y cada
+  // movimiento del ratón redibujaba TODA la pantalla de CIPHER. Ahora, mientras se arrastra, solo
+  // se mueve la barra (estilo directo, sin estado de React) y sigue al ratón también en vertical;
+  // al SOLTAR se decide todo una vez: imán de 10 px (Alt = sin imán), la pista que haya debajo y,
+  // si debajo hay un clip de la pista de abajo, «bajarla» sobre él. Un solo paso de Ctrl+Z.
+  const agarrarCapa = (e: React.PointerEvent, capa: Capa, modo: 'mover' | 'izquierda' | 'derecha') => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const pista = (e.currentTarget as HTMLElement).closest('[data-pista-capas]') as HTMLElement | null
+    const barra = (e.currentTarget as HTMLElement).closest('[data-capa]') as HTMLElement | null
+    if (!pista || !barra) return
+    const base = capas
+    const x0 = e.clientX, y0 = e.clientY
+    const anchoFila = Math.max(1, pista.getBoundingClientRect().width)
+    const segPorPx = totalDuration / anchoFila
+    const iman = (ev: PointerEvent) => (ev.altKey ? 0 : 10 * segPorPx)
+    // Los puntos donde se pega: los cortes del montaje, el cabezal y los bordes de las demás capas.
+    const puntos = [...cortesMontaje, currentTimeRef.current,
+      ...base.filter(c => c.id !== capa.id).flatMap(c => [c.inicio, c.inicio + c.duracion])]
+    const pct = (s: number) => `${(s / totalDuration) * 100}%`
+    const original = { left: barra.style.left, width: barra.style.width }
+    barra.style.zIndex = '40'
+    barra.style.opacity = '0.85'
+    barra.style.pointerEvents = 'none' // para ver qué fila hay DEBAJO del ratón
+    let marcada: HTMLElement | null = null
+    const marcarFila = (fila: HTMLElement | null) => {
+      if (marcada === fila) return
+      marcada?.classList.remove('ring-2', 'ring-fuchsia-400')
+      fila?.classList.add('ring-2', 'ring-fuchsia-400')
+      marcada = fila
+    }
+    const filaBajo = (ev: PointerEvent) => {
+      const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null
+      return { fila: el?.closest('[data-pista-capas]') as HTMLElement | null, clip: el?.closest('[data-clip-v1]') as HTMLElement | null }
+    }
+    let ultimo = base
+    let pendiente: PointerEvent | null = null
+    const pintar = () => {
+      const ev = pendiente
+      pendiente = null
+      if (!ev) return
+      const dt = (ev.clientX - x0) * segPorPx
+      if (modo === 'mover') {
+        barra.style.left = pct(Math.max(0, capa.inicio + dt))
+        barra.style.transform = `translateY(${ev.clientY - y0}px)`
+        const { fila, clip } = filaBajo(ev)
+        marcarFila(fila || clip)
+      } else {
+        ultimo = recortarCapa(base, capa.id, modo, segundoEnPista(ev.clientX, pista), puntos, Number.POSITIVE_INFINITY, iman(ev))
+        const c = ultimo.find(x => x.id === capa.id)!
+        barra.style.left = pct(c.inicio)
+        barra.style.width = pct(c.duracion)
+      }
+    }
+    // Se pinta en el acto: solo cambia el estilo de UNA barra (nada de React), así que es barato y
+    // no depende de requestAnimationFrame, que no corre si la ventana no se está dibujando.
+    const mover = (ev: PointerEvent) => {
+      pendiente = ev
+      pintar()
+    }
+    const soltar = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      pendiente = null
+      const bajo = modo === 'mover' ? filaBajo(ev) : { fila: null, clip: null }
+      marcarFila(null)
+      barra.style.zIndex = ''
+      barra.style.opacity = ''
+      barra.style.pointerEvents = ''
+      barra.style.transform = ''
+      barra.style.left = original.left
+      barra.style.width = original.width
+      if (modo !== 'mover') {
+        if (ultimo !== base) { setCapas(ultimo); pushMilestone('Vídeo de encima recortado', { capas: ultimo }) }
+        return
+      }
+      // Fue un CLIC, no un arrastre: la capa queda SELECCIONADA (para Ctrl+B, Dividir, Supr o
+      // Eliminar) y se suelta la selección de la pista de abajo, para que los botones sepan a quién.
+      if (Math.abs(ev.clientX - x0) < 3 && Math.abs(ev.clientY - y0) < 3) {
+        setCapaSeleccionada(capa.id)
+        setSelectedTimelineClipIds([])
+        return
+      }
+      setCapaSeleccionada(capa.id)
+      setSelectedTimelineClipIds([])
+      // BAJAR UNA CAPA: soltada sobre un clip de la pista de abajo, lo SUSTITUYE con el encaje
+      // automático (su mismo hueco). La capa desaparece; Ctrl+Z lo deshace todo junto.
+      const destino = bajo.clip
+      const viejo = destino && timelineVideoClips.find(c => c.id === destino.dataset.clipV1)
+      if (!viejo) {
+        const n = bajo.fila ? Number(bajo.fila.dataset.pistaCapas) : capa.pista
+        const destinoPista: number | 'nueva' = n === 0 ? 'nueva' : (Number.isFinite(n) && n >= 2 ? n : capa.pista)
+        ultimo = colocarCapa(base, capa.id, capa.inicio + (ev.clientX - x0) * segPorPx, destinoPista, puntos, iman(ev))
+        setCapas(ultimo)
+        pushMilestone('Vídeo de encima movido', { capas: ultimo })
+        return
+      }
+      if (viejo) {
+        const r = encajarClip(viejo as ClipDeTimeline, { ruta: capa.ruta, url: rutaAUrl(capa.ruta), nombre: capa.nombre,
+          duracion: Math.max(0, capa.duracionArchivo - capa.desde), thumbnailUrl: capa.thumbnailUrl }, 'manual-' + capa.id)
+        if (!r.ok) { setCapas(base); alert(r.motivo); return }
+        const nuevoClip = { ...r.clip, segmentStartOffset: capa.desde } as TimelineClip
+        const abajo = timelineVideoClips.map(c => c.id === viejo.id ? nuevoClip : c)
+        const sinEsta = base.filter(c => c.id !== capa.id)
+        setTimelineVideoClips(abajo)
+        setCapas(sinEsta)
+        pushMilestone('Bajado a la pista de abajo: ' + capa.nombre, { timelineVideoClips: abajo, capas: sinEsta })
+        return
+      }
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+  const quitarCapa = (id: string) => ponerCapas(capas.filter(c => c.id !== id), 'Vídeo de encima quitado')
+
+  // ── SELECCIONAR, CORTAR (Ctrl+B / Dividir) Y BORRAR (Supr / Eliminar) UNA CAPA (09-11-2026) ──────
+  // El atajo de teclado vive en un efecto que se crea UNA vez, así que lee todo por refs: si usara
+  // `capas` o `pushMilestone` directamente, vería los del primer pintado (vacíos) y un Ctrl+Z
+  // devolvería un proyecto vacío.
+  const [capaSeleccionada, setCapaSeleccionada] = useState<string | null>(null)
+  const capaSelRef = React.useRef<string | null>(null)
+  capaSelRef.current = capaSeleccionada
+  const capasRef = React.useRef<Capa[]>([])
+  capasRef.current = capas
+  const pushMilestoneRef = React.useRef(pushMilestone)
+  pushMilestoneRef.current = pushMilestone
+  const accionesCapa = React.useRef<{ partir: () => boolean; borrar: () => boolean }>({ partir: () => false, borrar: () => false })
+  accionesCapa.current = {
+    // true = había una capa seleccionada y la acción era suya (aunque no se pudiera hacer).
+    partir: () => {
+      const id = capaSelRef.current
+      if (!id || !capasRef.current.some(c => c.id === id)) return false
+      const r = partirCapa(capasRef.current, id, currentTimeRef.current, idDeCapa())
+      if (!r) { alert('Para cortar, pon el cabezal dentro del vídeo de encima seleccionado.'); return true }
+      setCapas(r.capas)
+      setCapaSeleccionada(r.derecha)
+      pushMilestoneRef.current('Vídeo de encima cortado', { capas: r.capas, timelineVideoClips: timelineClipsRef.current })
+      return true
+    },
+    borrar: () => {
+      const id = capaSelRef.current
+      if (!id || !capasRef.current.some(c => c.id === id)) return false
+      const quedan = capasRef.current.filter(c => c.id !== id)
+      setCapas(quedan)
+      setCapaSeleccionada(null)
+      pushMilestoneRef.current('Vídeo de encima eliminado', { capas: quedan, timelineVideoClips: timelineClipsRef.current })
+      return true
+    },
+  }
+  // ── LA MUSICA (pista a2) ──────────────────────────────────────────────────────────────────────
+  // Una por proyecto; null = sin musica. Ver `shared/musica.ts`. Se declara AQUI, antes de su
+  // efecto: un `const` de estado declarado mas abajo romperia el componente al pintar.
+  const [musica, setMusica] = useState<PistaMusica | null>(null)
+  const [musicaBajoArrastre, setMusicaBajoArrastre] = useState(false)
+  const musicaRef = React.useRef<HTMLAudioElement | null>(null)
+  const ponerMusica = async (f: File) => {
+    const ruta = window.electronAPI.rutaDeFichero(f) || (f as any).path || ''
+    if (!ruta) { alert('No se pudo saber dónde está ese audio en el disco.'); return }
+    if (!/\.(mp3|wav|m4a|aac|ogg|flac|opus)$/i.test(ruta)) { alert('Eso no parece un audio (mp3, wav, m4a…).'); return }
+    const duracion = await new Promise<number>((resolve) => {
+      const a = document.createElement('audio')
+      a.preload = 'metadata'
+      a.onloadedmetadata = () => resolve(Number.isFinite(a.duration) ? a.duration : 0)
+      a.onerror = () => resolve(0)
+      a.src = rutaAUrl(ruta)
+    })
+    if (!(duracion > 0)) { alert('No se pudo leer «' + f.name + '». ¿Es un audio válido?'); return }
+    setMusica({
+      ruta, nombre: f.name, duracion,
+      volumen: musica?.volumen ?? VOLUMEN_MUSICA_POR_DEFECTO,
+      bajarAlHablar: musica?.bajarAlHablar ?? true,
+    })
+  }
+  // En el preview suena a la vez que la voz: arranca, para y salta con ella. Se repite como en el
+  // export. (El «baja cuando hablas» se aplica al exportar; aquí suena a su volumen.)
+  useEffect(() => {
+    const a = musicaRef.current
+    if (!a || !musica) return
+    a.volume = Math.max(0, Math.min(1, musica.volumen))
+    const colocar = () => {
+      const d = a.duration
+      if (!(d > 0)) return
+      const objetivo = currentTimeRef.current % d
+      if (Math.abs(a.currentTime - objetivo) > 0.3) a.currentTime = objetivo
+    }
+    if (isPlaying) {
+      colocar()
+      void a.play().catch(() => {})
+      const t = window.setInterval(colocar, 500)
+      return () => { window.clearInterval(t); a.pause() }
+    }
+    a.pause()
+    colocar()
+    return undefined
+  }, [isPlaying, musica])
+  // El vídeo de encima en el preview: la capa de la pista más alta que cubre el segundo actual.
+  const capaVideoRef = React.useRef<HTMLVideoElement | null>(null)
+  const capaVisible = useMemo(() => capaEn(capas, currentTimeForUI), [capas, currentTimeForUI])
+  // La última capa que se vio: al desaparecer, su transición de SALIDA decide si se funde.
+  const ultimaCapaVistaRef = React.useRef<Capa | null>(null)
+  if (capaVisible) ultimaCapaVistaRef.current = capaVisible
+  useEffect(() => {
+    const v = capaVideoRef.current
+    if (!v) return
+    if (!capaVisible) { v.pause(); return }
+    if (v.dataset.ruta !== capaVisible.ruta) { v.src = rutaAUrl(capaVisible.ruta); v.dataset.ruta = capaVisible.ruta }
+    const enArchivo = capaVisible.cubre && capaVisible.cubre > 0 ? capaVisible.cubre : capaVisible.duracion
+    v.playbackRate = playbackRate * (enArchivo / capaVisible.duracion)
+    const colocar = () => {
+      const objetivo = segundoDeArchivo(capaVisible, currentTimeRef.current)
+      if (Math.abs(v.currentTime - objetivo) > 0.25) v.currentTime = objetivo
+    }
+    colocar()
+    if (isPlaying) {
+      void v.play().catch(() => {})
+      const t = window.setInterval(colocar, 500)
+      return () => window.clearInterval(t)
+    }
+    v.pause()
+    return undefined
+    // Parado, se recoloca al mover el cabezal; reproduciendo, lo corrige el intervalo.
+  }, [capaVisible, isPlaying, playbackRate, isPlaying ? 0 : currentTimeForUI])
+  const empezarArrastreDeClip = (e: React.DragEvent, ruta: string, nombre: string) => {
+    e.dataTransfer.setData(TIPO_CLIP_ARRASTRADO, JSON.stringify({ ruta, nombre }))
+    e.dataTransfer.effectAllowed = 'copy'
   }
 
   const handleUndo = () => {
@@ -601,6 +977,7 @@ const GRAFICOS_VISIBLES = false;
       setOriginalTranscriptText(state.originalTranscriptText)
       setGeneratedVoices(state.generatedVoices)
       if (GRAFICOS_VISIBLES && state.graphicsPercent !== undefined) setGraphicsPercent(state.graphicsPercent)
+      if (state.capas) setCapas(state.capas)
     }
   }
 
@@ -621,6 +998,7 @@ const GRAFICOS_VISIBLES = false;
       setOriginalTranscriptText(state.originalTranscriptText)
       setGeneratedVoices(state.generatedVoices)
       if (GRAFICOS_VISIBLES && state.graphicsPercent !== undefined) setGraphicsPercent(state.graphicsPercent)
+      if (state.capas) setCapas(state.capas)
     }
   }
 
@@ -789,7 +1167,10 @@ const GRAFICOS_VISIBLES = false;
   ) => {
     e.stopPropagation()
     e.preventDefault()
-    
+    // Al tocar un clip de abajo, el vídeo de encima deja de estar seleccionado: Ctrl+B y Supr son
+    // para este clip.
+    setCapaSeleccionada(null)
+
     setSelectedTimelineClipIds(prev => {
       if (e.ctrlKey || e.metaKey) {
         if (prev.includes(clipId)) {
@@ -822,6 +1203,11 @@ const GRAFICOS_VISIBLES = false;
     const initialDuration = clip.durationSeconds
     
     const handleMouseMove = (moveEvent: MouseEvent) => {
+      // Al pasar por encima de la fila «Encima», se ilumina: soltar ahí sube el clip.
+      if (action === 'move') {
+        const arriba = !!(document.elementFromPoint(moveEvent.clientX, moveEvent.clientY) as HTMLElement | null)?.closest('[data-pista-capas]')
+        setArrastreSobrePistas(arriba)
+      }
       const deltaX = moveEvent.clientX - startX
       const deltaSeconds = (deltaX / trackWidth) * totalDuration
       
@@ -844,10 +1230,52 @@ const GRAFICOS_VISIBLES = false;
       )
     }
     
-    const handleMouseUp = () => {
+    const handleMouseUp = (upEvent: MouseEvent) => {
       window.removeEventListener('mousemove', handleMouseMove)
       window.removeEventListener('mouseup', handleMouseUp)
-      
+      setArrastreSobrePistas(false)
+
+      // SUBIR UN CLIP (09-11-2026, como en CapCut): soltado en las pistas de arriba, pasa a ser un
+      // vídeo de ENCIMA en el punto donde se suelta. Uno del montaje se COPIA (quitarlo correría todo
+      // lo de detrás y lo desfasaría de la voz); uno añadido a mano se SUBE.
+      const filaArriba = action === 'move'
+        ? (document.elementFromPoint(upEvent.clientX, upEvent.clientY) as HTMLElement | null)?.closest('[data-pista-capas]') as HTMLElement | null
+        : null
+      if (filaArriba && clip.path) {
+        // TODO SINCRONO: lo que dura el clip ya se sabe. Antes se medía el archivo con un <video> y,
+        // si esa medición no contestaba, el paso se quedaba esperando sin decir nada (09-11-2026:
+        // John soltó el clip y no pasó nada; el proyecto quedó sin capa y con el clip movido).
+        try {
+          const ruta = clip.path
+          const delMontaje = !!(clip as any).localMixPlanId
+          // Como en CapCut: cae donde queda el BORDE IZQUIERDO del clip arrastrado, no donde está el
+          // ratón. Con un clip de 125 s cogido por el medio, el ratón caía al final del montaje y la
+          // capa quedaba fuera de lo que suena (John: «queda anclado y no reproduce», 09-11-2026).
+          const t = Math.max(0, initialStart + ((upEvent.clientX - startX) / trackWidth) * totalDuration)
+          const desde = Number(clip.segmentStartOffset) || 0
+          const enArchivo = Number(clip.origDurationSeconds) > 0 ? Number(clip.origDurationSeconds) : clip.durationSeconds
+          const restaurados = timelineClipsRef.current.map(c => c.id === clip.id ? { ...c, startSeconds: initialStart, durationSeconds: initialDuration } : c)
+          const abajo = delMontaje ? restaurados : applyMagneticLayout(restaurados.filter(c => c.id !== clip.id))
+          // El final del vídeo es el de lo que QUEDA abajo: el clip que se sube ya no cuenta.
+          const finAbajo = abajo.filter(c => c.type !== 'audio' && c.type !== 'graphic' && c.category !== 'v2_overlay')
+            .reduce((m, c) => Math.max(m, c.startSeconds + c.durationSeconds), 0)
+          const capa = capaSoltada({ id: idDeCapa(), ruta, nombre: clip.name, thumbnailUrl: clip.thumbnailUrl, entera: true,
+            duracionArchivo: Math.max(0.1, enArchivo), t, cortes: cortesDelMontaje(abajo.filter(c => c.type !== 'audio' && c.type !== 'graphic')),
+            finVideo: finAbajo, capas })
+          setTimelineVideoClips(abajo)
+          if (!capa) { pushHistory(abajo); alert('Ahí no cabe: suéltalo antes del final del vídeo de abajo (' + finAbajo.toFixed(1) + ' s).'); return }
+          // La capa empieza en el archivo donde empezaba el clip.
+          const nueva: Capa = { ...capa, desde, duracionArchivo: desde + enArchivo }
+          const nuevasCapas = [...capas, nueva]
+          setCapas(nuevasCapas)
+          pushMilestone((delMontaje ? 'Copiado encima: ' : 'Subido encima: ') + clip.name, { timelineVideoClips: abajo, capas: nuevasCapas })
+          console.log('[capas] ' + (delMontaje ? 'copiado' : 'subido') + ' encima: ' + clip.name + ' ' + nueva.inicio.toFixed(2) + '-' + (nueva.inicio + nueva.duracion).toFixed(2) + ' s, pista v' + nueva.pista)
+        } catch (err: any) {
+          alert('No se pudo subir el clip: ' + String(err?.message || err))
+        }
+        return
+      }
+
       setTimelineVideoClips(prev => {
         const aligned = applyMagneticLayout(prev);
         setTimeout(() => {
@@ -938,6 +1366,8 @@ const GRAFICOS_VISIBLES = false;
 
   // Split clip at current playhead
   const handleSplit = () => {
+    // Con un vídeo de ENCIMA seleccionado, se corta él (09-11-2026). Si no, lo de siempre.
+    if (accionesCapa.current.partir()) return
     const targetTime = currentTimeSecondsRef.current
     const clips = timelineClipsRef.current
     const selectedIds = selectedTimelineClipIdsRef.current
@@ -988,13 +1418,55 @@ const GRAFICOS_VISIBLES = false;
     pushHistory(updated)
   }
 
+  // ── ZOOM Y ENCUADRE DE UN VÍDEO DE ENCIMA (09-11-2026) ─────────────────────────────────────────
+  // Con una capa SELECCIONADA, el zoom del preview (barra, rueda y arrastrar) es suyo. Cada capa
+  // guarda el suyo; al exportar sale igual (`filtroZoomDeCapa`). Sin capa seleccionada, el zoom
+  // sigue siendo el del original, como siempre.
+  const capaEnEdicion = capaSeleccionada ? capas.find(c => c.id === capaSeleccionada) || null : null
+  const pasoZoomCapaRef = React.useRef<number | null>(null)
+  const ajustarCapa = (id: string, cambio: Partial<Capa>, paso: string | null) => {
+    const nuevas = capasRef.current.map(c => c.id === id ? { ...c, ...encuadreDeCapa({ ...c, ...cambio }) } : c)
+    setCapas(nuevas)
+    // Un solo paso de Ctrl+Z por gesto: la rueda y la barra lo guardan al quedarse quietas.
+    if (pasoZoomCapaRef.current) window.clearTimeout(pasoZoomCapaRef.current)
+    if (paso) pasoZoomCapaRef.current = window.setTimeout(() => {
+      pushMilestoneRef.current(paso, { capas: capasRef.current, timelineVideoClips: timelineClipsRef.current })
+    }, 450)
+  }
+
   // Preview zoom & pan
   const handlePreviewWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     const zoomDelta = -e.deltaY * 0.001
+    if (capaEnEdicion && capaVisible?.id === capaEnEdicion.id) {
+      const z = encuadreDeCapa(capaEnEdicion).zoom
+      ajustarCapa(capaEnEdicion.id, { zoom: Math.max(1, Math.min(4, z + zoomDelta)) }, 'Zoom del vídeo de encima')
+      return
+    }
     setZoom(prev => Math.max(1, Math.min(4, prev + zoomDelta)))
   }
 
   const handlePreviewMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    // Arrastrar en el preview con un vídeo de encima seleccionado y a la vista: mueve SU encuadre.
+    if (capaEnEdicion && capaVisible?.id === capaEnEdicion.id && !isCropping && e.button === 0 &&
+        !(e.target as HTMLElement).closest('button') && encuadreDeCapa(capaEnEdicion).zoom > 1) {
+      e.preventDefault()
+      const caja = capaVideoRef.current
+      if (!caja?.clientWidth) return
+      const id = capaEnEdicion.id
+      const inicio = encuadreDeCapa(capaEnEdicion)
+      const x0 = e.clientX, y0 = e.clientY
+      // El vídeo de encima está escalado: su caja mide W·zoom; el desplazamiento se cuenta sobre W.
+      const W = caja.clientWidth, H = caja.clientHeight
+      const mover = (ev: MouseEvent) => ajustarCapa(id, { panX: inicio.panX + (ev.clientX - x0) / W, panY: inicio.panY + (ev.clientY - y0) / H }, null)
+      const soltar = () => {
+        window.removeEventListener('mousemove', mover)
+        window.removeEventListener('mouseup', soltar)
+        pushMilestoneRef.current('Encuadre del vídeo de encima', { capas: capasRef.current, timelineVideoClips: timelineClipsRef.current })
+      }
+      window.addEventListener('mousemove', mover)
+      window.addEventListener('mouseup', soltar)
+      return
+    }
     if (zoom <= 1 || isCropping || e.button !== 0) return
     if ((e.target as HTMLElement).closest('button')) return
     e.preventDefault()
@@ -1184,6 +1656,8 @@ const GRAFICOS_VISIBLES = false;
 
       // Delete / Backspace -> Delete Selected Clips
       if (key === 'delete' || key === 'backspace') {
+        // Con un vídeo de ENCIMA seleccionado, se borra él (09-11-2026).
+        if (accionesCapa.current.borrar()) { e.preventDefault(); return }
         const selectedIds = selectedTimelineClipIdsRef.current
         if (selectedIds && selectedIds.length > 0) {
           e.preventDefault()
@@ -1194,13 +1668,13 @@ const GRAFICOS_VISIBLES = false;
       // Ctrl+= / Ctrl++ -> Timeline Zoom In
       if ((e.ctrlKey || e.metaKey) && (key === '=' || key === '+' || e.code === 'Equal' || e.code === 'NumpadAdd')) {
         e.preventDefault()
-        setTimelineZoom(prev => Math.min(6000, prev + 300))
+        setTimelineZoom(acercarZoom)
       }
 
       // Ctrl+- -> Timeline Zoom Out
       if ((e.ctrlKey || e.metaKey) && (key === '-' || e.code === 'Minus' || e.code === 'NumpadSubtract')) {
         e.preventDefault()
-        setTimelineZoom(prev => Math.max(1200, prev - 300))
+        setTimelineZoom(alejarZoom)
       }
     }
 
@@ -1219,16 +1693,34 @@ const GRAFICOS_VISIBLES = false;
     });
   }, [timelineVideoClips]);
 
-  // Bind non-passive wheel event to timeline tracks container to handle Ctrl+Scroll zoom
+  // Al hacer zoom, la vista SIGUE AL CABEZAL: queda centrado, para no perder el punto que se edita.
+  // Se mide después de pintar el nuevo ancho (requestAnimationFrame, con respaldo por si no corre).
   useEffect(() => {
-    const element = timelineTracksRef.current;
+    const cont = timelineTracksRef.current
+    if (!cont) return
+    const centrar = () => {
+      const cabezal = document.getElementById('cipher-playhead')
+      if (!cabezal) return
+      const x = cabezal.getBoundingClientRect().left - cont.getBoundingClientRect().left
+      cont.scrollLeft += x - cont.clientWidth / 2
+    }
+    const raf = requestAnimationFrame(centrar)
+    const respaldo = window.setTimeout(centrar, 60)
+    return () => { cancelAnimationFrame(raf); window.clearTimeout(respaldo) }
+  }, [timelineZoom])
+
+  // Bind non-passive wheel event to timeline tracks container to handle Ctrl+Scroll zoom
+  // SE ENGANCHA CUANDO APARECE LA LÍNEA DE TIEMPO (09-11-2026). Antes era un efecto con [] que corría
+  // al abrir CIPHER, en la pantalla de proyectos, cuando la línea de tiempo aún no existía: la rueda
+  // no se enganchaba nunca y Ctrl+rueda no hacía zoom. Ahora depende del elemento (`pistasEl`).
+  useEffect(() => {
+    const element = pistasEl;
     if (!element) return;
     
     const handleWheel = (e: WheelEvent) => {
       if (e.ctrlKey) {
         e.preventDefault(); // Blocks Electron page zoom
-        const zoomDelta = e.deltaY < 0 ? 100 : -100;
-        setTimelineZoom(prev => Math.max(1200, Math.min(6000, prev + zoomDelta)));
+        setTimelineZoom(e.deltaY < 0 ? acercarZoom : alejarZoom);
       } else if (e.deltaY !== 0) {
         element.scrollLeft += e.deltaY;
       }
@@ -1238,7 +1730,7 @@ const GRAFICOS_VISIBLES = false;
     return () => {
       element.removeEventListener('wheel', handleWheel);
     };
-  }, []);
+  }, [pistasEl]);
 
   // Handle right-click context menu
   const handleClipContextMenu = (e: React.MouseEvent, clipId: string) => {
@@ -1454,9 +1946,9 @@ const GRAFICOS_VISIBLES = false;
 
   useEffect(() => {
     if (videoRef.current) {
-      videoRef.current.playbackRate = playbackRate;
+      videoRef.current.playbackRate = playbackRate * escalaClipActivo;
     }
-  }, [playbackRate, activeVideoUrl]);
+  }, [playbackRate, activeVideoUrl, escalaClipActivo]);
 
   // AI Transcription States
   const [isTranscribing, setIsTranscribing] = useState(false)
@@ -1473,9 +1965,18 @@ const GRAFICOS_VISIBLES = false;
     newAudioSegments, transcriptSegments, estiloSubtitulos)
   // LO AUTOMATICO: el estilo y la altura se deciden solos a partir del texto y del montaje.
   // Se apaga en cuanto John toca un mando, y entonces esto ya no vuelve a pisarle nada.
+  // Fuera de visuales y Motion (09-11-2026): con la casilla marcada no hay rotulos que pisar y la
+  // altura automatica vuelve al sitio de siempre. Por eso la casilla entra en la decision.
+  const subsSoloSobreVideo = subtitulosSoloSobreVideo(subtitulos)
   const decisionSubtitulos = useMemo(
-    () => decidirAutomatico(bloquesSubtitulo, timelineVideoClips as ClipDelMontaje[]),
-    [bloquesSubtitulo, timelineVideoClips])
+    () => decidirAutomatico(bloquesSubtitulo, timelineVideoClips as ClipDelMontaje[], subsSoloSobreVideo),
+    [bloquesSubtitulo, timelineVideoClips, subsSoloSobreVideo])
+  // Los tramos donde la capa del preview se calla: la MISMA cuenta que usa el export, con los
+  // mismos clips, para que lo que se ve aqui sea lo que sale en el MP4.
+  // Sobre un vídeo de encima SÍ salen: se resta lo que tapan las capas.
+  const tramosSinSubs = useMemo(
+    () => (subsSoloSobreVideo ? restarTramos(tramosSinSubtitulo(timelineVideoClips), tramosDeCapas(capas)) : []),
+    [timelineVideoClips, subsSoloSobreVideo, capas])
   // `subtitulos.auto` entra en las dependencias a proposito: sin el, pulsar «volver a
   // automatico» encendia la bandera pero la altura se quedaba donde John la habia dejado,
   // porque la decision no habia cambiado y el efecto no volvia a correr. Medido en el banco.
@@ -1710,6 +2211,7 @@ const GRAFICOS_VISIBLES = false;
   // guardado antes de esto se abre en objetos y se monta igual; uno nuevo empieza en auto.
   // Ver docs/MOTION-MAPA.md y src/main/visuals/motion-mapa.ts.
   const [motionEstilo, setMotionEstilo] = useState<'objetos' | 'mapa' | 'auto'>('objetos')
+  // La pista de musica (`musica`) se declara arriba, junto a su reproductor: ver «LA MUSICA».
   // `localMixState` ya NO guarda porcentajes propios: conserva el plan y el manifiesto que
   // devuelve el montaje. Los porcentajes viven en UN solo sitio, `timelineWeights`.
   const [localMixState, setLocalMixState] = useState<LocalMixState>(emptyLocalMix)
@@ -1984,12 +2486,13 @@ const GRAFICOS_VISIBLES = false;
 
   useEffect(() => {
     if (videoRef.current) {
-      videoRef.current.playbackRate = playbackRate;
+      // La voz va a la velocidad elegida; el vídeo, además, a la del clip (ver `escalaClipActivo`).
+      videoRef.current.playbackRate = playbackRate * escalaClipActivo;
     }
     if (audioRef.current) {
       audioRef.current.playbackRate = playbackRate;
     }
-  }, [playbackRate, activeVideoUrl]);
+  }, [playbackRate, activeVideoUrl, escalaClipActivo]);
 
 
 
@@ -2021,7 +2524,7 @@ const GRAFICOS_VISIBLES = false;
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -2052,6 +2555,10 @@ const GRAFICOS_VISIBLES = false;
     // El estilo de Motion. Va en las DOS listas de dependencias del guardado: sin eso, cambiarlo
     // no disparaba el autoguardado (lo que le pasó a `selectedTransitions` en 97 proyectos).
     motionEstilo,
+    // La musica de la pista a2 (09-11-2026). Tambien en las DOS listas de dependencias.
+    musica,
+    // Los videos de encima (09-11-2026). Tambien en las DOS listas de dependencias.
+    capas,
     // Lo leen el orquestador de visuales y `verificadorParaStock` directamente de project-state.json.
     verificadorFotosId,
 
@@ -2091,7 +2598,7 @@ const GRAFICOS_VISIBLES = false;
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -2221,6 +2728,8 @@ const GRAFICOS_VISIBLES = false;
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
         setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
+        setMusica(musicaValida(loadedData.musica));
+        setCapas(capasValidas(loadedData.capas));
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
         const aj = loadedData.ajustesVideo;
         if (aj) {
@@ -2248,7 +2757,8 @@ const GRAFICOS_VISIBLES = false;
           aiScript: loadedData.aiScript || '',
           originalTranscriptText: loadedOriginalText,
           generatedVoices: loadedData.generatedVoices || [],
-          graphicsPercent: loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent
+          graphicsPercent: loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent,
+          capas: capasValidas(loadedData.capas)
         };
         // Los refs, a la vez: un paso que llegue antes de pintar no puede caer en la lista del proyecto anterior.
         milestoneHistoryRef.current = [loadedMilestone];
@@ -2315,6 +2825,8 @@ const GRAFICOS_VISIBLES = false;
         setTimelineWeights([30, 70, 0]);
         // Un proyecto NUEVO empieza en auto: el mapa solo entra donde la voz nombra sitios.
         setMotionEstilo('auto');
+        setMusica(null);
+        setCapas([]);
         setLocalMixState(emptyLocalMix());
         setTransitionsPercent(0);
         setNewAudioSegments([]);
@@ -2335,7 +2847,8 @@ const GRAFICOS_VISIBLES = false;
           aiScript: '',
           originalTranscriptText: '',
           generatedVoices: [],
-          graphicsPercent: 0
+          graphicsPercent: 0,
+          capas: []
         };
         milestoneHistoryRef.current = [initialMilestone];
         milestoneIndexRef.current = 0;
@@ -2562,6 +3075,8 @@ const GRAFICOS_VISIBLES = false;
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
         setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
+        setMusica(musicaValida(loadedData.musica));
+        setCapas(capasValidas(loadedData.capas));
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
         const aj = loadedData.ajustesVideo;
         if (aj) {
@@ -2779,7 +3294,11 @@ const GRAFICOS_VISIBLES = false;
         // tarda 2 s, y exportar justo despues de mover el bloque grabaria la posicion vieja.
         subtitulos,
         segmentosVoz: newAudioSegments,
-        segmentosOriginal: transcriptSegments
+        segmentosOriginal: transcriptSegments,
+        // La pista de musica (a2). null = sin musica, y el export sale como siempre.
+        musica,
+        // Los videos de encima (pistas v2, v3...). Vacio = el export sale como siempre.
+        capas
       });
       
       if (res && res.success && res.filePath) {
@@ -5343,6 +5862,9 @@ const GRAFICOS_VISIBLES = false;
                         <div 
                           key={clip.id}
                           onClick={() => handleClipClick(clip)}
+                          // Se puede ARRASTRAR a la fila «Encima» de la línea de tiempo, o sobre un clip (09-11-2026).
+                          draggable={!!clip.path && clip.type !== 'audio'}
+                          onDragStart={(e) => { if (clip.path) empezarArrastreDeClip(e, clip.path, clip.name); }}
                           className={`border rounded-xl overflow-hidden p-2 flex space-x-3 transition-all cursor-pointer relative group/clip ${
                             activeVideoUrl === clip.url && clip.url
                               ? 'bg-indigo-950/30 border-indigo-500/55'
@@ -5529,6 +6051,9 @@ const GRAFICOS_VISIBLES = false;
                 <div 
                   key={clip.id}
                   onClick={() => handleClipClick(clip)}
+                  // Se puede ARRASTRAR a la fila «Encima» de la línea de tiempo, o sobre un clip (09-11-2026).
+                  draggable={!!clip.path && clip.type !== 'audio'}
+                  onDragStart={(e) => { if (clip.path) empezarArrastreDeClip(e, clip.path, clip.name); }}
                   className={`border rounded-xl overflow-hidden p-2 flex space-x-3 transition-all cursor-pointer relative group/clip ${
                     activeVideoUrl === clip.url && clip.url
                       ? 'bg-indigo-950/30 border-indigo-500/55'
@@ -5781,6 +6306,10 @@ const GRAFICOS_VISIBLES = false;
                 <div
                   key={d.ruta}
                   onClick={() => { if (d.url) { setActiveVideoUrl(d.url); setIsPlaying(false); } }}
+                  // Arrastrarlo ENCIMA de un clip de la pista Vídeo lo cambia por este (encaje automático).
+                  draggable
+                  onDragStart={(e) => empezarArrastreDeClip(e, d.ruta, d.nombre)}
+                  title='Arrástralo encima de un clip de la pista Vídeo para cambiarlo'
                   className='group/desc bg-[#242426]/60 border border-[#3a3a3c]/60 hover:border-rose-500/50 rounded-lg p-1.5 flex gap-2 cursor-pointer transition-all relative'
                 >
                   <div className='w-16 h-11 bg-rose-950/40 rounded-md overflow-hidden flex-shrink-0 flex items-center justify-center'>
@@ -5865,7 +6394,13 @@ const GRAFICOS_VISIBLES = false;
                 <div>
                   <div className='grid grid-cols-3 gap-2'>
                     {importedClips.map(clip => (
-                      <div key={clip.id} className='relative aspect-square bg-[#0D0D0F] rounded-lg border border-[#3a3a3c]/50 hover:border-emerald-500/40 cursor-grab transition-all overflow-hidden group'>
+                      <div key={clip.id}
+                        // Tenía el cursor de «agarrar» sin poder arrastrarse. Ahora, soltado encima
+                        // de un clip de la pista Vídeo, lo cambia por este (encaje automático).
+                        draggable={clip.type === 'video' && !!clip.path}
+                        onDragStart={(e) => empezarArrastreDeClip(e, clip.path, clip.name)}
+                        title='Arrástralo encima de un clip de la pista Vídeo para cambiarlo'
+                        className='relative aspect-square bg-[#0D0D0F] rounded-lg border border-[#3a3a3c]/50 hover:border-emerald-500/40 cursor-grab transition-all overflow-hidden group'>
                         <div className='absolute inset-0'>
                           {clip.thumbnail ? (
                             <img src={clip.thumbnail} className='w-full h-full object-cover' alt={clip.name} />
@@ -6086,6 +6621,26 @@ const GRAFICOS_VISIBLES = false;
                   />
                 </div>
 
+                {/* El vídeo de ENCIMA (capas, pistas v2, v3...): tapa al de abajo mientras dura, como
+                    en el MP4. Por debajo de los subtítulos (z-20) y por encima de las transiciones. */}
+                {/* Con transición de entrada o salida, en el preview se ve como un fundido corto; el
+                    efecto exacto (zoom, barrido…) es el del vídeo exportado. */}
+                <div style={{
+                  position: 'absolute', inset: 0, zIndex: 15,
+                  display: capas.length ? 'block' : 'none',
+                  opacity: capaVisible ? 1 : 0,
+                  transition: (capaVisible ? capaVisible.transicionEntrada : ultimaCapaVistaRef.current?.transicionSalida) ? 'opacity 0.3s ease' : 'none',
+                }} className="pointer-events-none">
+                  <video ref={capaVideoRef} muted playsInline className="w-full h-full object-cover select-none pointer-events-none"
+                    // Su zoom y su encuadre propios: translate en % de su propio tamaño + scale desde
+                    // el centro, la misma cuenta que `filtroZoomDeCapa` aplica al exportar.
+                    style={(() => {
+                      const e = capaVisible ? encuadreDeCapa(capaVisible) : { zoom: 1, panX: 0, panY: 0 }
+                      // scaleX(-1) al final = se voltea primero y luego se amplía y desplaza (igual que el export).
+                      return { transform: `translate(${e.panX * 100}%, ${e.panY * 100}%) scale(${e.zoom})${capaVisible?.espejo ? ' scaleX(-1)' : ''}` }
+                    })()} />
+                </div>
+
                 {/* Subtítulos: un solo <canvas> encima del vídeo. Al arrastrarlo se mueve el
                     bloque entero (es un dibujo, no palabras sueltas), como en CapCut. */}
                 <CapaSubtitulos
@@ -6095,6 +6650,7 @@ const GRAFICOS_VISIBLES = false;
                   tiempo={currentTimeForUI}
                   tiempoRef={currentTimeRef}
                   editando={isSubtitling && !isCropping}
+                  ocultarEn={tramosSinSubs}
                 />
                 {isSubtitling && (
                   <PanelSubtitulos
@@ -7471,9 +8027,19 @@ const GRAFICOS_VISIBLES = false;
 
             {/* Espejo */}
             <button 
-              onClick={() => setIsMirrored(!isMirrored)}
+              // Con un vídeo de ENCIMA seleccionado, voltea ese (09-11-2026); si no, el original.
+              onClick={() => {
+                if (capaEnEdicion) {
+                  const id = capaEnEdicion.id
+                  const nuevas = capasRef.current.map(c => c.id === id ? { ...c, espejo: !c.espejo } : c)
+                  setCapas(nuevas)
+                  pushMilestoneRef.current('Espejo del vídeo de encima', { capas: nuevas, timelineVideoClips: timelineClipsRef.current })
+                  return
+                }
+                setIsMirrored(!isMirrored)
+              }}
               className={`flex items-center space-x-1 transition-all active:scale-95 ${
-                isMirrored 
+                (capaEnEdicion ? !!capaEnEdicion.espejo : isMirrored)
                   ? 'text-indigo-400 hover:text-indigo-300 font-bold' 
                   : 'text-slate-300 hover:text-indigo-400 cursor-pointer'
               }`}
@@ -7546,10 +8112,11 @@ const GRAFICOS_VISIBLES = false;
 
             {/* Eliminar */}
             <button 
-              disabled={selectedTimelineClipIds.length === 0}
-              onClick={() => handleDeleteClips(selectedTimelineClipIds)}
+              disabled={selectedTimelineClipIds.length === 0 && !capaSeleccionada}
+              // Con un vídeo de ENCIMA seleccionado, borra ese; si no, los clips de abajo de siempre.
+              onClick={() => { if (accionesCapa.current.borrar()) return; handleDeleteClips(selectedTimelineClipIds) }}
               className={`flex items-center space-x-1 transition-all active:scale-95 ${
-                selectedTimelineClipIds.length > 0 
+                selectedTimelineClipIds.length > 0 || capaSeleccionada
                   ? 'text-rose-450 hover:text-rose-400 cursor-pointer' 
                   : 'text-slate-600 cursor-not-allowed'
               }`}
@@ -7561,24 +8128,41 @@ const GRAFICOS_VISIBLES = false;
 
             {/* Zoom Slider Control */}
             <div className="flex items-center space-x-2 text-slate-400 pl-4 border-l border-[#3a3a3c]">
-              <span className="text-[10px] font-semibold text-slate-500 uppercase select-none">Zoom Preview:</span>
-              <input 
+              {/* Con un vídeo de ENCIMA seleccionado, la barra es su zoom (09-11-2026); si no, el del original. */}
+              <span className={`text-[10px] font-semibold uppercase select-none ${capaEnEdicion ? 'text-fuchsia-300' : 'text-slate-500'}`}
+                title={capaEnEdicion ? 'Zoom del vídeo de encima seleccionado. Arrastra en la vista previa para encuadrarlo.' : undefined}>
+                {capaEnEdicion ? 'Zoom capa:' : 'Zoom Preview:'}
+              </span>
+              <input
                 type="range"
                 min="1"
                 max="4"
-                step="0.1"
-                value={zoom}
-                onChange={(e) => setZoom(parseFloat(e.target.value))}
+                step="0.05"
+                value={capaEnEdicion ? encuadreDeCapa(capaEnEdicion).zoom : zoom}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value)
+                  if (capaEnEdicion) ajustarCapa(capaEnEdicion.id, { zoom: v }, 'Zoom del vídeo de encima')
+                  else setZoom(v)
+                }}
                 className="w-16 h-1 bg-slate-700 hover:bg-slate-650 rounded-lg appearance-none cursor-pointer accent-indigo-500 transition-all outline-none"
                 style={{
-                  background: `linear-gradient(to right, rgb(99, 102, 241) ${Math.round(((zoom - 1) / 3) * 100)}%, rgb(51, 65, 85) 0%)`
+                  background: `linear-gradient(to right, ${capaEnEdicion ? 'rgb(232, 121, 249)' : 'rgb(99, 102, 241)'} ${Math.round((((capaEnEdicion ? encuadreDeCapa(capaEnEdicion).zoom : zoom) - 1) / 3) * 100)}%, rgb(51, 65, 85) 0%)`
                 }}
               />
               <span className="text-[10px] font-mono text-slate-400 w-8">
-                {Math.round(zoom * 100)}%
+                {Math.round((capaEnEdicion ? encuadreDeCapa(capaEnEdicion).zoom : zoom) * 100)}%
               </span>
-              {zoom > 1 && (
-                <button 
+              {capaEnEdicion && encuadreDeCapa(capaEnEdicion).zoom > 1 && (
+                <button
+                  onClick={() => ajustarCapa(capaEnEdicion.id, { zoom: 1, panX: 0, panY: 0 }, 'Zoom del vídeo de encima quitado')}
+                  className="text-[9px] bg-[#3a3a3c] hover:bg-slate-750 text-fuchsia-300 px-1.5 py-0.5 rounded font-bold border border-slate-700 transition-all active:scale-95 cursor-pointer"
+                  title="Quitar el zoom de este vídeo de encima"
+                >
+                  Reset
+                </button>
+              )}
+              {!capaEnEdicion && zoom > 1 && (
+                <button
                   onClick={() => setZoom(1)}
                   className="text-[9px] bg-[#3a3a3c] hover:bg-slate-750 text-indigo-400 px-1.5 py-0.5 rounded font-bold border border-slate-700 transition-all active:scale-95 cursor-pointer"
                   title="Restablecer zoom a 100%"
@@ -7595,7 +8179,7 @@ const GRAFICOS_VISIBLES = false;
             <div className="flex items-center space-x-2 pl-4 border-l border-[#3a3a3c] text-slate-400">
               <span className="text-[10px] font-semibold text-slate-500 uppercase select-none">Zoom Timeline:</span>
               <button 
-                onClick={() => setTimelineZoom(prev => Math.max(1200, prev - 300))} 
+                onClick={() => setTimelineZoom(alejarZoom)}
                 className="text-xs text-slate-400 hover:text-white px-1.5 py-0.5 hover:bg-[#3a3a3c] rounded select-none cursor-pointer font-bold transition-colors"
                 title="Alejar"
               >
@@ -7603,25 +8187,26 @@ const GRAFICOS_VISIBLES = false;
               </button>
               <input 
                 type="range"
-                min="1200"
-                max="6000"
-                step="100"
-                value={timelineZoom}
-                onChange={(e) => setTimelineZoom(parseInt(e.target.value))}
+                min="0"
+                max="1000"
+                step="1"
+                // Escala logarítmica: cada tramo de la barra multiplica el zoom lo mismo.
+                value={Math.round(zoomABarra(timelineZoom))}
+                onChange={(e) => setTimelineZoom(barraAZoom(parseInt(e.target.value)))}
                 className="w-24 h-1 bg-slate-700 hover:bg-slate-650 rounded-lg appearance-none cursor-pointer accent-indigo-500 transition-all outline-none"
                 style={{
-                  background: `linear-gradient(to right, rgb(99, 102, 241) ${Math.round(((timelineZoom - 1200) / 4800) * 100)}%, rgb(51, 65, 85) 0%)`
+                  background: `linear-gradient(to right, rgb(99, 102, 241) ${Math.round(zoomABarra(timelineZoom) / 10)}%, rgb(51, 65, 85) 0%)`
                 }}
               />
               <button 
-                onClick={() => setTimelineZoom(prev => Math.min(6000, prev + 300))} 
+                onClick={() => setTimelineZoom(acercarZoom)}
                 className="text-xs text-slate-400 hover:text-white px-1.5 py-0.5 hover:bg-[#3a3a3c] rounded select-none cursor-pointer font-bold transition-colors"
                 title="Acercar"
               >
                 +
               </button>
               <span className="text-[9px] font-mono text-slate-400 w-8 select-none">
-                {Math.round((timelineZoom / 1200) * 100)}%
+                {Math.round(timelineZoom)}%
               </span>
             </div>
           </div>
@@ -7629,10 +8214,13 @@ const GRAFICOS_VISIBLES = false;
 
         {/* Tracks area */}
         <div 
-          ref={timelineTracksRef}
+          ref={(el) => {
+            (timelineTracksRef as React.MutableRefObject<HTMLDivElement | null>).current = el
+            if (el !== pistasEl) setPistasEl(el)
+          }}
           className="flex-1 overflow-x-auto overflow-y-auto p-4 bg-[#0D0D0F]/40 relative scrollbar-timeline"
         >
-          <div className="relative" style={{ minWidth: `${timelineZoom}px` }}>
+          <div className="relative" style={{ minWidth: `${timelineZoom}%` }}>
             {/* Timeline Ruler */}
             <div className="flex items-center space-x-3 mb-2 select-none">
               <div className="w-28 flex-shrink-0" />
@@ -7688,6 +8276,105 @@ const GRAFICOS_VISIBLES = false;
                   );
                 })()}
               </div>
+
+              {/* LAS PISTAS DE ENCIMA (09-11-2026), como en CapCut: soltar un vídeo aquí crea su pista
+                  arriba y el vídeo tapa al de abajo mientras dura. Se pega solo a los cortes. La de
+                  más arriba se ve primero. Ver `shared/capas.ts`. */}
+              {(() => {
+                // Arriba del todo, la fila vacía donde soltar (0); debajo, las pistas de la más alta a la v2.
+                const filas = [0, ...[...new Set(capas.map(c => c.pista))].sort((a, b) => b - a)];
+                return filas.map(pista => (
+                  <div key={'pista-capas-' + pista} className="flex items-center space-x-3">
+                    <div className="w-28 text-[11px] font-bold text-slate-400 flex items-center space-x-1 flex-shrink-0 pr-2">
+                      <Video className="h-3.5 w-3.5 text-fuchsia-400" />
+                      <span>{pista === 0 ? 'Encima' : 'Vídeo v' + pista}</span>
+                    </div>
+                    <div
+                      data-pista-capas={pista}
+                      className={`flex-1 ${pista === 0 ? 'h-8' : 'h-11'} border rounded-xl relative overflow-hidden transition-colors ${
+                        arrastreSobrePistas && pista === 0 ? 'bg-fuchsia-500/10 border-fuchsia-400' : 'bg-[#1C1C1E]/40 border-dashed border-[#3a3a3c]/80'}`}
+                      onDragOver={(e) => { if (draggingTransition) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; if (!arrastreSobrePistas) setArrastreSobrePistas(true); }}
+                      onDragLeave={() => setArrastreSobrePistas(false)}
+                      onDrop={(e) => { if (draggingTransition) return; soltarEnPistasDeArriba(e).catch(err => alert('No se pudo poner el vídeo encima: ' + String(err?.message || err))); }}
+                    >
+                      {pista === 0 && (
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <span className="text-[10px] text-slate-600 font-medium">Suelta aquí un vídeo para ponerlo encima (o suéltalo sobre un clip de abajo)</span>
+                        </div>
+                      )}
+                      {capas.filter(c => c.pista === pista).map(c => {
+                        const huerfana = c.inicio >= finDelMontaje;
+                        return (
+                          <div
+                            key={c.id}
+                            data-capa={c.id}
+                            style={{ left: `${(c.inicio / totalDuration) * 100}%`, width: `${(c.duracion / totalDuration) * 100}%` }}
+                            onPointerDown={(e) => agarrarCapa(e, c, 'mover')}
+                            // TRANSICIONES MANUALES: una transición soltada en la mitad izquierda es la de
+                            // ENTRADA; en la derecha, la de SALIDA. Un paso de Ctrl+Z.
+                            onDragOver={(e) => { if (!draggingTransition) return; e.preventDefault(); e.stopPropagation(); }}
+                            onDrop={(e) => {
+                              if (!draggingTransition) return;
+                              e.preventDefault(); e.stopPropagation();
+                              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                              const lado = e.clientX < r.left + r.width / 2 ? 'transicionEntrada' : 'transicionSalida';
+                              const nuevas = capas.map(x => x.id === c.id ? { ...x, [lado]: draggingTransition } : x);
+                              setCapas(nuevas);
+                              setDraggingTransition(null);
+                              pushMilestone('Transición en el vídeo de encima', { capas: nuevas });
+                            }}
+                            title={`${c.nombre} · ${c.inicio.toFixed(2)}–${(c.inicio + c.duracion).toFixed(2)} s` +
+                              (c.cubre ? ' · un poco más lento para llenar el hueco' : '') + (huerfana ? ' · FUERA del vídeo: no se exporta' : '')}
+                            className={`absolute h-full border rounded-lg flex items-center px-2 group/capa cursor-move select-none ${
+                              capaSeleccionada === c.id ? 'ring-2 ring-white shadow-[0_0_12px_rgba(232,121,249,0.6)] ' : ''}${
+                              huerfana ? 'bg-rose-500/30 border-rose-400' : 'bg-fuchsia-500/25 border-fuchsia-400/60 text-fuchsia-100'}`}
+                          >
+                            <div onPointerDown={(e) => agarrarCapa(e, c, 'izquierda')}
+                              className="absolute left-0 top-0 bottom-0 w-2 bg-fuchsia-400/80 cursor-ew-resize opacity-0 group-hover/capa:opacity-100 rounded-l-lg" />
+                            {c.thumbnailUrl && <img src={c.thumbnailUrl} alt="" className="h-7 w-10 object-cover rounded mr-1.5 flex-shrink-0 pointer-events-none" />}
+                            <span className="text-[10px] truncate font-medium pointer-events-none">{c.nombre}</span>
+                            {/* Las transiciones de entrada y salida, en su borde. Clic = quitarla. */}
+                            {(['transicionEntrada', 'transicionSalida'] as const).map(lado => c[lado] ? (
+                              <div key={lado}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const nuevas = capas.map(x => { if (x.id !== c.id) return x; const { [lado]: _q, ...resto } = x; return resto as Capa; });
+                                  setCapas(nuevas);
+                                  pushMilestone('Transición quitada del vídeo de encima', { capas: nuevas });
+                                }}
+                                className={`absolute top-0.5 ${lado === 'transicionEntrada' ? 'left-2.5' : 'right-2.5'} z-10 bg-violet-500 hover:bg-red-500 text-[7px] text-white px-1 py-0.5 rounded font-bold cursor-pointer max-w-[52px] truncate`}
+                                title={(lado === 'transicionEntrada' ? 'Entrada: ' : 'Salida: ') + c[lado] + ' — clic para quitarla'}
+                              >{(lado === 'transicionEntrada' ? '▶ ' : '') + String(c[lado]).slice(0, 6) + (lado === 'transicionSalida' ? ' ▶' : '')}</div>
+                            ) : null)}
+                            {/* Lo que pasa del final del montaje: rayado, porque ahí ya no hay voz ni
+                                vídeo y al exportar no sale. Así se ve qué parte hay que recortar. */}
+                            {c.inicio + c.duracion > finDelMontaje && finDelMontaje > 0 && (
+                              <div
+                                className="absolute top-0 bottom-0 right-0 rounded-r-lg pointer-events-none flex items-center justify-center overflow-hidden"
+                                style={{
+                                  width: `${Math.min(100, ((c.inicio + c.duracion - Math.max(c.inicio, finDelMontaje)) / c.duracion) * 100)}%`,
+                                  background: 'repeating-linear-gradient(135deg, rgba(100,116,139,.55) 0 6px, rgba(30,41,59,.75) 6px 12px)',
+                                }}
+                              >
+                                <span className="text-[9px] font-semibold text-slate-200 whitespace-nowrap px-1">no sale en el vídeo</span>
+                              </div>
+                            )}
+                            <button
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onClick={(e) => { e.stopPropagation(); quitarCapa(c.id); }}
+                              className="ml-auto mr-1 p-0.5 rounded hover:bg-rose-500/40 text-fuchsia-200 opacity-0 group-hover/capa:opacity-100 flex-shrink-0"
+                              title="Quitar este vídeo de encima (el de abajo vuelve a verse)"
+                            >✕</button>
+                            <div onPointerDown={(e) => agarrarCapa(e, c, 'derecha')}
+                              className="absolute right-0 top-0 bottom-0 w-2 bg-fuchsia-400/80 cursor-ew-resize opacity-0 group-hover/capa:opacity-100 rounded-r-lg" />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ));
+              })()}
 
               {/* Track 1: Video Track */}
               <div className="flex items-center space-x-3">
@@ -7770,9 +8457,29 @@ const GRAFICOS_VISIBLES = false;
                             handleClipMouseDown(e, tClip.id, 'move');
                           }}
                           onContextMenu={(e) => handleClipContextMenu(e, tClip.id)}
+                          // Para «bajar» un vídeo de encima: se suelta sobre este clip y lo sustituye.
+                          data-clip-v1={tClip.id}
+                          // Soltar un vídeo ENCIMA de este clip crea un vídeo de encima con su hueco exacto.
+                          // Si lo que se arrastra es una TRANSICIÓN, el clip no se mete: la deja pasar a
+                          // su hueco entre clips. Sin esto el clip se quedaba con ella y nunca llegaba.
+                          onDragOver={(e) => {
+                            if (draggingTransition) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            e.dataTransfer.dropEffect = 'copy';
+                            if (clipBajoArrastre !== tClip.id) setClipBajoArrastre(tClip.id);
+                          }}
+                          onDragLeave={() => { if (clipBajoArrastre === tClip.id) setClipBajoArrastre(null); }}
+                          onDrop={(e) => {
+                            if (draggingTransition) return;
+                            soltarClipEncima(e, tClip).catch(err => alert('No se pudo poner el vídeo encima: ' + String(err?.message || err)));
+                          }}
+                          title={tClip.name + ' — suelta un vídeo encima para cambiarlo'}
                           className={`absolute h-full border rounded-lg flex items-center px-2 justify-between group/tclip ${perfectSyncMode && !showVideoV2Track ? 'cursor-default' : 'cursor-move'} transition-shadow ${
-                            selectedTimelineClipIds.includes(tClip.id) 
-                              ? 'ring-2 ring-indigo-500 border-indigo-400 z-20 shadow-[0_0_12px_rgba(99,102,241,0.25)]' 
+                            clipBajoArrastre === tClip.id
+                              ? 'ring-2 ring-rose-400 border-rose-300 z-30 shadow-[0_0_14px_rgba(251,113,133,0.45)]'
+                              : selectedTimelineClipIds.includes(tClip.id)
+                              ? 'ring-2 ring-indigo-500 border-indigo-400 z-20 shadow-[0_0_12px_rgba(99,102,241,0.25)]'
                               : 'border-[#3a3a3c]'
                           } ${bgClass}`}
                         >
@@ -8112,6 +8819,95 @@ const GRAFICOS_VISIBLES = false;
                         </div>
                       );
                     })}
+                </div>
+              </div>
+
+              {musica && <audio ref={musicaRef} src={rutaAUrl(musica.ruta)} loop preload="auto" className="hidden" />}
+              {/* Pista de MUSICA (a2), 09-11-2026: solo audio, debajo de la voz. Se arrastra un
+                  audio desde Windows o se elige con el botón. Empieza con el vídeo, se repite si es
+                  más corta y se corta (con fundido) donde acaba la voz. Ver `shared/musica.ts`. */}
+              <div className="flex items-center space-x-3">
+                <div className="w-28 text-[11px] font-bold text-slate-400 flex flex-col justify-center space-y-1.5 flex-shrink-0 pr-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-1">
+                      <Music className="h-3.5 w-3.5 text-amber-400" />
+                      <span>Música a2</span>
+                    </div>
+                    {musica && (
+                      <button
+                        onClick={() => setMusica(null)}
+                        className="p-1 hover:bg-[#3a3a3c] rounded text-slate-400 hover:text-rose-400 cursor-pointer"
+                        title="Quitar la música"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                  {musica && (
+                    <>
+                      <div className="flex items-center space-x-1.5">
+                        <input
+                          type="range" min="0" max="1" step="0.05"
+                          value={musica.volumen}
+                          onChange={(e) => setMusica({ ...musica, volumen: parseFloat(e.target.value) })}
+                          className="w-full h-1 bg-[#3a3a3c] rounded appearance-none cursor-pointer accent-amber-500 outline-none"
+                          style={{ background: `linear-gradient(to right, rgb(251, 191, 36) ${Math.round(musica.volumen * 100)}%, rgb(30, 41, 59) 0%)` }}
+                          title="Volumen de la música"
+                        />
+                        <span className="font-mono text-[8px] text-amber-400 w-6 text-right">{Math.round(musica.volumen * 100)}%</span>
+                      </div>
+                      <label className="flex items-center gap-1 text-[8px] font-medium text-slate-400 cursor-pointer" title="La música baja sola mientras se oye la voz (al exportar)">
+                        <input type="checkbox" className="accent-amber-500 h-2.5 w-2.5"
+                          checked={musica.bajarAlHablar}
+                          onChange={(e) => setMusica({ ...musica, bajarAlHablar: e.target.checked })} />
+                        Baja cuando hablas
+                      </label>
+                    </>
+                  )}
+                </div>
+                <div
+                  className={`flex-1 h-12 border rounded-xl relative overflow-hidden transition-colors ${musicaBajoArrastre ? 'bg-amber-500/10 border-amber-400' : 'bg-[#1C1C1E]/60 border-[#3a3a3c]/80'}`}
+                  onDragOver={(e) => { if (draggingTransition) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; if (!musicaBajoArrastre) setMusicaBajoArrastre(true); }}
+                  onDragLeave={() => setMusicaBajoArrastre(false)}
+                  onDrop={(e) => {
+                    e.preventDefault(); e.stopPropagation(); setMusicaBajoArrastre(false); setIsDragging(false);
+                    const f = e.dataTransfer.files?.[0];
+                    if (f) void ponerMusica(f);
+                  }}
+                >
+                  {!musica ? (
+                    <button
+                      onClick={() => {
+                        const input = document.createElement('input');
+                        input.type = 'file';
+                        input.accept = 'audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac';
+                        input.onchange = () => { const f = input.files?.[0]; if (f) void ponerMusica(f); };
+                        input.click();
+                      }}
+                      className="absolute inset-0 flex items-center justify-center text-[10px] text-slate-600 hover:text-amber-300 font-medium cursor-pointer"
+                    >
+                      Arrastra aquí la música, o haz clic para elegirla
+                    </button>
+                  ) : (
+                    <div
+                      className="absolute inset-y-0 left-0 right-0 bg-amber-500/15 border border-amber-400/40 rounded-lg flex items-center px-3 overflow-hidden"
+                      title={musica.ruta}
+                    >
+                      {/* Las vueltas, si la música es más corta que el vídeo: se ve que se repite. */}
+                      {musica.duracion > 0 && totalDuration > musica.duracion && Array.from(
+                        { length: Math.min(40, Math.floor(totalDuration / musica.duracion)) },
+                        (_, k) => (
+                          <div key={k} className="absolute inset-y-1 border-l border-dashed border-amber-300/40"
+                            style={{ left: `${((k + 1) * musica.duracion / totalDuration) * 100}%` }} />
+                        ))}
+                      <Music className="h-3 w-3 text-amber-300 mr-1.5 flex-shrink-0" />
+                      <span className="text-[10px] text-amber-200 font-medium truncate">{musica.nombre}</span>
+                      <span className="text-[9px] text-amber-400/70 ml-2 flex-shrink-0">
+                        {musica.duracion ? Math.round(musica.duracion) + ' s' : ''}
+                        {musica.duracion > 0 && totalDuration > musica.duracion ? ' · en bucle' : ''}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

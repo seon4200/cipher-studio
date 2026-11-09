@@ -18,6 +18,7 @@ import {
   CONFIG_SUBTITULOS_POR_DEFECTO,
   ESTILOS_SUBTITULO,
   estiloEfectivo,
+  subtitulosSoloSobreVideo,
   type ConfigSubtitulos,
   type EstiloSubtitulo,
   type SegmentoTranscrito,
@@ -30,6 +31,9 @@ import {
   type FuenteDeTexto,
 } from '../../../shared/subtitulos-bloques';
 import { dibujarSubtitulo, type Ctx2D } from '../../../shared/dibujar-subtitulos';
+import { sinSubtituloEn, tramosSinSubtitulo, type TramoSinSubtitulo } from '../../../shared/subtitulos-tramos';
+export { tramosSinSubtitulo };
+export type { TramoSinSubtitulo };
 import { decidirAutomatico, aplicarAutomatico, type ClipDelMontaje, type DecisionAutomatica } from '../../../shared/subtitulos-auto';
 
 export { decidirAutomatico, aplicarAutomatico };
@@ -63,6 +67,11 @@ type CapaProps = {
   tiempoRef?: { current: number };
   /** true mientras el apartado esta abierto: solo entonces se puede arrastrar. */
   editando: boolean;
+  /**
+   * Tramos del timeline donde no se pinta: visuales y Motion. Los mismos que calla el export,
+   * para que el preview ensene lo que saldra. Ver `subtitulos-tramos.ts`.
+   */
+  ocultarEn?: TramoSinSubtitulo[];
 };
 
 /** A cuanto del centro se considera "centrado" y el bloque se engancha. En % del ancho. */
@@ -151,7 +160,7 @@ function dibujarCuadroDeUbicacion(
   ctx.restore();
 }
 
-export function CapaSubtitulos({ config, onConfig, bloques, tiempo, tiempoRef, editando }: CapaProps): React.JSX.Element | null {
+export function CapaSubtitulos({ config, onConfig, bloques, tiempo, tiempoRef, editando, ocultarEn }: CapaProps): React.JSX.Element | null {
   const ref = React.useRef<HTMLCanvasElement>(null);
   const arrastre = React.useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
   const medida = React.useRef({ ancho: 0, alto: 0 });
@@ -183,7 +192,7 @@ export function CapaSubtitulos({ config, onConfig, bloques, tiempo, tiempoRef, e
       }
       ctx.clearRect(0, 0, ancho, alto);
       const lienzo = { ancho, alto };
-      const bloque = config.activo ? bloqueEn(bloques, t) : null;
+      const bloque = config.activo && !sinSubtituloEn(ocultarEn, t) ? bloqueEn(bloques, t) : null;
       const hayTexto = dibujarSubtitulo(ctx as unknown as Ctx2D, lienzo, config, bloque, t);
       if (editando) dibujarCuadroDeUbicacion(ctx, lienzo, config, estilo, hayTexto);
     };
@@ -206,7 +215,7 @@ export function CapaSubtitulos({ config, onConfig, bloques, tiempo, tiempoRef, e
     pintar(tiempoRef ? tiempoRef.current : tiempo);
     bucle();
     return () => { vivo = false; };
-  }, [config, bloques, tiempo, tiempoRef, editando]);
+  }, [config, bloques, tiempo, tiempoRef, editando, ocultarEn]);
 
   if (!config.activo && !editando) return null;
 
@@ -316,6 +325,22 @@ export function PanelSubtitulos({
           </button>
         ))}
       </div>
+
+      {/* Las dos opciones que pidio John el 09-11: encima de visuales y Motion sobran (ya traen su
+          rotulo). Marcada por defecto. No apaga lo automatico: es un si/no aparte, y la altura
+          automatica se recalcula sola con ella. */}
+      <label className="mb-2.5 flex cursor-pointer items-start gap-2 leading-snug text-slate-300">
+        <input
+          type="checkbox"
+          className="mt-0.5 accent-indigo-500"
+          checked={subtitulosSoloSobreVideo(config)}
+          onChange={(e) => onConfig({ ...config, soloSobreVideo: e.target.checked })}
+        />
+        <span>
+          Solo sobre original y stock
+          <span className="block text-slate-500">No salen encima de visuales ni de Motion.</span>
+        </span>
+      </label>
 
       <div className="leading-snug text-slate-500">
         Arrastra el cuadro sobre el vídeo para colocarlos.

@@ -137,7 +137,18 @@ export type ConfigSubtitulos = {
    * se apaga y no se vuelve a encender: lo automatico es un punto de partida, no una jaula.
    */
   auto: boolean;
+  /**
+   * Solo sobre original, stock y clips propios: NUNCA encima de visuales ni de Motion, que ya
+   * traen su rotulo (John, 09-11-2026). Opcional para que los proyectos guardados antes carguen
+   * igual: ausente cuenta como encendido. Ver `subtitulosSoloSobreVideo` y `subtitulos-tramos.ts`.
+   */
+  soloSobreVideo?: boolean;
 };
+
+/** Ausente o true = encendido. Solo un `false` explicito los deja salir encima de todo. */
+export function subtitulosSoloSobreVideo(config: Pick<ConfigSubtitulos, 'soloSobreVideo'> | null | undefined): boolean {
+  return config?.soloSobreVideo !== false;
+}
 
 export const CONFIG_SUBTITULOS_POR_DEFECTO: ConfigSubtitulos = {
   activo: false,
@@ -147,6 +158,7 @@ export const CONFIG_SUBTITULOS_POR_DEFECTO: ConfigSubtitulos = {
   x: 50,
   y: 78,
   auto: true,
+  soloSobreVideo: true,
 };
 
 /** La ficha efectiva: la del estilo elegido, con los colores que John haya tocado encima. */

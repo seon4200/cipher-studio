@@ -43,7 +43,7 @@ import { conectar as conectarPublicar, desconectar as desconectarPublicar,
   publicarVideoDePagina as publicarVideoEnPagina,
   programadasDeTodas, cancelarDePagina } from './publicar/servicio'
 import { cutMedia, probe } from './build/media'
-import { entradaDeClip } from './export-entrada'
+import { entradaDeClip, filtroDeVelocidad } from './export-entrada'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
 // same userData folder in dev and packaged launches.
@@ -2918,7 +2918,7 @@ ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {
 // PANEL DE TENDENCIAS: lee Cipher Noticias en solo lectura y guarda los votos en userData.
 registrarTendencias(ipcMain, { userData: () => app.getPath('userData'), mostrarEnCarpeta: f => shell.showItemInFolder(f), copiar: t => clipboard.writeText(t) })
 
-ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal }) => {
+ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal, musica, capas }) => {
   try {
     if (projectPath) requireBuildProject(projectPath);
     let aspectRatio = requestedAspectRatio;
@@ -3225,9 +3225,12 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
             // y la IA todavia NO existen (se descargan al construir). Es ademas lo que ya
             // hace el preview, asi que preview y archivo coinciden por construccion.
             const conAjustes = (clip.category || '').toLowerCase().startsWith('original');
+            // Un clip ralentizado al encajarlo (`encajar-clip.ts`) sale igual de lento que en el
+            // preview. Sin `origDurationSeconds` esto es '' y el comando queda como siempre.
+            const velocidad = filtroDeVelocidad(clip);
             const vf = frames > 0
-              ? construirVF(`,tpad=stop_mode=clone:stop_duration=${MAX_CLONADO},setsar=1`, conAjustes)
-              : construirVF(',setsar=1', conAjustes);
+              ? construirVF(`${velocidad},tpad=stop_mode=clone:stop_duration=${MAX_CLONADO},setsar=1`, conAjustes)
+              : construirVF(`${velocidad},setsar=1`, conAjustes);
             const trim = frames > 0 ? `-frames:v ${frames} ` : '';
             // Desde el segundo del archivo donde empieza el clip: ver `export-entrada.ts`.
             const cmd = `ffmpeg -y ${entradaDeClip(clip.path, clip.segmentStartOffset)} ${vf} -r 30 -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -an ${trim}"${escapedNorm}"`;
@@ -3509,6 +3512,45 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       await writeDebugLog(`[EXPORT] Concat: ${((Date.now() - concatStart) / 1000).toFixed(1)}s`);
     }
 
+    // ─── CAPAS: los videos de las pistas de arriba (09-11-2026), pegados encima del montaje ───
+    // Antes de la musica y de los subtitulos. El audio se copia: la voz no se toca. Sin capas no
+    // se llama. Si falla, el video ya esta entero y sale sin ellas.
+    if (Array.isArray(capas) && capas.length) {
+      event.sender.send('export-progress', {
+        step: 'layers', current: videoClipsOnly.length, total: videoClipsOnly.length,
+        message: 'Pegando los videos de encima...'
+      });
+      try {
+        const { pegarCapas } = await import('./capas-export');
+        // Las transiciones manuales de las capas usan el MISMO mapa que las del montaje.
+        const r = await pegarCapas({ entrada: filePath, capas, mapaTransicion: mapTransition, avisar: (m) => { void writeDebugLog(m); } });
+        await writeDebugLog(r.ok
+          ? `[EXPORT] Capas pegadas en ${r.segundos?.toFixed(1)}s — ${r.motivo}`
+          : `[EXPORT] AVISO: el video se exporto SIN las capas de encima — ${r.motivo}`);
+      } catch (e: any) {
+        await writeDebugLog(`[EXPORT] AVISO: fallo al pegar las capas — ${e.message}`);
+      }
+    }
+
+    // ─── MUSICA: la pista a2 (09-11-2026), sumada encima de la voz ya montada ───
+    // Va ANTES de los subtitulos, que copian el audio tal cual. Sin musica no se llama y el
+    // archivo sale como siempre. Si falla, el video ya esta entero y sale sin musica.
+    if (musica && musica.ruta) {
+      event.sender.send('export-progress', {
+        step: 'music', current: videoClipsOnly.length, total: videoClipsOnly.length,
+        message: 'Mezclando la musica...'
+      });
+      try {
+        const { mezclarMusica } = await import('./musica-export');
+        const r = await mezclarMusica({ entrada: filePath, musica, avisar: (m) => { void writeDebugLog(m); } });
+        await writeDebugLog(r.ok
+          ? `[EXPORT] Musica mezclada en ${r.segundos?.toFixed(1)}s`
+          : `[EXPORT] AVISO: el video se exporto SIN musica — ${r.motivo}`);
+      } catch (e: any) {
+        await writeDebugLog(`[EXPORT] AVISO: fallo la mezcla de musica — ${e.message}`);
+      }
+    }
+
     // ─── SUBTITULOS: la ultima pasada, encima de todo ───
     // Va DESPUES del concat a proposito: dentro de cada clip, cada transicion se llevaria el
     // texto por delante. Si estan apagados no se hace nada y el archivo sale igual que siempre.
@@ -3519,10 +3561,20 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       });
       try {
         const { grabarSubtitulos } = await import('./subtitulos-export');
+        // Fuera de visuales y Motion (John, 09-11-2026): se calcula con los clips que llegan al
+        // export, en su orden y con su misma cuenta de fotogramas. Un solo clip se pega tal cual,
+        // sin esa cuenta, y nunca es un visual: ahi no se calla nada.
+        const { tramosSinSubtitulo } = await import('../shared/subtitulos-tramos');
+        const { subtitulosSoloSobreVideo } = await import('../shared/subtitulos-estilo');
+        // Sobre un video de encima SI salen, aunque debajo haya un visual: se resta lo que tapan.
+        const { tramosDeCapas, restarTramos, capasValidas } = await import('../shared/capas');
+        const ocultarEn = subtitulosSoloSobreVideo(subtitulos) && clips.length > 1
+          ? restarTramos(tramosSinSubtitulo(clips), tramosDeCapas(capasValidas(capas))) : [];
         const r = await grabarSubtitulos({
           entrada: filePath,
           config: subtitulos,
           segmentosVoz, segmentosOriginal,
+          ocultarEn,
           userDataPath: app.getPath('userData'),
           avisar: (m) => { void writeDebugLog(m); },
         });

@@ -56,6 +56,11 @@ export type DecisionAutomatica = {
 export function decidirAutomatico(
   bloques: ReadonlyArray<BloqueSubtitulo>,
   clips: ReadonlyArray<ClipDelMontaje>,
+  /**
+   * Con los subtitulos fuera de visuales y Motion (09-11-2026) ya no hay rotulos que pisar: el
+   * motivo para bajarlos al 90 % desaparece y van al sitio de siempre.
+   */
+  soloSobreVideo = false,
 ): DecisionAutomatica | null {
   if (!bloques.length) return null;
 
@@ -72,7 +77,7 @@ export function decidirAutomatico(
     if (CON_ROTULO_PROPIO.has(String(c?.category ?? '').toLowerCase())) conRotulo += dur;
   }
   const proporcionPlantillas = total > 0 ? conRotulo / total : 0;
-  const bajarlo = proporcionPlantillas >= UMBRAL_PLANTILLAS;
+  const bajarlo = !soloSobreVideo && proporcionPlantillas >= UMBRAL_PLANTILLAS;
   const y = bajarlo ? ALTURA_BAJO_PLANTILLAS : ALTURA_NORMAL;
 
   const pc = (n: number) => Math.round(n * 100) + ' %';
@@ -83,7 +88,9 @@ export function decidirAutomatico(
     ' ' +
     (bajarlo
       ? `${pc(proporcionPlantillas)} del vídeo son plantillas con rótulo propio: el bloque baja para no pisarlas.`
-      : 'Sin plantillas que pisar: el bloque va donde siempre.');
+      : soloSobreVideo && proporcionPlantillas > 0
+        ? 'Encima de visuales y Motion no salen: el bloque va donde siempre.'
+        : 'Sin plantillas que pisar: el bloque va donde siempre.');
 
   return { activo: true, estiloId, y, motivo };
 }

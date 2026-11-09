@@ -8,6 +8,7 @@ import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
 import { conConcurrencia } from './concurrencia'
 import { encuadrarCortes } from './encuadre-corte'
+import { filtroDeVelocidad } from '../export-entrada'
 
 /**
  * REPARTE UN INTERVALO EN TROZOS PAREJOS, SIN DEJAR RESTOS DIMINUTOS.
@@ -385,8 +386,10 @@ export async function validateLocalMixExport(projectPath: string, clips: any[]) 
       catch { throw new Error('No se puede exportar: el archivo de ' + quien(c, i) + ' no existe o no se puede leer.') }
     }
     // Más corto que su hueco, el export congelaría el último fotograma. Medio fotograma de margen,
-    // el mismo que en el resto del montaje.
-    if (dura > fichero - (Number(c.segmentStartOffset) || 0) + 0.5 / 30)
+    // el mismo que en el resto del montaje. Un clip ralentizado al encajarlo (`encajar-clip.ts`)
+    // solo necesita `origDurationSeconds` de archivo, no `dura`: lo demás lo pone la cámara lenta.
+    const necesita = filtroDeVelocidad(c) ? Number(c.origDurationSeconds) : dura
+    if (necesita > fichero - (Number(c.segmentStartOffset) || 0) + 0.5 / 30)
       throw new Error('No se puede exportar: ' + quien(c, i) + ' ocupa ' + dura.toFixed(2).replace('.', ',') +
         ' s y su archivo solo da para ' + Math.max(0, fichero - (Number(c.segmentStartOffset) || 0)).toFixed(2).replace('.', ',') + ' s.')
   }

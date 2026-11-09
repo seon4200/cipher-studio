@@ -27,6 +27,7 @@ import type { ConfigSubtitulos, SegmentoTranscrito } from '../shared/subtitulos-
 import { estiloEfectivo } from '../shared/subtitulos-estilo';
 import { agruparEnBloques, bloqueEn, elegirFuente } from '../shared/subtitulos-bloques';
 import { dibujarSubtitulo, type Ctx2D } from '../shared/dibujar-subtitulos';
+import { sinSubtituloEn, type TramoSinSubtitulo } from '../shared/subtitulos-tramos';
 
 const ejecutar = promisify(execFile);
 
@@ -97,6 +98,11 @@ export async function grabarSubtitulos(opciones: {
   config: ConfigSubtitulos;
   segmentosVoz?: SegmentoTranscrito[] | null;
   segmentosOriginal?: SegmentoTranscrito[] | null;
+  /**
+   * Tramos del video, en segundos, donde NO se pinta: los de visuales y Motion, que traen su
+   * rotulo. Los calcula `tramosSinSubtitulo` con los mismos clips y la misma cuenta del export.
+   */
+  ocultarEn?: TramoSinSubtitulo[] | null;
   userDataPath: string;
   calidadCrf?: number;
   preset?: string;
@@ -137,6 +143,13 @@ export async function grabarSubtitulos(opciones: {
   const comienzo = Date.now();
 
   avisar(`[SUBS] ${bloques.length} bloques (${fuente.origen}) sobre ${total} fotogramas de ${ancho}x${alto}`);
+  const callados = opciones.ocultarEn ?? [];
+  if (callados.length) {
+    const segundos = callados.reduce((s, x) => s + (x.hasta - x.desde), 0);
+    avisar(`[SUBS] sin subtitulos en ${callados.length} tramo(s) de visuales/Motion, ${segundos.toFixed(1)}s: ` +
+      callados.slice(0, 8).map((x) => x.desde.toFixed(2) + '-' + x.hasta.toFixed(2)).join(', ') +
+      (callados.length > 8 ? ', ...' : ''));
+  }
 
   const ff = spawn('ffmpeg', [
     '-v', 'error', '-y',
@@ -162,7 +175,8 @@ export async function grabarSubtitulos(opciones: {
       if (errorTuberia) throw errorTuberia;
       ctx.clearRect(0, 0, ancho, alto);
       const t = i / fps;
-      dibujarSubtitulo(ctx as Ctx2D, { ancho, alto }, config, bloqueEn(bloques, t), t);
+      const bloque = sinSubtituloEn(opciones.ocultarEn, t) ? null : bloqueEn(bloques, t);
+      dibujarSubtitulo(ctx as Ctx2D, { ancho, alto }, config, bloque, t);
       if (!ff.stdin.write(lienzo.data())) {
         await new Promise<void>((r) => ff.stdin.once('drain', () => r()));
       }
