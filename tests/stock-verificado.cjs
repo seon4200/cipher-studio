@@ -6,7 +6,7 @@
 // Aqui se fija que un plano solo pasa si, MIRADO junto a la frase, llega al umbral, y que sin verificacion
 // no se usa stock en absoluto.
 
-const { test, before, after } = require('node:test');
+const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -22,6 +22,8 @@ before(async () => {
   b('../src/main/visuals/fotogramas-stock.ts', 'fg.cjs');
   stock = require(path.join(temp, 's.cjs')); preparar = require(path.join(temp, 'p.cjs'));
 });
+// Cada caso empieza sin marcas de «agotado» (la marca dura una hora y es de toda la app).
+beforeEach(() => { if (stock) stock.olvidarProveedoresAgotados(); });
 after(async () => { await fs.rm(temp, { recursive: true, force: true }); });
 
 const PNG = Buffer.from('89504e470d0a1a0a' + '00'.repeat(1200), 'hex');           // lo bastante grande para contar como imagen
@@ -405,7 +407,9 @@ test('tras un 429 o un 403, a ese proveedor no se le vuelve a preguntar', async 
     llamadas = 0;
     await stock.traerStockParaEscenas({ escenas: [escena({ id: 'D', consultas: ['uno dos tres cuatro'] })],
       carpeta: dir, aspectRatio: '9:16', fetcher, verificar: async () => { throw new Error('x'); }, onProgress: () => {} });
-    assert.equal(llamadas, 1, 'cada pase empieza con la lista limpia');
+    // NUEVA REGLA (11-11-2026): la marca de «agotado» dura una HORA y es de toda la app. Dentro de esa hora el
+    // siguiente pase NO vuelve a preguntar (antes se borraba al empezar cada pasada y cada una recibía otro 429).
+    assert.equal(llamadas, 0, 'dentro de la hora, el siguiente pase no vuelve a preguntar a Pixabay');
   } finally {
     for (const [k, v] of [['PIXABAY_API_KEY', claves.x], ['COVERR_API_KEY', claves.c], ['PEXELS_API_KEY', claves.p], ['CIPHER_CONCURRENCIA', claves.t]])
       if (v !== undefined) process.env[k] = v; else delete process.env[k];

@@ -304,15 +304,26 @@ const DURACION_PARA_SEGUNDO_PLANO_S = 4;
  * fuente se aparta y las demas siguen. Cada pase empieza con la lista limpia: el limite de
  * Pexels es por HORA, asi que mañana -- o dentro de un rato -- vuelve a servir.
  */
-const AGOTADOS = new Set<string>();
+// LA MARCA DE «AGOTADO» ES DE TODA LA APP Y DURA UNA HORA (11-11-2026). Antes se borraba al empezar CADA pasada, y la
+// fila de las pasadas (abajo) hacía que cada una volviera a preguntar a Pexels y recibiera otro 429: en la simulación,
+// 7 peticiones pasaron a 13. El límite de Pexels es por hora, así que la marca caduca sola a la hora.
+const AGOTADOS = new Map<string, number>();
+const HORA_MS = 60 * 60 * 1000;
 export function olvidarProveedoresAgotados(): void { AGOTADOS.clear(); }
+function agotado(nombre: string): boolean {
+  const hasta = AGOTADOS.get(nombre);
+  if (hasta === undefined) return false;
+  if (Date.now() < hasta) return true;
+  AGOTADOS.delete(nombre);
+  return false;
+}
 function apartar(nombre: string, estado: number): boolean {
-  if (estado === 429 || estado === 403 || estado === 401) { AGOTADOS.add(nombre); return true; }
+  if (estado === 429 || estado === 403 || estado === 401) { AGOTADOS.set(nombre, Date.now() + HORA_MS); return true; }
   return false;
 }
 
 async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (!process.env.PIXABAY_API_KEY || AGOTADOS.has('pixabay')) return [];
+  if (!process.env.PIXABAY_API_KEY || agotado('pixabay')) return [];
   try {
     const r = await fetcher('https://pixabay.com/api/videos/?key=' +
       encodeURIComponent(process.env.PIXABAY_API_KEY) + '&q=' + encodeURIComponent(consulta) +
@@ -340,7 +351,7 @@ async function buscarPixabay(consulta: string, vertical: boolean, fetcher: typeo
 }
 
 async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (!process.env.COVERR_API_KEY || AGOTADOS.has('coverr')) return [];
+  if (!process.env.COVERR_API_KEY || agotado('coverr')) return [];
   try {
     const r = await fetcher('https://api.coverr.co/videos?query=' + encodeURIComponent(consulta) +
       '&page_size=' + POR_PAGINA_COVERR + '&urls=true', { headers: { Authorization: 'Bearer ' + process.env.COVERR_API_KEY },
@@ -387,7 +398,7 @@ async function buscarCoverr(consulta: string, fetcher: typeof fetch, aviso?: (m:
  * igual que a los demas.
  */
 async function buscarWikimedia(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (AGOTADOS.has('wikimedia')) return [];
+  if (agotado('wikimedia')) return [];
   try {
     const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*'
       + '&generator=search&gsrnamespace=6&gsrlimit=' + POR_PAGINA_WIKIMEDIA
@@ -429,7 +440,7 @@ function segundosDeArchive(valor: unknown): number {
 }
 
 async function buscarArchive(consulta: string, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (AGOTADOS.has('archive')) return [];
+  if (agotado('archive')) return [];
   try {
     const busqueda = 'https://archive.org/advancedsearch.php?q='
       + encodeURIComponent(consulta + ' AND mediatype:movies')
@@ -490,7 +501,7 @@ async function buscarArchive(consulta: string, fetcher: typeof fetch, aviso?: (m
  * Por eso solo entra cuando hay verificacion: sin ella volveria a no tener nada que juzgar.
  */
 async function buscarPexels(consulta: string, vertical: boolean, fetcher: typeof fetch, aviso?: (m: string) => void): Promise<Candidato[]> {
-  if (!process.env.PEXELS_API_KEY || AGOTADOS.has('pexels')) return [];
+  if (!process.env.PEXELS_API_KEY || agotado('pexels')) return [];
   try {
     const r = await fetcher('https://api.pexels.com/videos/search?query=' + encodeURIComponent(consulta) +
       '&per_page=' + POR_PAGINA_PEXELS + '&orientation=' + (vertical ? 'portrait' : 'landscape'),
@@ -595,6 +606,20 @@ export async function seleccionarVerificados(o: { escena: EscenaStock; consulta:
  * Devuelve lo cubierto y lo que queda sin cubrir CON SU MOTIVO. Nunca rellena con algo que el
  * evaluador no haya respaldado: una escena sin stock creible se queda sin el y se dice.
  */
+// LA FILA DE LAS PASADAS (11-11-2026, la pidió John: «que uno termine y siga el otro»). Todas las pasadas de stock de
+// la app van UNA DETRÁS DE OTRA: así cada proyecto tiene la cuota entera y no compite con los demás por el mismo 429.
+// Con la fila, borrar la marca de «agotado» al empezar cada pasada ya no pisa a nadie: la pasada anterior ha terminado.
+// MEDIDO en la simulación de tres pasadas en paralelo (scratchpad sim-tres-stock.js): sin fila, cada 429 frenaba
+// a unos y dejaba a otros sin Pexels, y los tres llegaban a 1 de 3 escenas.
+let turnoStock: Promise<void> = Promise.resolve();
+async function enTurnoDeStock<T>(trabajo: () => Promise<T>): Promise<T> {
+  const anterior = turnoStock;
+  let liberar!: () => void;
+  turnoStock = new Promise<void>(r => { liberar = r; });
+  await anterior.catch(() => {});
+  try { return await trabajo(); } finally { liberar(); }
+}
+
 export async function traerStockParaEscenas(opciones: {
   escenas: EscenaStock[];
   carpeta: string;
@@ -613,8 +638,11 @@ export async function traerStockParaEscenas(opciones: {
    */
   verificar?: (input: VerificacionImagenesInput) => Promise<VerificacionImagenesResult>;
 }): Promise<{ clips: ClipStock[]; pendientes: { sceneId: string; motivo: string }[] }> {
+  return enTurnoDeStock(() => traerStockParaEscenasEnTurno(opciones));
+}
+
+async function traerStockParaEscenasEnTurno(opciones: Parameters<typeof traerStockParaEscenas>[0]): Promise<{ clips: ClipStock[]; pendientes: { sceneId: string; motivo: string }[] }> {
   const fetcher = opciones.fetcher || fetch;
-  olvidarProveedoresAgotados();                  // el limite de Pexels es por HORA: cada pase reintenta
   const vertical = opciones.aspectRatio === '9:16' || opciones.aspectRatio === 'vertical';
   await fs.mkdir(opciones.carpeta, { recursive: true });
   const clips: ClipStock[] = [];

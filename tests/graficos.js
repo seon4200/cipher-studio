@@ -76,7 +76,12 @@ async function huellaDelFrame (mov, t, etiqueta) {
 }
 
 async function main (bundle) {
-  const { renderGraphicClip, renderGraphicClipsLote, cerrarVentanaGraficos } = bundle
+  const { cerrarVentanaGraficos } = bundle
+  // FASE 1 DE «VARIOS VÍDEOS A LA VEZ»: el proyecto ya no es un global de la app; los gráficos lo
+  // reciben como dato (la ventana que los pide). Aquí, el que abre la prueba con `create-project`.
+  let PROYECTO = null
+  const renderGraphicClip = (g, o = {}) => bundle.renderGraphicClip(g, { proyecto: PROYECTO, ...o })
+  const renderGraphicClipsLote = (p, o = {}, cb) => bundle.renderGraphicClipsLote(p, { proyecto: () => PROYECTO, ...o }, cb)
   console.log('RENDER DE GRAFICOS — el MOV existe, mide lo que toca, conserva el alpha')
   console.log('               y sus frames son DISTINTOS entre si')
   console.log('Corre sobre el bundle compilado: ejecuta `npm run build` antes si has tocado el codigo.\n')
@@ -119,6 +124,7 @@ async function main (bundle) {
 
   limpiar()
   const p = await llamar('create-project', { name: MARCA })
+  PROYECTO = p.projectPath
   const cacheGraficos = path.join(p.projectPath, 'cache', 'graficos')
   const logAntes = fs.existsSync(LOG) ? fs.statSync(LOG).size : 0
 
@@ -417,6 +423,7 @@ async function main (bundle) {
     // dentro del bucle no tiene test: no hay forma determinista de mover activeProjectPath a
     // mitad, y un test con carrera envenena la suite. Anotado en docs/deuda-graficos.md.
     await llamar('close-project', {})
+    PROYECTO = null
     const cancelado = await renderGraphicClipsLote(
       [{ graphicData: G1 }, { graphicData: G2 }, { graphicData: G3 }], OPC_LOTE)
     ok(cancelado.cancelado === true && /proyecto activo/.test(cancelado.motivo),

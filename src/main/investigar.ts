@@ -24,6 +24,7 @@
 import fs from 'fs'
 import path from 'path'
 import { palabrasPlanas } from './estilos'
+import { conClaveSerper } from './claves-serper'
 import type { Dosier, DatoDosier, EleccionDatos, FuenteDosier, ProgresoInvestigacion } from '../shared/estilos-tipos'
 export type { Dosier, DatoDosier, EleccionDatos, FuenteDosier, ProgresoInvestigacion }
 
@@ -136,19 +137,24 @@ export function resultadosDeSerper (j: any): ResultadoWeb[] {
  * (`fuentes-imagen.ts`): Serper es unas 5 veces mas barato. Cuando Serper falla una vez (sin
  * saldo, por ejemplo), el resto de esta investigacion ya no lo intenta: cada fallo cuesta tiempo.
  */
-export function buscadorWeb (o: { serper?: string; brave?: string; fetcher?: typeof fetch; avisar?: (m: string) => void }): Buscar {
+/**
+ * `serper`: una clave o VARIAS (11-11-2026, ver `claves-serper.ts`). Con varias, la que se queda sin
+ * créditos se aparta y la misma búsqueda sale con la siguiente; Brave entra solo cuando no queda ninguna.
+ */
+export function buscadorWeb (o: { serper?: string | readonly string[]; brave?: string; fetcher?: typeof fetch; avisar?: (m: string) => void }): Buscar {
   const f = o.fetcher || fetch
-  let serperVivo = !!o.serper
+  const claves = (Array.isArray(o.serper) ? o.serper : [o.serper]).filter((c): c is string => typeof c === 'string' && !!c)
+  let serperVivo = claves.length > 0
   return async (consulta, pais) => {
     const cc = codigoPais(pais)
     if (serperVivo) {
       try {
-        const r = await f('https://google.serper.dev/search', {
-          method: 'POST', headers: { 'X-API-KEY': String(o.serper), 'Content-Type': 'application/json' },
+        const r = await conClaveSerper(claves, clave => f('https://google.serper.dev/search', {
+          method: 'POST', headers: { 'X-API-KEY': clave, 'Content-Type': 'application/json' },
           body: JSON.stringify({ q: consulta, hl: 'es', num: 10, ...(cc ? { gl: cc.toLowerCase() } : {}) })
-        })
-        if (r.ok) return resultadosDeSerper(await r.json())
-        o.avisar?.(`Serper respondió ${r.status} (¿sin créditos?); se busca con Brave`)
+        }), { avisar: o.avisar })
+        if (r && r.ok) return resultadosDeSerper(await r.json())
+        o.avisar?.(r ? `Serper respondió ${r.status}; se busca con Brave` : 'Serper sin créditos en todas sus claves o sin respuesta; se busca con Brave')
       } catch (e: any) { o.avisar?.('Serper no respondió; se busca con Brave') }
       serperVivo = false
     }

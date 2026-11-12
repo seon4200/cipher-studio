@@ -1,9 +1,12 @@
-import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard } from 'electron'
+// LO PRIMERO: sin ventanas negras al lanzar ffmpeg, yt-dlp, python... (ver `ocultar-consolas.ts`).
+import './ocultar-consolas'
+import { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, clipboard, screen } from 'electron'
 import { registrar as registrarTendencias, RAIZ_NOTICIAS_POR_DEFECTO, votar as votarTendencias } from './tendencias'
 import { piezasListas as piezasListasDeTendencias } from './publicar/tendencias-puente'
 import { guardarCola, leerCola, type ColaGuardada } from './publicar/cola-store'
 import { construirPrompt, caracteresPara, type MinutosGuion } from '../shared/duracion-guion'
 import path from 'path'
+import { construirAjustes, type AjustesVideo } from './ajustes-video'
 import { spawn, exec } from 'child_process'
 import { once } from 'events'
 import { createHash } from 'crypto'
@@ -44,6 +47,9 @@ import { conectar as conectarPublicar, desconectar as desconectarPublicar,
   programadasDeTodas, cancelarDePagina } from './publicar/servicio'
 import { cutMedia, probe } from './build/media'
 import { entradaDeClip, filtroDeVelocidad } from './export-entrada'
+import { guardarCrear, leerCrear, cerrarCrear, montajeCortado, descartarMontajeCortado } from './crear-ia-guardado'
+import { crearRegistro, mismaCarpeta } from './ventanas'
+import { nombreDeTitulo, type EstadoVentanas } from '../shared/titulo-ventana'
 import { randomUUID } from 'crypto'
 // Keep persistent projects, SIWC profiles, and the Visuales library under the
 // same userData folder in dev and packaged launches.
@@ -145,48 +151,159 @@ loadEnv()
 process.env.DIST = path.join(__dirname, '../..')
 process.env.PUBLIC = app.isPackaged ? path.join(process.env.DIST, 'dist') : path.join(process.env.DIST, 'public')
 
-let win: BrowserWindow | null = null
+// ── LAS VENTANAS DE CIPHER Y EL PROYECTO DE CADA UNA ───────────────────────────────────────
+// Antes había UNA ventana (`win`) y UN proyecto para toda la app (`activeProjectPath`). Ahora
+// cada ventana lleva el suyo (ver `ventanas.ts`); con una sola ventana todo se comporta como antes.
+// La ventana oculta de los gráficos NO se registra: no es una ventana de Cipher.
+const registro = crearRegistro<BrowserWindow | null>()
+/**
+ * EL HUECO SIN VENTANA. Las pruebas con Electron (tests/persistencia.js, materiales, gráficos…) llaman
+ * a los canales con un `sender` de mentira que no es ninguna ventana. Esas peticiones comparten este
+ * hueco, que se comporta como el proyecto global de antes. No es una ventana de Cipher: los canales
+ * que exigen `requireCipherWindow` siguen rechazándolas.
+ */
+const SIN_VENTANA = -1
+registro.registrar(SIN_VENTANA, null)
+/** El hueco de quien pregunta: el de su ventana si es de Cipher, el de SIN_VENTANA si no. */
+const idDe = (sender: Electron.WebContents): number =>
+  sender && typeof sender.id === 'number' && registro.ventana(sender.id) ? sender.id : SIN_VENTANA
+/** La ventana de Cipher que hizo la petición, o null si no es una de las nuestras. */
+const ventanaDe = (sender: Electron.WebContents): BrowserWindow | null =>
+  sender && typeof sender.id === 'number' ? registro.ventana(sender.id) : null
+/** El proyecto abierto en la ventana que hizo la petición (antes, `activeProjectPath`). */
+const proyectoDe = (sender: Electron.WebContents): string | null => registro.proyectoDe(idDe(sender))
+/**
+ * Esta ventana abre `ruta` (crear, cargar o abrir proyecto). Antes: «el proyecto activo pasa a ser
+ * este, y el anterior de TODA la app se cancela y se limpia». Ahora el anterior es el de ESTA
+ * ventana, y un proyecto que ya está en otra ventana no se abre aquí: se le da el foco a esa (si
+ * no, las dos guardarían una encima de la otra). Devuelve el error para el usuario, o null.
+ */
+async function abrirEnVentana(sender: Electron.WebContents, ruta: string): Promise<string | null> {
+  const r = registro.fijarProyecto(idDe(sender), ruta)
+  if (!r.ok) {
+    const otra = registro.ventana(r.otraVentana)
+    if (otra && !otra.isDestroyed()) { if (otra.isMinimized()) otra.restore(); otra.focus() }
+    return 'Ese proyecto ya está abierto en otra ventana de Cipher: te llevo a ella.'
+  }
+  if (r.anterior && !mismaCarpeta(r.anterior, ruta)) { buildRunner.cancel(r.anterior); await cleanupProjectTemp(r.anterior) }
+  return null
+}
+/**
+ * La ventana sobre la que sale un diálogo: la que lo pidió; si quien pide no es una ventana (las pruebas
+ * con remitente de mentira), la primera de Cipher, que es lo que hacía antes la ventana única.
+ */
+const ventanaParaDialogo = (sender: Electron.WebContents): BrowserWindow | null => ventanaDe(sender) ?? registro.primera()
+/** Un diálogo de abrir encima de la ventana que lo pidió. */
+const dialogoAbrir = (sender: Electron.WebContents, opciones: Electron.OpenDialogOptions) => {
+  const w = ventanaParaDialogo(sender)
+  return w ? dialog.showOpenDialog(w, opciones) : dialog.showOpenDialog(opciones)
+}
 const preload = path.join(__dirname, '../preload/index.js')
 const url = process.env.VITE_DEV_SERVER_URL
 const indexHtml = path.join(process.env.DIST, 'dist/index.html')
 
-function createWindow() {
-  win = new BrowserWindow({
+// ── FASE 2: VARIAS VENTANAS ──────────────────────────────────────────────────────────────────
+/** Como mucho tres ventanas: lo que aguantan las APIs (Gemini, Pexels, ChatGPT), no el PC. Ver el diseño, apartado 6. */
+const MAX_VENTANAS = 3
+/** Las ventanas que tienen un vídeo en marcha (Crear con IA, montaje, export…): las avisa la pantalla. */
+const trabajando = new Set<number>()
+/** Cuántas ventanas de Cipher de verdad hay (sin contar el hueco de las pruebas). */
+const ventanasAbiertas = () => registro.ids().length
+/** El proyecto que dice el título de cada ventana (lo pone la pantalla): para la tira de ventanas. */
+const nombresVentana = new Map<number, string | null>()
+const estadoVentanas = (yo: number): EstadoVentanas => ({
+  yo, ventanas: registro.ids().map(id => ({ id, nombre: nombresVentana.get(id) ?? null, trabajando: trabajando.has(id) })),
+})
+/** LA TIRA DE VENTANAS: cada ventana recibe la lista entera cuando se abre, se cierra, cambia de proyecto o
+ *  empieza o acaba un vídeo cualquiera de ellas. */
+function avisarVentanas() {
+  for (const id of registro.ids()) {
+    const w = registro.ventana(id)
+    if (w && !w.isDestroyed()) w.webContents.send('ventanas-cambiaron', estadoVentanas(id))
+  }
+}
+
+function createWindow(desde?: BrowserWindow | null) {
+  // La nueva sale un poco desplazada de la que la pidió, para que se vea que son dos, sin salirse
+  // de la pantalla. Si aquella estaba maximizada, esta también (como Chrome con Ctrl+N).
+  const viva = desde && !desde.isDestroyed() ? desde : null
+  const base = viva ? viva.getNormalBounds() : null
+  let junto: Electron.Rectangle | null = null
+  if (base) {
+    const area = screen.getDisplayMatching(base).workArea
+    const ancho = Math.min(base.width, area.width), alto = Math.min(base.height, area.height)
+    junto = {
+      width: ancho, height: alto,
+      x: Math.max(area.x, Math.min(base.x + 36, area.x + area.width - ancho)),
+      y: Math.max(area.y, Math.min(base.y + 36, area.y + area.height - alto)),
+    }
+  }
+  const win = new BrowserWindow({
     title: 'CIPHER Studio',
     webPreferences: {
       preload,
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: false,
+      // Una ventana tapada o minimizada sigue a su ritmo: Chromium frena las páginas ocultas, y un
+      // montaje que va en otra ventana no debe ir más lento por no estar delante.
+      backgroundThrottling: false,
     },
-    width: 1280,
-    height: 800,
+    width: junto ? junto.width : 1280,
+    height: junto ? junto.height : 800,
+    ...(junto ? { x: junto.x, y: junto.y } : {}),
     backgroundColor: '#0f172a',
+  })
+  if (viva?.isMaximized()) win.maximize()
+  // El id se guarda ahora: cuando la ventana ya se cerró, su webContents no se puede leer.
+  const id = win.webContents.id
+  registro.registrar(id, win)
+  avisarVentanas()
+  // La pantalla pone el proyecto en el título (`tituloDeVentana`); de ahí sale el nombre de la tira.
+  win.on('page-title-updated', (_e, titulo) => {
+    const nombre = nombreDeTitulo(titulo)
+    if (nombresVentana.get(id) === nombre) return
+    nombresVentana.set(id, nombre)
+    avisarVentanas()
   })
 
   // Test send message from Main to Renderer
   win.webContents.on('did-finish-load', () => {
-    win?.webContents.send('main-process-message', (new Date()).toLocaleString())
+    if (!win.isDestroyed()) win.webContents.send('main-process-message', (new Date()).toLocaleString())
   })
 
   let isClosing = false
   win.on('close', (e) => {
     if (!isClosing) {
-      e.preventDefault()
-      if (activeProjectPath) {
-        cleanupProjectTemp(activeProjectPath);
+      // UN VÍDEO A MEDIAS NO SE CIERRA SIN PREGUNTAR (fase 2): lo hecho queda en su proyecto y, con
+      // la fase 0, al abrirlo se ofrece seguir; pero cerrar sin querer para el trabajo.
+      if (trabajando.has(id)) {
+        const respuesta = dialog.showMessageBoxSync(win, {
+          type: 'warning', buttons: ['Seguir trabajando', 'Cerrar esta ventana'], defaultId: 0, cancelId: 0,
+          title: 'Hay un vídeo a medias',
+          message: 'Esta ventana tiene un vídeo en marcha. Si la cierras, se para.',
+          detail: 'Lo que ya está hecho se queda guardado en su proyecto. Al volver a abrirlo, Cipher te ofrece seguir donde se quedó.',
+        })
+        if (respuesta === 0) { e.preventDefault(); return }
       }
-      win?.webContents.send('save-before-close')
+      e.preventDefault()
+      // Solo los temporales del proyecto de ESTA ventana: los de otra ventana siguen en uso.
+      const proyecto = registro.proyectoDe(id)
+      if (proyecto) {
+        cleanupProjectTemp(proyecto);
+      }
+      win.webContents.send('save-before-close')
       isClosing = true
-      
+
       // Fallback timeout: if renderer doesn't reply in 4 seconds, destroy window anyway
       setTimeout(() => {
-        if (win && !win.isDestroyed()) {
+        if (!win.isDestroyed()) {
           win.destroy()
         }
       }, 4000)
     }
   })
+  win.on('closed', () => { registro.quitar(id); trabajando.delete(id); nombresVentana.delete(id); avisarVentanas() })
 
   if (url) {
     win.loadURL(url)
@@ -262,7 +379,6 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
-  win = null
   // Si hay un lote de graficos en curso, la ventana offscreen puede ser la ULTIMA viva y
   // destruirla dispara esto en mitad del render. Medido en el experimento: la app se cerro
   // sola y el proceso salio con codigo 0, como si todo hubiera ido bien.
@@ -271,16 +387,19 @@ app.on('window-all-closed', () => {
 })
 
 app.on('second-instance', () => {
-  if (win) {
+  // Abrir Cipher otra vez lleva a la primera ventana que sigue abierta, como antes.
+  const win = registro.primera()
+  if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore()
     win.focus()
   }
 })
 
 app.on('activate', () => {
-  const allWindows = BrowserWindow.getAllWindows()
-  if (allWindows.length) {
-    allWindows[0].focus()
+  // Solo ventanas de Cipher: `getAllWindows` incluía la ventana oculta de los gráficos.
+  const w = registro.primera()
+  if (w && !w.isDestroyed()) {
+    w.focus()
   } else {
     createWindow()
   }
@@ -365,7 +484,9 @@ async function transcribirConWhisper(
   const args = [
     // Entrecomillado: con shell:true una ruta con espacios se partiria en varios argumentos.
     `"${entrada}"`,
-    '--language', 'Spanish',
+    // SIN `--language`: Whisper detecta el idioma (inglés, ruso, chino...). Forzar «Spanish» en un vídeo en otro idioma
+    // lo estropea; MEDIDO el 11-11-2026 con el vídeo en inglés, forzado y automático dan el mismo inglés, pero con un
+    // audio ruso o chino forzar español daría texto sin sentido.
     '--model', MODELO_WHISPER,
     '--output_format', 'json',
     '--output_dir', `"${dir}"`
@@ -457,7 +578,7 @@ ipcMain.on('start-transcription', async (event, filePath) => {
   }
 })
 
-let activeProjectPath: string | null = null;
+// (Aquí vivía `let activeProjectPath`: UN proyecto para toda la app. Ahora es el de cada ventana: `proyectoDe(event.sender)`.)
 
 function slugify(text: string): string {
   return text
@@ -665,7 +786,7 @@ ipcMain.handle('list-projects', async () => {
   }
 });
 
-ipcMain.handle('create-project', async (_event, { name }) => {
+ipcMain.handle('create-project', async (event, { name }) => {
   try {
     const projectsDir = await getProjectsDir();
     const id = `${slugify(name || 'Nuevo Proyecto')}-${Date.now()}`;
@@ -701,9 +822,10 @@ ipcMain.handle('create-project', async (_event, { name }) => {
 
     // El anterior se limpia cuando el nuevo YA existe. Antes se limpiaba primero, asi que
     // si la creacion fallaba te quedabas sin el viejo y sin el nuevo.
-    const anterior = activeProjectPath;
-    activeProjectPath = projectPath;
-    if (anterior && anterior !== projectPath) { buildRunner.cancel(anterior); await cleanupProjectTemp(anterior); }
+    // El proyecto pasa a ser el de ESTA ventana; el anterior de esta ventana se cancela y se limpia
+    // (antes, el de toda la app). Si ya está abierto en otra ventana, no se abre aquí.
+    const yaAbierto = await abrirEnVentana(event.sender, projectPath);
+    if (yaAbierto) return { success: false, error: yaAbierto };
 
     console.log(`[create-project] Proyecto creado en: ${projectPath}`);
     return { success: true, data: initialState, projectPath };
@@ -712,7 +834,7 @@ ipcMain.handle('create-project', async (_event, { name }) => {
   }
 });
 
-ipcMain.handle('load-project', async (_event, { projectPath }) => {
+ipcMain.handle('load-project', async (event, { projectPath }) => {
   try {
     const stateFile = path.join(projectPath, 'project-state.json');
     if (!(await exists(stateFile))) {
@@ -730,9 +852,10 @@ ipcMain.handle('load-project', async (_event, { projectPath }) => {
 
     // La limpieza del ANTERIOR va DESPUES de que el nuevo este cargado. Antes iba
     // primero, asi que una carga fallida destruia el viejo sin abrir el nuevo.
-    const anterior = activeProjectPath;
-    activeProjectPath = projectPath;
-    if (anterior && anterior !== projectPath) { buildRunner.cancel(anterior); await cleanupProjectTemp(anterior); }
+    // El proyecto pasa a ser el de ESTA ventana; el anterior de esta ventana se cancela y se limpia
+    // (antes, el de toda la app). Si ya está abierto en otra ventana, no se abre aquí.
+    const yaAbierto = await abrirEnVentana(event.sender, projectPath);
+    if (yaAbierto) return { success: false, error: yaAbierto };
 
     // La auditoria se calcula AQUI, en el backend, y no en el frontend: hay dos caminos de
     // carga en main.tsx y es el patron que ya mordio una vez —arreglar uno y dejar el otro
@@ -752,12 +875,14 @@ ipcMain.handle('load-project', async (_event, { projectPath }) => {
   }
 });
 
-ipcMain.handle('close-project', async () => {
+ipcMain.handle('close-project', async (event) => {
   try {
-    if (activeProjectPath) {
-      await cleanupProjectTemp(activeProjectPath);
-      console.log(`[close-project] Proyecto cerrado y temporales limpiados: ${activeProjectPath}`);
-      activeProjectPath = null;
+    // Cierra el proyecto de ESTA ventana; los de otras ventanas siguen abiertos.
+    const proyecto = proyectoDe(event.sender);
+    if (proyecto) {
+      await cleanupProjectTemp(proyecto);
+      console.log(`[close-project] Proyecto cerrado y temporales limpiados: ${proyecto}`);
+      registro.fijarProyecto(idDe(event.sender), null);
     }
     return { success: true };
   } catch (err: any) {
@@ -800,14 +925,15 @@ async function extraerAudioMaestro(videoPath: string, projPath: string) {
   return { path: destino, durationSeconds, url: urlDeRuta(destino) };
 }
 
-ipcMain.handle('extract-master-audio', async (_event, { videoPath }) => {
+ipcMain.handle('extract-master-audio', async (event, { videoPath }) => {
   try {
-    if (!activeProjectPath) return { success: false, error: 'No hay proyecto activo.' };
+    const activo = proyectoDe(event.sender);
+    if (!activo) return { success: false, error: 'No hay proyecto activo.' };
     if (!videoPath || !(await exists(videoPath))) {
       return { success: false, error: `El video no existe: ${videoPath}` };
     }
     // url file:/// en vez del blob: del renderer, que muere con la pagina que lo creo.
-    const r = await extraerAudioMaestro(videoPath, activeProjectPath);
+    const r = await extraerAudioMaestro(videoPath, activo);
     return { success: true, path: r.path, durationSeconds: r.durationSeconds, url: r.url };
   } catch (err: any) {
     return { success: false, error: err.message };
@@ -992,6 +1118,8 @@ async function capturarPaginaConReintentos(webContents: BrowserWindow['webConten
   opciones: {
     ancho?: number; alto?: number; fps?: number; duracion?: number;
     modo?: 'overlay' | 'pantalla';
+    /** El proyecto donde se guarda (antes se leía del proyecto activo global). */
+    proyecto?: string | null;
   } = {}
 ): Promise<string | null> {
   const ancho = opciones.ancho ?? 1080;
@@ -1001,14 +1129,15 @@ async function capturarPaginaConReintentos(webContents: BrowserWindow['webConten
   const modo = opciones.modo ?? 'overlay';
   const totalFrames = Math.round(duracion * fps);
 
-  if (!activeProjectPath) {
+  const proyecto = opciones.proyecto ?? null;
+  if (!proyecto) {
     await writeDebugLog('[GRAFICO] Sin proyecto activo: no se renderiza.');
     return null;
   }
 
   // initProjectDirs ya NO crea cache/graficos —salio de SUB_CACHE en 7dd9b64 para que
   // cleanupProjectTemp deje de borrarla—, asi que la crea quien la llena. Verificado.
-  const destDir = dirCache(activeProjectPath, 'graficos');
+  const destDir = dirCache(proyecto, 'graficos');
   await fs.promises.mkdir(destDir, { recursive: true });
 
   // El nombre ES el hash: no hay indice que mantener ni que pueda desincronizarse del disco.
@@ -1144,7 +1273,9 @@ async function capturarPaginaConReintentos(webContents: BrowserWindow['webConten
 export async function renderGraphicClipsLote(
   peticiones: { graphicData: any; duracion?: number }[],
   opciones: { aspectRatio?: string; resolution?: string;
-              fps?: number; modo?: 'overlay' | 'pantalla' } = {},
+              fps?: number; modo?: 'overlay' | 'pantalla';
+              /** El proyecto de la ventana que pidió el lote, AHORA (antes, el proyecto activo global). */
+              proyecto?: () => string | null } = {},
   emitirProgreso?: (p: { index: number; total: number; paragraph: string; type: string }) => void
 ) {
   // El lote no sabe de pixeles: recibe lo mismo que el export —formato y resolucion, que el
@@ -1169,13 +1300,14 @@ export async function renderGraphicClipsLote(
     };
   }
 
-  // Se captura AL EMPEZAR y en local. renderGraphicClip lee activeProjectPath en CADA
+  // Se captura AL EMPEZAR y en local. renderGraphicClip recibe el proyecto en CADA
   // llamada, asi que sin esto un cambio de proyecto a mitad de un lote de 19 mandaria los MOV
   // restantes a cache/graficos del proyecto NUEVO, mezclando dos proyectos en disco.
   // Se CANCELA y no se bloquea: bloquear el cambio de proyecto 50 s se siente como que la app
   // se rompio, y cancelar no pierde trabajo — los MOV ya escritos siguen en cache/graficos y
   // la siguiente generacion los reutiliza en ~2 ms por el hash.
-  const proyectoDelLote = activeProjectPath;
+  const proyectoActual = () => (opciones.proyecto ? opciones.proyecto() : null);
+  const proyectoDelLote = proyectoActual();
 
   const rutas: (string | null)[] = new Array(total).fill(null);
   let aciertos = 0, renderizados = 0, fallos = 0, intentados = 0;
@@ -1192,10 +1324,10 @@ export async function renderGraphicClipsLote(
     }
 
     for (let i = 0; i < total && !cancelado; i++) {
-      if (activeProjectPath !== proyectoDelLote) {
+      if (proyectoActual() !== proyectoDelLote) {
         cancelado = true;
         motivo = `el proyecto cambio a mitad: ${path.basename(proyectoDelLote!)} -> ` +
-          `${activeProjectPath ? path.basename(activeProjectPath) : '(ninguno)'}`;
+          `${proyectoActual() ? path.basename(proyectoActual()!) : '(ninguno)'}`;
         break;
       }
 
@@ -1226,7 +1358,7 @@ export async function renderGraphicClipsLote(
 
       intentados++;
       const ruta = await renderGraphicClip(peticiones[i].graphicData,
-        { ancho, alto, fps, duracion, modo });
+        { ancho, alto, fps, duracion, modo, proyecto: proyectoDelLote });
 
       rutas[i] = ruta;                      // POSICIONAL: el hueco se queda en su sitio
       if (!ruta) fallos++;
@@ -1260,7 +1392,7 @@ ipcMain.handle('render-graphics-batch', async (event,
     { graficos, aspectRatio, resolution, fps, modo }) => {
   try {
     const r = await renderGraphicClipsLote(graficos || [],
-      { aspectRatio, resolution, fps, modo },
+      { aspectRatio, resolution, fps, modo, proyecto: () => proyectoDe(event.sender) },
       (p) => event.sender.send('generation-progress', p));
     return { success: true, ...r };
   } catch (err: any) {
@@ -1268,15 +1400,18 @@ ipcMain.handle('render-graphics-batch', async (event,
   }
 });
 
-ipcMain.handle('delete-project', async (_event, { projectPath }) => {
+ipcMain.handle('delete-project', async (event, { projectPath }) => {
   let release: (() => Promise<void>) | undefined;
   try {
+    // Un proyecto abierto en OTRA ventana no se borra desde esta (aquella seguiría guardando en él).
+    const enVentana = registro.ventanaConProyecto(projectPath);
+    if (enVentana !== null && enVentana !== idDe(event.sender))
+      throw new Error('Ese proyecto está abierto en otra ventana de Cipher. Ciérralo allí antes de borrarlo.');
     if (buildRunner.isRunning(projectPath) || await projectBusy(projectPath))
       throw new Error('Cancela la construcción y espera a que se detenga antes de eliminar el proyecto.');
     release = await claimProject(projectPath);
-    if (activeProjectPath === projectPath) {
-      activeProjectPath = null;
-    }
+    // Si era el de esta ventana, deja de serlo (antes: el proyecto activo global pasaba a null).
+    registro.olvidarProyecto(projectPath);
     if (await exists(projectPath)) {
       await fs.promises.rm(projectPath, OPCIONES_BORRADO);
       console.log(`[delete-project] Carpeta de proyecto eliminada: ${projectPath}`);
@@ -1287,7 +1422,10 @@ ipcMain.handle('delete-project', async (_event, { projectPath }) => {
   } finally { await release?.(); }
 });
 
-ipcMain.handle('delete-all-projects', async () => {
+ipcMain.handle('delete-all-projects', async (event) => {
+  // Con otra ventana con un proyecto abierto, no: le borraríamos el proyecto debajo.
+  if (registro.otrasConProyecto(idDe(event.sender)).some(id => id !== SIN_VENTANA))
+    return { success: false, error: 'Hay otra ventana de Cipher con un proyecto abierto. Ciérrala antes de borrar todos los proyectos.' };
   if (buildRunner.hasActiveRuns()) return { success: false, error: 'Hay una construcción activa. Cancélala antes de eliminar proyectos.' };
   const projectsDir = await getProjectsDir();
   let items: string[] = [];
@@ -1315,7 +1453,7 @@ ipcMain.handle('delete-all-projects', async () => {
     } finally { await release?.(); }
   }
   // Se limpia SIEMPRE, tambien con fallos: los que si se borraron ya no existen.
-  activeProjectPath = null;
+  registro.fijarProyecto(idDe(event.sender), null);
   console.log(`[delete-all-projects] ${borrados} borrados, ${fallidos.length} fallidos`);
 
   if (fallidos.length === 0) return { success: true, borrados };
@@ -1326,7 +1464,11 @@ ipcMain.handle('delete-all-projects', async () => {
   };
 });
 
-ipcMain.handle('clear-global-stock-cache', async () => {
+ipcMain.handle('clear-global-stock-cache', async (event) => {
+  // El banco de stock es de todas las ventanas: vaciarlo mientras otra monta un vídeo le quita los
+  // clips que está a punto de usar.
+  if ([...trabajando].some(id => id !== idDe(event.sender)))
+    return { success: false, error: 'Otra ventana de Cipher está haciendo un vídeo. Espera a que termine para vaciar la caché de stock.' };
   try {
     const stockDir = path.join(getBancoClipsPath(), 'stock');
     if (await exists(stockDir)) {
@@ -1339,10 +1481,11 @@ ipcMain.handle('clear-global-stock-cache', async () => {
   }
 });
 
-ipcMain.handle('save-project-state', async (_event, state) => {
+ipcMain.handle('save-project-state', async (event, state) => {
   try {
-    const targetPath = state.projectPath || activeProjectPath || process.cwd();
-    if (state.projectPath && state.projectPath !== activeProjectPath)
+    const activo = proyectoDe(event.sender); // el de ESTA ventana (antes, el global)
+    const targetPath = state.projectPath || activo || process.cwd();
+    if (state.projectPath && state.projectPath !== activo)
       throw new Error('No se puede guardar un estado antiguo sobre otro proyecto.');
     const existing = await readJson<any>(path.join(targetPath, 'project-state.json')).catch(() => null);
     if (existing?.id && existing.id !== state.id) throw new Error('La identidad del proyecto no coincide.');
@@ -1373,10 +1516,11 @@ ipcMain.handle('save-project-state', async (_event, state) => {
   }
 });
 
-ipcMain.handle('load-project-state', async () => {
+ipcMain.handle('load-project-state', async (event) => {
   try {
-    if (activeProjectPath) {
-      const stateFile = path.join(activeProjectPath, 'project-state.json');
+    const activo = proyectoDe(event.sender);
+    if (activo) {
+      const stateFile = path.join(activo, 'project-state.json');
       if (await exists(stateFile)) {
         const parsed = await sanitizeProjectState(await readJson<any>(stateFile));
         return { success: true, data: parsed };
@@ -1394,18 +1538,62 @@ ipcMain.handle('load-project-state', async () => {
   }
 });
 
-ipcMain.on('ready-to-close', () => {
+ipcMain.on('ready-to-close', (event) => {
+  // Se cierra la ventana que ya guardó, no "la ventana": con dos, cerrar una no toca la otra.
+  const win = ventanaDe(event.sender)
   if (win && !win.isDestroyed()) {
     win.destroy();
   }
 });
 
-ipcMain.handle('save-project-as', async (_event, state) => {
+// FASE 2: «＋ Ventana». Otra ventana de Cipher, con su propio proyecto (fase 1), hasta tres.
+ipcMain.handle('abrir-ventana', async (event) => {
   try {
+    requireCipherWindow(event);
+    if (ventanasAbiertas() >= MAX_VENTANAS)
+      return { success: false, error: `Ya hay ${MAX_VENTANAS} ventanas de Cipher abiertas, que es el máximo. Cierra una para abrir otra.` };
+    createWindow(ventanaDe(event.sender));
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+});
+
+// FASE 2: la pantalla avisa cuando ESTA ventana empieza o acaba un vídeo (Crear con IA, montaje,
+// export, voz, transcripción). Sirve para preguntar antes de cerrarla y para no dejar vaciar la
+// caché de stock desde otra.
+ipcMain.handle('marcar-trabajo', async (event, enMarcha: unknown) => {
+  const id = idDe(event.sender);
+  if (id === SIN_VENTANA) return { success: false };
+  const antes = trabajando.has(id);
+  if (enMarcha === true) trabajando.add(id); else trabajando.delete(id);
+  if (antes !== trabajando.has(id)) avisarVentanas();
+  return { success: true };
+});
+
+// FASE 2, la tira de ventanas: lo que pide cada ventana al abrirse (después le llegan los cambios) y
+// pulsar otra ventana en la tira, que la trae delante.
+ipcMain.handle('ventanas-lista', async (event) => estadoVentanas(idDe(event.sender)));
+ipcMain.handle('enfocar-ventana', async (event, id: unknown) => {
+  try {
+    requireCipherWindow(event);
+    const w = typeof id === 'number' ? registro.ventana(id) : null;
+    if (!w || w.isDestroyed()) return { success: false, error: 'Esa ventana ya no está abierta.' };
+    if (w.isMinimized()) w.restore();
+    w.focus();
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+});
+
+ipcMain.handle('save-project-as', async (event, state) => {
+  try {
+    const win = ventanaParaDialogo(event.sender);
     if (!win) return { success: false, error: 'Ventana no disponible' };
     const { filePath, canceled } = await dialog.showSaveDialog(win, {
       title: 'Guardar Proyecto Como',
-      defaultPath: activeProjectPath ? path.join(activeProjectPath, 'project-state.json') : path.join(process.cwd(), 'project-state.json'),
+      defaultPath: proyectoDe(event.sender) ? path.join(proyectoDe(event.sender)!, 'project-state.json') : path.join(process.cwd(), 'project-state.json'),
       filters: [{ name: 'JSON Project', extensions: ['json'] }]
     });
     if (canceled || !filePath) {
@@ -1420,8 +1608,9 @@ ipcMain.handle('save-project-as', async (_event, state) => {
   }
 });
 
-ipcMain.handle('open-project', async () => {
+ipcMain.handle('open-project', async (event) => {
   try {
+    const win = ventanaParaDialogo(event.sender);
     if (!win) return { success: false, error: 'Ventana no disponible' };
     const { filePaths, canceled } = await dialog.showOpenDialog(win, {
       title: 'Abrir Proyecto',
@@ -1442,9 +1631,10 @@ ipcMain.handle('open-project', async () => {
     await initProjectDirs(projectPath);
     await projectLocations.rememberProject(projectPath);
 
-    const anterior = activeProjectPath;
-    activeProjectPath = projectPath;
-    if (anterior && anterior !== projectPath) { buildRunner.cancel(anterior); await cleanupProjectTemp(anterior); }
+    // El proyecto pasa a ser el de ESTA ventana; el anterior de esta ventana se cancela y se limpia
+    // (antes, el de toda la app). Si ya está abierto en otra ventana, no se abre aquí.
+    const yaAbierto = await abrirEnVentana(event.sender, projectPath);
+    if (yaAbierto) return { success: false, error: yaAbierto };
 
     return { success: true, data: parsed, projectPath };
   } catch (err: any) {
@@ -1706,6 +1896,19 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       if (esIdea && !datos.n) {
         return { success: false, error: 'Con una idea, el guion solo se escribe con datos investigados, y no hay ninguno. Reintenta la investigación o cambia la idea.' }
       }
+    }
+
+    // ── ESTILO «VÍDEOS CORTOS» (fase 2 de docs/ESTILO-VIDEOS-CORTOS.md) ──
+    // Un bloque más por el mismo hueco que los datos investigados: otro orden, los hechos intactos y el
+    // cierre en el último párrafo. El prompt maestro no se toca (John, 11-11-2026, «bloque aparte»).
+    // No se combina con el plan legal: los dos deciden la estructura entera del guion.
+    if (esObjeto && payload.videosCortos && typeof payload.videosCortos === 'object') {
+      if (planLegal) return { success: false, error: '«Vídeos cortos» no se combina con el plan legal: elige una de las dos.' }
+      const VC = await import('../shared/videos-cortos')
+      const orden = (VC.ORDENES_CORTOS as readonly string[]).includes(payload.videosCortos.orden) ? payload.videosCortos.orden as import('../shared/videos-cortos').OrdenCortos : 'libre'
+      const segundos = minutos ? minutos * 60 : Number(payload.videosCortos.segundosOriginal) || 60
+      datos = { ...datos, escritor: [datos.escritor, VC.bloqueVideosCortos(orden, segundos)].filter(Boolean).join('\n') }
+      await writeDebugLog(`[REESCRITURA] vídeos cortos: orden ${orden}, cierre de ${VC.segundosDeCierre(segundos)} s`)
     }
 
     // ── LO QUE WHISPER OYO MAL SE CORRIGE ANTES DE REESCRIBIR ──
@@ -2014,7 +2217,7 @@ ipcMain.handle('get-elevenlabs-voices', async () => {
 });
 
 // IPC handle for ElevenLabs voice generation
-ipcMain.handle('generate-voice', async (_event, { text, model, voiceId, stability }) => {
+ipcMain.handle('generate-voice', async (event, { text, model, voiceId, stability }) => {
   try {
     loadEnv() // ensure env variables are loaded
     const apiKey = process.env.ELEVENLABS_API_KEY
@@ -2091,8 +2294,9 @@ ipcMain.handle('generate-voice', async (_event, { text, model, voiceId, stabilit
       console.log(`[generate-voice] Buffer de audio recibido. Tamaño: ${buffer.byteLength} bytes`)
 
       // Ensure directory exists
-      const voicesDir = activeProjectPath 
-        ? dirMat(activeProjectPath, 'voices')
+      const activo = proyectoDe(event.sender);
+      const voicesDir = activo 
+        ? dirMat(activo, 'voices')
         : path.join(app.getPath('userData'), 'generated-voices')
       if (!(await exists(voicesDir))) {
         await fs.promises.mkdir(voicesDir, { recursive: true })
@@ -2197,7 +2401,7 @@ ipcMain.handle('generate-voice', async (_event, { text, model, voiceId, stabilit
   }
 })
 
-ipcMain.handle('generate-minimax-video', async (_event, { prompt }) => {
+ipcMain.handle('generate-minimax-video', async (event, { prompt }) => {
   try {
     loadEnv(true);
     const apiKey = process.env.FAL_KEY;
@@ -2231,8 +2435,9 @@ ipcMain.handle('generate-minimax-video', async (_event, { prompt }) => {
     const buffer = Buffer.from(arrayBuffer);
 
     // Save to temp folder
-    const targetDir = activeProjectPath
-      ? dirMat(activeProjectPath, 'ia')
+    const activo = proyectoDe(event.sender);
+    const targetDir = activo
+      ? dirMat(activo, 'ia')
       : path.join(process.cwd(), 'cipher-studio', 'banco-clips', 'ia');
       
     if (!(await exists(targetDir))) {
@@ -2247,8 +2452,9 @@ ipcMain.handle('generate-minimax-video', async (_event, { prompt }) => {
 
     // Generate thumbnail
     const thumbFilename = `thumb-${path.basename(filename, '.mp4')}.jpg`;
-    const thumbDir = activeProjectPath
-      ? dirCache(activeProjectPath, 'thumbnails')
+    // La miniatura va al MISMO proyecto que el clip (antes se releía el global tras la descarga).
+    const thumbDir = activo
+      ? dirCache(activo, 'thumbnails')
       : path.join(process.cwd(), 'cipher-studio', 'banco-clips', 'thumbnails');
 
     if (!(await exists(thumbDir))) {
@@ -2278,11 +2484,12 @@ ipcMain.handle('generate-minimax-video', async (_event, { prompt }) => {
 });
 
 // IPC handle for loading clips in a category folder of banco-clips
-ipcMain.handle('load-bank-clips', async (_event, { category }) => {
+ipcMain.handle('load-bank-clips', async (event, { category }) => {
   try {
     const isTempCategory = ['originales', 'ia', 'stock'].includes(category.toLowerCase())
-    const useActiveProj = !!(activeProjectPath && isTempCategory)
-    const baseDir = useActiveProj ? activeProjectPath! : getBancoClipsPath()
+    const activo = proyectoDe(event.sender);
+    const useActiveProj = !!(activo && isTempCategory)
+    const baseDir = useActiveProj ? activo! : getBancoClipsPath()
     const dirPath = useActiveProj ? dirMat(baseDir, category) : path.join(baseDir, category)
     const thumbnailDir = useActiveProj ? dirCache(baseDir, 'thumbnails') : path.join(baseDir, 'thumbnails')
 
@@ -2350,9 +2557,9 @@ ipcMain.handle('load-bank-clips', async (_event, { category }) => {
 
 // Manual bank slicing is separate from the durable build outputs and never empties
 // materiales/originales. Each batch gets unique names, including its thumbnails.
-ipcMain.handle('cut-video-clips', async (_event, { videoPath, timestamps, aspectRatio = '16:9' }) => {
+ipcMain.handle('cut-video-clips', async (event, { videoPath, timestamps, aspectRatio = '16:9' }) => {
   try {
-    const project = activeProjectPath;
+    const project = proyectoDe(event.sender);
     const bankDir = project ? dirMat(project, 'originales') : path.join(getBancoClipsPath(), 'originales');
     const batch = randomUUID();
     const source = await probe(videoPath);
@@ -2360,7 +2567,7 @@ ipcMain.handle('cut-video-clips', async (_event, { videoPath, timestamps, aspect
       Array.from({ length: Math.ceil(source.duration / 3) }, (_, i) => i * 3);
     const clips: any[] = [];
     for (let i = 0; i < starts.length; i++) {
-      if (activeProjectPath !== project) throw new Error('El proyecto cambió; los segmentos terminados se conservaron.');
+      if (proyectoDe(event.sender) !== project) throw new Error('El proyecto cambió; los segmentos terminados se conservaron.');
       const start = starts[i];
       if (!Number.isFinite(start) || start < 0 || start >= source.duration)
         throw new Error('El intervalo de corte está fuera del vídeo fuente.');
@@ -2412,11 +2619,12 @@ ipcMain.handle('generate-thumbnail', async (_event, videoPath: string) => {
 });
 
 // IPC handle for deleting a clip inside a category folder of banco-clips
-ipcMain.handle('delete-bank-clip', async (_event, { category, file }) => {
+ipcMain.handle('delete-bank-clip', async (event, { category, file }) => {
   try {
     const isTempCategory = ['originales', 'ia', 'stock'].includes(category.toLowerCase())
-    const useActiveProj = !!(activeProjectPath && isTempCategory)
-    const baseDir = useActiveProj ? activeProjectPath! : getBancoClipsPath()
+    const activo = proyectoDe(event.sender);
+    const useActiveProj = !!(activo && isTempCategory)
+    const baseDir = useActiveProj ? activo! : getBancoClipsPath()
     const filePath = useActiveProj ? path.join(dirMat(baseDir, category), file) : path.join(baseDir, category, file)
     
     if (await exists(filePath)) {
@@ -2436,76 +2644,7 @@ ipcMain.handle('delete-bank-clip', async (_event, { category, file }) => {
   }
 })
 
-// Ajustes de encuadre que el usuario aplica sobre SU video en el preview. Viajan desde el
-// frontend a partir del paso 3; hasta entonces llegan undefined y construirAjustes devuelve
-// '', de modo que el -vf sale identico al de hoy.
-type AjustesVideo = {
-  crop?: { left: number; top: number; right: number; bottom: number } | null  // PORCENTAJE 0-100
-  zoom?: number
-  panXFrac?: number   // fraccion del ancho, NO pixeles de pantalla
-  panYFrac?: number
-  isMirrored?: boolean
-  background?: 'blur' | 'black'
-}
-
-// Devuelve el TRAMO que se engancha detras de baseVF (que ya termina en scale=W:H), o ''
-// si no hay nada que aplicar. Reproduce la cadena del preview en su mismo orden:
-// object-cover -> recorte -> espejo -> zoom -> overlay sobre el fondo.
-// El overlay sustituye al pad: recorta lo que se sale y deja ver el fondo donde no llega,
-// asi que la salida conserva W×H y el concat sigue cuadrando.
-function construirAjustes(a: AjustesVideo | undefined, W: number, H: number): string {
-  if (!a) return ''
-
-  // h264 con yuv420p exige dimensiones pares; crop/overlay/scale exigen enteros.
-  const par = (n: number) => Math.max(2, Math.round(n / 2) * 2)
-
-  const cl = Math.max(0, (a.crop?.left ?? 0) / 100)
-  const cr = Math.max(0, (a.crop?.right ?? 0) / 100)
-  const ct = Math.max(0, (a.crop?.top ?? 0) / 100)
-  const cb = Math.max(0, (a.crop?.bottom ?? 0) / 100)
-  // Un recorte que no deja area visible se ignora en vez de tumbar el export entero.
-  if (cl + cr >= 1 || ct + cb >= 1) return ''
-
-  // El zoom del preview se acumula con la rueda (prev + delta) y puede quedarse en
-  // 1.0000001 al volver al minimo. Sin esta guarda ese residuo invisible construiria el
-  // grafo entero de split/overlay para no mover nada, y activaria el bloqueo por categoria.
-  const zBruto = Math.max(1, Math.min(4, Number(a.zoom) || 1))
-  const z = zBruto < 1.001 ? 1 : zBruto
-  const mirror = !!a.isMirrored
-  // Identidad: nada que componer, se devuelve la cadena de siempre.
-  if (cl === 0 && cr === 0 && ct === 0 && cb === 0 && z === 1 && !mirror) return ''
-
-  // Con z=1 el pan es 0 por definicion.
-  const panX = z <= 1 ? 0 : (Number(a.panXFrac) || 0) * W
-  const panY = z <= 1 ? 0 : (Number(a.panYFrac) || 0) * H
-
-  const wc = Math.min(par(W * (1 - cl - cr)), W)
-  const hc = Math.min(par(H * (1 - ct - cb)), H)
-  // El redondeo a par puede empujar el recorte fuera del borde: clamp.
-  const cx = Math.min(Math.round(W * cl), W - wc)
-  const cy = Math.min(Math.round(H * ct), H - hc)
-
-  // Con espejo, la esquina que queda a la IZQUIERDA en pantalla es la del borde DERECHO
-  // del recorte, de ahi lef = cr.
-  const lef = mirror ? cr : cl
-  const x0 = Math.round(W / 2 + z * (W * lef - W / 2) + panX)
-  const y0 = Math.round(H / 2 + z * (H * ct - H / 2) + panY)
-  const zw = par(z * wc)
-  const zh = par(z * hc)
-
-  // El negro se deriva del propio stream con drawbox y no de una fuente color=: una fuente
-  // sintetica impondria SU framerate al overlay y cambiaria el conteo de frames, que es
-  // justo lo unico que no puede moverse.
-  const ramaFondo = a.background === 'black'
-    ? `[bg]drawbox=x=0:y=0:w=iw:h=ih:color=black@1:t=fill[fondo]`
-    : `[bg]scale=${par(W * 1.2)}:${par(H * 1.2)},crop=${W}:${H},boxblur=24:2[fondo]`
-
-  const ramaRecorte =
-    `[fg]crop=${wc}:${hc}:${cx}:${cy}${mirror ? ',hflip' : ''},scale=${zw}:${zh}[rec]`
-
-  return `,split=2[bg][fg];${ramaFondo};${ramaRecorte};` +
-    `[fondo][rec]overlay=x=${x0}:y=${y0}:shortest=1`
-}
+// El encuadre del usuario (recorte, zoom, espejo, fondo) vive en `ajustes-video.ts`: lo usan el export y las pegatinas.
 
 // IPC handle for exporting video (single clip or concatenating multiple clips) with aspect ratio crop
 // ── ESTILOS NARRATIVOS (fase 1): LA FICHA DEL ESTILO DE UN CANAL ───────────────────────
@@ -2669,9 +2808,9 @@ ipcMain.handle('estilos-cancelar', async () => {
 // SOLO SE TRANSCRIBE LO QUE SALIO DEL DIALOGO: el renderer no puede mandar una ruta cualquiera.
 let carpetaDeEstilo: { carpeta: string; rutas: Set<string> } | null = null
 
-ipcMain.handle('estilos-elegir-carpeta', async () => {
+ipcMain.handle('estilos-elegir-carpeta', async (event) => {
   const S = await import('./estilos')
-  const r = await dialog.showOpenDialog(win!, { title: 'La carpeta con los vídeos del estilo', properties: ['openDirectory'] })
+  const r = await dialogoAbrir(event.sender, { title: 'La carpeta con los vídeos del estilo', properties: ['openDirectory'] })
   if (r.canceled || !r.filePaths[0]) return { success: false, cancelado: true }
   const carpeta = r.filePaths[0]
   const archivos = S.archivosDeCarpeta(carpeta)
@@ -2764,7 +2903,8 @@ ipcMain.handle('estilos-crear-lote', async (event, { id, nombre }) => {
 // ── ESTILOS NARRATIVOS (fase 2): INVESTIGAR EL TEMA ─────────────────────────────────────
 // La logica vive en `investigar.ts`. El buscador es Serper y, si falla, Brave, como las fotos.
 // Cada dato del dosier trae una cita literal de su pagina, y el codigo comprueba que esta ahi.
-let investigacionEnCurso: { cancelado: boolean } | null = null
+// `ventana`: quién la pidió. Con varias ventanas (fase 2), cancelar en una no corta la de la otra.
+let investigacionEnCurso: { cancelado: boolean; ventana: number } | null = null
 
 ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectPath }) => {
   if (investigacionEnCurso) return { success: false, error: 'Ya hay una investigación en marcha: espera a que termine o cancélala.' }
@@ -2772,19 +2912,19 @@ ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectP
   const S = await import('./estilos')
   loadEnv()
   const estilo = idEstilo ? S.leerEstilo(app.getPath('userData'), String(idEstilo)) : null
-  const control = { cancelado: false }
+  const control = { cancelado: false, ventana: idDe(event.sender) }
   investigacionEnCurso = control
   try {
     const r = await I.investigar({
       tema: String(tema || ''), pais: typeof pais === 'string' ? pais : undefined,
       tipoDeInformacion: estilo?.ficha.tipoDeInformacion,
-      buscar: I.buscadorWeb({ serper: process.env.SERPER_API_KEY, brave: process.env.BRAVE_API_KEY,
+      buscar: I.buscadorWeb({ serper: (await import('./claves-serper')).clavesSerper(), brave: process.env.BRAVE_API_KEY,
         avisar: (m) => { void writeDebugLog('[INVESTIGAR] ' + m) } }),
       pedirIA: pedirIAEstilo, control,
       avisar: (p) => { try { event.sender.send('investigar-progreso', p) } catch (e) {} }
     })
     // Solo se guarda en el proyecto ABIERTO: una ruta cualquiera que llegue del renderer no vale.
-    if (r.success && r.dosier && typeof projectPath === 'string' && projectPath && projectPath === activeProjectPath) {
+    if (r.success && r.dosier && typeof projectPath === 'string' && projectPath && projectPath === proyectoDe(event.sender)) {
       try { I.guardarDosier(projectPath, r.dosier) } catch (e: any) { await writeDebugLog('[INVESTIGAR] no se pudo guardar: ' + (e?.message || e)) }
     }
     await writeDebugLog(r.success && r.dosier
@@ -2796,8 +2936,8 @@ ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectP
   }
 })
 
-ipcMain.handle('investigar-cancelar', async () => {
-  if (investigacionEnCurso) investigacionEnCurso.cancelado = true
+ipcMain.handle('investigar-cancelar', async (event) => {
+  if (investigacionEnCurso && investigacionEnCurso.ventana === idDe(event.sender)) investigacionEnCurso.cancelado = true
   return { success: true }
 })
 
@@ -2825,10 +2965,11 @@ ipcMain.handle('elegir-datos', async (_e, { tema, dosier, minutos }) => {
 // MISMO candado que `investigar-tema`: un plan que investiga y una investigacion del tema no van a la vez.
 // UN SOLO PASO desde el 07-11-2026 (antes, con actos, eran cuatro y John elegia el angulo a mitad): escenas,
 // fiscal, penas, gancho y giro. Despues, `rewrite-transcript` con `planLegal` y `versionLegal` (0 o 1).
-let planLegalEnCurso: { cancelado: boolean } | null = null
+let planLegalEnCurso: { cancelado: boolean; ventana: number } | null = null
 
-async function guardarPlanLegalSiToca (projectPath: unknown, estado: any) {
-  if (typeof projectPath !== 'string' || !projectPath || projectPath !== activeProjectPath) return
+async function guardarPlanLegalSiToca (projectPath: unknown, estado: any, activo: string | null) {
+  // Solo en el proyecto abierto en la ventana que lo pidió (antes, el proyecto activo global).
+  if (typeof projectPath !== 'string' || !projectPath || projectPath !== activo) return
   try {
     const PL = await import('./plan-legal')
     PL.guardarPlanLegal(projectPath, estado)
@@ -2842,18 +2983,18 @@ ipcMain.handle('plan-legal-preparar', async (event, { segmentos, texto, minutos,
   loadEnv()
   // Con la transcripcion de Whisper, por segmentos (cada bloque con su segundo); con un guion pegado, el texto.
   const fuente = Array.isArray(segmentos) && segmentos.length ? PL.fuenteDeSegmentos(segmentos) : PL.fuenteDeTexto(String(texto || ''))
-  const control = { cancelado: false }
+  const control = { cancelado: false, ventana: idDe(event.sender) }
   planLegalEnCurso = control
   investigacionEnCurso = control
   try {
-    const buscar = I.buscadorWeb({ serper: process.env.SERPER_API_KEY, brave: process.env.BRAVE_API_KEY,
+    const buscar = I.buscadorWeb({ serper: (await import('./claves-serper')).clavesSerper(), brave: process.env.BRAVE_API_KEY,
       avisar: (m) => { void writeDebugLog('[PLAN LEGAL] ' + m) } })
     const r = await PL.prepararEscenas({
       fuente, minutos: Number(minutos) as 1 | 3, pedirIA: pedirIAEstilo, control,
       investigar: (o) => I.investigar({ tema: o.tema, pais: typeof pais === 'string' ? pais : undefined, tipoDeInformacion: o.tipoDeInformacion, buscar, pedirIA: pedirIAEstilo, control }),
       avisar: (p) => { try { event.sender.send('plan-legal-progreso', p) } catch (e) {} }
     })
-    if (r.success && r.estado) await guardarPlanLegalSiToca(projectPath, r.estado)
+    if (r.success && r.estado) await guardarPlanLegalSiToca(projectPath, r.estado, proyectoDe(event.sender))
     await writeDebugLog(r.success && r.estado
       ? `[PLAN LEGAL] ${r.estado.escenas.map(e => `${e.delito} (${e.acusado}): ${e.pena}`).join(' | ')} · ${r.estado.angulos.length} ángulo(s) · giro: ${r.estado.giro ? 'sí' : 'no'} · ${r.estado.coste.llamadas} llamadas` +
         (r.estado.caidas.length ? '\n   tumbadas: ' + r.estado.caidas.join(' | ') : '') + (r.estado.avisos.length ? '\n   avisos: ' + r.estado.avisos.join(' | ') : '')
@@ -2865,8 +3006,8 @@ ipcMain.handle('plan-legal-preparar', async (event, { segmentos, texto, minutos,
   }
 })
 
-ipcMain.handle('plan-legal-cancelar', async () => {
-  if (planLegalEnCurso) planLegalEnCurso.cancelado = true
+ipcMain.handle('plan-legal-cancelar', async (event) => {
+  if (planLegalEnCurso && planLegalEnCurso.ventana === idDe(event.sender)) planLegalEnCurso.cancelado = true
   return { success: true }
 })
 
@@ -2920,11 +3061,12 @@ registrarTendencias(ipcMain, { userData: () => app.getPath('userData'), mostrarE
 
 ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal, musica, capas }) => {
   try {
-    if (projectPath) requireBuildProject(projectPath);
+    if (projectPath) requireBuildProject(event.sender, projectPath);
     let aspectRatio = requestedAspectRatio;
-    if (activeProjectPath) {
-      await validateLocalMixExport(activeProjectPath, clips);
-      const planFormat = await buildRunner.validateExport(activeProjectPath, clips);
+    const activo = proyectoDe(event.sender); // el proyecto de la ventana que exporta
+    if (activo) {
+      await validateLocalMixExport(activo, clips);
+      const planFormat = await buildRunner.validateExport(activo, clips);
       if (planFormat) aspectRatio = planFormat.aspectRatio;
     }
     // Mapeo de nombres internos de transiciones a nombres de FFmpeg xfade.
@@ -2960,12 +3102,14 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
     const trDuration = typeof transitionDuration === 'number' ? transitionDuration : 0.5;
     const hasTransitions = assignedTransitions && Object.keys(assignedTransitions).length > 0;
     await writeDebugLog(`[EXPORT] Transiciones asignadas: ${hasTransitions ? Object.keys(assignedTransitions).length : 0}, duracion: ${trDuration}s, primer mapa de test: ${mapTransition('fade')}`);
+    // Los diálogos del export salen encima de la ventana que exporta.
+    const win = ventanaParaDialogo(event.sender)
     if (!win) return { success: false, error: 'Ventana no disponible' }
 
     // ANTES del dialogo de guardar: preguntar donde guardar y despues decir que el video
     // saldra incompleto es peor que no avisar. Hoy los clips cuyo fichero no esta se
     // descartan en silencio y el video sale mas corto sin que nada lo diga.
-    const auditoria = await auditarClips(clips, activeProjectPath);
+    const auditoria = await auditarClips(clips, proyectoDe(event.sender));
     if (auditoria.hayProblema) {
       const ausentes = [...auditoria.faltan, ...auditoria.sinRuta];
       const lista = ausentes.slice(0, 6)
@@ -3133,7 +3277,10 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       const normStart = Date.now();
 
       const bankDir = getBancoClipsPath();
-      const normDir = path.join(bankDir, 'temp_export');
+      // CARPETA PROPIA POR EXPORTACIÓN (12-11-2026). Antes todas las exportaciones usaban `temp_export` con los mismos
+      // nombres (norm_0001.mp4...): con dos a la vez se pisaban los archivos, y una borraba lo que usaba la otra.
+      // MEDIDO en el registro del 12-11, 20:54: «Error recortando body 1… No such file» y el export salió SIN transiciones.
+      const normDir = path.join(bankDir, 'temp_export', randomUUID());
       if (!(await exists(normDir))) {
         await fs.promises.mkdir(normDir, { recursive: true });
       }
@@ -3532,6 +3679,23 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       }
     }
 
+    // ─── PEGATINAS: las imágenes recortadas de «Vídeos cortos», encima de los clips del original ───
+    // Después de las capas (van por encima de todo) y antes de la música y los subtítulos. Se leen del
+    // proyecto (`pegatinas/manifiesto.json`); sin manifiesto, o apagadas, no se llama. Si falla, sale sin ellas.
+    if (projectPath) {
+      try {
+        const P = await import('./visuals/pegatinas');
+        const man = await P.leerPegatinas(projectPath);
+        if (man && man.activo && man.pegatinas.length) {
+          event.sender.send('export-progress', { step: 'layers', current: videoClipsOnly.length, total: videoClipsOnly.length, message: 'Pegando las imágenes de encima...' });
+          const r = await P.pegarPegatinas({ entrada: filePath, projectPath, avisar: (m) => { void writeDebugLog(m); } });
+          await writeDebugLog(r.ok ? `[EXPORT] Pegatinas en ${r.segundos?.toFixed(1)}s — ${r.motivo}` : `[EXPORT] AVISO: el video se exporto SIN pegatinas — ${r.motivo}`);
+        }
+      } catch (e: any) {
+        await writeDebugLog(`[EXPORT] AVISO: fallo al pegar las pegatinas — ${e.message}`);
+      }
+    }
+
     // ─── MUSICA: la pista a2 (09-11-2026), sumada encima de la voz ya montada ───
     // Va ANTES de los subtitulos, que copian el audio tal cual. Sin musica no se llama y el
     // archivo sale como siempre. Si falla, el video ya esta entero y sale sin musica.
@@ -3608,16 +3772,18 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
 })
 
 // 1B: the renderer supplies the captured project, never an implicit mutable target.
-function requireBuildProject(projectPath: string) {
-  if (!activeProjectPath || path.resolve(projectPath || '') !== path.resolve(activeProjectPath))
+/** El proyecto pedido tiene que ser el abierto en la ventana que lo pide (antes, el proyecto activo global). */
+function requireBuildProject(sender: Electron.WebContents, projectPath: string) {
+  const activo = proyectoDe(sender)
+  if (!activo || path.resolve(projectPath || '') !== path.resolve(activo))
     throw new Error('El proyecto activo cambió. Vuelve a abrir el proyecto solicitado.');
 }
-ipcMain.handle('get-build-state', async (_event, { projectPath }) => {
-  try { requireBuildProject(projectPath); return { success: true, summary: await buildRunner.inspect(projectPath) }; }
+ipcMain.handle('get-build-state', async (event, { projectPath }) => {
+  try { requireBuildProject(event.sender, projectPath); return { success: true, summary: await buildRunner.inspect(projectPath) }; }
   catch (e: any) { return { success: false, error: e.message }; }
 });
-ipcMain.handle('cancel-build', async (_event, { projectPath }) => {
-  try { requireBuildProject(projectPath); buildRunner.cancel(projectPath); return { success: true }; }
+ipcMain.handle('cancel-build', async (event, { projectPath }) => {
+  try { requireBuildProject(event.sender, projectPath); buildRunner.cancel(projectPath); return { success: true }; }
   catch (e: any) { return { success: false, error: e.message }; }
 });
 
@@ -3635,7 +3801,7 @@ function resolveStockEvidencePath(projectPath: string, relativePath: string, pre
 
 ipcMain.handle('get-stock-review-preview', async (event, params) => {
   try {
-    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     const plan = await loadPlan(params.projectPath);
     if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
       throw new Error('El plan cambió. Actualiza la lista de revisión.');
@@ -3652,7 +3818,7 @@ ipcMain.handle('get-stock-review-preview', async (event, params) => {
 
 ipcMain.handle('get-stock-review-playback-preview', async (event, params) => {
   try {
-    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     const plan = await loadPlan(params.projectPath);
     if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
       throw new Error('El plan cambió. Actualiza la lista de revisión.');
@@ -3671,7 +3837,7 @@ ipcMain.handle('get-stock-review-playback-preview', async (event, params) => {
 ipcMain.handle('resolve-stock-review', async (event, params) => {
   let release: (() => Promise<void>) | undefined;
   try {
-    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     release = await claimProject(params.projectPath);
     const plan = await loadPlan(params.projectPath);
     if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
@@ -3704,7 +3870,7 @@ ipcMain.handle('resolve-stock-review', async (event, params) => {
 ipcMain.handle('reformulate-stock-search', async (event, params) => {
   let release: (() => Promise<void>) | undefined;
   try {
-    requireCipherWindow(event); requireBuildProject(params.projectPath);
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     release = await claimProject(params.projectPath);
     const plan = await loadPlan(params.projectPath);
     if (!plan || plan.id !== params.planId || plan.revision !== params.revision)
@@ -3729,8 +3895,11 @@ ipcMain.handle('reformulate-stock-search', async (event, params) => {
   finally { await release?.(); }
 });
 function requireCipherWindow(event: Electron.IpcMainInvokeEvent) {
+  // Cualquier ventana de Cipher REGISTRADA (antes, solo la única que había), y solo desde su marco
+  // principal. La ventana oculta de los gráficos no está registrada: sigue sin poder usar esto.
+  const win = ventanaDe(event.sender)
   if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame)
-    throw new Error('La solicitud no procede de la ventana principal de Cipher.');
+    throw new Error('La solicitud no procede de una ventana de Cipher.');
 }
 function siwcErrorResult(error: any) {
   return { success: false, code: error instanceof SiwcError ? error.code : 'AUTH_FAILED',
@@ -3913,7 +4082,7 @@ async function pasarStock(projectPath: string, mix: any, avisar: (m: string) => 
 ipcMain.handle('stock-prepare', async (event, params) => {
   try {
     requireCipherWindow(event);
-    requireBuildProject(params.projectPath);
+    requireBuildProject(event.sender, params.projectPath);
     loadEnv();
     const avisar = avisadorDeStock(event);
     const comenzado = Date.now();
@@ -3941,7 +4110,7 @@ ipcMain.handle('stock-prepare', async (event, params) => {
 ipcMain.handle('motion-prepare', async (event, params) => {
   try {
     requireCipherWindow(event);
-    requireBuildProject(params.projectPath);
+    requireBuildProject(event.sender, params.projectPath);
     loadEnv();
     const avisar = avisadorDeStock(event);
     const comenzado = Date.now();
@@ -4034,7 +4203,7 @@ ipcMain.handle('stock-desistir', async (event, params) => {
 ipcMain.handle('local-mix-build', async (event, params) => {
   try {
     requireCipherWindow(event);
-    requireBuildProject(params.projectPath);
+    requireBuildProject(event.sender, params.projectPath);
     loadEnv();
     // LO IMPOSIBLE SE RECHAZA AL ARRANCAR, no a los veinte minutos: ver `visuals/validar-mezcla.ts`.
     {
@@ -4073,8 +4242,60 @@ ipcMain.handle('local-mix-build', async (event, params) => {
     } catch (error: any) {
       console.warn('[local-mix-build] el pase de stock fallo, se mezcla sin el: ' + String(error?.message || error));
     }
-    return await buildLocalMix(params.projectPath, params.mix);
+    // «Vídeos cortos»: el texto del cierre, para montarlo con su propio reparto (ver `mix-tramos.ts`).
+    return await buildLocalMix(params.projectPath, params.mix,
+      { cierre: typeof params.cierre === 'string' && params.cierre.trim() ? params.cierre : undefined });
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+// ─── PEGATINAS (fase 5 de docs/ESTILO-VIDEOS-CORTOS.md): imágenes recortadas encima de los clips del original ───
+// Solo el proyecto abierto en esta ventana, como el montaje. Se preparan DESPUÉS del montaje.
+ipcMain.handle('pegatinas-preparar', async (event, params: { projectPath: string }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    loadEnv();
+    const P = await import('./visuals/pegatinas');
+    const r = await P.prepararPegatinas({ projectPath: params.projectPath, avisar: (m) => {
+      void writeDebugLog('[PEGATINAS] ' + m);
+      try { event.sender.send('pegatinas-progreso', m) } catch (e) { /* ventana cerrada */ }
+    } });
+    if (r.manifiesto) await writeDebugLog(`[PEGATINAS] ${r.motivo} · ${r.manifiesto.coste.segundos} s · DeepSeek ${r.manifiesto.coste.deepseekTokens} + flash ${r.manifiesto.coste.flashTokens} tokens · ${r.manifiesto.coste.busquedasWeb} búsquedas web` +
+      (r.manifiesto.sinImagen.length ? ' · sin imagen: ' + r.manifiesto.sinImagen.map(s => s.sceneId + ' (' + s.motivo + ')').join(', ') : ''));
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('pegatinas-leer', async (event, params: { projectPath: string }) => {
+  try {
+    requireCipherWindow(event);
+    return { success: true, manifiesto: await (await import('./visuals/pegatinas')).leerPegatinas(String(params?.projectPath || '')) };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('pegatinas-activar', async (event, params: { projectPath: string; activo: boolean }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    return { success: true, manifiesto: await (await import('./visuals/pegatinas')).activarPegatinas(params.projectPath, params.activo === true) };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+// ─── SEGUIR TRAS UN APAGÓN: «Crear con IA» y el montaje cortado (ver `crear-ia-guardado.ts`) ───
+// Solo el proyecto abierto en esta ventana: el mismo candado que el montaje.
+ipcMain.handle('crear-ia-guardar', async (event, params: { projectPath: string; estado: any }) => {
+  try { requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath); await guardarCrear(params.projectPath, params.estado); return { success: true }; }
+  catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('crear-ia-leer', async (event, params: { projectPath: string }) => {
+  try { requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath); return { success: true, estado: await leerCrear(params.projectPath) }; }
+  catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('crear-ia-cerrar', async (event, params: { projectPath: string; como: 'descartado' | 'listo' }) => {
+  try { requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath); await cerrarCrear(params.projectPath, params.como === 'listo' ? 'listo' : 'descartado'); return { success: true }; }
+  catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('montaje-cortado', async (event, params: { projectPath: string }) => {
+  try { requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath); return { success: true, cortado: await montajeCortado(params.projectPath) }; }
+  catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('montaje-cortado-descartar', async (event, params: { projectPath: string; id: string }) => {
+  try { requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath); await descartarMontajeCortado(params.projectPath, params.id); return { success: true }; }
+  catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });
 // ─── APARTADO PUBLICAR · Facebook ─────────────────────────────────────────────────
 // Los cuatro canales devuelven EstadoPublicar, que por su tipo NO puede llevar tokens: el
@@ -4120,7 +4341,7 @@ ipcMain.handle('publicar-elegir-imagen', async event => {
     // El diálogo se abre donde Noticias deja las piezas de Tendencias, que es de donde John
     // saca las imágenes. Si esa carpeta no existe, se abre donde toque por defecto.
     const piezasDeTendencias = path.join(RAIZ_NOTICIAS_POR_DEFECTO, 'salida', 'piezas');
-    const elegido = await dialog.showOpenDialog(win!, {
+    const elegido = await dialogoAbrir(event.sender, {
       title: 'Elegir las imágenes que se van a publicar',
       properties: ['openFile', 'multiSelections'],
       defaultPath: fs.existsSync(piezasDeTendencias) ? piezasDeTendencias : undefined,
@@ -4303,7 +4524,7 @@ ipcMain.handle('publicar-miniatura-video', async (event, params: { ruta?: string
 ipcMain.handle('publicar-elegir-video', async event => {
   try {
     requireCipherWindow(event);
-    const elegido = await dialog.showOpenDialog(win!, {
+    const elegido = await dialogoAbrir(event.sender, {
       title: 'Elegir los vídeos que se van a publicar',
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Vídeos', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'] }],
@@ -4323,7 +4544,8 @@ ipcMain.handle('publicar-video', async (event, params: { idPagina?: string; ruta
     }, progreso => {
       // La barra de la pantalla se mueve con esto. Si la ventana ya no está, se deja caer:
       // la subida sigue su curso igualmente.
-      if (win && !win.isDestroyed()) win.webContents.send('publicar-progreso', progreso);
+      // A la ventana que pidió publicar (antes, a «la ventana»).
+      if (!event.sender.isDestroyed()) event.sender.send('publicar-progreso', progreso);
     });
     return { success: true, resultado };
   } catch (error: any) { return errorPublicarResult(error); }
@@ -4382,7 +4604,7 @@ ipcMain.handle('youtube-video', async (event, params: { idCanal?: string; ruta?:
       programarParaMs: typeof params?.programarParaMs === 'number' ? params.programarParaMs : null,
       paraNinos: params?.paraNinos === true,
     }, progreso => {
-      if (win && !win.isDestroyed()) win.webContents.send('youtube-progreso', progreso);
+      if (!event.sender.isDestroyed()) event.sender.send('youtube-progreso', progreso);
     });
     return { success: true, resultado };
   } catch (error: any) { return errorPublicarResult(error); }
@@ -4417,7 +4639,7 @@ ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: str
       : params?.providerId === 'anthropic' ? 'anthropic'
       : params?.providerId === 'gemini' ? 'gemini' : 'deepseek';
     return await directVisualsFromProject({
-      userDataPath: app.getPath('userData'), sourceProjectPath: activeProjectPath,
+      userDataPath: app.getPath('userData'), sourceProjectPath: proyectoDe(event.sender),
       providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc, jev,
       // La misma clave que ya usa Jev para elegir plantilla: ver `claveJev` en el orquestador.
       claveJev: await jevKeyStore.readForRequest().catch(() => null),
@@ -4441,7 +4663,7 @@ ipcMain.handle('director-disconnect', async (event, profileId?: string) => {
 ipcMain.handle('generate-timeline-assets', async (event, params) => {
   try {
     requireCipherWindow(event);
-    requireBuildProject(params.projectPath);
+    requireBuildProject(event.sender, params.projectPath);
     if (params.audioStartSeconds !== 0) throw new Error('El audio principal debe empezar en cero.');
     const providerId = params.director?.providerId;
     const modelId = params.director?.modelId;
@@ -4467,7 +4689,7 @@ ipcMain.handle('generate-timeline-assets', async (event, params) => {
       segments: params.newAudioSegments, originalAudio: params.originalAudio },
        params.mode === 'continue' ? 'continue' : params.mode === 'plan-only' ? 'plan-only' :
          params.mode === 'scene-only' ? 'scene-only' : 'new', params.expectedPlanId || null, progress => {
-        if (!event.sender.isDestroyed() && activeProjectPath === params.projectPath)
+        if (!event.sender.isDestroyed() && proyectoDe(event.sender) === params.projectPath)
           event.sender.send('generation-progress', { ...progress, requestId: params.requestId });
       }, selectedDirector, { providerId, requestedModelId: modelId,
         visualProviderId: providerId === 'chatgpt' ? 'chatgpt' : 'manual',

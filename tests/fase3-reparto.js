@@ -65,7 +65,7 @@ async function main() {
   }
   di('mezcla: ' + JSON.stringify(mezcla))
 
-  await llamar('load-project', { projectPath: PROYECTO }, false)
+  await llamar('load-project', { projectPath: PROYECTO })
   const t0 = Date.now()
   const r = await llamar('local-mix-build', { projectPath: PROYECTO, mix: mezcla })
   const segundos = (Date.now() - t0) / 1000

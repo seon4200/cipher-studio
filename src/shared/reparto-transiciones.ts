@@ -17,11 +17,22 @@ export type ClipParaTransicion = { id: string; type?: string; startSeconds: numb
  * Las transiciones del montaje, como `idA->idB` -> nombre.
  *
  * REPARTO UNIFORME: la transicion n cae en el corte (n + 0,5) * total / cantidad, asi quedan
- * de punta a punta y no amontonadas al principio. Las elegidas rotan barajadas, y nunca se
- * repite la misma en dos cortes seguidos mientras haya mas de una.
+ * de punta a punta y no amontonadas al principio.
+ *
+ * EL ORDEN, REGLA DE JOHN PARA TODO CIPHER (11-11-2026): «debe escoger todas las transiciones, y si el
+ * vídeo es largo vuelve y se repiten; solo cambia el orden en que se inició: desde el inicio al fin, o
+ * desde el fin hacia atrás». Antes se barajaban al azar en cada vuelta. Ahora se recorre la lista
+ * ELEGIDA tal cual, sin saltarse ninguna; cada vídeo echa a suertes UNA cosa, el sentido (de la primera
+ * a la última o de la última a la primera), y al acabarse la lista se vuelve a empezar en el mismo
+ * sentido. Con más de una elegida, dos cortes seguidos nunca llevan la misma.
  *
  * `azar` se inyecta para poder probarlo sin depender de la suerte.
  */
+/** El sentido de este vídeo: de la primera a la última elegida, o al revés. Mitad y mitad. */
+export function sentidoDeTransiciones (azar: () => number = Math.random): 'adelante' | 'atras' {
+  return azar() < 0.5 ? 'adelante' : 'atras'
+}
+
 export function repartirTransiciones (
   clips: ClipParaTransicion[],
   porcentaje: number,
@@ -39,27 +50,11 @@ export function repartirTransiciones (
   const cuantas = Math.min(cortes, Math.round((Math.min(100, porcentaje) / 100) * cortes))
   if (cuantas <= 0) return asignadas
 
-  const barajar = (lista: string[]) => {
-    const a = [...lista]
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(azar() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]]
-    }
-    return a
-  }
-  let cola = barajar(elegidas)
-  let anterior = ''
-  const siguiente = () => {
-    if (!cola.length) {
-      cola = barajar(elegidas)
-      if (cola[0] === anterior && cola.length > 1) {
-        const k = Math.floor(azar() * (cola.length - 1)) + 1;
-        [cola[0], cola[k]] = [cola[k], cola[0]]
-      }
-    }
-    anterior = cola.shift()!
-    return anterior
-  }
+  // Sin repetidas en la lista (una repetida haría que dos cortes seguidos llevaran la misma).
+  const lista = elegidas.filter((t, i) => t && elegidas.indexOf(t) === i)
+  const orden = sentidoDeTransiciones(azar) === 'atras' ? lista.slice().reverse() : lista
+  let k = 0
+  const siguiente = () => orden[k++ % orden.length]
   for (let n = 0; n < cuantas; n++) {
     const i = Math.min(cortes - 1, Math.floor(((n + 0.5) * cortes) / cuantas))
     asignadas[video[i].id + '->' + video[i + 1].id] = siguiente()

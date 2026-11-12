@@ -38,6 +38,8 @@ export type PiezaPanel = {
   credito: string; estadoMotor: string; motivoMotor: string | null
   fuente: { nombre: string | null; url: string | null; titulo: string | null; mediosDelEvento: number }
   categoria: string | null
+  /** 'noticia' (Cipher Noticias) o 'cita' (el apartado de Citas, que sube a Desarrollo). */
+  tipo: string
 }
 
 type Fila = Record<string, any>
@@ -104,8 +106,11 @@ export function leerPiezas (raiz: string): { dias: Array<{ dia: string; n: numbe
     const art = db.prepare(`SELECT a.url_canonica, a.titulo, f.nombre FROM articulo a LEFT JOIN fuente f ON f.id = a.fuente_id
       WHERE a.evento_id = ? ORDER BY a.nivel, a.id LIMIT 1`)
     // El día que el motor guarde la categoría (columna `categoria` en pieza), esa manda.
-    const conCategoria = db.prepare('PRAGMA table_info(pieza)').all().some(c => c.name === 'categoria')
+    const columnas = db.prepare('PRAGMA table_info(pieza)').all().map(c => String(c.name))
+    const conCategoria = columnas.includes('categoria')
     const catDe = conCategoria ? db.prepare('SELECT categoria FROM pieza WHERE id = ?') : null
+    // Una base anterior al apartado de Citas no tiene la columna: entonces todo es noticia.
+    const tipoDe = columnas.includes('tipo') ? db.prepare('SELECT tipo FROM pieza WHERE id = ?') : null
     const piezas: PiezaPanel[] = filas.map(f => {
       const a = f.evento_id != null ? art.get(f.evento_id) : undefined
       const fichero = String(f.fichero || '')
@@ -118,7 +123,8 @@ export function leerPiezas (raiz: string): { dias: Array<{ dia: string; n: numbe
         fuente: { nombre: a ? a.nombre || null : null, url: a ? a.url_canonica || null : null,
           titulo: a ? a.titulo || null : (f.evento_titulo || null), mediosDelEvento: Number(f.n_articulos || 0) },
         // Si la base no la guarda, va null y la pantalla usa la que clasificó CIPHER (cache aparte).
-        categoria: catDe ? ((catDe.get(f.id) || {}).categoria || null) : null
+        categoria: catDe ? ((catDe.get(f.id) || {}).categoria || null) : null,
+        tipo: tipoDe ? String((tipoDe.get(f.id) || {}).tipo || 'noticia') : 'noticia'
       }
     })
     // LA MISMA IMAGEN, UNA SOLA VEZ. Cuando el motor reintenta una pieza, guarda otra fila con el
@@ -313,7 +319,9 @@ export function registrar (ipc: IpcLike, deps: Deps): void {
   // lleva el mismo aviso que la de Imágenes.
   ipc.handle('tendencias-ideas', envolver(async () => {
     const raiz = raizNoticias(deps.userData())
-    return { ideas: leerIdeas(raiz), angulos: IA.leerCache(deps.userData(), 'angulos'), aviso: avisoDelSondeo(raiz) }
+    // Los votos van también aquí para que la pantalla pueda esconder lo que ya se subió: una idea
+    // cuya imagen está publicada ya no es trabajo pendiente y sólo estorba (John, 8-11-2026).
+    return { ideas: leerIdeas(raiz), angulos: IA.leerCache(deps.userData(), 'angulos'), aviso: avisoDelSondeo(raiz), votos: leerVotos(deps.userData()) }
   }))
   ipc.handle('tendencias-categorias', envolver(async () => ({ categorias: IA.leerCache(deps.userData(), 'categorias') })))
   ipc.handle('tendencias-clasificar', envolver(async (a) => {

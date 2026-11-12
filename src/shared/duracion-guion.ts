@@ -210,6 +210,25 @@ export function reglasDeDuracion(minutos: MinutosGuion): string {
  * El grado de fidelidad lo decidió él: las primeras palabras tal cual, las siguientes con un
  * cambio ligero, y de ahí en adelante escritura normal.
  */
+/**
+ * ¿EL TEXTO ESTÁ EN ESPAÑOL? (11-11-2026). Un vídeo en inglés, ruso o chino no puede copiar su arranque LITERAL en un
+ * guion en español: la reescritura lo pega tal cual. MEDIDO: el arranque de la guerra de los Cien Años («Just imagine…»)
+ * se mandaba literal al guionista. Heurística sin llamadas: palabras comunes de español frente a inglés, y letras no latinas.
+ */
+export function esEspanol(texto: string): boolean {
+  const t = String(texto || '');
+  if (!t.trim()) return true;
+  const noLatinas = (t.match(/[Ѐ-ӿ぀-ヿ一-鿿؀-ۿ]/g) || []).length;
+  const letras = (t.match(/[A-Za-zÁÉÍÓÚÑáéíóúñüЀ-ӿ぀-ヿ一-鿿؀-ۿ]/g) || []).length;
+  if (letras && noLatinas / letras > 0.3) return false;
+  const palabras = t.toLowerCase().match(/[a-záéíóúñü]+/g) || [];
+  const es = new Set(['de', 'la', 'que', 'el', 'en', 'y', 'los', 'las', 'por', 'con', 'para', 'una', 'un', 'es', 'se', 'no', 'lo', 'del', 'su', 'al', 'como', 'pero', 'más']);
+  const en = new Set(['the', 'and', 'of', 'that', 'with', 'is', 'are', 'for', 'this', 'to', 'in', 'it', 'was', 'you', 'they', 'not', 'but', 'from']);
+  const aciertosEs = palabras.filter(w => es.has(w)).length;
+  const aciertosEn = palabras.filter(w => en.has(w)).length;
+  return aciertosEn < 2 || aciertosEs >= aciertosEn;
+}
+
 export function bloqueGanchoProbado(ganchoOriginal: string): string {
   // CINCO PALABRAS COMO MUCHO, regla de John (05-11-2026): «el intro del video solo debe usarse
   // unas 5 palabras a lo mucho». Antes entraban los primeros 15 s enteros -- 40 a 60 palabras --
@@ -219,6 +238,15 @@ export function bloqueGanchoProbado(ganchoOriginal: string): string {
   // de 11-7 % a 25-20 %. Ningun dato inventado en ninguna.
   const limpio = ganchoOriginal.trim().split(/\s+/).filter(Boolean).slice(0, 5).join(' ');
   if (!limpio) return '';
+  // OTRO IDIOMA (11-11-2026): el arranque NO se pega literal en un guion en español. Se pide su jugada, traducida.
+  // Se mide con el arranque ENTERO (unos 15 s), no con las cinco palabras: en cinco palabras no hay pruebas.
+  if (!esEspanol(ganchoOriginal)) return [
+    '',
+    '=== EL VÍDEO ORIGINAL ESTÁ EN OTRO IDIOMA ===',
+    'El texto de origen está en otro idioma. Escribe TODO el guion en español. Si su arranque funciona, copia la',
+    'JUGADA (una pregunta, un dato sorprendente, una frase corta que engancha), no las palabras: tradúcela e',
+    'invéntala en español, sin copiar ni una frase del original.',
+  ].join('\n');
   return [
     '',
     '=== ESTE VÍDEO YA FUNCIONÓ: SU GANCHO SE RESPETA ===',

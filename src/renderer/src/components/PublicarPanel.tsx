@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { repartirHoras, VENTANA_POR_DEFECTO } from '../../../shared/reparto-horas';
 import type { EstadoPublicar, PaginaPublicable } from '../../../shared/publicar';
 import { rutaAUrl } from '../utils/ruta-a-url';
 
@@ -785,6 +786,11 @@ export function PublicarPanel({ onClose }: Props) {
       if (!Number.isFinite(base)) { setEnvioError('La fecha o la hora no son válidas.'); return; }
     }
 
+    // Las horas se reparten SALTANDO LA MADRUGADA. El 8-11-2026, «15 cada hora desde las 19:00»
+    // dejó siete publicaciones entre medianoche y las seis: la cuenta estaba bien y el resultado
+    // no servía. La primera se respeta tal cual; la ventana manda sobre las demás.
+    const horas = programar ? repartirHoras(base, lista.length, cadaMinutos, VENTANA_POR_DEFECTO) : [];
+
     setEnviando(true);
     setEnvioOk(null);
     setEnvioError(null);
@@ -796,7 +802,7 @@ export function PublicarPanel({ onClose }: Props) {
       const pieza = lista[i];
       setMarcha(prev => ({ ...prev, [pieza.ruta]: { estado: 'enviando' } }));
       setProgreso(null);
-      const cuando = programar ? base + i * cadaMinutos * 60000 : null;
+      const cuando = programar ? horas[i] : null;
       try {
         let r;
         if (tipo === 'imagen') {
@@ -999,7 +1005,11 @@ export function PublicarPanel({ onClose }: Props) {
 
         <Aviso>
           {conectado
-            ? 'Conexión lista: las Páginas son reales. Enviar imágenes y vídeo llega en el siguiente paso, así que esos botones siguen desactivados.'
+            // Este aviso decía que enviar imágenes y vídeo «llega en el siguiente paso» y que los
+            // botones seguían desactivados. Era texto viejo: hace tiempo que los dos funcionan, y
+            // el 8-11-2026 hizo dudar a John de si sus 15 imágenes se habían enviado de verdad.
+            // Un aviso que ya no es cierto confunde más que no poner ninguno.
+            ? 'Conexión lista: las Páginas son reales. Lo que envíes desde aquí sale de verdad.'
             : 'Todavía sin conectar. Empieza por la pestaña Páginas.'}
         </Aviso>
 
@@ -1266,7 +1276,7 @@ export function PublicarPanel({ onClose }: Props) {
                 fecha={fechaImagen} hora={horaImagen} onFecha={setFechaImagen} onHora={setHoraImagen}
                 cadaMinutos={cadaMinutos} onCada={setCadaMinutos}
                 nota={imagenes.length > 1
-                  ? 'La primera sale a esa hora y las demás detrás, separadas por ese rato. Lo antes posible son 10 minutos a partir de ahora.'
+                  ? `La primera sale a esa hora y las demás detrás, separadas por ese rato. Las que caerían de madrugada saltan al día siguiente a las ${VENTANA_POR_DEFECTO.desde}:00. Lo antes posible son 10 minutos a partir de ahora.`
                   : 'Tu hora local; se envía en UTC. Lo antes posible son 10 minutos a partir de ahora.'}
               />
 

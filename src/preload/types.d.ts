@@ -128,7 +128,7 @@ export interface IElectronAPI {
   onMainMessage: (callback: (message: string) => void) => () => void;
   startTranscription: (filePath: string) => void;
   onTranscriptionUpdate: (callback: (event: any, data: any) => void) => () => void;
-  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: import('../shared/estilos-tipos').Dosier; esIdea?: boolean; planLegal?: import('../shared/plan-legal-tipos').EstadoPlanLegal; versionLegal?: number }) => Promise<{ success: boolean; data?: string; error?: string; revisionLegal?: { fallos: string[]; fallosFinales: string[]; hechos: number; arreglos: number; avisos: string[] } }>;
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: import('../shared/estilos-tipos').Dosier; esIdea?: boolean; planLegal?: import('../shared/plan-legal-tipos').EstadoPlanLegal; versionLegal?: number; videosCortos?: { orden: import('../shared/videos-cortos').OrdenCortos; segundosOriginal?: number } }) => Promise<{ success: boolean; data?: string; error?: string; revisionLegal?: { fallos: string[]; fallosFinales: string[]; hechos: number; arreglos: number; avisos: string[] } }>;
   generateVoice: (params: { text: string; model: string; voiceId: string; speed: number; stability: number }) => Promise<{ success: boolean; filePath?: string; audioUrl?: string; durationSeconds?: number; newAudioSegments?: any[]; error?: string }>;
   generateMinimaxVideo: (params: { prompt: string }) => Promise<{ success: boolean; filePath?: string; durationSeconds?: number; thumbnailUrl?: string; name?: string; error?: string }>;
   loadBankClips: (params: { category: string }) => Promise<{ success: boolean; clips?: any[]; error?: string }>;
@@ -141,7 +141,27 @@ export interface IElectronAPI {
   reformulateStockSearch: (params: { projectPath: string; planId: string; revision: number; sceneId: string; queries: string[] }) => Promise<{ success: boolean; summary?: BuildSummary; error?: string }>;
   getDirectorState: () => Promise<{ success: boolean; state?: DirectorAuthState; deepseekConfigured?: boolean; error?: string }>;
   getVisualsReadiness: () => Promise<{ success: boolean; readiness?: VisualsReadiness; error?: string }>;
-  buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
+  pegatinasPreparar: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas }>;
+  pegatinasLeer: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas | null }>;
+  pegatinasActivar: (params: { projectPath: string; activo: boolean }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas | null }>;
+  onPegatinasProgreso: (callback: (mensaje: string) => void) => () => void;
+  buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
+  /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
+  crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;
+  crearIaLeer: (params: { projectPath: string }) => Promise<{ success: boolean; estado?: any | null; error?: string }>;
+  crearIaCerrar: (params: { projectPath: string; como: 'descartado' | 'listo' }) => Promise<{ success: boolean; error?: string }>;
+  /** El último montaje, si se cortó a medias (`plan.json` en `rendering` y nadie trabajando). */
+  montajeCortado: (params: { projectPath: string }) => Promise<{ success: boolean; cortado?: { id: string; createdAt: string } | null; error?: string }>;
+  montajeCortadoDescartar: (params: { projectPath: string; id: string }) => Promise<{ success: boolean; error?: string }>;
+  /** Otra ventana de Cipher, con su propio proyecto; como mucho tres. */
+  abrirVentana: () => Promise<{ success: boolean; error?: string }>;
+  /** Esta ventana empieza (`true`) o acaba (`false`) un vídeo: para avisar antes de cerrarla. */
+  marcarTrabajo: (enMarcha: boolean) => Promise<{ success: boolean }>;
+  /** La tira de ventanas: todas las ventanas de Cipher abiertas y cuál es esta. */
+  ventanasLista: () => Promise<import('../shared/titulo-ventana').EstadoVentanas>;
+  /** Trae delante otra ventana de Cipher (al pulsarla en la tira). */
+  enfocarVentana: (id: number) => Promise<{ success: boolean; error?: string }>;
+  onVentanasCambiaron: (cb: (estado: import('../shared/titulo-ventana').EstadoVentanas) => void) => () => void;
   /** El pase de stock por separado, para poder lanzarlo a la vez que los visuales. */
   prepareStock: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; clips?: any[]; pendientes?: any[]; omitido?: string | null; durationMs?: number; error?: string }>;
   prepareMotion: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; buscar?: boolean; actaDir?: string; motionEstilo?: 'objetos' | 'mapa' | 'auto' }) => Promise<{ success: boolean; clips?: import('../main/visuals/motion').ClipDeMotion[]; omitido?: string | null; durationMs?: number; error?: string }>;

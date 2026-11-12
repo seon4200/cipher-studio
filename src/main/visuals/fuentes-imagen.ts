@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { clavesSerper, conClaveSerper } from '../claves-serper';
 /**
  * LAS FUENTES DE IMAGEN, CON LO UNICO QUE IMPORTA PARA ELEGIR BIEN: QUE DICE CADA UNA DE SI MISMA.
  *
@@ -225,9 +226,11 @@ export async function buscarPixabay(consulta: string, o: OpcionesBusqueda = {}):
  */
 function buscadorWebElegido(): 'serper' | 'brave' | null {
   const pedido = String(process.env.CIPHER_BUSCADOR_WEB || '').trim().toLowerCase();
-  if (pedido === 'serper') return process.env.SERPER_API_KEY ? 'serper' : null;
+  // Cualquiera de las claves de Serper vale (`SERPER_API_KEY`, `_2`, `_3`...: ver `claves-serper.ts`).
+  const haySerper = clavesSerper().length > 0;
+  if (pedido === 'serper') return haySerper ? 'serper' : null;
   if (pedido === 'brave') return process.env.BRAVE_API_KEY ? 'brave' : null;
-  if (process.env.SERPER_API_KEY) return 'serper';
+  if (haySerper) return 'serper';
   return process.env.BRAVE_API_KEY ? 'brave' : null;
 }
 
@@ -248,12 +251,13 @@ function buscadorWebElegido(): 'serper' | 'brave' | null {
 /** `null` = Serper FALLO (sin creditos, clave mala, caido); `[]` = respondio sin resultados. */
 async function buscarConSerper(consulta: string, o: OpcionesBusqueda): Promise<CandidatoImagen[] | null> {
   const f = o.fetcher || fetch; const limite = o.limite ?? 8;
-  const r = await f('https://google.serper.dev/images', {
+  // Con varias claves, la que se queda sin créditos se aparta y la MISMA búsqueda sale con la siguiente.
+  const r = await conClaveSerper(clavesSerper(), clave => f('https://google.serper.dev/images', {
     method: 'POST',
-    headers: { 'X-API-KEY': String(process.env.SERPER_API_KEY), 'Content-Type': 'application/json' },
+    headers: { 'X-API-KEY': clave, 'Content-Type': 'application/json' },
     body: JSON.stringify({ q: consulta, num: 10 }),
     signal: AbortSignal.timeout(o.plazoMs ?? 20_000),
-  }).catch(() => null);
+  }), { avisar: m => o.alProgreso?.('  web: ' + m) });
   if (!r || !r.ok) return null;
   const d: any = await r.json().catch(() => null);
   return (d?.images || []).slice(0, limite).flatMap((x: any, i: number): CandidatoImagen[] => {

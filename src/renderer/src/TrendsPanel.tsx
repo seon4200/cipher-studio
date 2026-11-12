@@ -12,17 +12,24 @@ type Voto = { estado: 'aprobada' | 'rechazada' | 'subida'; motivo: string | null
 type Pieza = {
   clave: string; id: number; eventoId: number | null; version: number; versiones: number; dia: string; creada: string; gancho: string; resto: string; cuerpo: string[];
   acento: string | null; fichero: string; url: string | null; existe: boolean; credito: string;
-  estadoMotor: string; motivoMotor: string | null; categoria: string | null;
+  estadoMotor: string; motivoMotor: string | null; categoria: string | null; tipo: string;
   fuente: { nombre: string | null; url: string | null; titulo: string | null; mediosDelEvento: number };
 };
 type Idea = { clave: string; eventoId: number; titulo: string; texto: string; horas: number; medios: number; sumados6h: number; diamante: boolean; motivo: string;
   pieza: { clave: string; fichero: string; url: string | null } | null; fuente: { nombre: string | null; url: string | null } };
 type Angulo = { angulo: string; gancho: string; resto: string; porque: string };
 type Estado = 'revisar' | 'aprobada' | 'rechazada' | 'subida';
-type Pestana = 'imagenes' | 'ideas' | 'replica' | 'videos';
+type Pestana = 'imagenes' | 'citas' | 'ideas' | 'replica' | 'videos';
+// La página fija de las citas. No está en PAGINA_DE porque no sale de una categoría: toda cita
+// va a Desarrollo, y por eso el apartado ES la página (John, 8-11-2026).
+const PAGINA_CITAS = 'Desarrollo';
 export type IdeaParaVideo = { titulo: string; texto: string };
 
-const ESTADOS: Array<[Estado | 'todas', string]> = [['revisar', 'Por revisar'], ['aprobada', 'Listas para subir'], ['rechazada', 'Rechazadas'], ['subida', 'Subidas'], ['todas', 'Todas']];
+// «Todo lo pendiente» NO es «todas»: lo subido y lo rechazado ya están decididos y salen de la
+// mesa de trabajo (John, 8-11-2026: «las que ya se subieron ya no deben aparecer»). Siguen a un
+// clic, cada uno en su filtro; no se borra nada.
+const ESTADOS: Array<[Estado | 'todas', string]> = [['revisar', 'Por revisar'], ['aprobada', 'Listas para subir'], ['todas', 'Todo lo pendiente'], ['subida', 'Subidas'], ['rechazada', 'Rechazadas']];
+const PENDIENTE = (e: Estado) => e === 'revisar' || e === 'aprobada';
 const MOTIVOS = ['la foto', 'el texto', 'el tema', 'el crédito', 'otra cosa'];
 const PAGINA_DE: Record<string, string> = { 'ciencia': 'Seria', 'salud': 'Seria', 'biología': 'Seria', 'cultura general': 'Seria', 'legales': 'Seria',
   'emprendimiento': 'Emprende', 'negocios': 'Emprende', 'psicología': 'Mente y espíritu', 'filosofía': 'Mente y espíritu', 'religión': 'Mente y espíritu', 'sociales': 'Social', 'chismes': 'Chismes' };
@@ -52,12 +59,13 @@ export default function TrendsPanel ({ isOpen, onClose, onCrearVideo }: Props) {
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0D0D0F] text-slate-100" onClick={e => e.stopPropagation()}>
       <div className="flex items-center gap-1 px-5 py-2 border-b border-[#3a3a3c] bg-[#1C1C1E]/80">
         <h2 className="text-base font-bold mr-4">📡 Tendencias</h2>
-        {([['imagenes', '🖼️ Imágenes para subir'], ['ideas', '💎 Ideas nuevas'], ['replica', '🔁 Réplica de referencia'], ['videos', '🎬 Videos virales']] as const).map(([k, l]) => (
+        {([['imagenes', '🖼️ Imágenes para subir'], ['citas', '❝ Citas'], ['ideas', '💎 Ideas nuevas'], ['replica', '🔁 Réplica de referencia'], ['videos', '🎬 Videos virales']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setPestana(k)} className={`text-[12px] px-3.5 py-1.5 rounded-lg border ${pestana === k ? 'bg-indigo-600/20 border-indigo-500/45 text-indigo-200' : 'border-transparent text-slate-400 hover:text-white'}`}>{l}</button>
         ))}
         <button onClick={onClose} className="ml-auto p-1.5 hover:bg-[#3a3a3c] rounded-lg text-slate-400 hover:text-white" title="Cerrar (Esc)"><X className="h-4 w-4" /></button>
       </div>
-      {pestana === 'imagenes' && <Imagenes api={api} decir={decir} crearVideo={crearVideo} onClose={onClose} />}
+      {pestana === 'imagenes' && <Imagenes api={api} decir={decir} crearVideo={crearVideo} onClose={onClose} tipo="noticia" />}
+      {pestana === 'citas' && <Imagenes api={api} decir={decir} crearVideo={crearVideo} onClose={onClose} tipo="cita" />}
       {pestana === 'ideas' && <Ideas api={api} decir={decir} crearVideo={crearVideo} />}
       {pestana === 'replica' && <Replica api={api} decir={decir} />}
       {pestana === 'videos' && <Videos api={api} decir={decir} />}
@@ -67,7 +75,11 @@ export default function TrendsPanel ({ isOpen, onClose, onCrearVideo }: Props) {
 }
 
 // ═══ 1 · IMÁGENES PARA SUBIR ═══════════════════════════════════════════════════════════
-function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: string) => void; crearVideo: (i: IdeaParaVideo) => void; onClose: () => void }) {
+function Imagenes ({ api, decir, crearVideo, onClose, tipo }: { api: any; decir: (t: string) => void; crearVideo: (i: IdeaParaVideo) => void; onClose: () => void; tipo: 'noticia' | 'cita' }) {
+  // Las citas se revisan con la MISMA pantalla que las noticias: mismos votos, mismos atajos,
+  // mismo flujo. Lo único que cambia es qué piezas entran y que no hay página que elegir,
+  // porque toda cita va a Desarrollo.
+  const esCitas = tipo === 'cita';
   const [piezas, setPiezas] = useState<Pieza[]>([]);
   const [dias, setDias] = useState<Array<{ dia: string; n: number }>>([]);
   const [votos, setVotos] = useState<Record<string, Voto>>({});
@@ -87,19 +99,41 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
     setCargando(true);
     try {
       const [r, c] = await Promise.all([api.tendenciasListar(), api.tendenciasCategorias()]);
-      setRaiz(r.raiz || ''); setPiezas(r.piezas || []); setDias(r.dias || []); setVotos(r.votos || {});
+      // Una base vieja no trae `tipo`: entonces todo es noticia y el apartado de Citas sale vacío,
+      // que es la verdad, en vez de enseñar noticias donde deberían ir citas.
+      const soloDeEsteTipo = (r.piezas || []).filter((p: Pieza) => (p.tipo || 'noticia') === tipo);
+      // Los días se vuelven a contar aquí: los que llegan de Noticias cuentan TODAS las piezas, y
+      // en el apartado de Citas eso enseñaría días con noticias dentro.
+      const porDia = new Map<string, number>();
+      for (const p of soloDeEsteTipo) porDia.set(p.dia, (porDia.get(p.dia) ?? 0) + 1);
+      setRaiz(r.raiz || ''); setPiezas(soloDeEsteTipo); setVotos(r.votos || {});
+      setDias([...porDia.entries()].map(([d, n]) => ({ dia: d, n })).sort((a, b) => b.dia.localeCompare(a.dia)));
       setCats((c && c.categorias) || {});
       setError(r.success ? '' : (r.error || 'No se pudo leer Noticias'));
       setAviso(r.aviso || null);
     } catch (e: any) { setError(e?.message || 'No se pudo leer Noticias'); } finally { setCargando(false); }
-  }, [api]);
+  }, [api, tipo]);
   useEffect(() => { cargar(); }, [cargar]);
 
   const catDe = useCallback((p: Pieza) => p.categoria || cats[p.clave] || null, [cats]);
   const estadoDe = useCallback((p: Pieza): Estado => (votos[p.clave]?.estado as Estado) || 'revisar', [votos]);
+
+  // NO ABRIR EN UN FILTRO VACÍO. Con todo votado, «por revisar» es 0 y el panel parecía muerto
+  // aunque hubiera imágenes listas esperando (medido el 8-11-2026: 0 por revisar, 2 listas, 19
+  // subidas, 38 rechazadas). Se salta al primer filtro que tenga algo, y sólo mientras el usuario
+  // no haya tocado ninguno: en cuanto elige, manda él.
+  const elegido = useRef(false);
+  useEffect(() => {
+    if (elegido.current || !piezas.length) return;
+    const n = (e: Estado) => piezas.filter(p => estadoDe(p) === e).length;
+    const primero = (['revisar', 'aprobada', 'subida', 'rechazada'] as Estado[]).find(e => n(e) > 0);
+    if (primero && primero !== fEstado) setFEstado(primero);
+    elegido.current = true;
+  }, [piezas, estadoDe, fEstado]);
   const delDia = useMemo(() => piezas.filter(p => (dia === 'todos' || p.dia === dia) && (fPagina === 'todas' || (fPagina === 'sin' ? !catDe(p) : PAGINA_DE[catDe(p) || ''] === fPagina))), [piezas, dia, fPagina, catDe]);
-  const visibles = useMemo(() => fEstado === 'todas' ? delDia : delDia.filter(p => estadoDe(p) === fEstado), [delDia, fEstado, estadoDe]);
+  const visibles = useMemo(() => fEstado === 'todas' ? delDia.filter(p => PENDIENTE(estadoDe(p))) : delDia.filter(p => estadoDe(p) === fEstado), [delDia, fEstado, estadoDe]);
   const cuenta = (e: Estado) => delDia.filter(p => estadoDe(p) === e).length;
+  const pendientes = useMemo(() => piezas.filter(p => PENDIENTE(estadoDe(p))), [piezas, estadoDe]);
   const sinCat = piezas.filter(p => !catDe(p));
   const sel = visibles.find(p => p.clave === selClave) || visibles[0] || null;
 
@@ -123,7 +157,12 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
     if (fEstado !== 'todas' && fEstado !== estado) setSelClave(siguiente ? siguiente.clave : null);
   }, [sel, api, visibles, fEstado, decir]);
 
-  const textoDe = (p: Pieza) => [p.gancho + ' ' + p.resto, ...p.cuerpo, p.credito, p.fuente.url ? 'Fuente: ' + p.fuente.url : ''].filter(Boolean).join('\n\n');
+  // En una cita el gancho ES la frase y el resto ES el autor, así que pegarlos en una línea deja
+  // «…ha comenzado Epicteto». Van como se citan: la frase entre comillas y la firma debajo.
+  const textoDe = (p: Pieza) => (p.tipo === 'cita'
+    ? [`«${p.gancho}»`, `— ${p.resto}`, ...p.cuerpo, p.credito]
+    : [p.gancho + ' ' + p.resto, ...p.cuerpo, p.credito, p.fuente.url ? 'Fuente: ' + p.fuente.url : '']
+  ).filter(Boolean).join('\n\n');
   const copiar = useCallback(async () => { if (!sel) return; const r = await api.tendenciasCopiar({ texto: textoDe(sel) }); decir(r && r.success ? '📋 Texto copiado' : 'No se pudo copiar'); }, [sel, api, decir]);
 
   useEffect(() => {
@@ -148,13 +187,13 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
     <div className="flex-1 flex flex-col min-h-0">
       <div className="flex items-center gap-3 px-5 py-2.5 border-b border-[#3a3a3c] flex-wrap">
         <select value={dia} onChange={e => { setDia(e.target.value); setSelClave(null); }} className="bg-[#242426] border border-[#3a3a3c] rounded-lg text-[11px] px-2 py-1">
-          <option value="todos">Todos los días ({piezas.length})</option>
-          {dias.map(d => <option key={d.dia} value={d.dia}>{d.dia} ({d.n})</option>)}
+          <option value="todos">Todos los días ({pendientes.length} pendientes de {piezas.length})</option>
+          {dias.map(d => <option key={d.dia} value={d.dia}>{d.dia} ({pendientes.filter(p => p.dia === d.dia).length} de {d.n})</option>)}
         </select>
         <button onClick={cargar} className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-[#3a3a3c]" title="Volver a leer Noticias"><RefreshCw className={`h-4 w-4 ${cargando ? 'animate-spin' : ''}`} /></button>
         <div className="flex gap-2 ml-auto">
           {([['revisar', 'por revisar', 'text-amber-400'], ['aprobada', 'listas para subir', 'text-emerald-400'], ['rechazada', 'rechazadas', 'text-rose-400'], ['subida', 'subidas', 'text-sky-400']] as const).map(([k, l, c]) => (
-            <button key={k} onClick={() => { setFEstado(k); setSelClave(null); }} className="bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl px-3 py-1.5 min-w-[96px] text-left hover:border-[#4a4a4c]">
+            <button key={k} onClick={() => { elegido.current = true; setFEstado(k); setSelClave(null); }} className="bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl px-3 py-1.5 min-w-[96px] text-left hover:border-[#4a4a4c]">
               <div className={`text-lg font-bold leading-tight ${c}`}>{cuenta(k)}</div><div className="text-[9px] uppercase text-slate-500">{l}</div>
             </button>
           ))}
@@ -165,18 +204,33 @@ function Imagenes ({ api, decir, crearVideo, onClose }: { api: any; decir: (t: s
       <div className="flex-1 flex min-h-0">
         <div className="w-[210px] border-r border-[#3a3a3c] p-3 overflow-y-auto flex-shrink-0">
           <p className="text-[10px] uppercase text-slate-500 mb-1.5">Estado</p>
-          {ESTADOS.map(([k, l]) => <button key={k} onClick={() => { setFEstado(k); setSelClave(null); }} className={filtro(fEstado === k)}>{l}<span className="text-slate-500 text-[11px]">{k === 'todas' ? delDia.length : cuenta(k)}</span></button>)}
-          <p className="text-[10px] uppercase text-slate-500 mt-4 mb-1.5">Página donde subes</p>
-          {['todas', ...PAGINAS, 'sin'].map(k => <button key={k} onClick={() => { setFPagina(k); setSelClave(null); }} className={filtro(fPagina === k)}>{k === 'todas' ? 'Todas' : k === 'sin' ? 'Sin clasificar' : k}
-            <span className="text-slate-500 text-[11px]">{piezas.filter(p => (dia === 'todos' || p.dia === dia) && (k === 'todas' || (k === 'sin' ? !catDe(p) : PAGINA_DE[catDe(p) || ''] === k))).length}</span></button>)}
-          {sinCat.length > 0 && <button disabled={clasificando} onClick={clasificar} className={`${btn} w-full mt-2 bg-violet-500/10 border-violet-500/40 text-violet-300 hover:bg-violet-500/20`}>{clasificando ? 'Clasificando…' : `🏷 Clasificar ${sinCat.length} con IA`}</button>}
-          {sinCat.length > 0 && <p className="text-[10px] text-slate-500 mt-1 leading-snug">El motor de Noticias aún no guarda la categoría. DeepSeek las clasifica aquí (menos de 1 centavo) y se recuerda.</p>}
+          {ESTADOS.map(([k, l]) => <button key={k} onClick={() => { elegido.current = true; setFEstado(k); setSelClave(null); }} className={filtro(fEstado === k)}>{l}<span className="text-slate-500 text-[11px]">{k === 'todas' ? delDia.filter(p => PENDIENTE(estadoDe(p))).length : cuenta(k)}</span></button>)}
+          {/* Las citas no eligen página: todas van a Desarrollo, así que el filtro sobra. */}
+          {esCitas ? <>
+            <p className="text-[10px] uppercase text-slate-500 mt-4 mb-1.5">Página donde subes</p>
+            <p className="text-[12px] text-slate-300 bg-[#1C1C1E] border border-[#3a3a3c] rounded-lg px-3 py-2">{PAGINA_CITAS}<span className="block text-[10px] text-slate-500 mt-0.5">todas las citas van aquí</span></p>
+          </> : <>
+            <p className="text-[10px] uppercase text-slate-500 mt-4 mb-1.5">Página donde subes</p>
+            {['todas', ...PAGINAS, 'sin'].map(k => <button key={k} onClick={() => { setFPagina(k); setSelClave(null); }} className={filtro(fPagina === k)}>{k === 'todas' ? 'Todas' : k === 'sin' ? 'Sin clasificar' : k}
+              <span className="text-slate-500 text-[11px]">{piezas.filter(p => (dia === 'todos' || p.dia === dia) && (k === 'todas' || (k === 'sin' ? !catDe(p) : PAGINA_DE[catDe(p) || ''] === k))).length}</span></button>)}
+            {sinCat.length > 0 && <button disabled={clasificando} onClick={clasificar} className={`${btn} w-full mt-2 bg-violet-500/10 border-violet-500/40 text-violet-300 hover:bg-violet-500/20`}>{clasificando ? 'Clasificando…' : `🏷 Clasificar ${sinCat.length} con IA`}</button>}
+            {sinCat.length > 0 && <p className="text-[10px] text-slate-500 mt-1 leading-snug">Las que el motor aún no trae clasificadas. DeepSeek las clasifica aquí (menos de 1 centavo) y se recuerda.</p>}
+          </>}
           <div className="text-[11px] text-slate-500 leading-relaxed bg-[#1C1C1E] border border-[#3a3a3c] rounded-lg p-2.5 mt-4">
             <b className="text-slate-300">Revisar rápido</b><br />→ me gusta / lista<br />← no me gusta<br />F algo falla · C copiar<br />↑ ↓ anterior / siguiente<br />Al votar salta sola a la siguiente.
           </div>
         </div>
         <div className="flex-1 overflow-y-auto p-3 grid gap-2.5 content-start" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gridAutoRows: 'max-content' }}>
-          {visibles.length === 0 && <p className="col-span-full text-center text-slate-500 text-sm py-12">{cargando ? 'Leyendo Noticias…' : piezas.length ? 'Nada en este filtro 🎉' : 'Sin piezas todavía.'}</p>}
+          {visibles.length === 0 && (cargando || piezas.length > 0 || !esCitas
+            ? <p className="col-span-full text-center text-slate-500 text-sm py-12">{cargando ? 'Leyendo Noticias…' : piezas.length ? 'Nada en este filtro 🎉' : 'Sin piezas todavía.'}</p>
+            // El vacío de Citas dice la verdad entera: qué falta y de quién depende, en vez de un
+            // «sin piezas» que parecería una avería.
+            : <div className="col-span-full text-center text-slate-400 text-[13px] py-12 px-6 leading-relaxed">
+              <p className="text-2xl mb-2">❝</p>
+              <p className="font-semibold text-slate-200 mb-1">Todavía no hay citas</p>
+              <p>El apartado está montado y funciona igual que el de noticias: se revisan, se votan y se suben a <b className="text-slate-200">{PAGINA_CITAS}</b>.</p>
+              <p className="mt-2 text-slate-500">Falta lo que sólo tú puedes decidir: <b className="text-slate-300">qué estilo</b> de los cuatro que te pasé, y <b className="text-slate-300">de dónde salen las citas</b>. Con eso, el motor empieza a llenarlo.</p>
+            </div>)}
           {visibles.map(p => {
             const e = estadoDe(p); const c = catDe(p);
             return (
@@ -237,12 +291,14 @@ function Ideas ({ api, decir, crearVideo }: { api: any; decir: (t: string, ms?: 
   const [ocupado, setOcupado] = useState<string | null>(null);
   // Igual que en Imágenes: «no hay eventos recientes» es verdad, pero no dice por qué.
   const [aviso, setAviso] = useState<string | null>(null);
+  const [votos, setVotos] = useState<Record<string, Voto>>({});
+  const [verSubidas, setVerSubidas] = useState(false);
   const cargar = useCallback(async () => {
     setCargando(true);
     const r = await api.tendenciasIdeas();
     setCargando(false);
     setAviso((r && r.aviso) || null);
-    if (r && r.success) { setIdeas(r.ideas || []); setAngulos(r.angulos || {}); setError(''); } else setError(r?.error || 'No se pudo leer Noticias');
+    if (r && r.success) { setIdeas(r.ideas || []); setAngulos(r.angulos || {}); setVotos(r.votos || {}); setError(''); } else setError(r?.error || 'No se pudo leer Noticias');
   }, [api]);
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -267,7 +323,13 @@ function Ideas ({ api, decir, crearVideo }: { api: any; decir: (t: string, ms?: 
     crearVideo({ titulo: (a?.gancho || i.titulo).replace(/[.!?…]+$/, '').slice(0, 60),
       texto: [a ? 'ÁNGULO: ' + a.angulo : '', i.titulo, i.texto, i.fuente.url ? 'Fuente: ' + i.fuente.url : ''].filter(Boolean).join('\n\n') });
   };
-  const diamantes = ideas.filter(i => i.diamante), resto = ideas.filter(i => !i.diamante);
+  // YA SUBIDA = TRABAJO TERMINADO, y el trabajo terminado no se queda en la mesa (John, 8-11-2026).
+  // Se esconde, no se borra: el botón de abajo las devuelve. Una idea RECHAZADA sí sigue, porque
+  // esa noticia todavía necesita una imagen; lo rechazado fue la imagen, no la noticia.
+  const subida = useCallback((i: Idea) => !!(i.pieza && votos[i.pieza.clave]?.estado === 'subida'), [votos]);
+  const yaSubidas = ideas.filter(subida).length;
+  const alaVista = verSubidas ? ideas : ideas.filter(i => !subida(i));
+  const diamantes = alaVista.filter(i => i.diamante), resto = alaVista.filter(i => !i.diamante);
   const tarjeta = (i: Idea) => {
     const a = angulos[i.clave];
     return (
@@ -295,7 +357,13 @@ function Ideas ({ api, decir, crearVideo }: { api: any; decir: (t: string, ms?: 
       <p className="text-[12px] text-slate-500 mb-4">Los eventos de las últimas 72 h con sus señales medidas en la base. <b className="text-slate-300">Diamante</b> = 3 o más medios, 2 o más sumados en las últimas 6 h y 24 h o menos. Cada idea sirve para <b className="text-slate-300">hacer la imagen</b> (la hace el motor de Noticias y gasta créditos de Serper) o <b className="text-slate-300">crear un video</b>.</p>
       {error && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-3 bg-amber-500/10 border border-amber-500/30 text-amber-300">⚠ {error}</div>}
       {aviso && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-3 bg-rose-500/10 border border-rose-500/30 text-rose-300">🛑 {aviso}</div>}
-      {!cargando && !error && diamantes.length === 0 && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-4 bg-sky-500/10 border border-sky-500/30 text-sky-200">Hoy no hay ningún diamante: {ideas.length ? 'todos los eventos los cuenta un solo medio' : 'no hay eventos recientes'}. Llegarán cuando Noticias lea temas que cubren varios medios (Serper por tema, Google Tendencias).</div>}
+      {yaSubidas > 0 && <div className="flex items-center gap-2 text-[11px] mb-3">
+        <span className="text-slate-500">{yaSubidas} {yaSubidas === 1 ? 'idea ya subida, escondida' : 'ideas ya subidas, escondidas'}</span>
+        <button onClick={() => setVerSubidas(v => !v)} className="text-sky-300 hover:underline">{verSubidas ? 'esconderlas otra vez' : 'verlas'}</button>
+      </div>}
+      {!cargando && !error && alaVista.length === 0 && ideas.length > 0 && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-4 bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">Nada pendiente: las {ideas.length} ideas de estos días ya están subidas.</div>}
+      {!cargando && !error && diamantes.length === 0 && alaVista.length > 0 && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-4 bg-sky-500/10 border border-sky-500/30 text-sky-200">Hoy no hay ningún diamante: todos los eventos los cuenta un solo medio. Llegarán cuando Noticias lea temas que cubren varios medios (Serper por tema, Google Tendencias).</div>}
+      {!cargando && !error && ideas.length === 0 && <div className="text-[12px] rounded-xl px-4 py-2.5 mb-4 bg-sky-500/10 border border-sky-500/30 text-sky-200">No hay eventos recientes.</div>}
       {diamantes.length > 0 && <div className="grid gap-3 mb-6" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(380px,1fr))' }}>{diamantes.map(tarjeta)}</div>}
       {resto.length > 0 && <><p className="text-[10px] uppercase text-slate-500 mb-2">Otras noticias recientes ({resto.length})</p><div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(380px,1fr))' }}>{resto.map(tarjeta)}</div></>}
     </div>

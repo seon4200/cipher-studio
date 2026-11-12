@@ -8,10 +8,14 @@ import {
 } from 'lucide-react'
 import './styles/globals.css'
 import TrendsPanel from './TrendsPanel'
-import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
+import { ORDENES_CORTOS, MEZCLA_CUERPO, cierreDelGuion, type OrdenCortos } from '../../shared/videos-cortos'
+import type { ManifiestoPegatinas } from '../../main/visuals/pegatinas'
+import FondoDifuminado from './FondoDifuminado'
+import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, conVideoDeOrigen, type ArchivoCrear, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
 import { AnimatedGraphic } from './AnimatedGraphic'
 import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
+import { tituloDeVentana, type EstadoVentanas } from '../../shared/titulo-ventana'
 import { DirectorSettingsPanel, type DirectorAvailability } from './components/DirectorSettingsPanel'
 import { DEFAULT_DIRECTOR_MODEL, DEFAULT_DIRECTOR_PROVIDER, normalizeDirectorPreference, type DirectorProviderId } from '../../shared/director-provider'
 import { DEFAULT_VERIFICADOR_FOTOS, normalizarVerificadorFotos, type VerificadorFotosId } from '../../shared/image-verification'
@@ -25,7 +29,7 @@ import { PublicarPanel } from './components/PublicarPanel'
 // LocalMixPanel YA NO SE PINTA: duplicaba los porcentajes del panel canonico y, al activarse,
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
-import { DURACIONES, caracteresPara, ganchoDeSegmentos, etiquetaDeDuracion, nombreDeDuracion, type MinutosGuion } from '../../shared/duracion-guion'
+import { DURACIONES, caracteresPara, ganchoDeSegmentos, etiquetaDeDuracion, nombreDeDuracion, esEspanol, type MinutosGuion } from '../../shared/duracion-guion'
 import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
 import { repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
@@ -930,6 +934,58 @@ const GRAFICOS_VISIBLES = false;
   }, [isPlaying, musica])
   // El vídeo de encima en el preview: la capa de la pista más alta que cubre el segundo actual.
   const capaVideoRef = React.useRef<HTMLVideoElement | null>(null)
+  // PEGATINAS de «Vídeos cortos» (src/main/visuals/pegatinas.ts): viven en el proyecto, en
+  // `pegatinas/manifiesto.json`. Se leen al abrir un proyecto y al terminar el paso de Crear IA.
+  const [pegatinas, setPegatinas] = useState<ManifiestoPegatinas | null>(null)
+  useEffect(() => {
+    let vivo = true
+    setPegatinas(null)
+    if (activeProjectPath && window.electronAPI?.pegatinasLeer)
+      window.electronAPI.pegatinasLeer({ projectPath: activeProjectPath })
+        .then(r => { if (vivo && r && r.success) setPegatinas(r.manifiesto || null) }).catch(() => {})
+    return () => { vivo = false }
+  }, [activeProjectPath])
+  // El botón «Imágenes» del editor: ponerlas en un proyecto ya montado, y encenderlas o apagarlas.
+  const [pegatinasOcupado, setPegatinasOcupado] = useState('')
+  const hayClipsDelOriginal = useMemo(() => timelineVideoClips.some((c: any) => c.localMixPlanId && c.category === 'original'), [timelineVideoClips])
+  const prepararImagenes = async () => {
+    const proyecto = activeProjectPath
+    if (!proyecto || pegatinasOcupado) return
+    setPegatinasOcupado('Buscando imágenes…')
+    const quitar = window.electronAPI.onPegatinasProgreso?.(m => setPegatinasOcupado(m))
+    try {
+      // Lee el montaje del disco: se guarda antes para que vea el de ahora.
+      try { await handleSaveProjectDirectly() } catch (e) { /* usa lo último guardado */ }
+      const r = await window.electronAPI.pegatinasPreparar({ projectPath: proyecto }).catch((e: any) => ({ success: false, error: e?.message } as any))
+      if (activeProjectPathRef.current !== proyecto) return
+      if (r && r.manifiesto) setPegatinas(r.manifiesto)
+      alert(r && r.success
+        ? `Imágenes: ${r.motivo}.` + (r.manifiesto?.sinImagen.length ? `\n\nSin imagen:\n${r.manifiesto.sinImagen.map((s: any) => '· «' + String(s.frase).slice(0, 50) + '» (' + s.motivo + ')').join('\n')}` : '')
+        : `No se pudieron poner las imágenes: ${(r && r.error) || 'sin respuesta'}`)
+    } finally { quitar?.(); setPegatinasOcupado('') }
+  }
+  const alternarImagenes = async () => {
+    if (!activeProjectPath || !pegatinas) return
+    const r = await window.electronAPI.pegatinasActivar({ projectPath: activeProjectPath, activo: !pegatinas.activo }).catch(() => null)
+    if (r && r.success && r.manifiesto) setPegatinas(r.manifiesto)
+  }
+  // La misma animación que el export (`animar` en pegatinas-py.ts): entra con rebote, flota y sale con fundido.
+  const pegatinasVisibles = useMemo(() => {
+    if (!pegatinas || !pegatinas.activo) return []
+    // Las cajas están en el cuadro del manifiesto (los de antes, 1080 x 1920). Si el formato del proyecto ya
+    // no es ese (se cambió después de ponerlas), no se enseñan: en el export tampoco se pegan.
+    const cuadro = pegatinas.cuadro || { w: 1080, h: 1920 }
+    const formaProyecto = aspectRatio === 'vertical' ? 9 / 16 : aspectRatio === 'square' ? 1 : 16 / 9
+    if (Math.abs(cuadro.w / cuadro.h - formaProyecto) > 0.02) return []
+    const t = currentTimeForUI
+    return pegatinas.pegatinas.filter(p => t >= p.inicio && t < p.inicio + p.duracion).map(p => {
+      const u = t - p.inicio
+      const v = Math.max(0, Math.min(1, u / 0.35)) - 1
+      const s = 0.55 + 0.45 * (1 + 2.8 * v ** 3 + 1.8 * v ** 2)
+      const alfa = Math.min(1, u / 0.15) * Math.max(0, Math.min(1, (p.duracion - u) / 0.3))
+      return { p, s, alfa, dy: 6 * Math.sin(2 * Math.PI * u / 2.2), cw: cuadro.w, ch: cuadro.h }
+    })
+  }, [pegatinas, currentTimeForUI, aspectRatio])
   const capaVisible = useMemo(() => capaEn(capas, currentTimeForUI), [capas, currentTimeForUI])
   // La última capa que se vio: al desaparecer, su transición de SALIDA decide si se funde.
   const ultimaCapaVistaRef = React.useRef<Capa | null>(null)
@@ -1553,9 +1609,9 @@ const GRAFICOS_VISIBLES = false;
       panXFrac: box?.clientWidth ? panOffset.x / box.clientWidth : 0,
       panYFrac: box?.clientHeight ? panOffset.y / box.clientHeight : 0,
       isMirrored,
-      // El paso 5 sustituye este literal por el control de fondo del stash. Negro porque es
-      // lo que enseña el preview detras del recorte (el bg-[#0D0D0F] del contenedor).
-      background: 'black' as const
+      // DIFUMINADO, no negro (John, 11-11-2026): lo que el recorte o el zoom dejan sin cubrir se rellena
+      // con el mismo vídeo desenfocado. El preview enseña lo mismo con `FondoDifuminado`.
+      background: 'blur' as const
     }
   }
 
@@ -1622,11 +1678,29 @@ const GRAFICOS_VISIBLES = false;
   // Global Keyboard Shortcuts (Undo, Redo, Split, Delete, Select All)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA' || document.activeElement?.getAttribute('contenteditable') === 'true') {
+      // Escribiendo en un cuadro de texto, las teclas son del texto. Las barras deslizantes y las
+      // casillas no escriben nada: ahí el espacio sí es play/pausa.
+      const activo = document.activeElement as HTMLElement | null
+      const tipo = (activo?.getAttribute('type') || '').toLowerCase()
+      const escribiendo = activo?.tagName === 'TEXTAREA' || activo?.tagName === 'SELECT' || activo?.getAttribute('contenteditable') === 'true' ||
+        (activo?.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(tipo))
+      if (escribiendo) {
         return
       }
 
       const key = e.key.toLowerCase()
+
+      // ESPACIO = PLAY / PAUSA (09-11-2026, John: «la tecla espacio debe funcionar para darle play
+      // o pausa al vídeo»). Hace lo mismo que el botón. Si hay un botón con el foco (p. ej. tras
+      // pulsar «Dividir»), se le quita: si no, el navegador lo volvería a pulsar con el espacio.
+      // Mantener la tecla no lo alterna en bucle.
+      if (e.code === 'Space' || key === ' ') {
+        e.preventDefault()
+        if (e.repeat) return
+        if (activo && activo.tagName !== 'BODY' && activo.tagName !== 'INPUT') activo.blur()
+        setIsPlaying(p => !p)
+        return
+      }
 
       // Ctrl+B / Cmd+B -> Split
       if ((e.ctrlKey || e.metaKey) && (key === 'b' || e.code === 'KeyB')) {
@@ -2211,6 +2285,8 @@ const GRAFICOS_VISIBLES = false;
   // guardado antes de esto se abre en objetos y se monta igual; uno nuevo empieza en auto.
   // Ver docs/MOTION-MAPA.md y src/main/visuals/motion-mapa.ts.
   const [motionEstilo, setMotionEstilo] = useState<'objetos' | 'mapa' | 'auto'>('objetos')
+  // El estilo de Visuales (12-11-2026): plantillas, lo de siempre, o un solo tablero para el vídeo.
+  const [visualsEstilo, setVisualsEstilo] = useState<'plantillas' | 'tablero'>('plantillas')
   // La pista de musica (`musica`) se declara arriba, junto a su reproductor: ver «LA MUSICA».
   // `localMixState` ya NO guarda porcentajes propios: conserva el plan y el manifiesto que
   // devuelve el montaje. Los porcentajes viven en UN solo sitio, `timelineWeights`.
@@ -2524,7 +2600,7 @@ const GRAFICOS_VISIBLES = false;
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, visualsEstilo, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -2555,6 +2631,8 @@ const GRAFICOS_VISIBLES = false;
     // El estilo de Motion. Va en las DOS listas de dependencias del guardado: sin eso, cambiarlo
     // no disparaba el autoguardado (lo que le pasó a `selectedTransitions` en 97 proyectos).
     motionEstilo,
+    // El estilo de Visuales. Lo lee el orquestador de project-state.json. Tambien en las DOS listas.
+    visualsEstilo,
     // La musica de la pista a2 (09-11-2026). Tambien en las DOS listas de dependencias.
     musica,
     // Los videos de encima (09-11-2026). Tambien en las DOS listas de dependencias.
@@ -2598,7 +2676,7 @@ const GRAFICOS_VISIBLES = false;
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, visualsEstilo, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -2728,6 +2806,8 @@ const GRAFICOS_VISIBLES = false;
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
         setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
+        // Sin el campo (proyecto anterior al selector), plantillas: los visuales salen como siempre.
+        setVisualsEstilo(loadedData.visualsEstilo === 'tablero' ? 'tablero' : 'plantillas');
         setMusica(musicaValida(loadedData.musica));
         setCapas(capasValidas(loadedData.capas));
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
@@ -2776,6 +2856,7 @@ const GRAFICOS_VISIBLES = false;
 
         setTimeout(() => {
           hasLoaded.current = true;
+          void ofrecerSeguirRef.current(projectPath); // «¿Seguir donde se quedó?»
         }, 1000);
       } else {
         alert('Error al cargar proyecto: ' + (res?.error || 'Desconocido'));
@@ -3075,6 +3156,8 @@ const GRAFICOS_VISIBLES = false;
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
         setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
+        // Sin el campo (proyecto anterior al selector), plantillas: los visuales salen como siempre.
+        setVisualsEstilo(loadedData.visualsEstilo === 'tablero' ? 'tablero' : 'plantillas');
         setMusica(musicaValida(loadedData.musica));
         setCapas(capasValidas(loadedData.capas));
         setTransitionsPercent(loadedData.transitionsPercent == null || loadedData.transitionsPercent < 0 ? 0 : loadedData.transitionsPercent);
@@ -3101,8 +3184,10 @@ const GRAFICOS_VISIBLES = false;
         setSaveStatus('saved');
         setTimeout(() => setSaveStatus('idle'), 2500);
 
+        const abierto = res.projectPath;
         setTimeout(() => {
           hasLoaded.current = true;
+          void ofrecerSeguirRef.current(abierto); // «¿Seguir donde se quedó?»
         }, 1000);
       }
     } catch (err: any) {
@@ -3315,7 +3400,10 @@ const GRAFICOS_VISIBLES = false;
     }
   };
 
-  const handleLocalMixBuild = async () => {
+  // El montaje del render ACTUAL, para lanzarlo desde «¿Seguir donde se quedó?» con el proyecto recién abierto.
+  const handleLocalMixBuildRef = React.useRef<() => Promise<void>>(async () => {});
+  /** `opciones.cierre`: con «Vídeos cortos», el texto del cierre, que se monta con su propio reparto. */
+  const handleLocalMixBuild = async (opciones?: { cierre?: string }) => {
     const project = activeProjectPathRef.current;
     if (!project || isGeneratingAssets) return;
     setIsGeneratingAssets(true);
@@ -3397,7 +3485,7 @@ const GRAFICOS_VISIBLES = false;
           if (!m.success) directionError = [directionError, 'Motion: ' + (m.error || 'no se pudo preparar')].filter(Boolean).join(' ');
         }
       }
-      const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: mezclaDeFuentes });
+      const result = await window.electronAPI.buildLocalMix({ projectPath: project, mix: mezclaDeFuentes, cierre: opciones?.cierre || undefined });
       if (activeProjectPathRef.current !== project) return;
       const next = { ...localMixState, plan: result.plan, manifestPath: result.manifestPath };
       setLocalMixState(next);
@@ -3433,6 +3521,7 @@ const GRAFICOS_VISIBLES = false;
     } catch (error: any) { setGenerationError(error.message); }
     finally { setIsGeneratingAssets(false); }
   };
+  handleLocalMixBuildRef.current = handleLocalMixBuild;
 
   const handleWeightChange = (index: number, newValue: number) => {
     if (isGeneratingAssets) return;
@@ -4252,6 +4341,8 @@ const GRAFICOS_VISIBLES = false;
   // mismo paso cuando el efecto se repite por otro motivo.
   const [crearFuente, setCrearFuente] = useState<FuenteCrear>('enlace');
   const [crearEnlace, setCrearEnlace] = useState('');
+  // Un vídeo del PC (fase 1 de docs/ESTILO-VIDEOS-CORTOS.md): solo su ruta, no se copia.
+  const [crearArchivo, setCrearArchivo] = useState<ArchivoCrear | null>(null);
   const [crearGuionPropio, setCrearGuionPropio] = useState('');
   const [crearNoticia, setCrearNoticia] = useState<NoticiaElegida | null>(null);
   const [crearIdea, setCrearIdea] = useState('');
@@ -4267,6 +4358,9 @@ const GRAFICOS_VISIBLES = false;
   // se deben poder quitar o poner al 100". Aquí se elige para ESTE vídeo; al empezar vuelve a 50.
   const TRANSICIONES_CREAR = 50;
   const [crearTransiciones, setCrearTransiciones] = useState<number>(TRANSICIONES_CREAR);
+  // El estilo de Visuales para los vídeos de Crear IA (docs/ESTILO-TABLERO.md). SE RECUERDA, como el formato.
+  const [crearEstiloVisuales, setCrearEstiloVisuales] = useState<'plantillas' | 'tablero'>(
+    () => leerAjusteCrear<string>('estilo-visuales', 'plantillas') === 'tablero' ? 'tablero' : 'plantillas');
   // Fase 3 de docs/ESTILOS-NARRATIVOS.md: la ficha de estilo y la investigación del tema.
   const [crearEstilo, setCrearEstilo] = useState<EstiloElegido>(() => {
     const e = leerAjusteCrear<any>('estilo', MI_ESTILO);
@@ -4275,6 +4369,17 @@ const GRAFICOS_VISIBLES = false;
           ...(e.receta === 'legal-actos' ? { receta: 'legal-actos' as const } : {}) } : MI_ESTILO;
   });
   const [crearInvestigar, setCrearInvestigar] = useState<boolean>(() => leerAjusteCrear<boolean>('investigar', false) === true);
+  // Estilo «Vídeos cortos» (docs/ESTILO-VIDEOS-CORTOS.md, fase 2). SE RECUERDA, como la duración y el formato:
+  // empezar siempre en «Normal» hizo que John creara dos vídeos sin imágenes creyendo que eran «Vídeos cortos»
+  // (11-11-2026, `cortos: false` en los dos `crear-ia.json`).
+  //
+  // Y VIENE MARCADO DE ENTRADA (11-11-2026, más tarde): con «recordarlo» no bastó. John hizo otros dos vídeos sin
+  // pulsarlo -- en el almacén de la pantalla, `crear-ia:cortos` solo se escribió una vez y como `false` --, porque
+  // elegía el enlace y «Mi estilo» y esperaba las imágenes. Ahora con un vídeo de origen se hace «Vídeos cortos»
+  // salvo que elija «Normal». La clave es nueva (`tipo-video`) para que aquel `false` guardado no lo apague.
+  const [crearCortos, setCrearCortos] = useState<boolean>(() => leerAjusteCrear<string>('tipo-video', 'cortos') !== 'normal');
+  // Con el plan legal no se combina (los dos deciden la estructura del guion): se apaga solo, sin bloquear.
+  const crearConCortos = crearCortos && conVideoDeOrigen(crearFuente) && !conPlanLegal(crearEstilo);
   const [crearPais, setCrearPais] = useState<string>(() => { const v = leerAjusteCrear<any>('pais', 'México'); return typeof v === 'string' ? v : 'México'; });
   useEffect(() => {
     try {
@@ -4284,8 +4389,10 @@ const GRAFICOS_VISIBLES = false;
       localStorage.setItem('crear-ia:estilo', JSON.stringify(crearEstilo));
       localStorage.setItem('crear-ia:investigar', JSON.stringify(crearInvestigar));
       localStorage.setItem('crear-ia:pais', JSON.stringify(crearPais));
+      localStorage.setItem('crear-ia:tipo-video', JSON.stringify(crearCortos ? 'cortos' : 'normal'));
+      localStorage.setItem('crear-ia:estilo-visuales', JSON.stringify(crearEstiloVisuales));
     } catch (e) { /* sin almacenamiento solo se pierde la preferencia */ }
-  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones, crearEstilo, crearInvestigar, crearPais]);
+  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones, crearEstilo, crearInvestigar, crearPais, crearCortos, crearEstiloVisuales]);
 
   const [crearRun, setCrearRun] = useState<EstadoCrear | null>(null);
   const crearRunRef = React.useRef<EstadoCrear | null>(null);
@@ -4296,7 +4403,7 @@ const GRAFICOS_VISIBLES = false;
     { generatedVoices: [], voiceGenerationError: '', activeVersionId: '', generationError: '' });
   crearVistaRef.current = { generatedVoices, voiceGenerationError, activeVersionId, generationError };
 
-  const crearHayVideo = crearFuente === 'enlace';
+  const crearHayVideo = conVideoDeOrigen(crearFuente);
   // El reparto de los porcentajes es `repartirPesos` (shared/repartir-pesos.ts), el mismo que
   // `handleWeightChange`: aquí tenía su propia copia, con el mismo redondeo que podía dar -1.
   // Sin video de origen, Original no puede llevar nada: su parte se reparte entre las demás.
@@ -4304,8 +4411,12 @@ const GRAFICOS_VISIBLES = false;
     ? crearPesos : repartirPesos(crearPesos, ORIGINAL, 0, VIVAS);
   const crearTotal = VIVAS.reduce((t, i) => t + (crearPesosEfectivos[i] || 0), 0);
   const crearEnMarcha = !!crearRun && crearRun.paso !== 'listo' && !crearRun.error;
+  // EL REPRODUCTOR SE QUEDA AL ELEGIR EL GUION cuando hay un vídeo de origen (John, 11-11-2026): «cuando estoy
+  // escogiendo el guion ya tengo el vídeo original; ahí se le debe poder hacer zoom y recorte». Antes se ocultaba
+  // en ese paso para dejar sitio a las propuestas, y encuadrar solo se podía al final, con el montaje ya hecho.
+  // Sin vídeo de origen (Tendencias, guion, idea) sigue ocultándose: no hay nada que encuadrar.
   const crearConReproductor = timelineVideoClips.some(c => c.type === 'video') &&
-    !(crearRun && crearRun.paso === 'elegir' && !crearRun.error);
+    !(crearRun && crearRun.paso === 'elegir' && !crearRun.error && !conVideoDeOrigen(crearRun.fuente));
   // El plan legal (por escenas) solo vale desde un enlace o un guion pegado, de 1 o 3 minutos.
   const crearBloqueoLegal = bloqueoPlanLegal(crearEstilo, crearFuente, crearMinutos);
   const crearBloqueo =
@@ -4313,6 +4424,7 @@ const GRAFICOS_VISIBLES = false;
     crearBloqueoLegal ? crearBloqueoLegal :
     isGeneratingAssets || isTranscribing || isGeneratingVoice || isRewriting ? 'El editor está trabajando en el proyecto abierto; espera a que termine.' :
     crearFuente === 'enlace' && !/^https?:\/\/\S+$/i.test(crearEnlace.trim()) ? 'Pega un enlace que empiece por http.' :
+    crearFuente === 'archivo' && !crearArchivo ? 'Elige un vídeo de tu PC (o suéltalo en el recuadro).' :
     crearFuente === 'tendencias' && !crearNoticia ? 'Elige una noticia o una imagen de Tendencias.' :
     crearFuente === 'guion' && crearGuionPropio.trim().length < 40 ? 'Pega tu guion (al menos un par de frases).' :
     crearFuente === 'idea' && crearIdea.trim().split(/\s+/).filter(Boolean).length < 5 ? 'Escribe la idea con algo más de detalle (5 palabras o más).' :
@@ -4326,7 +4438,7 @@ const GRAFICOS_VISIBLES = false;
   const crearDetalle = (detalle: string) => setCrearRun(r => r && r.detalle !== detalle ? { ...r, detalle } : r);
   // Cancelar nunca corta una llamada que ya salió: se respeta al pasar al paso siguiente.
   const crearSiSigue = (paso: PasoCrear, extra: Partial<EstadoCrear> = {}) => {
-    if (crearRunRef.current?.cancelado) { setCrearRun(null); setAppMode('editor'); return; }
+    if (crearRunRef.current?.cancelado) { crearOlvidar(crearRunRef.current); setCrearRun(null); setAppMode('editor'); return; }
     crearIr(paso, extra);
   };
 
@@ -4334,7 +4446,10 @@ const GRAFICOS_VISIBLES = false;
     if (crearBloqueo) return;
     const estiloUsado = seReescribe(crearFuente, crearMinutos) && estiloValeEn(crearEstilo) ? crearEstilo : MI_ESTILO;
     setCrearRun({
-      id: Date.now(), fuente: crearFuente, paso: 'proyecto', intento: 0, proyecto: null, video: null,
+      // Con un vídeo del PC la ruta se apunta desde el principio: al seguir tras un apagón, el recuadro ya está vacío.
+      id: Date.now(), fuente: crearFuente, paso: 'proyecto', intento: 0, proyecto: null,
+      video: crearFuente === 'archivo' && crearArchivo ? crearArchivo.ruta : null,
+      enlace: crearFuente === 'enlace' ? crearEnlace.trim() : '',
       textoFuente: crearFuente === 'tendencias' && crearNoticia ? crearNoticia.texto
         : crearFuente === 'guion' ? crearGuionPropio.trim() : crearFuente === 'idea' ? crearIdea.trim() : '',
       minutos: crearMinutos, vozColocada: false,
@@ -4343,8 +4458,10 @@ const GRAFICOS_VISIBLES = false;
       estilo: estiloUsado,
       // Con una idea se investiga siempre: es de donde salen todos los hechos. Con el plan legal, nunca
       // el tema: el plan investiga la pena de cada delito por su cuenta.
-      investigar: !conPlanLegal(estiloUsado) && (crearFuente === 'idea' || (seReescribe(crearFuente, crearMinutos) && crearInvestigar)),
-      pais: crearPais.trim() || 'México', dosier: null, planLegal: null
+      // Con «Vídeos cortos», también siempre: el cierre sale de lo investigado.
+      investigar: !conPlanLegal(estiloUsado) && (crearFuente === 'idea' || crearConCortos || (seReescribe(crearFuente, crearMinutos) && crearInvestigar)),
+      pais: crearPais.trim() || 'México', dosier: null, planLegal: null,
+      cortos: crearConCortos
     });
   };
 
@@ -4387,6 +4504,12 @@ const GRAFICOS_VISIBLES = false;
           // de 260 de Windows, Chromium da «Format error» y el reproductor se queda negro.
           const nombre = run.fuente === 'tendencias' && crearNoticia ? crearNoticia.titulo.slice(0, 40).trim()
             : run.fuente === 'enlace' ? `Video desde enlace ${hoy}`
+            // El nombre del vídeo, sin extensión, sin lo que Windows no deja en una carpeta y SIN EMOJIS: los
+            // títulos bajados de TikTok traen muchos (los 3 del banco, «🇫🇷 France vs England 🇬🇧 🤯…»), y
+            // cortar a 40 por la mitad de uno deja medio carácter en el nombre de la carpeta.
+            : run.fuente === 'archivo' ? (Array.from(('Video ' + ((run.video || '').replace(/\\/g, '/').split('/').pop() || '').replace(/\.[^.]+$/, '')
+                .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}️‍]/gu, ' ')
+                .replace(/[\\/:*?"<>|¿¡!.,;]+/g, ' ').replace(/\s+/g, ' ').trim())).slice(0, 40).join('').trim() || `Video de tu PC ${hoy}`)
             : run.fuente === 'idea' ? ('Idea ' + run.textoFuente.replace(/[\\/:*?"<>|¿¡!.,;]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 40).trim()
             : `Guion propio ${hoy}`;
           // El director que John tenga elegido se conserva: un proyecto nuevo vuelve al de por
@@ -4396,25 +4519,61 @@ const GRAFICOS_VISIBLES = false;
           // `handleCreateProject` deja los ajustes por defecto; se ponen los de esta pantalla.
           setDirectorProviderId(directorElegido.providerId); setDirectorModelId(directorElegido.modelId);
           setAspectRatio(crearFormato); setFormatSelectionConfirmed(true);
-          setTimelineWeights(crearPesosEfectivos.slice());
+          // El estilo de Visuales elegido en esta pantalla pasa al proyecto, que es de donde lo lee el orquestador.
+          setVisualsEstilo(crearFormato === 'vertical' ? crearEstiloVisuales : 'plantillas');
+          // «Vídeos cortos»: el reparto lo pone el estilo, no las barras. Las barras quedan con el del CUERPO
+          // (es el que el montaje usa fuera del cierre, y el que hace que se prepare stock, Visuales y Motion);
+          // el del cierre lo aplica el montaje con el texto del cierre (fase 3 de docs/ESTILO-VIDEOS-CORTOS.md).
+          if (run.cortos) {
+            const w = crearPesosEfectivos.map(() => 0);
+            w[ORIGINAL] = MEZCLA_CUERPO.original; w[STOCK] = MEZCLA_CUERPO.stock;
+            w[VISUALES] = MEZCLA_CUERPO.visuals; w[MOTION] = MEZCLA_CUERPO.motion;
+            setTimelineWeights(w);
+          } else setTimelineWeights(crearPesosEfectivos.slice());
           setMinutosGuion(run.minutos);
           setTransitionsPercent(crearTransiciones);
           setCrearTransiciones(TRANSICIONES_CREAR); // el siguiente vídeo vuelve a empezar en 50 %
-          if (run.fuente !== 'enlace') setOriginalTranscriptText(run.textoFuente);
+          if (!conVideoDeOrigen(run.fuente)) setOriginalTranscriptText(run.textoFuente);
           // GUION PROPIO: «como el original» lo usa tal cual; con una duración se ajusta a ella con
           // la misma reescritura, en tres versiones, igual que una noticia.
           if (run.fuente === 'guion' && run.minutos == null) {
             const g = run.textoFuente;
             crearSiSigue('elegir', { propuestas: [{ texto: g }], elegida: 0, texto: g });
           } else {
-            crearSiSigue(run.fuente === 'enlace' ? 'descargar' : conPlanLegal(run.estilo) ? 'plan' : 'guiones');
+            crearSiSigue(conVideoDeOrigen(run.fuente) ? 'descargar' : conPlanLegal(run.estilo) ? 'plan' : 'guiones');
           }
+          return;
+        }
+
+        if (run.paso === 'descargar' && run.fuente === 'archivo') {
+          // UN VÍDEO DEL PC: no se descarga nada. Se mide aquí, con el mismo reproductor que lo va a enseñar:
+          // si lo borraron o lo movieron, o no es un vídeo que se pueda abrir, se para con el motivo en vez
+          // de dejar que Whisper falle más tarde y sin decir por qué.
+          const ruta = run.video || '';
+          if (!ruta) { crearFallar('Falta el vídeo de tu PC: vuelve a elegirlo.'); return; }
+          crearDetalle('Poniendo tu vídeo en el proyecto…');
+          const url = rutaAUrl(ruta);
+          const duracion = await new Promise<number>(res => {
+            const v = document.createElement('video');
+            const fin = (s: number) => { clearTimeout(plazo); v.removeAttribute('src'); v.load(); res(s); };
+            const plazo = setTimeout(() => fin(-1), 15000);
+            v.preload = 'metadata';
+            v.onloadedmetadata = () => fin(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : -1);
+            v.onerror = () => fin(-1);
+            v.src = url;
+          });
+          if (!sigueAqui()) return;
+          if (duracion <= 0) { crearFallar(`No se pudo abrir el vídeo:\n${ruta}\n¿Lo moviste o lo borraste? Vuelve a elegirlo.`); return; }
+          const nombre = ruta.replace(/\\/g, '/').split('/').pop() || 'video';
+          usarDescarga({ nombre, ruta, url, durationSeconds: duracion });
+          crearSiSigue('transcribir', { video: ruta });
           return;
         }
 
         if (run.paso === 'descargar') {
           crearDetalle('Descargando el video…');
-          const r = await window.electronAPI.descargarVideo({ url: crearEnlace.trim(), carpeta: 'ideas' });
+          // El enlace del propio encadenado: al seguir tras un apagón, la caja de texto ya está vacía.
+          const r = await window.electronAPI.descargarVideo({ url: (run.enlace || crearEnlace).trim(), carpeta: 'ideas' });
           if (!sigueAqui()) return;
           if (!r || !r.success || !r.filePath) { crearFallar((r && r.error) || 'No se pudo descargar el video.'); return; }
           const lista = await window.electronAPI.listarDescargas({ carpeta: 'ideas' });
@@ -4427,6 +4586,11 @@ const GRAFICOS_VISIBLES = false;
 
         if (run.paso === 'transcribir') {
           if (!run.video) { crearFallar('Falta el video descargado.'); return; }
+          // Al seguir tras un corte, si la transcripción ya terminó (está guardada en el proyecto) no se repite.
+          if (run.reanudado && correccionTranscripcion && transcriptSegments.length > 0) {
+            crearSiSigue(conPlanLegal(run.estilo) ? 'plan' : 'guiones');
+            return;
+          }
           // Se limpia lo de un intento anterior: un «Error:» viejo pararía este al instante.
           setTranscriptionStatus('');
           setCorreccionTranscripcion(null);
@@ -4439,7 +4603,7 @@ const GRAFICOS_VISIBLES = false;
           // EL PLAN LEGAL POR ESCENAS (receta «legal-actos»), de una vez: escenas, fiscal, penas, gancho y giro
           // (un minuto y medio). Se guarda en el proyecto; «Reintentar» lo rehace entero.
           if (run.planLegal) { crearSiSigue('guiones'); return; }
-          const desdeVideo = run.fuente === 'enlace';
+          const desdeVideo = conVideoDeOrigen(run.fuente);
           crearDetalle('Buscando las escenas donde se podría acusar a alguien…');
           const rp = await window.electronAPI.planLegalPreparar({
             segmentos: desdeVideo ? transcriptSegments.map(s => ({ start: s.start, end: s.end, text: s.text })) : undefined,
@@ -4453,7 +4617,7 @@ const GRAFICOS_VISIBLES = false;
         }
 
         if (run.paso === 'guiones') {
-          const desdeVideo = run.fuente === 'enlace';
+          const desdeVideo = conVideoDeOrigen(run.fuente);
           const texto = desdeVideo ? originalTranscriptText : run.textoFuente;
           if (!texto.trim()) { crearFallar('No hay texto del que escribir el guion.'); return; }
           // INVESTIGAR ANTES DE ESCRIBIR (fase 3). Una sola vez por video: «Rehacer los 3» reutiliza
@@ -4492,21 +4656,36 @@ const GRAFICOS_VISIBLES = false;
             : run.estilo.id ? `Escribiendo 3 guiones con el estilo «${run.estilo.nombre}»…` : 'Escribiendo 3 guiones con tu prompt maestro…');
           // Igual que `handleRewriteClick`: el gancho real del video (sus 5 primeras palabras las
           // limita el backend) y, si el texto es el corregido tal cual, no se vuelve a corregir.
-          const ganchoOriginal = desdeVideo ? ganchoDeSegmentos(transcriptSegments, 15) : undefined;
+          // Con «Vídeos cortos» no: la historia empieza por otro punto, y el gancho probado pide conservar el arranque.
+          const ganchoOriginal = desdeVideo && !run.cortos ? ganchoDeSegmentos(transcriptSegments, 15) : undefined;
+          // Lo que dura el original: con «como el original», es lo que dura la voz, y de ahí sale el cierre (25 %).
+          const segundosOriginal = transcriptSegments.length ? Math.round(transcriptSegments[transcriptSegments.length - 1].end) : undefined;
           const yaCorregida = desdeVideo
             ? correccionTranscripcion?.aplicada === true && texto.replace(/\s+/g, ' ').trim() === textoDeSegmentos(transcriptSegments)
             : true;
-          const pedir = (version: number): Promise<Propuesta> => window.electronAPI.rewriteTranscript({
+          const pedir = (version: number, orden?: OrdenCortos): Promise<Propuesta> => window.electronAPI.rewriteTranscript({
             text: texto, minutos: run.minutos ?? undefined, ganchoOriginal, yaCorregida,
             idEstilo: run.estilo.id || undefined, dosier: dosier || undefined, esIdea: run.fuente === 'idea' || undefined,
-            planLegal: planLegal || undefined, versionLegal: planLegal ? version : undefined })
+            planLegal: planLegal || undefined, versionLegal: planLegal ? version : undefined,
+            videosCortos: orden ? { orden, segundosOriginal } : undefined })
             .then(r => r && r.success && r.data && r.data.trim()
-              ? { texto: r.data.trim(), avisos: r.revisionLegal?.fallosFinales.length ? r.revisionLegal.fallosFinales : undefined }
-              : { texto: '', error: (r && r.error) || 'Sin respuesta' })
-            .catch((e: any) => ({ texto: '', error: e?.message || 'Sin respuesta' }));
+              ? { texto: r.data.trim(), avisos: r.revisionLegal?.fallosFinales.length ? r.revisionLegal.fallosFinales : undefined, ...(orden ? { orden } : {}) }
+              : { texto: '', error: (r && r.error) || 'Sin respuesta', ...(orden ? { orden } : {}) })
+            .catch((e: any) => ({ texto: '', error: e?.message || 'Sin respuesta', ...(orden ? { orden } : {}) }));
           // Tres a la vez: la reescritura usa temperatura 0.7, así que salen distintas sin tocar el prompt. Con el
-          // plan legal, dos, cada una con su ángulo, y John elige leyendo su inicio.
-          const propuestas = await Promise.all(planLegal ? [pedir(0), pedir(1)] : [pedir(0), pedir(0), pedir(0)]);
+          // plan legal, dos, cada una con su ángulo, y John elige leyendo su inicio. Con «Vídeos cortos», tres, cada
+          // una contada en su orden (A desde el final, B desde la mitad, C libre).
+          const propuestasBrutas = await Promise.all(planLegal ? [pedir(0), pedir(1)]
+            : run.cortos && desdeVideo ? ORDENES_CORTOS.map(o => pedir(0, o)) : [pedir(0), pedir(0), pedir(0)]);
+          // EL GUION TIENE QUE SALIR EN ESPAÑOL (12-11-2026). MEDIDO: con un vídeo en inglés, una propuesta de cada
+          // varias dejaba una frase en inglés al principio. Si una propuesta sale en otro idioma, se vuelve a pedir
+          // UNA vez; si vuelve a salir igual, se enseña con un aviso en vez de pasar en silencio.
+          const propuestas = await Promise.all(propuestasBrutas.map(async (pr, k) => {
+            if (!pr.texto || pr.error || esEspanol(pr.texto)) return pr;
+            const otra = await (planLegal ? pedir(k) : run.cortos && desdeVideo ? pedir(0, ORDENES_CORTOS[k]) : pedir(0));
+            if (otra.texto && esEspanol(otra.texto)) return otra;
+            return { ...pr, avisos: [...(pr.avisos || []), 'Esta propuesta sale en otro idioma (revísala antes de seguir).'] };
+          }));
           if (!sigueAqui()) return;
           const primera = propuestas.findIndex(p => !p.error);
           if (primera === -1) { setCrearRun(r => r ? { ...r, dosier, planLegal } : r); crearFallar('Ninguna de las 3 propuestas salió: ' + propuestas[0].error); return; }
@@ -4517,6 +4696,14 @@ const GRAFICOS_VISIBLES = false;
         }
 
         if (run.paso === 'voz') {
+          // SEGUIR TRAS UN CORTE SIN PAGAR DOS VECES LA VOZ: si el corte llegó cuando la voz ya estaba
+          // hecha (se guarda en el proyecto), se usa esa en vez de pedir otra a ElevenLabs. Solo al
+          // reanudar: en el camino normal, «Seguir» siempre genera una voz nueva.
+          const hecha = generatedVoices[0];
+          if (run.reanudado && hecha && hecha.filePath && hecha.text.trim() === run.texto.trim()) {
+            crearSiSigue('montaje', { vozColocada: timelineVideoClips.some(c => c.type === 'audio' && c.path === hecha.filePath) });
+            return;
+          }
           crearDetalle('Generando la voz con ElevenLabs y transcribiéndola…');
           const antes = generatedVoices[0]?.id;
           await handleGenerateVoiceClick();
@@ -4550,16 +4737,38 @@ const GRAFICOS_VISIBLES = false;
           }
           crearDetalle('Montando: director, stock, visuales y motion. Tarda unos minutos…');
           const versionAntes = activeVersionId;
-          await handleLocalMixBuild();
+          // «Vídeos cortos»: el último párrafo del guion es el cierre (lo pide el bloque del guionista).
+          await handleLocalMixBuild(run.cortos ? { cierre: cierreDelGuion(run.texto) } : undefined);
           await new Promise(r => setTimeout(r, 0));
           if (!sigueAqui()) return;
           const vista = crearVistaRef.current;
           if (vista.activeVersionId.startsWith('local-mix-') && vista.activeVersionId !== versionAntes) {
-            setCrearRun(r => r ? { ...r, paso: 'listo', detalle: '', intento: r.intento + 1,
+            // «Vídeos cortos»: después del montaje van las pegatinas (fase 5), que necesitan saber qué clips son del original.
+            setCrearRun(r => r ? { ...r, paso: r.cortos ? 'pegatinas' : 'listo', detalle: '', intento: r.intento + 1,
               avisos: vista.generationError ? [vista.generationError] : [] } : r);
           } else {
             crearFallar(vista.generationError || 'El montaje no devolvió clips.');
           }
+          return;
+        }
+
+        if (run.paso === 'pegatinas') {
+          // IMÁGENES RECORTADAS ENCIMA DE LOS CLIPS DEL ORIGINAL (docs/ESTILO-VIDEOS-CORTOS.md, fase 5). El montaje ya
+          // está hecho y guardado; si esto falla, el vídeo sigue valiendo sin ellas: se avisa y se termina.
+          crearDetalle('Pegatinas: eligiendo, buscando y verificando una imagen por clip de tu vídeo (1-3 minutos)…');
+          try { await handleSaveProjectDirectly(); } catch (e) { /* lo lee del disco; si no se guardó, usa lo último guardado */ }
+          const quitar = window.electronAPI.onPegatinasProgreso?.(m => crearDetalle(m));
+          const rp = await window.electronAPI.pegatinasPreparar({ projectPath: proyecto || '' })
+            .catch((e: any) => ({ success: false, error: e?.message } as any));
+          quitar?.();
+          if (!sigueAqui()) return;
+          if (rp && rp.manifiesto) setPegatinas(rp.manifiesto);
+          const aviso = rp && rp.success
+            ? `Pegatinas: ${rp.motivo}.` + (rp.manifiesto?.sinImagen.length ? ` Sin imagen: ${rp.manifiesto.sinImagen.map((s: any) => '«' + String(s.frase).slice(0, 40) + '» (' + s.motivo + ')').join(', ')}.` : '')
+            : `Pegatinas: no se pusieron (${(rp && rp.error) || 'sin respuesta'}). El vídeo está montado igual.`;
+          // Los avisos de una búsqueda anterior de imágenes se quitan: «Volver a buscar» no los va apilando.
+          setCrearRun(r => r ? { ...r, paso: 'listo', detalle: '', intento: r.intento + 1, imagenes: true,
+            avisos: [...r.avisos.filter(a => !a.startsWith('Pegatinas:')), aviso] } : r);
           return;
         }
       } catch (e: any) {
@@ -4568,6 +4777,30 @@ const GRAFICOS_VISIBLES = false;
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [crearRun, activeProjectPath]);
+
+  // ── SEGUIR TRAS UN APAGÓN: el encadenado se guarda en su proyecto cada vez que cambia ──
+  // (`crear-ia.json`, ver src/main/crear-ia-guardado.ts). Lo que cambia cada segundo -- el texto de
+  // «qué se está haciendo», «puliendo», «cancelado» -- no cuenta: solo se escribe cuando avanza el
+  // paso, llega un error, salen las propuestas o John retoca el guion elegido. Con un respiro de
+  // medio segundo para no escribir en cada tecla.
+  const crearGuardadoRef = React.useRef('');
+  useEffect(() => {
+    const run = crearRun;
+    if (!run || !run.proyecto) return;
+    const { detalle: _d, puliendo: _p, cancelado: _c, ...resto } = run;
+    const firma = JSON.stringify(resto);
+    if (firma === crearGuardadoRef.current) return;
+    const proyecto = run.proyecto;
+    const t = setTimeout(() => {
+      crearGuardadoRef.current = firma;
+      void window.electronAPI.crearIaGuardar?.({ projectPath: proyecto, estado: resto }).catch(() => {});
+    }, 500);
+    return () => clearTimeout(t);
+  }, [crearRun]);
+  /** El encadenado se acabó sin terminar (cancelado, o cerrado para seguir a mano): no se vuelve a ofrecer. */
+  const crearOlvidar = (run: EstadoCrear | null) => {
+    if (run?.proyecto) void window.electronAPI.crearIaCerrar?.({ projectPath: run.proyecto, como: 'descartado' }).catch(() => {});
+  };
 
   // AL TERMINAR, EL REPRODUCTOR ENSEÑA EL PRIMER CLIP. El montaje cambia el timeline pero no
   // `activeVideoUrl`, y con ella vacía el <video> no se pinta hasta mover el cursor -- es lo mismo
@@ -4620,6 +4853,7 @@ const GRAFICOS_VISIBLES = false;
       // Lo elegido no se pierde: queda como guion del proyecto para seguir a mano. El plan legal ya
       // está guardado en el proyecto (plan-legal.json).
       if (run.texto.trim()) setAiScript(run.texto);
+      crearOlvidar(run);
       setCrearRun(null); setAppMode('editor'); return;
     }
     // La investigación sí se puede cortar a medias: es un minuto y no ha gastado lo caro.
@@ -4641,7 +4875,44 @@ const GRAFICOS_VISIBLES = false;
   const crearCerrar = () => {
     const run = crearRunRef.current;
     if (run && run.paso === 'elegir' && run.texto.trim()) setAiScript(run.texto);
+    // Cerrar a medias es seguir a mano: no se vuelve a ofrecer «¿Seguir?». Si ya estaba listo, da igual.
+    if (run && run.paso !== 'listo') crearOlvidar(run);
     setCrearRun(null); setAppMode('editor');
+  };
+
+  // ── AL ABRIR UN PROYECTO: «¿Seguir donde se quedó?» ──
+  // Se mira DESPUÉS de cargarlo (el encadenado necesita el proyecto ya puesto) y con las funciones
+  // del render ACTUAL: un `handleLocalMixBuild` de antes de cargar montaría con los ajustes del
+  // proyecto anterior. Por eso pasa por un ref.
+  const NOMBRE_PASO: Record<string, string> = { descargar: 'bajar el vídeo', transcribir: 'transcribir', plan: 'el plan legal',
+    guiones: 'escribir los guiones', elegir: 'elegir el guion', voz: 'la voz', montaje: 'el montaje', pegatinas: 'las pegatinas' };
+  const ofrecerSeguirRef = React.useRef<(p: string) => Promise<void>>(async () => {});
+  ofrecerSeguirRef.current = async (projectPath: string) => {
+    // Otro «Crear con IA» en marcha en esta ventana: no se le pisa.
+    const enMarcha = crearRunRef.current;
+    if (enMarcha && enMarcha.paso !== 'listo' && !enMarcha.error) return;
+    const r = await window.electronAPI.crearIaLeer?.({ projectPath }).catch(() => null);
+    if (activeProjectPathRef.current !== projectPath) return;
+    const e = r && r.success ? r.estado : null;
+    if (e) {
+      const seguir = window.confirm(`Este vídeo de «Crear con IA» se quedó en: ${NOMBRE_PASO[e.paso] || e.paso}` +
+        (e.error ? ' (con un error).' : '.') + '\n\n¿Seguir desde ahí? Lo que ya estaba hecho no se repite.' +
+        '\n\nCancelar = dejarlo como está y no volver a preguntar.');
+      if (activeProjectPathRef.current !== projectPath) return;
+      if (seguir) {
+        setCrearRun({ ...e, proyecto: projectPath, detalle: '', puliendo: false, cancelado: false, reanudado: true, intento: (e.intento || 0) + 1 });
+        setAppMode('crear');
+      } else void window.electronAPI.crearIaCerrar?.({ projectPath, como: 'descartado' }).catch(() => {});
+      return;
+    }
+    const m = await window.electronAPI.montajeCortado?.({ projectPath }).catch(() => null);
+    if (activeProjectPathRef.current !== projectPath || !m || !m.success || !m.cortado) return;
+    const rehacer = window.confirm('El último montaje de este proyecto se cortó a medias (se fue la luz o se cerró Cipher).' +
+      '\n\n¿Rehacerlo ahora? Lo que ya se bajó y el encuadre salen de la caché.' +
+      '\n\nCancelar = dejarlo así y no volver a preguntar.');
+    if (activeProjectPathRef.current !== projectPath) return;
+    if (rehacer) void handleLocalMixBuildRef.current();
+    else void window.electronAPI.montajeCortadoDescartar?.({ projectPath, id: m.cortado.id }).catch(() => {});
   };
 
   // Panel drag-resize handlers
@@ -4855,6 +5126,88 @@ const GRAFICOS_VISIBLES = false;
     }
   }, [])
 
+  // ── VARIAS VENTANAS (fase 2) ──────────────────────────────────────────────────────────────────
+  // El nombre del proyecto en la barra de la ventana y en la de tareas de Windows: con dos o tres
+  // ventanas abiertas, es lo que dice cuál es cuál.
+  useEffect(() => {
+    document.title = tituloDeVentana(activeProjectPath ? activeProjectName : null);
+  }, [activeProjectPath, activeProjectName]);
+  // La tira de ventanas de la barra de arriba: todas las ventanas de Cipher abiertas, cuál es esta y
+  // cuál tiene un vídeo en marcha. Pulsar otra la trae delante.
+  const [ventanasCipher, setVentanasCipher] = useState<EstadoVentanas>({ yo: -1, ventanas: [] });
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.ventanasLista) return;
+    let vivo = true;
+    api.ventanasLista().then(e => { if (vivo && e) setVentanasCipher(e); }).catch(() => {});
+    const quitar = api.onVentanasCambiaron?.(e => setVentanasCipher(e));
+    return () => { vivo = false; quitar?.(); };
+  }, []);
+  // Si esta ventana tiene un vídeo en marcha, se lo dice al proceso principal: así pregunta antes de
+  // cerrarla y no deja que otra vacíe la caché de stock mientras tanto.
+  const ventanaTrabajando = crearEnMarcha || isGeneratingAssets || isExporting || isGeneratingVoice || isTranscribing ||
+    isCuttingClips || isGenerandoIa || isSubtitling || isRewriting;
+  useEffect(() => {
+    window.electronAPI?.marcarTrabajo?.(ventanaTrabajando).catch(() => {});
+  }, [ventanaTrabajando]);
+  const handleAbrirVentana = async () => {
+    try {
+      const res = await window.electronAPI.abrirVentana();
+      if (!res?.success) alert(res?.error || 'No se pudo abrir otra ventana.');
+    } catch (err: any) {
+      alert('No se pudo abrir otra ventana: ' + (err?.message || err));
+    }
+  };
+  const botonOtraVentana = (grande: boolean) => (
+    <button
+      onClick={handleAbrirVentana}
+      className={grande
+        ? 'text-xs font-semibold text-slate-300 hover:text-white px-4 py-2 rounded-xl hover:bg-[#1C1C1E] border border-[#3a3a3c] transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95'
+        : 'text-[10px] bg-[#3a3a3c] hover:bg-slate-700 hover:text-indigo-400 text-slate-300 font-bold px-2 py-1 rounded-md border border-slate-700/50 active:scale-95 transition-all cursor-pointer flex items-center space-x-1'}
+      title="Abre otra ventana de Cipher para trabajar en otro proyecto a la vez (como mucho 3)"
+    >
+      <span>＋ Ventana</span>
+    </button>
+  );
+  // Con una sola ventana, solo el botón. Con dos o tres, la tira: una pestaña por ventana (la de esta,
+  // resaltada) y un «＋» al final.
+  const barraVentanas = (grande: boolean) => {
+    const lista = ventanasCipher.ventanas;
+    if (lista.length < 2) return botonOtraVentana(grande);
+    const alto = grande ? 'text-xs px-3 py-2 rounded-xl' : 'text-[10px] px-2 py-1 rounded-md';
+    return (
+      <div className="flex items-center space-x-1" role="tablist" aria-label="Ventanas de Cipher abiertas">
+        {lista.map(v => {
+          const esta = v.id === ventanasCipher.yo;
+          const nombre = v.nombre || 'Proyectos';
+          return (
+            <button
+              key={v.id}
+              role="tab"
+              aria-selected={esta}
+              onClick={() => { if (!esta) window.electronAPI.enfocarVentana(v.id).catch(() => {}); }}
+              title={(esta ? 'Esta ventana: ' : 'Ir a la ventana: ') + nombre + (v.trabajando ? ' (tiene un vídeo en marcha)' : '')}
+              className={`${alto} font-bold border transition-all active:scale-95 flex items-center space-x-1.5 ${
+                esta ? 'bg-indigo-600 border-indigo-500 text-white cursor-default'
+                     : 'bg-[#2c2c2e] border-slate-700/50 text-slate-300 hover:bg-slate-700 hover:text-white cursor-pointer'}`}
+            >
+              {v.trabajando && <span className="w-2.5 h-2.5 rounded-full border border-white/30 border-t-white animate-spin" aria-hidden="true" />}
+              <span className="max-w-[120px] truncate">{nombre}</span>
+            </button>
+          );
+        })}
+        <button
+          onClick={handleAbrirVentana}
+          className={`${alto} font-bold bg-[#3a3a3c] hover:bg-slate-700 hover:text-indigo-400 text-slate-300 border border-slate-700/50 active:scale-95 transition-all cursor-pointer`}
+          title="Abre otra ventana de Cipher para trabajar en otro proyecto a la vez (como mucho 3)"
+          aria-label="Abrir otra ventana"
+        >
+          ＋
+        </button>
+      </div>
+    );
+  };
+
   if (activeProjectPath === null) {
     return (
       <div className="flex flex-col h-screen w-screen bg-[#020712] text-slate-100 overflow-hidden font-sans select-none relative">
@@ -4875,13 +5228,16 @@ const GRAFICOS_VISIBLES = false;
               <p className="text-[10px] text-[#6366f1]/80 font-medium">AI VIDEO EDITOR • v1.0.0</p>
             </div>
           </div>
-          <button 
+          <div className="flex items-center space-x-2">
+          {barraVentanas(true)}
+          <button
             onClick={handleOpenProject}
             className="text-xs font-semibold text-slate-300 hover:text-white px-4 py-2 rounded-xl hover:bg-[#1C1C1E] border border-[#3a3a3c] transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95"
           >
             <FolderOpen className="h-4 w-4 text-[#6366f1]" />
             <span>Abrir desde Archivo</span>
           </button>
+          </div>
         </header>
 
         {/* Dashboard Content */}
@@ -5097,6 +5453,7 @@ const GRAFICOS_VISIBLES = false;
           >
             <span>&larr; Proyectos</span>
           </button>
+          {barraVentanas(false)}
 
           {activeProjectName && (
             <div className="flex items-center space-x-2.5 px-3 border-l border-[#3a3a3c]/80">
@@ -5364,7 +5721,8 @@ const GRAFICOS_VISIBLES = false;
               onPeso={(indice, valor) => setCrearPesos(p => repartirPesos(crearHayVideo ? p : crearPesosEfectivos, indice, valor,
                 crearHayVideo ? VIVAS : VIVAS.filter(x => x !== ORIGINAL)))}
               voces={elevenLabsVoices} vozId={selectedVoiceId} onVoz={handleVoiceSelect}
-              transiciones={crearTransiciones} onTransiciones={setCrearTransiciones} />
+              transiciones={crearTransiciones} onTransiciones={setCrearTransiciones}
+              estiloVisuales={crearEstiloVisuales} onEstiloVisuales={setCrearEstiloVisuales} vertical={crearFormato === 'vertical'} />
           ) : (
             <>
           {/* Library Tabs */}
@@ -5483,6 +5841,39 @@ const GRAFICOS_VISIBLES = false;
                 />
                 <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.visuals.texto} font-bold w-8 text-right select-none`}>{timelineWeights[VISUALES] ?? 0}%</span>
               </div>
+
+              {/* EL ESTILO DE VISUALES (12-11-2026), solo con Visuales por encima de 0. No toca los
+                  porcentajes: el tablero sale DENTRO de la parte de Visuales. Lo lee el orquestador
+                  directamente de project-state.json (`visualsEstilo`). Fuera de vertical va apagado:
+                  el tablero es 1080 x 1920. Ver docs/ESTILO-TABLERO.md. */}
+              {(timelineWeights[VISUALES] ?? 0) > 0 && (() => {
+                const vertical = aspectRatio === 'vertical';
+                const opciones: { id: 'plantillas' | 'tablero'; nombre: string; ayuda: string }[] = [
+                  { id: 'plantillas', nombre: 'Plantillas', ayuda: 'Visuales de siempre: una plantilla por escena' },
+                  { id: 'tablero', nombre: 'Tablero', ayuda: 'Un solo tablero para todo el vídeo: fotos unidas por un hilo, con zoom' },
+                ];
+                return (
+                  <div className="flex items-center space-x-2.5 pl-[18px]">
+                    <span className="text-[9px] text-slate-500 w-[50px] select-none">Estilo</span>
+                    <div className="flex-1 flex gap-1">
+                      {opciones.map(o => {
+                        const apagado = isGeneratingAssets || (!vertical && o.id !== 'plantillas');
+                        const activo = (vertical ? visualsEstilo : 'plantillas') === o.id;
+                        return (
+                          <button key={o.id} type="button" disabled={apagado}
+                            onClick={() => setVisualsEstilo(o.id)}
+                            title={!vertical && o.id !== 'plantillas' ? 'De momento el tablero solo sale en vídeos verticales' : o.ayuda}
+                            className={`flex-1 text-[9px] font-semibold rounded px-1 py-0.5 border transition-colors select-none ${activo
+                              ? 'bg-slate-300/20 border-slate-300 text-slate-100'
+                              : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${apagado ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                            {o.nombre}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Slider 5: Motion IA. El motor y el reparto ya lo trataban como cuarta fuente
                   viva; lo que faltaba era ESTO -- sin deslizador no habia forma de ponerlo por
@@ -6477,8 +6868,11 @@ const GRAFICOS_VISIBLES = false;
           <section className={`${crearConReproductor ? 'w-[42%] min-w-[440px] border-r border-[#3a3a3c]' : 'flex-1'} bg-[#0D0D0F] flex flex-col p-6 overflow-y-auto`}>
             <div className="flex-1 flex items-center justify-center">
               <CrearIA
+                estrecho={crearConReproductor}
                 fuente={crearFuente} onFuente={setCrearFuente}
                 enlace={crearEnlace} onEnlace={setCrearEnlace}
+                archivo={crearArchivo} onArchivo={setCrearArchivo}
+                cortos={crearCortos} onCortos={setCrearCortos}
                 guionPropio={crearGuionPropio} onGuionPropio={setCrearGuionPropio}
                 idea={crearIdea} onIdea={setCrearIdea}
                 noticia={crearNoticia} onNoticia={setCrearNoticia}
@@ -6496,7 +6890,8 @@ const GRAFICOS_VISIBLES = false;
                 onSeguir={crearSeguir}
                 onReintentar={() => setCrearRun(r => r ? { ...r, error: '', intento: r.intento + 1 } : r)}
                 onCancelar={crearCancelar}
-                onCerrar={crearCerrar} />
+                onCerrar={crearCerrar}
+                onPegatinas={() => crearIr('pegatinas', { imagenes: true })} />
             </div>
           </section>
         )}
@@ -6561,6 +6956,10 @@ const GRAFICOS_VISIBLES = false;
                   }}
                   className="pointer-events-none"
                 >
+                  {/* El relleno difuminado: detrás del vídeo, asoma donde el recorte o el zoom dejan hueco.
+                      Solo con clips de tu vídeo original, que son los únicos que llevan recorte y zoom. */}
+                  <FondoDifuminado video={videoRef} activo={!!activeVideoUrl && (!!activeCrop || zoom !== 1) && (() => {
+                    const cat = sortedVideoClips[currentClipIndex]?.category?.toLowerCase(); return cat === 'original' || cat === 'originales' })()} />
                   <video 
                     id="preview-video"
                     ref={videoRef}
@@ -6640,6 +7039,19 @@ const GRAFICOS_VISIBLES = false;
                       return { transform: `translate(${e.panX * 100}%, ${e.panY * 100}%) scale(${e.zoom})${capaVisible?.espejo ? ' scaleX(-1)' : ''}` }
                     })()} />
                 </div>
+
+                {/* Las PEGATINAS de «Vídeos cortos»: encima del vídeo y de las capas, por debajo de los subtítulos.
+                    Las cajas vienen en el cuadro del formato (cw x ch), así que van en % del reproductor. */}
+                {pegatinasVisibles.length > 0 && (
+                  <div style={{ position: 'absolute', inset: 0, zIndex: 16 }} className="pointer-events-none">
+                    {pegatinasVisibles.map(({ p, s, alfa, dy, cw, ch }) => (
+                      <img key={p.id} src={rutaAUrl(p.archivo)} alt="" draggable={false}
+                        style={{ position: 'absolute', left: `${p.caja.x / cw * 100}%`, top: `${p.caja.y / ch * 100}%`, width: `${p.caja.w / cw * 100}%`,
+                          opacity: alfa, transform: `translateY(${dy / p.caja.h * 100}%) scale(${s})`, transformOrigin: 'center',
+                          filter: 'drop-shadow(4px 6px 6px rgba(0,0,0,0.55))' }} />
+                    ))}
+                  </div>
+                )}
 
                 {/* Subtítulos: un solo <canvas> encima del vídeo. Al arrastrarlo se mueve el
                     bloque entero (es un dibujo, no palabras sueltas), como en CapCut. */}
@@ -8092,6 +8504,31 @@ const GRAFICOS_VISIBLES = false;
               <Type className="h-3.5 w-3.5" />
               <span>Subtítulos</span>
             </button>
+
+            {/* Imágenes (pegatinas) encima de los clips del original: ponerlas en un proyecto ya montado, apagarlas
+                o volver a buscarlas. Es lo mismo que hace el paso «Pegatinas» de Crear IA en «Vídeos cortos». */}
+            <button
+              disabled={!hayClipsDelOriginal || !!pegatinasOcupado}
+              onClick={() => { if (pegatinas && pegatinas.pegatinas.length) void alternarImagenes(); else void prepararImagenes(); }}
+              className={`flex items-center space-x-1 transition-all active:scale-95 ${
+                !hayClipsDelOriginal ? 'text-slate-600 cursor-not-allowed'
+                  : pegatinasOcupado ? 'text-amber-300 cursor-wait'
+                    : pegatinas?.activo && pegatinas.pegatinas.length ? 'text-emerald-400 hover:text-emerald-300 font-bold'
+                      : 'text-slate-300 hover:text-emerald-400 cursor-pointer'}`}
+              title={!hayClipsDelOriginal ? 'Hace falta un montaje con clips de tu vídeo original'
+                : pegatinasOcupado ? pegatinasOcupado
+                  : pegatinas && pegatinas.pegatinas.length
+                    ? `${pegatinas.pegatinas.length} imágenes encima de tu vídeo (${pegatinas.activo ? 'encendidas: pulsa para apagarlas' : 'apagadas: pulsa para encenderlas'}). Salen en la vista previa y al exportar.`
+                    : 'Poner imágenes recortadas encima de los clips de tu vídeo (1-3 minutos; busca, recorta y verifica una por clip)'}
+            >
+              <span>🖼️</span>
+              <span>{pegatinasOcupado ? 'Buscando imágenes…'
+                : pegatinas && pegatinas.pegatinas.length ? `Imágenes ${pegatinas.pegatinas.length}${pegatinas.activo ? '' : ' (apagadas)'}` : 'Imágenes'}</span>
+            </button>
+            {pegatinas && pegatinas.pegatinas.length > 0 && !pegatinasOcupado && (
+              <button onClick={() => { void prepararImagenes(); }} className="text-slate-400 hover:text-emerald-400 transition-all active:scale-95"
+                title="Volver a buscar las imágenes de este vídeo (sustituye a las de ahora)">↻</button>
+            )}
 
             <div className="w-[1px] h-4 bg-[#3a3a3c] mx-1" />
 

@@ -11,13 +11,15 @@ import { loadLocalCandidates, shortlistLocalCandidates, type LocalCandidate } fr
 import { sceneIdFrom } from '../../shared/local-mix';
 import { resolveLibrary, createTestConfig, renderOne } from './demo';
 import { cubrirHuecosFuera } from './buscar-externo';
-import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, ordenarObtenidas, resolverImagenesDeEscena,
+import { comprobarVerificacion, cubrirHuecosVerificados, dependenciasProduccion, necesidadDeHueco, ordenarObtenidas, resolverImagenesDeEscena,
   verificarDelCatalogo, type EscenaParaImagenes } from './imagenes-escena';
 import { conConcurrencia, topeConfigurado } from './concurrencia';
 import type { VerificacionImagenesInput, VerificacionImagenesResult } from '../../shared/image-verification';
 import { normalizarVerificadorFotos } from '../../shared/image-verification';
 import { sha256 } from '../build/media';
 import type { JevClient } from './jev';
+import { estiloDeVisuales, renderTablero, partirFrase, datoDe, iconoParaPieza, nombresDeIconos, UMBRAL_FOTO_TABLERO, type PiezaTablero } from './tablero';
+import { resolverImagen } from './resolver-imagenes';
 
 type JsonRecord = Record<string, any>;
 type Progress = (progress: VisualsProgress) => void;
@@ -646,6 +648,18 @@ export async function directVisualsFromProject(options: {
     await Promise.all([fs.mkdir(clipsDir, { recursive: true }), fs.mkdir(scenesDir, { recursive: true }),
       fs.mkdir(prevDir, { recursive: true })]);
     const selecciones: JsonRecord[] = [];
+    // ── EL ESTILO DE VISUALES LO ELIGE EL PROYECTO (12-11-2026) ───────────────────────────────
+    //
+    // «plantillas» es lo de siempre y es lo que sale sin el campo. Con «tablero», toda la pasada
+    // corre IGUAL -- director, Jev, fotos, verificacion, y el clip de plantilla de cada escena --
+    // y al final los clips se vuelven a dibujar como piezas de un mismo tablero. Se hace asi, y
+    // no saltandose la plantilla, para que un fallo del tablero deje lo que ya habia en vez de
+    // un video sin visuales. Ver `tablero.ts` y docs/ESTILO-TABLERO.md.
+    const estiloVisuales = estiloDeVisuales((state as { visualsEstilo?: unknown }).visualsEstilo);
+    const piezasTablero: PiezaTablero[] = [];
+    // Para que el icono de cada pieza acompañe y no se repita: ver `iconoParaPieza`.
+    const iconosUsadosTablero = new Map<string, number>();
+    let catalogoIconosTablero: Set<string> | null = null;
     let renderMs = 0;
     // ANTI-REPETICION ENTRE ESCENAS: un clip generico repetido cinco veces se nota. El conjunto
     // viaja por toda la pasada, no por escena.
@@ -1206,6 +1220,58 @@ export async function directVisualsFromProject(options: {
           elementos: escenaImagenes(scene.id).elementos,
           imageSearch: escenaImagenes(scene.id).imageSearch ?? null,
         });
+        // ── LA PIEZA DE ESTA ESCENA EN EL TABLERO ───────────────────────────────────────────
+        //
+        // Los mismos datos que acaba de usar la plantilla: el titulo, los rotulos, el icono y las
+        // fotos YA verificadas. REGLA DE JOHN (12-11-2026): cada pieza lleva imagen E icono. Por
+        // eso, si la plantilla elegida no tenia hueco de foto y nadie salio a buscar, aqui se
+        // busca UNA con el mismo buscador y el mismo verificador. Si la escena ya busco y no
+        // encontro nada que concordara, no se repite la busqueda: daria lo mismo y cuesta.
+        if (estiloVisuales === 'tablero') {
+          try {
+            // `path.resolve` y no `path.join`: la misma foto llega como `externas/x.jpg` desde la plantilla y
+            // con barras de Windows desde la busqueda previa. Sin normalizar, el `Set` las tomaba por dos y la
+            // pieza salia con LA MISMA foto dos veces (visto en el primer video real, 12-11-2026).
+            const absoluta = (f: unknown) => path.resolve(projectPath, String(f));
+            const previas = previasPorEscena.get(String(scene.id)) || [];
+            const fotos = [...new Set([
+              ...((info.externas || []) as JsonRecord[]).map(e => e?.file).filter(Boolean).map(absoluta),
+              ...previas.map(r => r?.elegida?.file).filter(Boolean).map(absoluta),
+            ])];
+            // ── SIEMPRE UNA FOTO (regla de John, 12-11-2026) ──────────────────────────────────
+            //
+            // Si la pasada normal no dejo ninguna -- la plantilla no tenia hueco, o el verificador las
+            // descarto por no llegar a 8 --, se busca UNA mas con el mismo buscador y el mismo
+            // verificador, aceptando la nota del tablero (`UMBRAL_FOTO_TABLERO`). Va en su propio
+            // `try`: si la busqueda falla, la pieza sale igualmente, con su icono.
+            if (!fotos.length && verificarImagenes && options.buscarFuera !== false) {
+              try {
+                const escenaT = escenaImagenes(scene.id);
+                const consultasT = escenaT.imageSearch?.queries?.length ? [...escenaT.imageSearch.queries] : escenaT.searchQueries;
+                const r = await resolverImagen({ necesidad: necesidadDeHueco(escenaT, 0), consultas: consultasT, vertical: formatoCanonico === '9:16' },
+                  dependenciasProduccion({ carpeta: path.join(projectPath, 'externas'), vertical: formatoCanonico === '9:16',
+                    yaUsadas: externasUsadas, verificar,
+                    alProgreso: (m: string) => options.onProgress?.({ stage: 'search', message: scene.id + ' (tablero): ' + m }) }),
+                  { umbral: UMBRAL_FOTO_TABLERO });
+                if (r.elegida) fotos.push(absoluta(r.elegida.file));
+                scene.tableroBusqueda = { umbral: UMBRAL_FOTO_TABLERO, encaja: r.elegida?.encaja ?? null, ve: r.elegida?.ve ?? null,
+                  fuente: r.elegida?.fuente ?? null, pagina: r.elegida?.pagina ?? null, motivo: r.motivo || null };
+              } catch (e: any) {
+                if (e?.fatalVerificacion) throw e;
+                scene.tableroBusqueda = { umbral: UMBRAL_FOTO_TABLERO, error: String(e?.message || e).slice(0, 200) };
+              }
+            }
+            if (!catalogoIconosTablero) catalogoIconosTablero = await nombresDeIconos(library.templateRoot);
+            piezasTablero.push({ id: String(scene.id), frames: Number(scene.frames), frase: partirFrase(tituloPantalla),
+              fotos: fotos.slice(0, 2), dato: datoDe(rotulosPantalla),
+              icono: iconoParaPieza({ iconos: iconosDelDirector, consultas: escenaImagenes(scene.id).searchQueries || [],
+                usados: iconosUsadosTablero, catalogo: catalogoIconosTablero }) });
+          } catch (e: any) {
+            if (e?.fatalVerificacion) throw e;
+            // Sin pieza, esta escena se queda con su clip de plantilla; las demas siguen.
+            scene.tableroPendiente = String(e?.message || e).slice(0, 300);
+          }
+        }
       } catch (e: any) {
         // SIN VERIFICAR NO SE SIGUE: si la verificacion visual no esta disponible, seguir colocando
         // imagenes a ciegas es exactamente lo que este paso existe para evitar.
@@ -1218,6 +1284,48 @@ export async function directVisualsFromProject(options: {
       await save();
     }
     record.metrics.renderMs = renderMs || null;
+
+    // ── ESTILO TABLERO: LOS CLIPS SE VUELVEN A DIBUJAR, TODOS JUNTOS ──────────────────────────
+    //
+    // Todos a la vez y no escena a escena porque el tablero es UNO: cada clip ensena tambien las
+    // piezas vecinas, las que ya se contaron y las que esperan en penumbra, y eso no se sabe hasta
+    // tener la lista entera. Cada clip sale con los MISMOS fotogramas que el de plantilla al que
+    // sustituye, asi que el montaje no nota el cambio.
+    //
+    // SI FALLA, NO SE TOCA NADA: `selecciones` sigue apuntando a los clips de plantilla, que ya
+    // estan renderizados y validados. De momento solo en vertical (el lienzo es 1080 x 1920).
+    if (estiloVisuales === 'tablero' && piezasTablero.length) {
+      if (formatoCanonico !== '9:16') {
+        record.tablero = { omitido: 'el tablero solo sale en vertical; se dejan las plantillas' };
+        options.onProgress?.({ stage: 'render', message: 'El estilo Tablero solo sale en vídeos verticales: se dejan las plantillas.' });
+      } else {
+        try {
+          options.onProgress?.({ stage: 'render', message: 'Tablero: se dibujan ' + piezasTablero.length + ' piezas' });
+          const t = await renderTablero({ piezas: piezasTablero, carpeta: projectPath, templateRoot: library.templateRoot,
+            ffmpegPath: library.ffmpegPath, alProgreso: m => options.onProgress?.({ stage: 'render', message: m }) });
+          const porEscena = new Map(t.clips.map(c => [c.id, c]));
+          for (const s of selecciones) {
+            const c = porEscena.get(String(s.sceneId));
+            if (!c) continue;
+            // El de plantilla queda apuntado: es la vuelta atras si se quiere comparar o deshacer.
+            s.plantillaRenderPath = s.renderPath; s.plantillaSha256 = s.sha256;
+            s.renderPath = c.clipPath; s.sha256 = c.sha256; s.estilo = 'tablero'; s.tableroFotos = c.conFoto;
+          }
+          for (const scene of record.structuredScenes) {
+            const c = porEscena.get(String(scene.id));
+            if (c && scene.render) scene.render = { ...scene.render, tablero: { clipPath: c.clipPath, sha256: c.sha256, fotos: c.conFoto } };
+          }
+          const sinFoto = t.clips.filter(c => !c.conFoto).length;
+          record.tablero = { piezas: t.clips.length, conFoto: t.clips.length - sinFoto, sinFoto, renderMs: t.ms };
+          options.onProgress?.({ stage: 'render', message: 'Tablero listo: ' + t.clips.length + ' piezas, ' + (t.clips.length - sinFoto) + ' con foto' +
+            (sinFoto ? ' y ' + sinFoto + ' sin foto (van con icono)' : '') + '.' });
+        } catch (e: any) {
+          record.tablero = { error: String(e?.message || e).slice(0, 400) };
+          options.onProgress?.({ stage: 'render', message: 'El tablero no se pudo dibujar; se dejan las plantillas. ' + String(e?.message || e).slice(0, 160) });
+        }
+      }
+      await save();
+    }
 
     // ── LO QUE CIERRA EL PUNTO 4 DE LA FASE 2: la seleccion se escribe EN EL PROYECTO ──────
     //

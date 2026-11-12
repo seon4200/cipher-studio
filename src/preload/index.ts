@@ -38,6 +38,31 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDirectorState: () => ipcRenderer.invoke('director-state'),
   getVisualsReadiness: () => ipcRenderer.invoke('get-visuals-readiness'),
   buildLocalMix: (params: any) => ipcRenderer.invoke('local-mix-build', params),
+  // Pegatinas de «Vídeos cortos»: ver src/main/visuals/pegatinas.ts
+  pegatinasPreparar: (params: any) => ipcRenderer.invoke('pegatinas-preparar', params),
+  pegatinasLeer: (params: any) => ipcRenderer.invoke('pegatinas-leer', params),
+  pegatinasActivar: (params: any) => ipcRenderer.invoke('pegatinas-activar', params),
+  onPegatinasProgreso: (callback: (mensaje: string) => void) => {
+    const listener = (_event: any, value: any) => callback(String(value))
+    ipcRenderer.on('pegatinas-progreso', listener)
+    return () => { ipcRenderer.removeListener('pegatinas-progreso', listener) }
+  },
+  // Seguir tras un apagón: ver src/main/crear-ia-guardado.ts
+  crearIaGuardar: (params: any) => ipcRenderer.invoke('crear-ia-guardar', params),
+  crearIaLeer: (params: any) => ipcRenderer.invoke('crear-ia-leer', params),
+  crearIaCerrar: (params: any) => ipcRenderer.invoke('crear-ia-cerrar', params),
+  montajeCortado: (params: any) => ipcRenderer.invoke('montaje-cortado', params),
+  montajeCortadoDescartar: (params: any) => ipcRenderer.invoke('montaje-cortado-descartar', params),
+  // Varias ventanas (fase 2)
+  abrirVentana: () => ipcRenderer.invoke('abrir-ventana'),
+  marcarTrabajo: (enMarcha: boolean) => ipcRenderer.invoke('marcar-trabajo', enMarcha),
+  ventanasLista: () => ipcRenderer.invoke('ventanas-lista'),
+  enfocarVentana: (id: number) => ipcRenderer.invoke('enfocar-ventana', id),
+  onVentanasCambiaron: (cb: (estado: any) => void) => {
+    const h = (_e: any, estado: any) => cb(estado)
+    ipcRenderer.on('ventanas-cambiaron', h)
+    return () => ipcRenderer.removeListener('ventanas-cambiaron', h)
+  },
   prepareStock: (params: any) => ipcRenderer.invoke('stock-prepare', params),
   prepareMotion: (params: any) => ipcRenderer.invoke('motion-prepare', params),
   abandonStockWait: (params: any) => ipcRenderer.invoke('stock-desistir', params),

@@ -125,3 +125,24 @@ test('sobre el proyecto real: los 50 tiempos que bloqueaban ahora cuadran', (t) 
   // Lo que se medio ese dia: 38 exactos y 12 que solo diferian en el ultimo decimal.
   assert.ok(exactos < r.clips.length * 2, 'si todos fueran exactos esta prueba no probaria nada');
 });
+
+// ── REGLA DE JOHN (11-11-2026): TODAS, POR ORDEN, Y SOLO CAMBIA EL SENTIDO ──────────────────────────
+test('recorre TODAS las elegidas por orden, adelante o hacia atrás, y vuelve a empezar', () => {
+  const c = clips(21); // 20 cortes, todos con transición
+  const enOrden = a => c.slice(0, -1).map((x, i) => a[x.id + '->' + c[i + 1].id]);
+  const adelante = enOrden(T.repartirTransiciones(c, 100, LAS38, () => 0.1));
+  assert.deepStrictEqual(adelante.slice(0, 8), LAS38);          // de la primera a la última
+  assert.deepStrictEqual(adelante.slice(8, 16), LAS38);         // y vuelve a empezar igual
+  const atras = enOrden(T.repartirTransiciones(c, 100, LAS38, () => 0.9));
+  assert.deepStrictEqual(atras.slice(0, 8), LAS38.slice().reverse()); // de la última a la primera
+  assert.deepStrictEqual(atras.slice(8, 16), LAS38.slice().reverse());
+  for (const lista of [adelante, atras]) for (let i = 1; i < lista.length; i++) assert.notStrictEqual(lista[i], lista[i - 1]);
+});
+
+test('con pocas transiciones salen las primeras de la lista en su sentido, sin saltarse ninguna', () => {
+  const c = clips(25); // 24 cortes, al 25 % caen 6
+  const v = Object.values(T.repartirTransiciones(c, 25, LAS38, () => 0.1));
+  assert.deepStrictEqual(v, LAS38.slice(0, 6));
+  assert.strictEqual(T.sentidoDeTransiciones(() => 0.49), 'adelante');
+  assert.strictEqual(T.sentidoDeTransiciones(() => 0.5), 'atras');
+});

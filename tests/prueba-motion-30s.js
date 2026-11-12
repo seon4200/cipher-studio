@@ -112,7 +112,7 @@ async function main() {
   const duracion = 30
 
   di('proyecto nuevo')
-  const p = await llamar('create-project', { name: MARCA }, false)
+  const p = await llamar('create-project', { name: MARCA })
   if (!p || !p.projectPath) throw new Error('create-project: ' + JSON.stringify(p))
   const proyecto = p.projectPath
   di('   ' + proyecto)
@@ -143,7 +143,7 @@ async function main() {
   for (const s of seg) di('   ' + s.start.toFixed(2) + '-' + s.end.toFixed(2) + '  ' + s.text.slice(0, 56))
 
   di('abriendo el proyecto')
-  const l = await llamar('load-project', { projectPath: proyecto }, false)
+  const l = await llamar('load-project', { projectPath: proyecto })
   if (!l || !l.success) throw new Error('load-project: ' + JSON.stringify(l))
 
   // EL DIRECTOR DE VISUALES NO ACEPTA DEEPSEEK. `orchestrator.ts` lo rechaza con

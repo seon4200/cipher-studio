@@ -2,7 +2,10 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
-import { planLocalMix, sceneIdFrom, cuadrosDeEscena, type SourceMix, type MixSource } from '../../shared/local-mix'
+import { planLocalMix, sceneIdFrom, cuadrosDeEscena, type SourceMix, type MixSource, type ResolveMixResources } from '../../shared/local-mix'
+import { planPorTramos } from '../../shared/mix-tramos'
+import { originalSinRepetir } from '../../shared/original-sin-repetir'
+import { escenaDelCierre, MEZCLA_CIERRE, RESPALDOS_CIERRE } from '../../shared/videos-cortos'
 import { MAX_VISUALS_CLIP_FRAMES } from '../../shared/build-plan'
 import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
@@ -53,7 +56,11 @@ export function repartirEnTrozos(total: number): number[] {
 }
 
 /** Uses only saved, scene-associated local media. Never invokes a network stock provider. */
-export async function buildLocalMix(projectPath: string, mix: SourceMix) {
+/**
+ * `opciones.cierre`: el texto del cierre de un guion «Vídeos cortos». Con él, el cierre se monta con
+ * `MEZCLA_CIERRE` (stock, Visuales y Motion a partes iguales) y el resto con `mix` (ver `mix-tramos.ts`).
+ */
+export async function buildLocalMix(projectPath: string, mix: SourceMix, opciones?: { cierre?: string }) {
   const release = await claimProject(projectPath)
   try {
     const state = JSON.parse(await fs.readFile(path.join(projectPath, 'project-state.json'), 'utf8'))
@@ -100,7 +107,21 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
     } catch { /* sin manifiesto: Motion no entrega, y no es un error */ }
     const media = new Map<string, { file: string; offset: number; capacity: number; label?: string }>()
     const rejected: { sceneId: string; source: string; reason: string }[] = []
-    const plan = await planLocalMix(scenes, mix, async (scene, source) => {
+    // ── EL MISMO TROZO DEL ORIGINAL NO SALE DOS VECES (11-11-2026, ver `original-sin-repetir.ts`) ──
+    // Si el director empareja varias frases con el mismo segundo, cada una sigue desde donde acabó la
+    // anterior. Sin duración legible del original no se pone tope por el final (lo mide después el corte).
+    const inicioOriginal = await (async () => {
+      const original = state.clips?.find((c: any) => c.type === 'video' && c.path)
+      if (!original || !Array.isArray(state.sourceMatches) || !state.sourceMatches.length) return new Map<string, number>()
+      const duracion = await probe(original.path).then(m => m.duration).catch(() => 0)
+      const porEscena = new Map<string, number>(state.sourceMatches.map((x: any) => [String(x.sceneId), Number(x.sourceStart)]))
+      const mapa = originalSinRepetir(scenes.filter(s => porEscena.has(String(s.id)))
+        .map(s => ({ sceneId: String(s.id), sourceStart: porEscena.get(String(s.id))!, frames: s.frames })), duracion)
+      const movidas = [...mapa].filter(([k, v]) => v !== porEscena.get(k)).length
+      if (movidas) console.log('[local-mix-build] original sin repetir: ' + movidas + ' escena(s) siguen desde otro punto o se quedan sin original')
+      return mapa
+    })()
+    const resolver: ResolveMixResources = async (scene, source) => {
       const candidates: any[] = []
       // ── EL VIDEO ORIGINAL ENTRA CUANDO HAY EMPAREJAMIENTO, NO POR NO HABER REESCRITO ────
       //
@@ -121,7 +142,8 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
         const empareja = (state.sourceMatches || []).find((x: any) => String(x.sceneId) === String(scene.id))
         // Sin guion reescrito el inicio de la escena YA es el momento del original, asi que
         // vale como respuesta y no hace falta que el director empareje nada.
-        const segundo = empareja ? Number(empareja.sourceStart)
+        // Con emparejamiento, el segundo SIN REPETIR (ver `originalSinRepetir`, arriba).
+        const segundo = empareja ? (inicioOriginal.get(String(scene.id)) ?? Number(empareja.sourceStart))
           : (state.aiScript?.trim() ? -1 : scene.startFrame / 30)
         const original = state.clips?.find((c: any) => c.type === 'video' && c.path)
         if (original && Number.isFinite(segundo) && segundo >= 0)
@@ -152,7 +174,9 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
             // renderizado en disco. Cada render es un artefacto distinto y necesita clave propia.
             candidates.push({ id: selection.resourceId + '@' + selection.sceneId,
               path: selection.renderPath, sourceStart: 0,
-              sha256: selection.sha256, availableFrames: selection.frames, label: 'plantilla ' + selection.resourceId })
+              sha256: selection.sha256, availableFrames: selection.frames,
+              // Con el estilo Tablero el clip ya no es la plantilla que eligio Jev: se dice lo que es.
+              label: selection.estilo === 'tablero' ? 'tablero' : 'plantilla ' + selection.resourceId })
         }
       }
       // ── MOTION IA ──────────────────────────────────────────────────────────
@@ -226,7 +250,18 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix) {
         } catch (error: any) { rejected.push({ sceneId: scene.id, source, reason: String(error.message) }) }
       }
       return accepted
-    })
+    }
+    // ── «VÍDEOS CORTOS»: EL CUERPO Y EL CIERRE CON SU PROPIO REPARTO (fase 3 de docs/ESTILO-VIDEOS-CORTOS.md) ──
+    // Solo si llega el texto del cierre y se encuentra en la voz. Si no, todo el vídeo con `mix`, como siempre.
+    const desdeCierre = opciones?.cierre ? escenaDelCierre(segments.map((s: any) => String(s?.text ?? '')), opciones.cierre) : -1
+    const plan = desdeCierre > 0
+      ? await planPorTramos(scenes, [
+          { nombre: 'cuerpo', desdeEscena: 0, mix },
+          { nombre: 'cierre', desdeEscena: desdeCierre, mix: MEZCLA_CIERRE, respaldos: RESPALDOS_CIERRE },
+        ], resolver)
+      : await planLocalMix(scenes, mix, resolver)
+    if (opciones?.cierre && desdeCierre <= 0)
+      console.warn('[local-mix-build] «vídeos cortos»: no se encontró el cierre en la voz; se monta todo con el reparto del cuerpo')
     await fs.mkdir(folder, { recursive: true })
     const record: any = { ...plan, id, projectPath, createdAt: new Date().toISOString(),
       status: plan.pendingFrames ? 'pending' : 'rendering', rejected, clips: [] }

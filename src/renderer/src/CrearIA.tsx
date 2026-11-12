@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DURACIONES, etiquetaDeDuracion, caracteresPorSegundo, type MinutosGuion } from '../../shared/duracion-guion'
 import EstilosNarrativos from './EstilosNarrativos'
 import type { Dosier, FormatoEstilo, RecetaEstilo, ResumenEstilo } from '../../shared/estilos-tipos'
 import type { EstadoPlanLegal } from '../../shared/plan-legal-tipos'
+import { NOMBRE_ORDEN, segundosDeCierre, type OrdenCortos } from '../../shared/videos-cortos'
 
 /**
  * CREAR IA: UN VIDEO ENTERO DESDE UN ENLACE, UNA NOTICIA O UN GUION.
@@ -22,11 +23,24 @@ import type { EstadoPlanLegal } from '../../shared/plan-legal-tipos'
  * faltaba: siempre se investiga, y sin datos comprobados no se escribe ningún guion.
  */
 
-export type FuenteCrear = 'enlace' | 'tendencias' | 'guion' | 'idea'
+/**
+ * `archivo` (11-11-2026, fase 1 de docs/ESTILOS-VIDEOS-CORTOS.md): un vídeo que ya está en el PC (Descargas,
+ * una grabación...). Va por el MISMO camino que un enlace, salvo la descarga: se pone en el proyecto, Whisper
+ * lo transcribe, la corrección de siempre lo arregla y de ahí salen los 3 guiones.
+ */
+export type FuenteCrear = 'enlace' | 'archivo' | 'tendencias' | 'guion' | 'idea'
+/** Las fuentes que traen un vídeo de origen: se transcribe y el original puede salir en el montaje. */
+export const conVideoDeOrigen = (f: FuenteCrear | null | undefined) => f === 'enlace' || f === 'archivo'
+/** El vídeo elegido del PC: la ruta real en disco y el nombre que se enseña. */
+export type ArchivoCrear = { ruta: string; nombre: string; bytes?: number }
+/** Lo que se acepta como vídeo del PC. Lo mismo que abre el reproductor de Cipher. */
+export const EXTENSIONES_VIDEO = ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi']
+export const esRutaDeVideo = (ruta: string) => EXTENSIONES_VIDEO.includes((ruta.split('.').pop() || '').toLowerCase())
 export type NoticiaElegida = { clave: string; titulo: string; texto: string; origen: string }
-export type PasoCrear = 'proyecto' | 'descargar' | 'transcribir' | 'plan' | 'guiones' | 'elegir' | 'voz' | 'montaje' | 'listo'
+export type PasoCrear = 'proyecto' | 'descargar' | 'transcribir' | 'plan' | 'guiones' | 'elegir' | 'voz' | 'montaje' | 'pegatinas' | 'listo'
 /** `avisos`: lo que la revisión del plan legal no pudo arreglar en esa propuesta. */
-export type Propuesta = { texto: string; error?: string; avisos?: string[] }
+/** `orden`: con «Vídeos cortos», el orden en que esta propuesta cuenta la historia (A final, B mitad, C libre). */
+export type Propuesta = { texto: string; error?: string; avisos?: string[]; orden?: OrdenCortos }
 export type EstadoCrear = {
   id: number
   fuente: FuenteCrear
@@ -35,8 +49,12 @@ export type EstadoCrear = {
   intento: number
   /** El proyecto que creó este encadenado. Si John abre otro, el encadenado se para. */
   proyecto: string | null
-  /** El video descargado (solo con enlace). */
+  /** El video de origen: el descargado (con enlace) o el elegido del PC (con archivo, desde el primer paso). */
   video: string | null
+  /** El enlace pegado al arrancar: se guarda para poder bajar el vídeo al seguir tras un apagón. */
+  enlace?: string
+  /** Este encadenado se reanudó tras un corte (ver `crear-ia-guardado.ts`): lo ya pagado no se repite. */
+  reanudado?: boolean
   /** El texto de la noticia (solo desde Tendencias). */
   textoFuente: string
   minutos: MinutosGuion | null
@@ -67,6 +85,13 @@ export type EstadoCrear = {
    * «Rehacer» lo reutiliza: la investigación no se vuelve a pagar.
    */
   planLegal: EstadoPlanLegal | null
+  /**
+   * ESTILO «VÍDEOS CORTOS» (docs/ESTILO-VIDEOS-CORTOS.md): solo con un vídeo de origen. Cada propuesta se
+   * cuenta en otro orden y termina con un cierre del 25 % (15-30 s). Opcional: los guardados de antes no lo traen.
+   */
+  cortos?: boolean
+  /** El paso de las imágenes (pegatinas) ya se hizo o se pidió en este vídeo, sea del tipo que sea. */
+  imagenes?: boolean
 }
 export type EstiloElegido = { id: string; nombre: string; formato?: FormatoEstilo; receta?: RecetaEstilo }
 export const MI_ESTILO: EstiloElegido = { id: '', nombre: '' }
@@ -83,22 +108,25 @@ export const conPlanLegal = (e: EstiloElegido | null | undefined) => e?.receta =
  */
 export function bloqueoPlanLegal (estilo: EstiloElegido, fuente: FuenteCrear, minutos: MinutosGuion | null): string {
   if (!conPlanLegal(estilo) || !seReescribe(fuente, minutos)) return ''
-  if (fuente !== 'enlace' && fuente !== 'guion') return `El estilo «${estilo.nombre}» lleva el plan legal: solo se hace desde un enlace o un guion pegado.`
+  if (!conVideoDeOrigen(fuente) && fuente !== 'guion') return `El estilo «${estilo.nombre}» lleva el plan legal: solo se hace desde un vídeo (enlace o de tu PC) o un guion pegado.`
   if (minutos !== 1 && minutos !== 3) return 'El plan legal solo se hace para vídeos de 1 o 3 minutos: elige 1 min o 3 min.'
   return ''
 }
 
 export type FormatoCrear = 'vertical' | 'horizontal' | 'square'
 
-const PASOS: Array<{ id: PasoCrear; etiqueta: string; solo?: FuenteCrear[]; planLegal?: true }> = [
+const PASOS: Array<{ id: PasoCrear; etiqueta: string; solo?: FuenteCrear[]; planLegal?: true; etiquetaArchivo?: string; cortos?: true }> = [
   { id: 'proyecto', etiqueta: 'Proyecto' },
-  { id: 'descargar', etiqueta: 'Descargar', solo: ['enlace'] },
-  { id: 'transcribir', etiqueta: 'Transcribir', solo: ['enlace'] },
+  // Con un vídeo del PC no se descarga nada: el paso solo lo pone en el proyecto.
+  { id: 'descargar', etiqueta: 'Descargar', solo: ['enlace', 'archivo'], etiquetaArchivo: 'Importar' },
+  { id: 'transcribir', etiqueta: 'Transcribir', solo: ['enlace', 'archivo'] },
   { id: 'plan', etiqueta: 'Plan legal', planLegal: true },
   { id: 'guiones', etiqueta: '3 guiones' },
   { id: 'elegir', etiqueta: 'Tú eliges' },
   { id: 'voz', etiqueta: 'Voz' },
   { id: 'montaje', etiqueta: 'Montaje' },
+  // Solo «Vídeos cortos»: las imágenes recortadas encima de los clips del original (fase 5).
+  { id: 'pegatinas', etiqueta: 'Pegatinas', cortos: true },
   { id: 'listo', etiqueta: 'Listo' },
 ]
 
@@ -234,7 +262,9 @@ function EstiloYDatos (p: CrearIAProps) {
   }, [fichas, p.estilo.id])
   const reescribe = seReescribe(p.fuente, p.duracion)
   // Con una idea no hay texto del que sacar los hechos: la investigación es obligatoria.
-  const siempre = p.fuente === 'idea'
+  // Con «Vídeos cortos», también: investigar el tema es parte del estilo (John, 9-11-2026).
+  const cortos = p.cortos && conVideoDeOrigen(p.fuente)
+  const siempre = p.fuente === 'idea' || cortos
   const posible = reescribe
   // Con el plan legal, cada delito se investiga por su cuenta: la investigación del tema no se usa.
   const legal = posible && conPlanLegal(p.estilo)
@@ -260,7 +290,7 @@ function EstiloYDatos (p: CrearIAProps) {
           <input type="checkbox" checked={reescribe && !legal && (p.investigar || siempre)} disabled={!reescribe || siempre || legal} onChange={e => p.onInvestigar(e.target.checked)} />
           🔎 Investigar el tema antes de escribir
         </label>
-        {siempre && <div className="text-[9px] text-emerald-300/80 mt-1">Con una idea siempre se investiga: sin fuentes no se escribe.</div>}
+        {siempre && <div className="text-[9px] text-emerald-300/80 mt-1">{cortos ? 'Con «Vídeos cortos» siempre se investiga: es de donde sale el cierre.' : 'Con una idea siempre se investiga: sin fuentes no se escribe.'}</div>}
         {legal ? (
           <div className="flex items-center gap-1.5 mt-1">
             <span className="text-[10px] text-slate-500">El plan investiga la pena de cada delito. País de las leyes</span>
@@ -317,10 +347,17 @@ function Progreso ({ run }: { run: EstadoCrear }) {
   // Un guion propio «como el original» no se reescribe: no pasa por los 3 guiones.
   const pasos = PASOS.filter(p => (!p.solo || p.solo.includes(run.fuente)) &&
     !(p.id === 'guiones' && run.fuente === 'guion' && run.minutos == null) &&
-    (!p.planLegal || conPlanLegal(run.estilo)))
+    (!p.planLegal || conPlanLegal(run.estilo)) && (!p.cortos || !!run.cortos || !!run.imagenes))
   const actual = pasos.findIndex(p => p.id === run.paso)
   return (
     <div className="flex items-center gap-1 mb-4 flex-wrap">
+      {/* Qué tipo de vídeo es ESTE, a la vista todo el rato: si dice «Normal», no lleva imágenes. */}
+      {conVideoDeOrigen(run.fuente) && (
+        <div className={`text-[10px] px-2 py-1 rounded-full border font-semibold mr-1 ${run.cortos
+          ? 'bg-emerald-600/20 border-emerald-400/60 text-emerald-300' : 'border-slate-500/60 text-slate-300'}`}>
+          {run.cortos ? '✂️ Vídeos cortos · con imágenes' : 'Normal · sin imágenes'}
+        </div>
+      )}
       {pasos.map((p, i) => {
         const hecho = i < actual || run.paso === 'listo'
         const ahora = i === actual && run.paso !== 'listo'
@@ -329,7 +366,7 @@ function Progreso ({ run }: { run: EstadoCrear }) {
             hecho ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-300'
               : ahora ? (run.error ? 'bg-rose-600/20 border-rose-500/50 text-rose-300' : 'bg-indigo-600/30 border-indigo-400/60 text-indigo-200 animate-pulse')
                 : 'border-[#3a3a3c] text-slate-600'}`}>
-            {hecho ? '✓ ' : ahora && run.error ? '✕ ' : ''}{p.etiqueta}
+            {hecho ? '✓ ' : ahora && run.error ? '✕ ' : ''}{run.fuente === 'archivo' && p.etiquetaArchivo ? p.etiquetaArchivo : p.etiqueta}
           </div>
         )
       })}
@@ -383,9 +420,56 @@ function PlanDelGuion ({ e }: { e: EstadoPlanLegal }) {
   )
 }
 
+/**
+ * ELEGIR UN VÍDEO DEL PC: con el botón (el diálogo de Windows) o soltándolo encima. Solo se guarda la RUTA:
+ * el vídeo no se copia, se usa donde está, igual que «Importar» en el editor. Si John lo borra o lo mueve
+ * antes de terminar, el paso «Importar» lo dice en vez de seguir sin él.
+ */
+function ElegirArchivo ({ archivo, onArchivo }: { archivo: ArchivoCrear | null; onArchivo: (a: ArchivoCrear | null) => void }) {
+  const [encima, setEncima] = useState(false)
+  const [aviso, setAviso] = useState('')
+  const entrada = useRef<HTMLInputElement | null>(null)
+  const tomar = (f: File | undefined | null) => {
+    if (!f) return
+    const ruta = window.electronAPI.rutaDeFichero(f) || (f as any).path || ''
+    if (!ruta) { setAviso('No se pudo leer dónde está ese archivo. Prueba con el botón.'); return }
+    if (!esRutaDeVideo(ruta)) { setAviso(`Eso no es un vídeo (${EXTENSIONES_VIDEO.join(', ')}).`); return }
+    setAviso('')
+    onArchivo({ ruta, nombre: f.name || ruta.replace(/\\/g, '/').split('/').pop() || 'video', bytes: f.size })
+  }
+  return (
+    <div className="mb-4">
+      <input ref={entrada} type="file" accept={EXTENSIONES_VIDEO.map(e => '.' + e).join(',')} className="hidden"
+        onChange={e => { tomar(e.target.files?.[0]); e.target.value = '' }} />
+      <div onDragOver={e => { e.preventDefault(); e.stopPropagation(); setEncima(true) }}
+        onDragLeave={() => setEncima(false)}
+        onDrop={e => { e.preventDefault(); e.stopPropagation(); setEncima(false); tomar(e.dataTransfer.files?.[0]) }}
+        onClick={() => entrada.current?.click()}
+        className={`${caja} p-5 text-center cursor-pointer transition-all ${encima ? 'border-indigo-400 bg-indigo-600/10' : 'hover:border-indigo-500/50'}`}>
+        {archivo ? (
+          <>
+            <div className="text-sm text-white font-medium break-all">🎞️ {archivo.nombre}</div>
+            <div className="text-[10px] text-slate-500 mt-1 break-all">{archivo.ruta}{archivo.bytes ? ` · ${(archivo.bytes / 1048576).toFixed(1)} MB` : ''}</div>
+            <div className="text-[10px] text-indigo-300 mt-2">Pulsa o suelta otro para cambiarlo</div>
+          </>
+        ) : (
+          <>
+            <div className="text-sm text-slate-300">Suelta aquí un vídeo de tu PC</div>
+            <div className="text-[10px] text-slate-500 mt-1">o pulsa para elegirlo (Descargas, una grabación…)</div>
+          </>
+        )}
+      </div>
+      {aviso && <div className="text-[11px] text-rose-300 mt-1.5">{aviso}</div>}
+      <div className="text-[10px] text-slate-500 mt-1.5">Lo pone en el proyecto, lo transcribe con Whisper, corrige lo que oyó mal y escribe 3 guiones. El vídeo se usa donde está: no lo muevas hasta que termine.</div>
+    </div>
+  )
+}
+
 export type CrearIAProps = {
   fuente: FuenteCrear; onFuente: (f: FuenteCrear) => void
   enlace: string; onEnlace: (s: string) => void
+  archivo: ArchivoCrear | null; onArchivo: (a: ArchivoCrear | null) => void
+  cortos: boolean; onCortos: (v: boolean) => void
   guionPropio: string; onGuionPropio: (s: string) => void
   idea: string; onIdea: (s: string) => void
   noticia: NoticiaElegida | null; onNoticia: (n: NoticiaElegida | null) => void
@@ -407,6 +491,10 @@ export type CrearIAProps = {
   onReintentar: () => void
   onCancelar: () => void
   onCerrar: () => void
+  /** Poner (o rehacer) las imágenes de encima en el vídeo ya montado. */
+  onPegatinas: () => void
+  /** El reproductor está al lado (la pantalla de Crear IA ocupa menos de la mitad): las propuestas van en columna. */
+  estrecho?: boolean
 }
 
 export default function CrearIA (p: CrearIAProps) {
@@ -422,14 +510,20 @@ export default function CrearIA (p: CrearIAProps) {
         {run.paso === 'elegir' && !run.error ? (
           <div>
             {run.estilo.id && <div className="text-[11px] text-indigo-300 mb-2">🎭 Escrito con el estilo «{run.estilo.nombre}»</div>}
+            {/* Mientras elige, puede encuadrar su vídeo: el reproductor está al lado y las herramientas, abajo. */}
+            {conVideoDeOrigen(run.fuente) && (
+              <div className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/30 rounded-lg px-3 py-2 mb-3">
+                🎯 Mientras eliges, encuadra tu vídeo a la derecha con <b>Crop</b> y <b>Zoom</b> (barra de abajo). Lo que recortes se rellena solo con el mismo vídeo difuminado, y se aplica a todos los clips de tu vídeo.
+              </div>
+            )}
             {run.propuestas.length > 1 && (
-              <div className={`grid ${run.propuestas.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mb-3`}>
+              <div className={`grid ${p.estrecho ? 'grid-cols-1' : run.propuestas.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} gap-2 mb-3`}>
                 {run.propuestas.map((pr, i) => (
                   <button key={i} disabled={!!pr.error} onClick={() => p.onElegir(i)}
-                    className={`text-left p-3 rounded-xl border text-[11px] leading-snug ${run.planLegal ? 'max-h-[240px]' : 'h-[120px]'} overflow-hidden transition-all ${
+                    className={`text-left p-3 rounded-xl border text-[11px] leading-snug ${run.planLegal ? 'max-h-[240px]' : p.estrecho ? 'h-[76px]' : 'h-[120px]'} overflow-hidden transition-all ${
                       run.elegida === i ? 'border-indigo-400 bg-indigo-600/15 text-slate-100' : 'border-[#3a3a3c] bg-[#1C1C1E] text-slate-400 hover:border-slate-500'
                     } disabled:opacity-40`}>
-                    <div className="font-bold text-[10px] uppercase tracking-wider mb-1 text-indigo-300">Propuesta {String.fromCharCode(65 + i)}</div>
+                    <div className="font-bold text-[10px] uppercase tracking-wider mb-1 text-indigo-300">Propuesta {String.fromCharCode(65 + i)}{pr.orden ? <span className="normal-case text-amber-300"> · {NOMBRE_ORDEN[pr.orden]}</span> : null}</div>
                     {pr.texto && <div className="text-[10px] mb-1 text-slate-500"><Duracion caracteres={pr.texto.length} minutos={run.minutos} /></div>}
                     {pr.error ? <span className="text-rose-400">{pr.error}</span> : run.planLegal ? inicioDe(pr.texto) : pr.texto.slice(0, 220) + '…'}
                   </button>
@@ -468,7 +562,14 @@ export default function CrearIA (p: CrearIAProps) {
               <>
                 <div className="text-emerald-300 text-sm font-medium mb-2">✓ Video montado</div>
                 {run.avisos.length > 0 && <div className="text-[11px] text-amber-300 mb-3 space-y-1">{run.avisos.map((a, i) => <div key={i}>⚠ {a}</div>)}</div>}
-                <button onClick={p.onCerrar} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-[12px]">Abrir en el editor</button>
+                <div className="flex gap-2 justify-center flex-wrap">
+                  {/* Un vídeo que salió «Normal» (o al que le fallaron las imágenes) las recibe aquí, sin rehacer voz ni montaje. */}
+                  {conVideoDeOrigen(run.fuente) && (
+                    <button onClick={p.onPegatinas} className="px-4 py-2 rounded-xl border border-emerald-500/60 text-emerald-300 text-[12px] hover:bg-emerald-600/15">
+                      🖼️ {run.imagenes ? 'Volver a buscar las imágenes' : 'Poner imágenes encima de tu vídeo'}</button>
+                  )}
+                  <button onClick={p.onCerrar} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-[12px]">Abrir en el editor</button>
+                </div>
               </>
             ) : (
               <>
@@ -489,6 +590,8 @@ export default function CrearIA (p: CrearIAProps) {
   }
 
   if (vista === 'estilos') return <EstilosNarrativos onVolver={() => setVista('crear')} />
+  // Lo que de verdad se va a hacer: «Vídeos cortos» necesita un vídeo de origen y no se combina con el plan legal.
+  const cortosActivo = p.cortos && conVideoDeOrigen(p.fuente) && !conPlanLegal(p.estilo)
 
   return (
     <div className="w-full max-w-2xl">
@@ -498,6 +601,7 @@ export default function CrearIA (p: CrearIAProps) {
       <div className={`flex gap-1 mb-5 ${caja} p-1`}>
         {([
           { id: 'enlace', label: '🔗 Enlace de video' },
+          { id: 'archivo', label: '📁 Vídeo de tu PC' },
           { id: 'tendencias', label: '📰 Desde Tendencias' },
           { id: 'guion', label: '📄 Guion propio' },
           { id: 'idea', label: '💡 Idea' },
@@ -516,6 +620,7 @@ export default function CrearIA (p: CrearIAProps) {
           <div className="text-[10px] text-slate-500 mt-1.5">Lo descarga, lo transcribe con Whisper, corrige lo que oyó mal y escribe 3 guiones. Del original se copian como mucho sus primeras 5 palabras; con un estilo, ninguna: manda el gancho del estilo.</div>
         </div>
       )}
+      {p.fuente === 'archivo' && <ElegirArchivo archivo={p.archivo} onArchivo={p.onArchivo} />}
       {p.fuente === 'tendencias' && <ElegirNoticia noticia={p.noticia} onNoticia={p.onNoticia} />}
       {p.fuente === 'idea' && (
         <div className="mb-4">
@@ -528,6 +633,33 @@ export default function CrearIA (p: CrearIAProps) {
       {p.fuente === 'guion' && (
         <textarea value={p.guionPropio} onChange={e => p.onGuionPropio(e.target.value)} placeholder="Pega tu guion aquí. Con «como el original» se usa tal cual; con otra duración se ajusta a ella en 3 versiones."
           className={`w-full min-h-[160px] ${caja} p-4 text-white text-sm font-sans resize-y mb-4 focus:border-indigo-500/50 focus:outline-none`} />
+      )}
+
+      {/* EL TIPO DE VÍDEO, ARRIBA Y GRANDE (11-11-2026). Estaba más abajo, pequeño y en «Normal» de entrada: John
+          hizo cuatro vídeos creyendo que eran «Vídeos cortos» y ninguno llevó imágenes. Ahora viene marcado. */}
+      {conVideoDeOrigen(p.fuente) && (
+        <div className="mb-5">
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => p.onCortos(true)} disabled={conPlanLegal(p.estilo)}
+              title={conPlanLegal(p.estilo) ? 'No se combina con el plan legal' : undefined}
+              className={`text-left p-3 rounded-xl border transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
+                cortosActivo ? 'border-emerald-400 bg-emerald-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
+              <div className={`text-[13px] font-semibold ${cortosActivo ? 'text-emerald-300' : 'text-slate-300'}`}>{cortosActivo ? '✓ ' : ''}✂️ Vídeos cortos</div>
+              <div className="text-[10px] text-slate-400 mt-1 leading-snug">Con imágenes recortadas encima de tu vídeo, el guion en otro orden y un final con stock, Visuales y Motion.</div>
+            </button>
+            <button onClick={() => p.onCortos(false)}
+              className={`text-left p-3 rounded-xl border transition-all ${
+                !cortosActivo ? 'border-indigo-400 bg-indigo-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
+              <div className={`text-[13px] font-semibold ${!cortosActivo ? 'text-indigo-300' : 'text-slate-300'}`}>{!cortosActivo ? '✓ ' : ''}Normal</div>
+              <div className="text-[10px] text-slate-400 mt-1 leading-snug">Como siempre: sin imágenes encima, y el reparto de las barras de la izquierda.</div>
+            </button>
+          </div>
+          {cortosActivo && <div className="text-[10px] text-emerald-300/80 mt-1.5">
+            La propuesta A empieza por el final, la B por la mitad y la C elige el orden que más enganche. Termina con un cierre de {p.duracion ? `${segundosDeCierre(p.duracion * 60)} s` : 'la cuarta parte del vídeo (15-30 s)'}.
+            {' '}El reparto lo pone el estilo (las barras no cuentan): ~70 % de tu vídeo y ~15 % de stock en el cuerpo. Las imágenes salen en vídeos verticales.
+          </div>}
+          {conPlanLegal(p.estilo) && <div className="text-[10px] text-amber-300/80 mt-1.5">Con el estilo del plan legal el vídeo se hace «Normal»: los dos deciden la estructura del guion.</div>}
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-3 mb-5">
@@ -555,7 +687,7 @@ export default function CrearIA (p: CrearIAProps) {
 
       <button onClick={p.onCrear} disabled={!!p.bloqueo}
         className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium flex items-center justify-center gap-2 hover:from-indigo-500 hover:to-violet-500 transition-all shadow-lg shadow-indigo-600/20 disabled:opacity-40 disabled:cursor-not-allowed">
-        ▶ Crear video
+        ▶ Crear video{conVideoDeOrigen(p.fuente) ? (cortosActivo ? ' · ✂️ Vídeos cortos, con imágenes' : ' · Normal, sin imágenes') : ''}
       </button>
       <p className="text-center text-[10px] text-slate-500 mt-2">{p.bloqueo || 'Crea un proyecto nuevo y se para una vez, en el guion, antes de gastar voz.'}</p>
     </div>
@@ -567,6 +699,8 @@ export function AjustesCrear (p: {
   pesos: number[]; onPeso: (indice: number, valor: number) => void; hayVideo: boolean; bloqueado: boolean
   voces: any[]; vozId: string; onVoz: (id: string) => void
   transiciones: number; onTransiciones: (pct: number) => void
+  /** El estilo de Visuales (docs/ESTILO-TABLERO.md). El tablero solo sale en vertical. */
+  estiloVisuales: 'plantillas' | 'tablero'; onEstiloVisuales: (e: 'plantillas' | 'tablero') => void; vertical: boolean
 }) {
   // Los indices son los del editor: [Original, Stock, IA, Visuales, Motion]. IA no se ofrece.
   const filas: Array<{ i: number; nombre: string; color: string; rgb: string }> = [
@@ -596,6 +730,27 @@ export function AjustesCrear (p: {
                   <span className="font-mono text-[10px] text-slate-300 w-8 text-right">{v}%</span>
                 </div>
                 {apagado && <div className="text-[9px] text-slate-600 pl-4 mt-0.5">Solo con un enlace de video</div>}
+                {/* EL ESTILO DE VISUALES, aquí también (12-11-2026): John crea los vídeos desde esta pantalla, y el
+                    selector solo estaba en el panel del editor, así que no había forma de elegir Tablero. */}
+                {f.i === 3 && v > 0 && (
+                  <div className="flex items-center gap-1.5 pl-4 mt-1.5">
+                    <span className="text-[10px] text-slate-500 w-[52px]">Estilo</span>
+                    {([['plantillas', 'Plantillas', 'Una plantilla distinta por escena'],
+                       ['tablero', 'Tablero', 'Un solo tablero para todo el vídeo: fotos unidas por un hilo, con zoom']] as const).map(([id, nombre, ayuda]) => {
+                      const sinTablero = id === 'tablero' && !p.vertical
+                      const activo = (p.vertical ? p.estiloVisuales : 'plantillas') === id
+                      return (
+                        <button key={id} type="button" disabled={p.bloqueado || sinTablero} onClick={() => p.onEstiloVisuales(id)}
+                          title={sinTablero ? 'De momento el tablero solo sale en vídeos verticales' : ayuda}
+                          className={`flex-1 text-[10px] font-semibold rounded px-1 py-0.5 border transition-colors ${activo
+                            ? 'bg-slate-300/20 border-slate-300 text-slate-100'
+                            : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${p.bloqueado || sinTablero ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                          {nombre}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )
           })}
