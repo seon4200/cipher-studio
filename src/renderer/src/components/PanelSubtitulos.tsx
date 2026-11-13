@@ -17,6 +17,9 @@ import React from 'react';
 import {
   CONFIG_SUBTITULOS_POR_DEFECTO,
   ESTILOS_SUBTITULO,
+  tamanoDeSubtitulos,
+  TAMANO_MINIMO,
+  TAMANO_MAXIMO,
   estiloEfectivo,
   subtitulosSoloSobreVideo,
   type ConfigSubtitulos,
@@ -324,6 +327,39 @@ export function PanelSubtitulos({
             {e.nombre}
           </button>
         ))}
+      </div>
+
+      {/* EL TAMAÑO, A MANO (13-11-2026): John veia la letra muy grande y no habia donde cambiarla;
+          pidio poder agrandarla y achicarla el. Una barra, con los botones de menos y mas para ir de
+          punto en punto. No apaga lo automatico: el estilo y la altura se siguen eligiendo solos. */}
+      <div className="mb-1 flex items-center justify-between text-slate-400">
+        <span>Tamaño de la letra</span>
+        <span className="font-mono text-slate-300">{tamanoDeSubtitulos(config)} %</span>
+      </div>
+      <div className="mb-2.5 flex items-center gap-1.5">
+        <button
+          title="Más pequeña"
+          onClick={() => onConfig({ ...config, tamano: Math.max(TAMANO_MINIMO, tamanoDeSubtitulos(config) - 2) })}
+          className="rounded border border-slate-700 bg-[#2a2a2c] px-2 py-0.5 font-semibold text-slate-300 hover:border-slate-600"
+        >
+          A−
+        </button>
+        <input
+          type="range"
+          min={TAMANO_MINIMO}
+          max={TAMANO_MAXIMO}
+          step={1}
+          value={tamanoDeSubtitulos(config)}
+          onChange={(e) => onConfig({ ...config, tamano: Number(e.target.value) })}
+          className="h-1 flex-1 cursor-pointer accent-indigo-500"
+        />
+        <button
+          title="Más grande"
+          onClick={() => onConfig({ ...config, tamano: Math.min(TAMANO_MAXIMO, tamanoDeSubtitulos(config) + 2) })}
+          className="rounded border border-slate-700 bg-[#2a2a2c] px-2 py-0.5 text-[13px] font-semibold text-slate-300 hover:border-slate-600"
+        >
+          A+
+        </button>
       </div>
 
       {/* Las dos opciones que pidio John el 09-11: encima de visuales y Motion sobran (ya traen su

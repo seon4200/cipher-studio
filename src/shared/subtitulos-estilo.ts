@@ -143,7 +143,25 @@ export type ConfigSubtitulos = {
    * igual: ausente cuenta como encendido. Ver `subtitulosSoloSobreVideo` y `subtitulos-tramos.ts`.
    */
   soloSobreVideo?: boolean;
+  /** Tamaño de la letra, en % del cuerpo de la ficha. Ausente = 100 (como se veía antes del mando). */
+  tamano?: number;
 };
+
+/**
+ * EL TAMAÑO DE LA LETRA, A MANO (13-11-2026). John: «las letras están muy grandes». La ficha dice
+ * 84 px y no había dónde cambiarlo. Primero fueron tres botones (grande, mediano, pequeño); al
+ * verlos pidió poder agrandarla y achicarla él: «mejor manualmente». Es un porcentaje del cuerpo de
+ * la ficha, con tope por los dos lados para que no desaparezca ni se salga del cuadro. Un proyecto
+ * guardado antes de esto no trae el campo y se queda en 100, que es como se veía.
+ */
+export const TAMANO_MINIMO = 40;
+export const TAMANO_MAXIMO = 130;
+/** El tamaño con el que nacen los vídeos nuevos: el «pequeño» que John eligió sobre la muestra. */
+export const TAMANO_DE_NUEVOS = 66;
+export function tamanoDeSubtitulos(config: { tamano?: unknown } | null | undefined): number {
+  const n = typeof config?.tamano === 'number' ? config.tamano : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.max(TAMANO_MINIMO, Math.min(TAMANO_MAXIMO, Math.round(n))) : 100;
+}
 
 /** Ausente o true = encendido. Solo un `false` explicito los deja salir encima de todo. */
 export function subtitulosSoloSobreVideo(config: Pick<ConfigSubtitulos, 'soloSobreVideo'> | null | undefined): boolean {
@@ -159,6 +177,9 @@ export const CONFIG_SUBTITULOS_POR_DEFECTO: ConfigSubtitulos = {
   y: 78,
   auto: true,
   soloSobreVideo: true,
+  // Los vídeos NUEVOS nacen en pequeño: John los veía muy grandes y eligió ese tamaño sobre una
+  // muestra (13-11-2026). Desde ahí lo sube o lo baja con la barra del panel.
+  tamano: TAMANO_DE_NUEVOS,
 };
 
 /** La ficha efectiva: la del estilo elegido, con los colores que John haya tocado encima. */
@@ -166,6 +187,7 @@ export function estiloEfectivo(config: ConfigSubtitulos): EstiloSubtitulo {
   const base = ESTILOS_SUBTITULO[config.estiloId] ?? ESTILO_LIMPIO;
   return {
     ...base,
+    cuerpo: Math.round(base.cuerpo * tamanoDeSubtitulos(config) / 100),
     color: config.colorPersonalizado ?? base.color,
     acento: config.acentoPersonalizado ?? base.acento,
   };

@@ -2820,7 +2820,8 @@ const GRAFICOS_VISIBLES = false;
         }
         // Los subtitulos son de cada proyecto. Un proyecto viejo no trae la clave y entra con
         // los valores por defecto (apagados): no cambia nada de lo que ya funcionaba.
-        setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ?? {}) });
+        // Un proyecto guardado antes del mando de tamaño no trae el campo: se queda al 100 %, como se veía.
+        setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ? { tamano: 100, ...loadedData.subtitulos } : {}) });
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         
         setActiveProjectPath(projectPath);
@@ -3170,7 +3171,8 @@ const GRAFICOS_VISIBLES = false;
         }
         // Los subtitulos son de cada proyecto. Un proyecto viejo no trae la clave y entra con
         // los valores por defecto (apagados): no cambia nada de lo que ya funcionaba.
-        setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ?? {}) });
+        // Un proyecto guardado antes del mando de tamaño no trae el campo: se queda al 100 %, como se veía.
+        setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ? { tamano: 100, ...loadedData.subtitulos } : {}) });
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         
         setActiveProjectPath(res.projectPath);

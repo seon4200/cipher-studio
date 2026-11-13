@@ -11,6 +11,7 @@ import { atomicJson, claimProject } from '../build/storage'
 import { probe, sha256, cutMedia } from '../build/media'
 import { conConcurrencia } from './concurrencia'
 import { encuadrarCortes } from './encuadre-corte'
+import { aplicarRitmoRapido, ritmoDeStock } from './ritmo-rapido'
 import { filtroDeVelocidad } from '../export-entrada'
 
 /**
@@ -330,6 +331,23 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix, opcione
     // falta deja el timeline con un hueco que nadie detectaría hasta exportar.
     const falló = errores.find(e => e !== undefined)
     if (falló) throw falló
+    // ── EL RITMO RAPIDO DEL STOCK (13-11-2026) ──────────────────────────────────────────────
+    //
+    // Cada clip de stock ya cortado se parte POR DENTRO en trozos de ~0,8 s con cambio de encuadre.
+    // El fichero conserva nombre y fotogramas, asi que el plan, las transiciones y el export no
+    // cambian; solo cambia su huella. Un clip que no se pueda partir se queda como estaba: esto
+    // nunca tumba el montaje. Ver `ritmo-rapido.ts`.
+    if (ritmoDeStock((state as any).stockRitmo) === 'rapido') {
+      const palabras: number[] = ((state as any).newAudioSegments || []).flatMap((s: any) => s?.words || [])
+        .map((w: any) => Number(w?.start)).filter((n: number) => Number.isFinite(n))
+      const ritmo = await conConcurrencia(cortes, async (corte, i) => corte.category !== 'stock' ? null
+        : aplicarRitmoRapido({ fichero: corte.output, frames: corte.frames, inicioSeg: corte.startSeconds, palabras, giro: i }))
+      let partidos = 0
+      ritmo.resultados.forEach((r, i) => { if (r && resultados[i]) { resultados[i]!.sha256 = r.sha256; partidos++ } })
+      const fallidos = ritmo.errores.filter(e => e !== undefined).length
+      console.log('[local-mix-build] ritmo rápido del stock: ' + partidos + ' clip(s) partidos' + (fallidos ? ', ' + fallidos + ' se quedan como estaban' : ''))
+      ;(record as any).ritmoStock = { partidos, fallidos }
+    }
     record.clips = cortes.map((corte, i) => ({
       id: corte.clipId, localMixPlanId: id, name: corte.nombre,
       type: 'video', category: corte.category, path: corte.output, url: pathToFileURL(corte.output).href,

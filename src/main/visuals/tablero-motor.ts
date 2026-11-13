@@ -82,7 +82,9 @@ async function abrir(fichero, i) {
         c.save(); c.translate(x + b + fw - 6, y + b + fh - 34); c.rotate(-.1);
         c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 14; c.shadowOffsetY = 6; punto(c, 0, 0, 70, HILO); c.shadowColor = 'transparent';
         dibujarIcono(c, Path2D, ICONOS, n.icono, -43, -43, 86, { color: '#fffefa', grosor: 2 }); c.restore();
+        n.pegRel = [x + b + fw - 6 - 450, y + b + fh - 34 - 500];
       }
+      n.fotoRel = [0, y + b + fh * .42 - 500];
       alfilerY = y + 4;
     } else {
       // Sin foto verificada: una nota de papel con el icono grande. Es el suelo, no lo normal.
@@ -92,6 +94,7 @@ async function abrir(fichero, i) {
       if (hayIcono(n.icono)) dibujarIcono(c, Path2D, ICONOS, n.icono, cx - 125, y + 50, 250, { color: TINTA, grosor: 1.5 });
       else { c.font = '400 70px Editorial'; c.fillText(n.frase[1] || n.frase[0], cx, y + lado / 2 + 10, lado - 50); }
       if (dato) { c.font = '700 32px Sans'; c.fillText(dato, cx, y + lado - 48, lado - 50); }
+      n.fotoRel = [0, y + lado * .42 - 500];
       alfilerY = y + 6;
     }
     c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = 10; c.shadowOffsetY = 6; punto(c, cx, alfilerY, 20, HILO); c.shadowColor = 'transparent';
@@ -112,8 +115,61 @@ async function abrir(fichero, i) {
 
   // LA PIEZA TIENE QUE ESTAR ENTERA PRONTO: el montaje suele usar sólo la primera mitad del clip.
   // Por eso el viaje dura un tiempo fijo (0,55 s) y no una parte de la duración.
-  const VIAJE = .55;
+  // ── EL MOVIMIENTO «VIVO» (13-11-2026) ─────────────────────────────────────────────────────────
+  //
+  // El viaje por el hilo era lento para el publico de John, acostumbrado a un corte por segundo:
+  // ahora la camara CORTA a la pieza en vez de viajar hasta ella.
+  //
+  // UN SOLO CAMBIO BRUSCO POR CLIP, Y EL RESTO ZOOM SUAVE. La primera version encadenaba golpes de
+  // zoom, giros y tres cortes dentro de la misma pieza. John, al verlo en un video entero: «los
+  // cambios rapidos y bruscos para visuales se miran mal; solo un cambio brusco en el mismo clip, y
+  // zoom». Asi que cada pieza tiene, como mucho, un salto -- a la foto de cerca, o un paso mas
+  // cerca -- y lo demas es un empuje continuo. Sin giros, sin rebotes y sin barridos.
+  // El viaje de antes sigue disponible con trabajo.movimiento = 'viaje'.
+  const CERCA = 1.25;
+  /** Cuando llega el unico salto, en segundos. El montaje suele usar los primeros ~2,3 s del clip. */
+  const SALTO_EN = 1.0;
+  const SECUENCIA = ['zoom', 'detalle', 'zoom', 'agrandar', 'zoom', 'salto'];
+  const ANGULOS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-.7, -.7], [.7, -.7], [-.7, .7], [.7, .7]];
+  function camaraViva(i, t, dura) {
+    const n = piezas[i], s = Math.sin(n.giro), q = Math.cos(n.giro), u = clamp(t / dura);
+    const cam = { x: n.x, y: n.y - 30, z: .9, giro: 0, crece: 1, vecinas: 1 };
+    const tipo = i === 0 ? 'caida' : SECUENCIA[(i - 1) % SECUENCIA.length], empuje = .14 * u;
+    // Hay salto solo si el clip da para verlo antes y despues.
+    const tras = dura >= SALTO_EN + .6 && t >= SALTO_EN;
+    if (tipo === 'caida') {            // la primera: se ve el tablero desde arriba y se cae sobre la pieza
+      const p = sale(t / .5);
+      cam.x = mezcla(ANCHO_T / 2, n.x, p); cam.y = mezcla(n.y + 700, n.y - 30, p); cam.z = mezcla(.34, .92, p) + empuje; return cam;
+    }
+    if (tipo === 'zoom') {             // la base: la pieza ya esta en cuadro y la camara se acerca despacio, derivando desde un lado distinto cada vez
+      const a = ANGULOS[(i * 3) % ANGULOS.length];
+      cam.x += a[0] * 70 * (1 - u); cam.y += a[1] * 70 * (1 - u); cam.z = .9 + empuje; return cam;
+    }
+    if (tipo === 'agrandar') {         // la pieza crece suave y las vecinas se apagan
+      cam.crece = mezcla(1, 1.3, sale(t / .6)); cam.vecinas = mezcla(1, .12, sale(t / .5)); cam.z = .9 + empuje * .6; return cam;
+    }
+    if (tipo === 'salto') { cam.z = (tras ? 1.14 : .86) + empuje * .6; return cam; }      // un paso mas cerca, centrado
+    // «detalle»: la pieza entera y, con un solo corte, la foto de cerca
+    if (!tras) { cam.z = .9 + empuje * .6; return cam; }
+    const d = n.fotoRel;
+    cam.x = n.x + d[0] * q - d[1] * s; cam.y = n.y + d[0] * s + d[1] * q + 40; cam.z = 1.5 + empuje * .6; return cam;
+  }
   function camara(i, t, dura) {
+    if (trabajo.movimiento === 'viaje') return camaraViaje(i, t, dura);
+    const cam = camaraViva(i, t, dura);
+    // MAS CERCA (13-11-2026). John, al ver su video de Maquiavelo rehecho: «el tablero deberia tener
+    // mas zoom». Todas las formas se acercan lo mismo, un 25 %: la foto pasa de ocupar la mitad del
+    // ancho a unas tres quintas partes, sin llegar a pantalla completa (eso lo rechazo el 11-11).
+    cam.z *= CERCA;
+    if (i === piezas.length - 1 && piezas.length > 3) {     // el cierre: se aleja hasta ver el tablero a lo ancho
+      const s2 = vaiven((t - 1.3) / Math.max(.8, dura - 1.3)), zt = W / ANCHO_T * .96;
+      cam.x = mezcla(cam.x, ANCHO_T / 2, s2); cam.y = mezcla(cam.y, piezas[i].y - 1100, s2); cam.z = mezcla(cam.z, zt, s2);
+      cam.crece = mezcla(cam.crece, 1, s2); cam.vecinas = mezcla(cam.vecinas, 1, s2); cam.giro = cam.giro * (1 - s2);
+    }
+    return cam;
+  }
+  const VIAJE = .55;
+  function camaraViaje(i, t, dura) {
     const n = piezas[i], ant = piezas[i - 1] || n, ultimo = i === piezas.length - 1 && piezas.length > 3;
     const llega = vaiven(t / VIAJE), u = t / dura;
     let x = mezcla(mezcla(ant.x, n.x, .3), n.x, llega), y = mezcla(mezcla(ant.y, n.y, .3), n.y, llega);
@@ -127,17 +183,21 @@ async function abrir(fichero, i) {
   function dibuja(i, t, dura) {
     const cam = camara(i, t, dura);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = '#0b0c0d'; c.fillRect(0, 0, W, H);
-    c.setTransform(cam.z, 0, 0, cam.z, W / 2 - cam.x * cam.z, CENTRO_Y - cam.y * cam.z);
+    const vivo = trabajo.movimiento !== 'viaje', vecinas = cam.vecinas === undefined ? 1 : cam.vecinas;
+    c.translate(W / 2, CENTRO_Y); c.rotate(cam.giro || 0); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y);
     const paso = 90, x0 = cam.x - W / 2 / cam.z, y0 = cam.y - CENTRO_Y / cam.z, x1 = x0 + W / cam.z, y1 = y0 + H / cam.z;
     if (cam.z > .45) { c.fillStyle = 'rgba(255,255,255,.07)'; for (let x = Math.floor(x0 / paso) * paso; x < x1; x += paso) for (let y = Math.floor(y0 / paso) * paso; y < y1; y += paso) c.fillRect(x - 2, y - 2, 4, 4); }
-    const aparece = sale((t - .12) / .3);
+    // Con el movimiento vivo la pieza ya esta encendida al cortar a ella; con el viaje se enciende al llegar.
+    const aparece = vivo ? sale(t / .08) : sale((t - .12) / .3);
     for (let j = 0; j < piezas.length; j++) {
-      const n = piezas[j], a = j < i ? 1 : j === i ? mezcla(.2, 1, aparece) : .2;   // lo que aún no se ha contado espera en penumbra
-      if (n.x < x0 - 700 || n.x > x1 + 700 || n.y < y0 - 800 || n.y > y1 + 800) continue;
-      c.save(); c.translate(n.x, n.y); c.rotate(n.giro); const e = j === i ? mezcla(1.1, 1, aparece) : 1; c.scale(e, e);
+      const n = piezas[j], a = (j < i ? 1 : j === i ? mezcla(.2, 1, aparece) : .2) * (j === i ? 1 : vecinas);   // lo que aún no se ha contado espera en penumbra
+      if (n.x < x0 - 900 || n.x > x1 + 900 || n.y < y0 - 1000 || n.y > y1 + 1000) continue;
+      c.save(); c.translate(n.x, n.y); c.rotate(n.giro); const e = j === i ? (vivo ? (cam.crece || 1) : mezcla(1.1, 1, aparece)) : 1; c.scale(e, e);
       c.globalAlpha = a; c.drawImage(n.cv, -450, -500); c.restore(); c.globalAlpha = 1;
     }
-    for (let j = 1; j <= i; j++) hilo(piezas[j - 1], piezas[j], j < i ? 1 : sale(t / .5));
+    c.globalAlpha = vecinas;
+    for (let j = 1; j <= i; j++) hilo(piezas[j - 1], piezas[j], j < i ? 1 : sale(t / (vivo ? .25 : .5)));
+    c.globalAlpha = 1;
     // La frase: fija en pantalla, entera a los 0,2 s.
     c.setTransform(1, 0, 0, 1, 0, 0);
     let g = c.createLinearGradient(0, 0, 0, 640); g.addColorStop(0, 'rgba(8,9,10,.97)'); g.addColorStop(.62, 'rgba(8,9,10,.86)'); g.addColorStop(1, 'rgba(8,9,10,0)');

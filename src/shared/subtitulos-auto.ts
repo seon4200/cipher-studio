@@ -66,6 +66,9 @@ export function decidirAutomatico(
 
   const conCifra = bloques.filter((b) => b.lineas.some((l) => l.some((p) => p.fuerte))).length;
   const proporcionCifras = conCifra / bloques.length;
+  // EL ROJO SE QUEDA COMO ESTABA (13-11-2026). Se quito unas horas -- John habia dicho «solo letra
+  // normal» -- y al ver el tamaño pequeño aclaro: «dejalo con rojo y blanco igual, a veces palabras
+  // grandes y luego pequeñas». Lo que no queria era la caligrafia ni el tamaño, no el rojo.
   const estiloId: ConfigSubtitulos['estiloId'] = proporcionCifras >= UMBRAL_CIFRAS ? 'acento' : 'limpio';
 
   let total = 0;
