@@ -145,6 +145,12 @@ export type ConfigSubtitulos = {
   soloSobreVideo?: boolean;
   /** Tamaño de la letra, en % del cuerpo de la ficha. Ausente = 100 (como se veía antes del mando). */
   tamano?: number;
+  /**
+   * John los apagó A MANO con el interruptor del panel (14-11-2026). Mientras sea true, lo automático
+   * no los vuelve a encender aunque haya texto. Ausente = no los ha apagado nadie. Va aparte de
+   * `activo` a propósito: `activo` lo escribe el programa, esto sólo lo escribe quien usa la app.
+   */
+  apagados?: boolean;
 };
 
 /**

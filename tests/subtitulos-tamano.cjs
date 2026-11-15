@@ -58,6 +58,28 @@ test('con muchas cifras lo automático marca la palabra en rojo; sin cifras, bla
   assert.equal(sin.estiloId, 'limpio');
 });
 
+// ── ENCENDER Y APAGAR A MANO (14-11-2026) ────────────────────────────────────────────────────
+//
+// Desde el 07-11 no había interruptor: si había texto, había subtítulos, y lo automático los
+// volvía a encender siempre. John pidió poder quitarlos y ponerlos él.
+test('apagados a mano se quedan apagados aunque haya texto; al encenderlos vuelven', () => {
+  const decision = { activo: true, estiloId: 'limpio', y: 78, motivo: '' };
+  const base = { ...estilo.CONFIG_SUBTITULOS_POR_DEFECTO };
+  // Sin tocar nada: se encienden solos, como siempre.
+  assert.equal(auto.aplicarAutomatico(base, decision).activo, true);
+  // Apagados a mano, con lo automático encendido o no: no vuelven.
+  for (const autoOn of [true, false]) {
+    const apagado = auto.aplicarAutomatico({ ...base, auto: autoOn, activo: false, apagados: true }, decision);
+    assert.equal(apagado.activo, false, 'auto=' + autoOn);
+    assert.equal(apagado.apagados, true);
+  }
+  // Si estaban encendidos y se apagan a mano, lo automático los deja apagados (no los pisa).
+  assert.equal(auto.aplicarAutomatico({ ...base, activo: true, apagados: true }, decision).activo, false);
+  // Al quitar la marca vuelven a encenderse, con el tamaño y el estilo que tenían.
+  const vuelta = auto.aplicarAutomatico({ ...base, auto: false, estiloId: 'acento', tamano: 72, activo: false, apagados: false }, decision);
+  assert.equal(vuelta.activo, true); assert.equal(vuelta.estiloId, 'acento'); assert.equal(vuelta.tamano, 72);
+});
+
 test('en pequeño la palabra fuerte sigue creciendo: grandes y pequeñas a la vez', () => {
   const e = estilo.estiloEfectivo({ ...estilo.CONFIG_SUBTITULOS_POR_DEFECTO, estiloId: 'acento' });
   assert.equal(e.cuerpo, 55);

@@ -312,6 +312,20 @@ export function PanelSubtitulos({
         </div>
       )}
 
+      {/* ENCENDER Y APAGAR A MANO (14-11-2026). Desde el 07-11 no habia interruptor: si habia texto,
+          habia subtitulos. John pidio poder quitarlos y ponerlos el. Apagarlos aqui manda sobre lo
+          automatico (`apagados`); encenderlos devuelve el mando al programa. No toca el estilo, el
+          tamaño ni la posicion: al volver a encenderlos salen como estaban. */}
+      <label className="mb-2.5 flex cursor-pointer items-center justify-between rounded bg-[#2a2a2c] px-2 py-1.5">
+        <span className="font-semibold text-slate-200">Mostrar subtítulos</span>
+        <input
+          type="checkbox"
+          className="h-3.5 w-3.5 accent-indigo-500"
+          checked={config.apagados !== true}
+          onChange={(e) => onConfig({ ...config, apagados: !e.target.checked, activo: e.target.checked })}
+        />
+      </label>
+
       <div className="mb-1 text-slate-400">Estilo</div>
       <div className="mb-2.5 flex gap-1.5">
         {Object.values(ESTILOS_SUBTITULO).map((e) => (

@@ -110,7 +110,11 @@ export function aplicarAutomatico(config: ConfigSubtitulos, decision: DecisionAu
   // estilo Rojo ANTES de que lo automático los encendiera, ese clic apagó `auto`, y `activo` se
   // quedó congelado en false. Resultado: «Subtítulos listos · 42 bloques» en el panel y el vídeo
   // sin una letra, sin forma de encenderlos.
-  const activo = decision.activo;
+  //
+  // SALVO QUE JOHN LOS HAYA APAGADO A MANO (14-11-2026): «la opción de subtítulos debe poder activarse
+  // o desactivarse manualmente». Ahora el panel SÍ tiene interruptor, así que aquel fallo no puede
+  // repetirse -- siempre hay con qué encenderlos --, y un apagado a mano manda sobre lo automático.
+  const activo = config.apagados === true ? false : decision.activo;
   if (!config.auto) {
     return config.activo === activo ? config : { ...config, activo };
   }
