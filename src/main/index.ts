@@ -13,6 +13,7 @@ import { createHash } from 'crypto'
 import fs from 'fs'
 import { pathToFileURL } from 'url'
 import { getVideoDuration, generateVideoThumbnail, formatTimeMinutesSeconds } from './services/ffmpeg'
+import { configPuenteDesdeEnv, esVozOmniVoice, generarVozOmniVoice, vocesOmniVoice } from './services/omnivoicePuente'
 import { fal } from '@fal-ai/client'
 import { BuildRunner } from './build/runner'
 import { createSceneDirector } from './build/director'
@@ -2167,7 +2168,7 @@ ipcMain.handle('avisos-del-guion', async (_event, { guion, transcripcion, minuto
 })
 
 // IPC handle to get all voices from ElevenLabs API
-ipcMain.handle('get-elevenlabs-voices', async () => {
+async function vocesElevenLabs (): Promise<{ success: boolean; voices?: any[]; error?: string }> {
   try {
     loadEnv();
     const apiKey = process.env.ELEVENLABS_API_KEY;
@@ -2214,12 +2215,157 @@ ipcMain.handle('get-elevenlabs-voices', async () => {
     console.error('[get-elevenlabs-voices] Error:', err);
     return { success: false, error: err.message || 'Error al conectar con la API de ElevenLabs.' };
   }
+}
+
+// ── LAS VOCES DE OMNIVOICE, AL LADO DE LAS DE ELEVENLABS (16-11-2026) ──────────────────────
+//
+// OmniVoice es la voz clonada que corre en la PC de tarjeta gráfica (192.168.1.38); se le
+// pide por el puente de esa PC (puente.py, puerto 8765). Sus voces llegan con el prefijo
+// «omnivoice:» y van DETRÁS de las propias de ElevenLabs: la voz que se elige por defecto
+// sigue siendo la de siempre. Si el puente no responde (PC apagada, puente cerrado), la lista
+// es la de ElevenLabs y nada más; si ElevenLabs falla, quedan las de OmniVoice.
+ipcMain.handle('get-elevenlabs-voices', async () => {
+  const el = await vocesElevenLabs();
+  const cfg = configPuenteDesdeEnv();
+  if (!cfg) return el;
+  let omni: any[] = [];
+  try {
+    omni = (await vocesOmniVoice(cfg)).map(v => ({ ...v, is_my_voice: v.name.endsWith('(clon)') }));
+    console.log(`[get-elevenlabs-voices] OmniVoice: ${omni.length} voces por el puente`);
+  } catch (e: any) {
+    console.warn(`[get-elevenlabs-voices] OmniVoice no disponible: ${e?.message || e}`);
+  }
+  if (!el.success || !el.voices) return omni.length ? { success: true, voices: omni } : el;
+  const propias = el.voices.filter((v: any) => v.is_my_voice);
+  const resto = el.voices.filter((v: any) => !v.is_my_voice);
+  return { success: true, voices: [...propias, ...omni, ...resto] };
 });
 
+// Lo que se hace con una voz ya generada, venga de ElevenLabs o de OmniVoice: guardarla en el
+// proyecto, transcribirla con Whisper (3 intentos, error visible si fallan) y poner el texto
+// del guion sobre esos tiempos. Es el código de siempre de generate-voice, movido sin cambios.
+async function guardarYTranscribirVoz (event: Electron.IpcMainInvokeEvent, buffer: Buffer, text: string) {
+  // Ensure directory exists
+  const activo = proyectoDe(event.sender);
+  const voicesDir = activo 
+    ? dirMat(activo, 'voices')
+    : path.join(app.getPath('userData'), 'generated-voices')
+  if (!(await exists(voicesDir))) {
+    await fs.promises.mkdir(voicesDir, { recursive: true })
+  }
+
+  // Save MP3 to local folder
+  const filename = `voice-${Date.now()}.mp3`
+  const filePath = path.join(voicesDir, filename)
+  await fs.promises.writeFile(filePath, buffer)
+  console.log(`[generate-voice] Archivo de voz guardado localmente en: ${filePath}`)
+
+  // Get exact duration of the generated audio
+  const durationSeconds = await getVideoDuration(filePath)
+
+  // Generate base64 data URL for preview
+  const base64Audio = buffer.toString('base64')
+  const audioUrl = `data:audio/mp3;base64,${base64Audio}`
+
+  console.log(`[generate-voice] Transcribiendo el audio generado con Whisper (hasta 3 intentos)...`)
+  let newAudioSegments: any[] = []
+  let whisperSuccess = false
+  let whisperErrorMsg = ''
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    console.log(`[generate-voice] Intento de transcripción ${attempt}/3...`)
+    const resultado = await transcribirConWhisper(filePath, { wordTimestamps: true })
+
+    if (resultado.ok && resultado.datos && Array.isArray(resultado.datos.segments)) {
+      newAudioSegments = resultado.datos.segments.map((seg: any) => ({
+        start: seg.start,
+        end: seg.end,
+        text: seg.text,
+        words: (seg.words || []).map((w: any) => ({
+          word: w.word,
+          start: w.start,
+          end: w.end
+        }))
+      }))
+      whisperSuccess = true
+      console.log(`[generate-voice] Transcripción Whisper exitosa en el intento ${attempt}.`)
+      break
+    }
+
+    whisperErrorMsg = resultado.ok
+      ? 'La respuesta de Whisper no contiene la lista de segmentos esperada.'
+      : resultado.error
+    console.error(`[generate-voice] Intento ${attempt} fallido: ${whisperErrorMsg}`)
+    if (attempt < 3) {
+      console.log(`[generate-voice] Esperando 2 segundos antes del siguiente intento...`)
+      await new Promise(resolve => setTimeout(resolve, 2000))
+    }
+  }
+
+  if (!whisperSuccess) {
+    const fullErrMsg = `No se pudo transcribir el audio. Verifica que Whisper esté instalado correctamente. (Detalle: ${whisperErrorMsg})`
+    console.error(`[generate-voice] ${fullErrMsg}`)
+    return { success: false, error: fullErrMsg }
+  }
+
+  // ── LO QUE DICE LA VOZ YA SE SABE: ES EL GUION ──────────────────────────────────
+  //
+  // De esta segunda pasada de Whisper solo hacen falta los TIEMPOS. Su texto es lo que
+  // Whisper cree haber oido, y al reescuchar una voz sintetica rompe justo los nombres:
+  // MEDIDO el 04-11-2026 en cinco videos reales, del 12 al 16 % de las escenas llegaban
+  // al director con palabras que el guion no tenia -- «Y Sun Tzu dijo» como «y es un
+  // chudijo», «Séneca» como «Céneca», «amígdala» como «amigda la» --, y el director no
+  // buscaba a quien no reconocia: Sun Tzu se quedo sin imagen en su escena.
+  //
+  // Asi que el texto del guion, el mismo que se acaba de mandar a ElevenLabs, se reparte
+  // sobre esos segmentos sin mover un tiempo. Medido en los cinco: aceptado en 5 de 5,
+  // tiempos intactos, y los nombres reconocibles de 6 a 10 y de 12 a 19. `words` se deja
+  // como lo oyo Whisper: son los tiempos por palabra, y esos si son de verdad.
+  // Si el reparto no cuadra se queda lo que oyo Whisper, que es lo de siempre.
+  try {
+    const { repartirCorreccion } = await import('../shared/reparto-correccion')
+    const leido = String(text || '').replace(/<break\s[^>]*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()
+    const conGuion = leido ? repartirCorreccion(newAudioSegments, leido) : null
+    if (conGuion) {
+      newAudioSegments = conGuion
+      await writeDebugLog(`[VOZ] texto del guion puesto sobre ${conGuion.length} segmentos de la voz (tiempos de Whisper)`)
+    } else {
+      await writeDebugLog('[VOZ] el guion no cuadró con lo que oyó Whisper: se queda su texto')
+    }
+  } catch (e: any) {
+    await writeDebugLog(`[VOZ] no se pudo poner el guion sobre la voz: ${e?.message || e}`)
+  }
+
+  return { success: true, filePath, audioUrl, durationSeconds, newAudioSegments }
+}
+
 // IPC handle for ElevenLabs voice generation
-ipcMain.handle('generate-voice', async (event, { text, model, voiceId, stability }) => {
+ipcMain.handle('generate-voice', async (event, { text, model, voiceId, speed, stability }) => {
   try {
     loadEnv() // ensure env variables are loaded
+
+    // ── VOZ DE OMNIVOICE: se pide al puente de la PC de tarjeta gráfica ──
+    // El camino de ElevenLabs de abajo no cambia. Lo de después de tener el audio es el mismo
+    // para los dos (guardarYTranscribirVoz): Whisper con 3 intentos y el guion sobre los tiempos.
+    if (esVozOmniVoice(voiceId)) {
+      const cfg = configPuenteDesdeEnv()
+      if (!cfg) {
+        return { success: false, error: 'Elegiste una voz de OmniVoice, pero faltan OMNIVOICE_PUENTE_URL y OMNIVOICE_PUENTE_TOKEN en el .env.' }
+      }
+      try {
+        // Las pausas <break .../> son de ElevenLabs: OmniVoice las leería en voz alta.
+        const leible = String(text || '').replace(/<break\s[^>]*\/?>/gi, ' ').replace(/[ \t]+/g, ' ').trim()
+        console.log(`[generate-voice] OmniVoice por el puente ${cfg.url}: voz «${voiceId}», ${leible.length} caracteres, velocidad ${speed ?? 1}`)
+        const r = await generarVozOmniVoice(cfg, { text: leible, voiceId, speed: typeof speed === 'number' ? speed : 1 },
+          { alProgresar: pr => console.log(`[generate-voice] OmniVoice: ${pr.message}`) })
+        console.log(`[generate-voice] OmniVoice: ${r.segundos} s de audio, ${r.audio.byteLength} bytes`)
+        return await guardarYTranscribirVoz(event, r.audio, text)
+      } catch (e: any) {
+        console.error(`[generate-voice] OmniVoice falló: ${e?.message || e}`)
+        return { success: false, error: e?.message || 'OmniVoice no pudo generar la voz.' }
+      }
+    }
+
     const apiKey = process.env.ELEVENLABS_API_KEY
     if (!apiKey) {
       const errMessage = 'Error: ELEVENLABS_API_KEY no está configurado en el archivo .env o no pudo ser leído.'
@@ -2293,98 +2439,7 @@ ipcMain.handle('generate-voice', async (event, { text, model, voiceId, stability
       const buffer = Buffer.from(arrayBuffer)
       console.log(`[generate-voice] Buffer de audio recibido. Tamaño: ${buffer.byteLength} bytes`)
 
-      // Ensure directory exists
-      const activo = proyectoDe(event.sender);
-      const voicesDir = activo 
-        ? dirMat(activo, 'voices')
-        : path.join(app.getPath('userData'), 'generated-voices')
-      if (!(await exists(voicesDir))) {
-        await fs.promises.mkdir(voicesDir, { recursive: true })
-      }
-
-      // Save MP3 to local folder
-      const filename = `voice-${Date.now()}.mp3`
-      const filePath = path.join(voicesDir, filename)
-      await fs.promises.writeFile(filePath, buffer)
-      console.log(`[generate-voice] Archivo de voz guardado localmente en: ${filePath}`)
-
-      // Get exact duration of the generated audio
-      const durationSeconds = await getVideoDuration(filePath)
-
-      // Generate base64 data URL for preview
-      const base64Audio = buffer.toString('base64')
-      const audioUrl = `data:audio/mp3;base64,${base64Audio}`
-
-      console.log(`[generate-voice] Transcribiendo el audio generado con Whisper (hasta 3 intentos)...`)
-      let newAudioSegments: any[] = []
-      let whisperSuccess = false
-      let whisperErrorMsg = ''
-
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        console.log(`[generate-voice] Intento de transcripción ${attempt}/3...`)
-        const resultado = await transcribirConWhisper(filePath, { wordTimestamps: true })
-
-        if (resultado.ok && resultado.datos && Array.isArray(resultado.datos.segments)) {
-          newAudioSegments = resultado.datos.segments.map((seg: any) => ({
-            start: seg.start,
-            end: seg.end,
-            text: seg.text,
-            words: (seg.words || []).map((w: any) => ({
-              word: w.word,
-              start: w.start,
-              end: w.end
-            }))
-          }))
-          whisperSuccess = true
-          console.log(`[generate-voice] Transcripción Whisper exitosa en el intento ${attempt}.`)
-          break
-        }
-
-        whisperErrorMsg = resultado.ok
-          ? 'La respuesta de Whisper no contiene la lista de segmentos esperada.'
-          : resultado.error
-        console.error(`[generate-voice] Intento ${attempt} fallido: ${whisperErrorMsg}`)
-        if (attempt < 3) {
-          console.log(`[generate-voice] Esperando 2 segundos antes del siguiente intento...`)
-          await new Promise(resolve => setTimeout(resolve, 2000))
-        }
-      }
-
-      if (!whisperSuccess) {
-        const fullErrMsg = `No se pudo transcribir el audio. Verifica que Whisper esté instalado correctamente. (Detalle: ${whisperErrorMsg})`
-        console.error(`[generate-voice] ${fullErrMsg}`)
-        return { success: false, error: fullErrMsg }
-      }
-
-      // ── LO QUE DICE LA VOZ YA SE SABE: ES EL GUION ──────────────────────────────────
-      //
-      // De esta segunda pasada de Whisper solo hacen falta los TIEMPOS. Su texto es lo que
-      // Whisper cree haber oido, y al reescuchar una voz sintetica rompe justo los nombres:
-      // MEDIDO el 04-11-2026 en cinco videos reales, del 12 al 16 % de las escenas llegaban
-      // al director con palabras que el guion no tenia -- «Y Sun Tzu dijo» como «y es un
-      // chudijo», «Séneca» como «Céneca», «amígdala» como «amigda la» --, y el director no
-      // buscaba a quien no reconocia: Sun Tzu se quedo sin imagen en su escena.
-      //
-      // Asi que el texto del guion, el mismo que se acaba de mandar a ElevenLabs, se reparte
-      // sobre esos segmentos sin mover un tiempo. Medido en los cinco: aceptado en 5 de 5,
-      // tiempos intactos, y los nombres reconocibles de 6 a 10 y de 12 a 19. `words` se deja
-      // como lo oyo Whisper: son los tiempos por palabra, y esos si son de verdad.
-      // Si el reparto no cuadra se queda lo que oyo Whisper, que es lo de siempre.
-      try {
-        const { repartirCorreccion } = await import('../shared/reparto-correccion')
-        const leido = String(text || '').replace(/<break\s[^>]*\/?>/gi, ' ').replace(/\s+/g, ' ').trim()
-        const conGuion = leido ? repartirCorreccion(newAudioSegments, leido) : null
-        if (conGuion) {
-          newAudioSegments = conGuion
-          await writeDebugLog(`[VOZ] texto del guion puesto sobre ${conGuion.length} segmentos de la voz (tiempos de Whisper)`)
-        } else {
-          await writeDebugLog('[VOZ] el guion no cuadró con lo que oyó Whisper: se queda su texto')
-        }
-      } catch (e: any) {
-        await writeDebugLog(`[VOZ] no se pudo poner el guion sobre la voz: ${e?.message || e}`)
-      }
-
-      return { success: true, filePath, audioUrl, durationSeconds, newAudioSegments }
+      return await guardarYTranscribirVoz(event, buffer, text)
     } catch (fetchErr: any) {
       clearTimeout(timeoutId)
       let fetchErrMsg = fetchErr.message || 'Error de conexión'
