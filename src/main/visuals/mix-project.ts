@@ -345,7 +345,7 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix, opcione
       let partidos = 0
       ritmo.resultados.forEach((r, i) => { if (r && resultados[i]) { resultados[i]!.sha256 = r.sha256; partidos++ } })
       const fallidos = ritmo.errores.filter(e => e !== undefined).length
-      console.log('[local-mix-build] ritmo rápido del stock: ' + partidos + ' clip(s) partidos' + (fallidos ? ', ' + fallidos + ' se quedan como estaban' : ''))
+      console.log('[local-mix-build] zoom suave del stock: ' + partidos + ' clip(s)' + (fallidos ? ', ' + fallidos + ' se quedan como estaban' : ''))
       ;(record as any).ritmoStock = { partidos, fallidos }
     }
     record.clips = cortes.map((corte, i) => ({

@@ -27,11 +27,11 @@ import { prepararMotion, type ClipDeMotion, type OpcionesDeMotion } from './moti
  * montaje. Solo se RECHAZA al arrancar que `MAPA_DIR` no este configurado (`validar-mezcla.ts`).
  */
 
-export type EstiloMotion = 'objetos' | 'mapa' | 'auto';
+export type EstiloMotion = 'objetos' | 'mapa' | 'auto' | 'detective';
 
-/** Lo que no sea `mapa` ni `auto` es `objetos`: un proyecto guardado antes del selector sigue igual. */
+/** Lo que no sea `mapa`, `auto` ni `detective` es `objetos`: un proyecto guardado antes del selector sigue igual. */
 export function estiloDeMotion(v: unknown): EstiloMotion {
-  return v === 'mapa' || v === 'auto' ? v : 'objetos';
+  return v === 'mapa' || v === 'auto' || v === 'detective' ? v : 'objetos';
 }
 
 /**
@@ -198,6 +198,26 @@ export function combinarClips(estilo: EstiloMotion, objetos: ClipDeMotion[], map
   return { clips, fuentes };
 }
 
+/**
+ * DETECTIVE CON OBJETOS DE RESPALDO. Puro (lo prueba `tests/motion-mapa.cjs`): en cada escena el clip Detective
+ * si lo hay, si no el de objetos. Una escena sale una vez como mucho, en el orden de las escenas.
+ */
+export function combinarDetective(objetos: ClipDeMotion[], detective: ClipDeMotion[]):
+  { clips: ClipDeMotion[]; fuentes: Record<string, 'detective' | 'objetos'> } {
+  const deDet = new Map(detective.map(c => [c.sceneId, c]));
+  const ids: string[] = [];
+  for (const c of [...objetos, ...detective]) if (!ids.includes(c.sceneId)) ids.push(c.sceneId);
+  ids.sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b));
+  const clips: ClipDeMotion[] = [], fuentes: Record<string, 'detective' | 'objetos'> = {};
+  for (const id of ids) {
+    const d = deDet.get(id);
+    if (d) { clips.push(d); fuentes[id] = 'detective'; continue; }
+    const ob = objetos.find(c => c.sceneId === id);
+    if (ob) { clips.push(ob); fuentes[id] = 'objetos'; }
+  }
+  return { clips, fuentes };
+}
+
 /** Se escribe a un temporal y se renombra: la mezcla nunca lee un manifiesto a medias (F7). */
 function escribirAtomico(ruta: string, texto: string): void {
   const tmp = ruta + '.' + process.pid + '.tmp';
@@ -227,6 +247,33 @@ export interface OpcionesDeEstilo {
 export async function prepararMotionConEstilo(o: OpcionesDeEstilo): Promise<ClipDeMotion[]> {
   const avisa = o.motion.alProgreso || (() => {});
   if (o.estilo === 'objetos') return prepararMotion(o.motion);
+  if (o.estilo === 'detective') {
+    // ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md, «Detective en Motion»): corcho, fotos clavadas e hilo rojo, en
+    // vertical y en horizontal. Solo ofrece las escenas que tienen foto verificada; las demás las cubre otra fuente.
+    // Si no entrega nada, Motion va con objetos, como el mapa.
+    //
+    // OBJETOS DE RESPALDO (arreglo del 18-11, vídeo «fff»): el Detective deja fuera las escenas sin foto, y una
+    // escena que tampoco tenía stock ni visuales se quedaba SIN NADIE -- «Faltan 0.900 segundos de recursos
+    // compatibles» y la mezcla no se hacía --. Antes Motion cubría todas. Ahora se hace también objetos (como en
+    // Automático con el mapa) y va en las escenas que el Detective no cubre.
+    const dir = o.motion.destino;
+    const objetos = await prepararMotion(o.motion);
+    const manObj = path.join(dir, 'manifiesto.json');
+    if (objetos.length && fs.existsSync(manObj)) fs.copyFileSync(manObj, path.join(dir, 'manifiesto-objetos.json'));
+    const { prepararMotionDetective } = await import('./detective');
+    const r = await prepararMotionDetective({ acta: o.motion.acta, estado: o.estado, destino: path.join(dir, 'detective'),
+      vertical: !o.horizontal, alProgreso: avisa });
+    let det: ClipDeMotion[] = [];
+    if (r.ok) try { det = leerClipsDe(path.join(dir, 'detective', 'manifiesto-detective.json')); } catch (e: any) { avisa('detective: ' + String(e?.message || e)); }
+    if (!det.length) { avisa('detective: ' + (r.ok ? 'sin clips' : r.motivo) + '; Motion va entero con objetos'); return objetos; }
+    const { clips, fuentes } = combinarDetective(objetos, det);
+    fs.mkdirSync(dir, { recursive: true });
+    escribirAtomico(manObj, JSON.stringify({ schemaVersion: 1, fps: 30, estilo: 'detective', fuentes,
+      clips: clips.map(c => ({ escena: c.sceneId, maqueta: c.maqueta, ruta: c.renderPath, sha256: c.sha256, fotogramas: c.frames, segundos: c.seconds })) }, null, 1));
+    const n = Object.values(fuentes).filter(f => f === 'detective').length;
+    avisa(`motion: ${clips.length} clips · ${n} Detective y ${clips.length - n} de objetos (las escenas sin foto)`);
+    return clips;
+  }
   if (o.horizontal) {
     avisa('mapa: de momento el mapa solo sale en vertical; este proyecto no lo es y va con objetos');
     return prepararMotion(o.motion);

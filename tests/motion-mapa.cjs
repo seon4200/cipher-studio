@@ -25,6 +25,7 @@ test('el estilo: lo desconocido o ausente es objetos', () => {
   assert.equal(M.estiloDeMotion('cualquiera'), 'objetos');
   assert.equal(M.estiloDeMotion('mapa'), 'mapa');
   assert.equal(M.estiloDeMotion('auto'), 'auto');
+  assert.equal(M.estiloDeMotion('detective'), 'detective');
   assert.equal(M.noEsVertical('16:9'), true);
   assert.equal(M.noEsVertical('horizontal'), true);
   assert.equal(M.noEsVertical('square'), true);
@@ -102,4 +103,12 @@ test('cipher.js de verdad: 2 escenas reutilizando la respuesta, sin gastar', { s
   assert.ok(r.clips.length >= 1);
   assert.ok(r.clips.every(c => c.maqueta === 'mapa' && fs.existsSync(c.renderPath) && c.frames > 0));
   assert.ok(r.mapaEn.length >= 1);
+});
+
+test('detective: en cada escena el clip Detective si lo hay, si no el de objetos (ninguna se queda sin nadie)', () => {
+  const c = (id, ruta) => ({ sceneId: id, maqueta: '', renderPath: ruta, sha256: '', frames: 30, seconds: 1 });
+  const { clips, fuentes } = M.combinarDetective([c('0', 'o0'), c('1', 'o1'), c('9', 'o9'), c('10', 'o10')], [c('0', 'd0'), c('10', 'd10')]);
+  assert.deepEqual(clips.map(x => x.renderPath), ['d0', 'o1', 'o9', 'd10']);
+  assert.deepEqual(fuentes, { 0: 'detective', 1: 'objetos', 9: 'objetos', 10: 'detective' });
+  assert.deepEqual(M.combinarDetective([], [c('3', 'd3')]).clips.map(x => x.renderPath), ['d3']);
 });

@@ -2221,24 +2221,23 @@ async function vocesElevenLabs (): Promise<{ success: boolean; voices?: any[]; e
 //
 // OmniVoice es la voz clonada que corre en la PC de tarjeta gráfica (192.168.1.38); se le
 // pide por el puente de esa PC (puente.py, puerto 8765). Sus voces llegan con el prefijo
-// «omnivoice:» y van DETRÁS de las propias de ElevenLabs: la voz que se elige por defecto
-// sigue siendo la de siempre. Si el puente no responde (PC apagada, puente cerrado), la lista
-// es la de ElevenLabs y nada más; si ElevenLabs falla, quedan las de OmniVoice.
-ipcMain.handle('get-elevenlabs-voices', async () => {
-  const el = await vocesElevenLabs();
+// «omnivoice:».
+// Desde el 18-11-2026 cada motor tiene su lista: aquí solo ElevenLabs, y las clonadas en
+// 'omnivoice-voces', que la pantalla puede volver a pedir sin cerrar CIPHER.
+ipcMain.handle('get-elevenlabs-voices', async () => vocesElevenLabs());
+
+ipcMain.handle('omnivoice-voces', async () => {
+  loadEnv();
   const cfg = configPuenteDesdeEnv();
-  if (!cfg) return el;
-  let omni: any[] = [];
+  if (!cfg) return { configurado: false, conectado: false, voces: [] };
   try {
-    omni = (await vocesOmniVoice(cfg)).map(v => ({ ...v, is_my_voice: v.name.endsWith('(clon)') }));
-    console.log(`[get-elevenlabs-voices] OmniVoice: ${omni.length} voces por el puente`);
+    const voces = (await vocesOmniVoice(cfg)).map(v => ({ ...v, is_my_voice: v.name.endsWith('(clon)') }));
+    console.log(`[omnivoice-voces] ${voces.length} voces por el puente`);
+    return { configurado: true, conectado: true, voces };
   } catch (e: any) {
-    console.warn(`[get-elevenlabs-voices] OmniVoice no disponible: ${e?.message || e}`);
+    console.warn(`[omnivoice-voces] sin conexión: ${e?.message || e}`);
+    return { configurado: true, conectado: false, voces: [], error: e?.message || 'El puente no responde.' };
   }
-  if (!el.success || !el.voices) return omni.length ? { success: true, voices: omni } : el;
-  const propias = el.voices.filter((v: any) => v.is_my_voice);
-  const resto = el.voices.filter((v: any) => !v.is_my_voice);
-  return { success: true, voices: [...propias, ...omni, ...resto] };
 });
 
 // Lo que se hace con una voz ya generada, venga de ElevenLabs o de OmniVoice: guardarla en el
@@ -4328,6 +4327,30 @@ ipcMain.handle('pegatinas-activar', async (event, params: { projectPath: string;
   try {
     requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     return { success: true, manifiesto: await (await import('./visuals/pegatinas')).activarPegatinas(params.projectPath, params.activo === true) };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+// ─── ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): el vídeo entero lo hace el motor de Python de `detective/` ───
+// Solo el proyecto abierto en esta ventana, como el montaje. Va DESPUÉS de la voz: usa sus palabras con tiempo.
+ipcMain.handle('detective-crear', async (event, params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    loadEnv();
+    const D = await import('./visuals/detective');
+    const comenzado = Date.now();
+    const r = await D.crearDetective({
+      projectPath: params.projectPath, vozPath: String(params.vozPath || ''),
+      segmentos: Array.isArray(params.segmentos) ? params.segmentos : [], guion: String(params.guion || ''),
+      avisar: (m) => { try { event.sender.send('detective-progreso', m) } catch (e) { /* ventana cerrada */ } },
+    });
+    await writeDebugLog(`[DETECTIVE] ${r.ok ? 'hecho' : 'FALLO'} en ${Math.round((Date.now() - comenzado) / 1000)} s — ${r.motivo}` +
+      (r.resultado ? ` · ${r.resultado.piezas} piezas, ${r.resultado.sin_material.length} sin material, fotos de prensa: ${r.resultado.fotos_de_prensa.join(', ') || 'ninguna'}` : ''));
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, resultado: r.resultado };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('detective-cancelar', async (event) => {
+  try {
+    requireCipherWindow(event);
+    return { success: (await import('./visuals/detective')).cancelarDetective() };
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });
 // ─── SEGUIR TRAS UN APAGÓN: «Crear con IA» y el montaje cortado (ver `crear-ia-guardado.ts`) ───

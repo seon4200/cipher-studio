@@ -47,6 +47,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('pegatinas-progreso', listener)
     return () => { ipcRenderer.removeListener('pegatinas-progreso', listener) }
   },
+  // Estilo Detective de «Crear IA»: ver src/main/visuals/detective.ts
+  detectiveCrear: (params: any) => ipcRenderer.invoke('detective-crear', params),
+  detectiveCancelar: () => ipcRenderer.invoke('detective-cancelar'),
+  onDetectiveProgreso: (callback: (mensaje: string) => void) => {
+    const listener = (_event: any, value: any) => callback(String(value))
+    ipcRenderer.on('detective-progreso', listener)
+    return () => { ipcRenderer.removeListener('detective-progreso', listener) }
+  },
   // Seguir tras un apagón: ver src/main/crear-ia-guardado.ts
   crearIaGuardar: (params: any) => ipcRenderer.invoke('crear-ia-guardar', params),
   crearIaLeer: (params: any) => ipcRenderer.invoke('crear-ia-leer', params),
@@ -172,6 +180,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('descarga-progreso', h)
   },
   getElevenLabsVoices: () => ipcRenderer.invoke('get-elevenlabs-voices'),
+  getOmniVoiceVoices: () => ipcRenderer.invoke('omnivoice-voces'),
   listProjects: () => ipcRenderer.invoke('list-projects'),
   createProject: (params: { name: string }) => ipcRenderer.invoke('create-project', params),
   loadProject: (params: { projectPath: string }) => ipcRenderer.invoke('load-project', params),

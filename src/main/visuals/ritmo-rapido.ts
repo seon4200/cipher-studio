@@ -4,9 +4,10 @@
 // cada clip de stock 2-3 s quieto, y a menudo dos trozos seguidos del mismo clip. John vio una prueba
 // con su último vídeo (35 cortes → 92, 40 s de proceso para 80 s de vídeo) y pidió aplicarlo al stock.
 //
-// QUÉ HACE. No busca material nuevo: cada clip de stock YA CORTADO se parte por dentro en trozos de
-// ~0,8 s, en la palabra que suena, y cada trozo se acerca un paso más que el anterior (la «escalera»),
-// siempre centrado y con un empuje corto. El fichero conserva su nombre y sus fotogramas exactos, así que el montaje, las
+// QUÉ HACE (desde el 18-11-2026). No busca material nuevo: cada clip de stock YA CORTADO hace un
+// acercamiento suave y continuo (ver «ZOOM SUAVE» más abajo). Hasta el 18-11 se partía por dentro cada
+// ~0,8 s con saltos de zoom (la «escalera»); `marcasDeRitmo` era de aquello y ya no se usa al montar.
+// El fichero conserva su nombre y sus fotogramas exactos, así que el montaje, las
 // transiciones y el export no se enteran: para ellos sigue siendo UN clip.
 //
 // LO QUE NO HACE. No da imágenes distintas: sigue siendo la misma toma más cerca o más lejos. Para el
@@ -48,53 +49,50 @@ export function marcasDeRitmo(inicioSeg: number, frames: number, palabras: reado
   return [...cuadros.filter(c => c < frames), frames];
 }
 
-// ── LA ESCALERA (elegida por John el 13-11-2026 sobre una muestra de cuatro formas) ─────────────
+// ── ZOOM SUAVE (John, 18-11-2026: «los vídeos de stock deberían hacer zoom de forma suave, hace saltos») ──
 //
-// La primera versión saltaba de encuadre en cada corte: más cerca, a un lado, más lejos. John:
-// «con algunos vídeos se mira raro». Dos causas: se iba a los lados A CIEGAS, sin saber qué había
-// en el plano, y pasaba de cerca a lejos y otra vez a cerca. Ahora cada corte da UN PASO MÁS CERCA,
-// siempre centrado, y la escalera vuelve a empezar en el clip siguiente. Las otras dos que vio (un
-// golpe de zoom en cada palabra, y entrar y salir suave) quedaron fuera.
+// Antes (13-11) era la «escalera»: el clip se partía por dentro cada ~0,8 s y cada trozo SALTABA un paso
+// más cerca (1,00 → 1,16 → 1,34 → 1,52). Al verlo en un vídeo entero, los saltos no quedaron bien. Ahora
+// cada clip hace UN SOLO acercamiento continuo, sin cortes por dentro.
 //
-// [zoom inicial, zoom final]. El primero es el plano entero; dentro de cada peldaño hay un empuje corto.
-const ESCALERA: readonly (readonly [number, number])[] = [[1.00, 1.05], [1.16, 1.21], [1.34, 1.39], [1.52, 1.57]];
+// Y CON `perspective`, NO CON `zoompan`. `zoompan` recorta en píxeles enteros y el plano tiembla al acercar
+// despacio. MEDIDO con una foto quieta (temblor = cuánto cambia el desplazamiento de un fotograma al
+// siguiente; 0 sería perfecto): zoompan 0,59-0,94 px, perspective 0,28-0,33 px, y un zoom ideal calculado en
+// coma flotante 0,20-0,27 px (el suelo de la medida). `perspective` interpola por debajo del píxel.
+//
+/** [zoom inicial, zoom final] de cada clip: empieza en el plano entero. */
+export const ZOOM_SUAVE: readonly [number, number] = [1.00, 1.20];   // 18-11: John pidió «un poco más rápido» (era 1,12)
 /** Dónde mira el zoom: centrado, un poco por encima del medio, que es donde suele estar lo importante. */
 const CENTRO_X = 0.5, CENTRO_Y = 0.45;
 
-/**
- * El filtro de ffmpeg que parte el clip por `cuadros` y da a cada trozo su peldaño.
- * `giro` ya no cambia nada (cada clip empieza en el plano entero); se conserva para no tocar a quien llama.
- */
-export function filtroDeRitmo(cuadros: readonly number[], ancho: number, alto: number, _giro = 0): string {
-  const n = cuadros.length - 1;
-  const partes = [`[0:v]split=${n}${Array.from({ length: n }, (_, k) => `[a${k}]`).join('')}`];
-  for (let k = 0; k < n; k++) {
-    const a = cuadros[k], b = cuadros[k + 1], N = b - a, [z0, z1] = ESCALERA[k % ESCALERA.length], cx = CENTRO_X, cy = CENTRO_Y;
-    partes.push(`[a${k}]trim=start_frame=${a}:end_frame=${b},setpts=PTS-STARTPTS,scale=${Math.round(ancho * 1.5)}:${Math.round(alto * 1.5)},` +
-      `zoompan=z='${z0}+(${z1}-${z0})*on/${N}':x='(iw-iw/zoom)*${cx}':y='(ih-ih/zoom)*${cy}':d=1:s=${ancho}x${alto}:fps=${FPS}[b${k}]`);
-  }
-  partes.push(`${Array.from({ length: n }, (_, k) => `[b${k}]`).join('')}concat=n=${n}:v=1:a=0[v]`);
-  return partes.join(';');
+/** El filtro de ffmpeg del zoom suave para un clip de `frames` fotogramas (sale del mismo tamaño). */
+export function filtroZoomSuave(frames: number): string {
+  const [z0, z1] = ZOOM_SUAVE;
+  const z = `(${z0}+${(z1 - z0).toFixed(4)}*in/${Math.max(1, frames - 1)})`;
+  const x0 = `(W-W/${z})*${CENTRO_X}`, y0 = `(H-H/${z})*${CENTRO_Y}`, x1 = `(${x0}+W/${z})`, y1 = `(${y0}+H/${z})`;
+  return `perspective=x0='${x0}':y0='${y0}':x1='${x1}':y1='${y0}':x2='${x0}':y2='${y1}':x3='${x1}':y3='${y1}'` +
+    ':interpolation=cubic:sense=source:eval=frame';
 }
 
 /**
- * Parte por dentro un clip ya cortado. Devuelve su nueva huella, o `null` si no había nada que partir.
+ * Da a un clip de stock ya cortado su zoom suave. Devuelve su nueva huella, o `null` si es demasiado corto
+ * (menos de medio segundo: ahí no se aprecia y solo costaría tiempo).
  * Lanza si algo falla; el fichero original no se toca hasta que el nuevo está comprobado.
+ * (`inicioSeg`, `palabras` y `giro` eran del ritmo con cortes; se conservan para no tocar a quien llama.)
  */
 export async function aplicarRitmoRapido(o: {
   fichero: string; frames: number; inicioSeg: number; palabras: readonly number[]; giro?: number; signal?: AbortSignal;
 }): Promise<{ sha256: string; cortes: number } | null> {
-  const cuadros = marcasDeRitmo(o.inicioSeg, o.frames, o.palabras);
-  if (cuadros.length < 3) return null;
+  if (o.frames < MINIMO_S * FPS) return null;
   const meta = await probe(o.fichero, o.signal);
   const parcial = o.fichero + '.ritmo.part.mp4';
   try {
-    await command('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', o.fichero, '-filter_complex', filtroDeRitmo(cuadros, meta.width, meta.height, o.giro || 0),
-      '-map', '[v]', '-an', '-frames:v', String(o.frames), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', parcial], o.signal);
+    await command('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', o.fichero, '-vf', filtroZoomSuave(o.frames),
+      '-an', '-frames:v', String(o.frames), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', parcial], o.signal);
     const hecho = await probe(parcial, o.signal);
     if (hecho.frames !== o.frames || hecho.width !== meta.width || hecho.height !== meta.height)
       throw new Error('el clip con ritmo rápido no salió con los mismos fotogramas (' + hecho.frames + ' de ' + o.frames + ')');
     await fs.rename(parcial, o.fichero);
-    return { sha256: await sha256(o.fichero, o.signal), cortes: cuadros.length - 1 };
+    return { sha256: await sha256(o.fichero, o.signal), cortes: 1 };
   } finally { await fs.rm(parcial, { force: true }); }
 }

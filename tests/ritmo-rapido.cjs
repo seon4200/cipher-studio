@@ -41,34 +41,31 @@ test('un clip de menos de un segundo no se parte', () => {
   assert.deepEqual(ritmo.marcasDeRitmo(0, 28, [0.4]), [0, 28]);
 });
 
-test('el zoom es una escalera: cada corte un paso más cerca, centrado, y cada clip empieza entero', () => {
-  const f = ritmo.filtroDeRitmo([0, 24, 48, 72], 1080, 1920, 3);
-  const zooms = [...f.matchAll(/zoompan=z='([\d.]+)\+/g)].map(m => Number(m[1]));
-  assert.deepEqual(zooms, [1, 1.16, 1.34], 'empieza en el plano entero aunque se le pase un giro, y solo se acerca');
-  assert.ok(zooms.every((z, i) => i === 0 || z > zooms[i - 1]));
-  const centros = [...f.matchAll(/\(iw-iw\/zoom\)\*([\d.]+)':y='\(ih-ih\/zoom\)\*([\d.]+)/g)].map(m => m[1] + ',' + m[2]);
-  assert.deepEqual([...new Set(centros)], ['0.5,0.45'], 'nunca se va a los lados');
-  // Con más de cuatro trozos la escalera vuelve a empezar en vez de seguir acercándose sin fin.
-  const largo = ritmo.filtroDeRitmo([0, 20, 40, 60, 80, 100], 1080, 1920);
-  assert.equal(Number([...largo.matchAll(/zoompan=z='([\d.]+)\+/g)][4][1]), 1);
+test('el zoom es suave: un solo acercamiento continuo, centrado, con perspective (no zoompan, que tiembla)', () => {
+  const f = ritmo.filtroZoomSuave(72);
+  assert.match(f, /^perspective=/);
+  assert.ok(!/zoompan|split|concat|trim/.test(f), 'sin cortes por dentro ni zoompan');
+  assert.match(f, /eval=frame/);
+  assert.match(f, /in\/71/, 'el zoom avanza con el fotograma, de 0 al último');
+  assert.deepEqual([...ritmo.ZOOM_SUAVE], [1, 1.2], 'empieza en el plano entero');
 });
 
 const ffmpeg = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['ffmpeg']).status === 0;
-test('el clip partido conserva sus fotogramas y su tamaño', { skip: !ffmpeg, timeout: 120000 }, async () => {
+test('el clip con zoom suave conserva sus fotogramas y su tamaño', { skip: !ffmpeg, timeout: 120000 }, async () => {
   const clip = path.join(temp, 'stock.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:r=30', '-frames:v', '71', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clip]);
   const antes = fs.readFileSync(clip);
   const r = await ritmo.aplicarRitmoRapido({ fichero: clip, frames: 71, inicioSeg: 4.2, palabras: [5.05, 5.9], giro: 2 });
-  assert.equal(r.cortes, 3);
+  assert.equal(r.cortes, 1);
   assert.match(r.sha256, /^[0-9a-f]{64}$/);
   assert.notDeepEqual(fs.readFileSync(clip), antes, 'el fichero cambió');
   const p = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,nb_frames', '-of', 'json', clip]).toString()).streams[0];
   assert.deepEqual([Number(p.nb_frames), p.width, p.height], [71, 1080, 1920]);
   assert.ok(!fs.existsSync(clip + '.ritmo.part.mp4'), 'no deja el fichero parcial');
-  // Un clip corto: no se toca y devuelve null.
+  // Un clip de menos de medio segundo: no se toca y devuelve null.
   const corto = path.join(temp, 'corto.mp4');
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:r=30', '-frames:v', '25', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', corto]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1080x1920:r=30', '-frames:v', '10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', corto]);
   const igual = fs.readFileSync(corto);
-  assert.equal(await ritmo.aplicarRitmoRapido({ fichero: corto, frames: 25, inicioSeg: 0, palabras: [] }), null);
+  assert.equal(await ritmo.aplicarRitmoRapido({ fichero: corto, frames: 10, inicioSeg: 0, palabras: [] }), null);
   assert.deepEqual(fs.readFileSync(corto), igual);
 });

@@ -1,0 +1,342 @@
+{
+ "_que_es": "Reglas de sonido del estilo documental (v1, 13-11-2026). Cada cambio que el motor dibuja tiene su sonido. Lo que suena no se elige por separación de 4 s: suena lo que se VE, con tres pesos.",
+ "_por_que": "En los vídeos de referencia hay un golpe de nivel cada 1,15-1,25 s (medido). La versión anterior ponía 29 sonidos para unos 150 cambios.",
+ "separacion_min_s": 0.18,
+ "pesos_db": {
+  "fuerte": 0,
+  "medio": -5,
+  "suave": -10
+ },
+ "reglas": {
+  "capitulo": {
+   "peso": "fuerte",
+   "sonidos": [
+    "riser-1s-soft"
+   ],
+   "sincronia": "pico",
+   "luego": {
+    "sonidos": [
+     "impact-medium-soft"
+    ],
+    "desfase": 0.02
+   }
+  },
+  "corte": {
+   "peso": "medio",
+   "sonidos": [
+    "whoosh-fast-soft",
+    "swish-medium",
+    "swipe-fast-soft",
+    "whoosh-medium-soft",
+    "swish-soft",
+    "swipe-medium-soft"
+   ]
+  },
+  "destello": {
+   "peso": "fuerte",
+   "sonidos": [
+    "shimmer-short-bright"
+   ]
+  },
+  "enfasis": {
+   "peso": "fuerte",
+   "sonidos": [
+    "fab-impacto-brillante",
+    "fab-golpe-grave",
+    "fab-doble-golpe",
+    "fab-subida-y-golpe"
+   ]
+  },
+  "texto-caja": {
+   "peso": "medio",
+   "sonidos": [
+    "props-tape",
+    "foley-paper-slide"
+   ]
+  },
+  "texto-pincel": {
+   "peso": "medio",
+   "sonidos": [
+    "writing-marker-draw"
+   ],
+   "sincronia": "inicio"
+  },
+  "texto-grande": {
+   "peso": "suave",
+   "sonidos": [
+    "whoosh-fast-soft",
+    "swish-soft",
+    "click-clip-soft"
+   ]
+  },
+  "texto-fino": {
+   "peso": "suave",
+   "sonidos": [
+    "keyboard-letter-soft",
+    "click-hover-soft"
+   ]
+  },
+  "clave": {
+   "peso": "medio",
+   "sonidos": [
+    "tone-ding-low",
+    "impact-light-soft",
+    "click-clap-soft"
+   ]
+  },
+  "texto-sale": {
+   "peso": "suave",
+   "sonidos": [
+    "zip-out-soft",
+    "reverse-whoosh-short-soft"
+   ]
+  },
+  "imagen-escala": {
+   "peso": "medio",
+   "sonidos": [
+    "pop-medium-in",
+    "appear-flip-quick",
+    "pop-large-in"
+   ]
+  },
+  "imagen-desliza": {
+   "peso": "medio",
+   "sonidos": [
+    "foley-card-slide",
+    "swish-medium",
+    "foley-paper-slide"
+   ]
+  },
+  "imagen-papel": {
+   "peso": "medio",
+   "sonidos": [
+    "foley-paper-touch",
+    "props-page-turn",
+    "foley-card-touch"
+   ]
+  },
+  "recorte": {
+   "peso": "medio",
+   "sonidos": [
+    "whoosh-medium-soft"
+   ],
+   "luego": {
+    "sonidos": [
+     "impact-light-soft"
+    ],
+    "desfase": 0.5
+   }
+  },
+  "etiqueta": {
+   "peso": "suave",
+   "sonidos": [
+    "click-clip-soft",
+    "writing-pen-tick"
+   ]
+  },
+  "numero": {
+   "peso": "fuerte",
+   "sonidos": [
+    "impact-heavy-soft",
+    "impact-medium-firm"
+   ]
+  },
+  "contador": {
+   "peso": "medio",
+   "sonidos": [
+    "data-countup-short",
+    "data-countup-medium"
+   ],
+   "sincronia": "inicio",
+   "final": {
+    "sonidos": [
+     "data-number-land"
+    ]
+   }
+  },
+  "linea": {
+   "peso": "suave",
+   "sonidos": [
+    "writing-marker-draw",
+    "zip-in-soft"
+   ],
+   "sincronia": "inicio"
+  },
+  "marca": {
+   "peso": "medio",
+   "sonidos": [
+    "tone-step-1",
+    "tone-step-3",
+    "tone-step-5"
+   ]
+  },
+  "tachado": {
+   "peso": "fuerte",
+   "sonidos": [
+    "writing-marker-draw"
+   ],
+   "sincronia": "inicio",
+   "luego": {
+    "sonidos": [
+     "impact-light-firm"
+    ],
+    "desfase": 0.22
+   }
+  },
+  "rejilla": {
+   "peso": "suave",
+   "sonidos": [
+    "fab-gota-1-do",
+    "fab-gota-2-re",
+    "fab-gota-3-mi",
+    "fab-gota-4-sol",
+    "fab-gota-5-la",
+    "fab-gota-6-do-alto"
+   ],
+   "en_orden": true,
+   "max": 10
+  },
+  "cadena": {
+   "peso": "medio",
+   "sonidos": [
+    "tone-step-1",
+    "tone-step-2",
+    "tone-step-3",
+    "tone-step-4"
+   ],
+   "en_orden": true
+  },
+  "barras": {
+   "peso": "medio",
+   "sonidos": [
+    "data-bar-grow"
+   ],
+   "sincronia": "inicio"
+  },
+  "interrogacion": {
+   "peso": "fuerte",
+   "sonidos": [
+    "tone-ding-mid"
+   ]
+  },
+  "pixelado": {
+   "peso": "medio",
+   "sonidos": [
+    "digital-glitch-subtle"
+   ],
+   "sincronia": "inicio"
+  },
+  "cierre": {
+   "peso": "fuerte",
+   "sonidos": [
+    "faller-2s-soft"
+   ],
+   "sincronia": "inicio"
+  },
+  "trans-barrido": {
+   "peso": "medio",
+   "sonidos": [
+    "swish-medium",
+    "whoosh-fast-soft",
+    "swipe-fast-soft",
+    "whoosh-fast-medium"
+   ]
+  },
+  "trans-bajada": {
+   "peso": "medio",
+   "sonidos": [
+    "whoosh-slow-soft",
+    "whoosh-slow-medium"
+   ]
+  },
+  "trans-entrar": {
+   "peso": "medio",
+   "sonidos": [
+    "move-zoom-in",
+    "whoosh-medium-medium"
+   ]
+  },
+  "trans-alejar": {
+   "peso": "medio",
+   "sonidos": [
+    "move-zoom-out",
+    "reverse-whoosh-short-soft"
+   ]
+  },
+  "trans-papel": {
+   "peso": "medio",
+   "sonidos": [
+    "foley-paper-slide",
+    "props-page-turn"
+   ]
+  },
+  "trans-quemado": {
+   "peso": "medio",
+   "sonidos": [
+    "whoosh-slow-hard",
+    "riser-1s-soft"
+   ]
+  },
+  "trans-iris": {
+   "peso": "medio",
+   "sonidos": [
+    "mechanical-shutter-light"
+   ]
+  },
+  "trans-tinta": {
+   "peso": "medio",
+   "sonidos": [
+    "whoosh-slow-medium"
+   ]
+  },
+  "corte-seco": {
+   "peso": "fuerte",
+   "sonidos": [
+    "impact-light-firm"
+   ]
+  },
+  "video-pantalla": {
+   "peso": "fuerte",
+   "sonidos": [
+    "impact-heavy-hard",
+    "fab-golpe-grave"
+   ]
+  },
+  "hilo": {
+   "peso": "suave",
+   "sonidos": [
+    "zip-in-soft",
+    "swish-soft"
+   ],
+   "sincronia": "inicio"
+  },
+  "nota": {
+   "peso": "suave",
+   "sonidos": [
+    "foley-paper-touch",
+    "click-clip-soft"
+   ]
+  },
+  "apertura": {
+   "peso": "fuerte",
+   "sonidos": [
+    "impact-medium-soft"
+   ],
+   "sincronia": "pico"
+  }
+ },
+ "enfasis_en": {
+  "E13": "GRIETA",
+  "E30": "ODIARNOS",
+  "E32": "INDIFERENCIA",
+  "E37": "REAL",
+  "E39": "ESTÁ"
+ },
+ "_transiciones": "v2 (P1): cada transición de cámara suena según el movimiento que se VE; el capítulo sigue con subida y golpe.",
+ "objetivo_bajo_voz_db": {
+  "fuerte": -11,
+  "medio": -15,
+  "suave": -19
+ },
+ "_objetivo": "dB de la parte mas fuerte del sonido por debajo de la voz que pisa (14-11). -7/-11/-15 tapaba la voz; -16/-22/-25 no se oia"
+}

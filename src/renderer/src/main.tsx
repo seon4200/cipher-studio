@@ -11,7 +11,7 @@ import TrendsPanel from './TrendsPanel'
 import { ORDENES_CORTOS, MEZCLA_CUERPO, cierreDelGuion, type OrdenCortos } from '../../shared/videos-cortos'
 import type { ManifiestoPegatinas } from '../../main/visuals/pegatinas'
 import FondoDifuminado from './FondoDifuminado'
-import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, conVideoDeOrigen, type ArchivoCrear, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
+import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, conVideoDeOrigen, valeDetective, type ArchivoCrear, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
 import { AnimatedGraphic } from './AnimatedGraphic'
 import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
@@ -2174,6 +2174,10 @@ const GRAFICOS_VISIBLES = false;
   const [voiceSpeaker, setVoiceSpeaker] = useState('Clon de mi Voz (Voz del Video)')
   const [elevenLabsVoices, setElevenLabsVoices] = useState<any[]>([])
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>('')
+  const [motorVoz, setMotorVoz] = useState<'elevenlabs' | 'omnivoice'>('elevenlabs')
+  const [omniVoces, setOmniVoces] = useState<any[]>([])
+  const [omniEstado, setOmniEstado] = useState<'cargando' | 'ok' | 'sin-conexion' | 'sin-configurar'>('cargando')
+  const [omniError, setOmniError] = useState('')
   const [isVoiceDropdownOpen, setIsVoiceDropdownOpen] = useState(false)
   const [previewAudio, setPreviewAudio] = useState<HTMLAudioElement | null>(null)
   const [playingPreviewVoiceId, setPlayingPreviewVoiceId] = useState<string | null>(null)
@@ -2188,7 +2192,12 @@ const GRAFICOS_VISIBLES = false;
           // El respaldo era 'c9cmyX6CFsCvEKNVoCZ1', de otra cuenta: quedaba elegida sola y
           // generar fallaba con 404. El backend ya pone las propias delante.
           const savedVoiceId = localStorage.getItem('elevenlabs_selected_voice_id');
-          if (savedVoiceId && res.voices.some((v: any) => v.voice_id === savedVoiceId)) {
+          if (savedVoiceId && savedVoiceId.startsWith('omnivoice:')) {
+            // La última voz elegida era una clonada de OmniVoice: se respeta aunque el puente
+            // todavía no haya contestado. Si luego no está, el apartado lo dice con su luz roja.
+            setSelectedVoiceId(savedVoiceId);
+            setMotorVoz('omnivoice');
+          } else if (savedVoiceId && res.voices.some((v: any) => v.voice_id === savedVoiceId)) {
             setSelectedVoiceId(savedVoiceId);
           } else {
             const propia = res.voices.find((v: any) => v.is_my_voice) || res.voices[0];
@@ -2205,7 +2214,62 @@ const GRAFICOS_VISIBLES = false;
   const handleVoiceSelect = (voiceId: string) => {
     setSelectedVoiceId(voiceId);
     localStorage.setItem('elevenlabs_selected_voice_id', voiceId);
+    // Cada motor recuerda su última voz, para volver a ella al cambiar de pestaña.
+    const clonada = voiceId.startsWith('omnivoice:');
+    localStorage.setItem(clonada ? 'voz_ultima_omnivoice' : 'voz_ultima_elevenlabs', voiceId);
+    setMotorVoz(clonada ? 'omnivoice' : 'elevenlabs');
   };
+
+  // ── VOCES CLONADAS (OmniVoice, en la PC de tarjeta gráfica) ─────────────────────────────
+  // Apartado propio (18-11-2026). Antes iban mezcladas con las de ElevenLabs y solo se pedían
+  // al abrir CIPHER: con el puente apagado en ese momento no salían y nadie avisaba. Ahora
+  // tienen su lista, su luz de estado y un botón para volver a pedirlas sin cerrar CIPHER.
+  const cargarVocesClonadas = useCallback(async () => {
+    setOmniEstado(e => (e === 'ok' ? e : 'cargando'));
+    try {
+      const res = await window.electronAPI.getOmniVoiceVoices();
+      if (!res.configurado) { setOmniVoces([]); setOmniEstado('sin-configurar'); setOmniError(''); return; }
+      if (res.conectado) { setOmniVoces(res.voces || []); setOmniEstado('ok'); setOmniError(''); }
+      else { setOmniVoces([]); setOmniEstado('sin-conexion'); setOmniError(res.error || ''); }
+    } catch (err: any) {
+      setOmniVoces([]); setOmniEstado('sin-conexion'); setOmniError(err?.message || '');
+    }
+  }, []);
+  useEffect(() => { cargarVocesClonadas(); }, [cargarVocesClonadas]);
+  // Sin conexión, se reintenta solo cada minuto: si la otra PC se enciende después, aparecen.
+  useEffect(() => {
+    if (omniEstado !== 'sin-conexion') return;
+    const t = setInterval(cargarVocesClonadas, 60000);
+    return () => clearInterval(t);
+  }, [omniEstado, cargarVocesClonadas]);
+
+  const elegirMotorVoz = (motor: 'elevenlabs' | 'omnivoice') => {
+    setMotorVoz(motor);
+    setIsVoiceDropdownOpen(false);
+    if (motor === 'omnivoice') {
+      cargarVocesClonadas();
+      if (selectedVoiceId.startsWith('omnivoice:')) return;
+      const ultima = localStorage.getItem('voz_ultima_omnivoice');
+      const voz = omniVoces.find(v => v.voice_id === ultima) || omniVoces.find(v => v.is_my_voice) || omniVoces[0];
+      // Sin voces todavía no se elige nada: generar pedirá una voz en vez de usar la de ElevenLabs.
+      if (voz) handleVoiceSelect(voz.voice_id); else setSelectedVoiceId('');
+    } else {
+      if (selectedVoiceId && !selectedVoiceId.startsWith('omnivoice:')) return;
+      const ultima = localStorage.getItem('voz_ultima_elevenlabs');
+      const voz = elevenLabsVoices.find(v => v.voice_id === ultima) || elevenLabsVoices.find(v => v.is_my_voice) || elevenLabsVoices[0];
+      if (voz) handleVoiceSelect(voz.voice_id); else setSelectedVoiceId('');
+    }
+  };
+  // Al llegar las voces clonadas con la pestaña abierta y nada elegido, se elige la última o la primera.
+  useEffect(() => {
+    if (motorVoz !== 'omnivoice' || selectedVoiceId || !omniVoces.length) return;
+    const ultima = localStorage.getItem('voz_ultima_omnivoice');
+    const voz = omniVoces.find(v => v.voice_id === ultima) || omniVoces[0];
+    setSelectedVoiceId(voz.voice_id);
+    localStorage.setItem('elevenlabs_selected_voice_id', voz.voice_id);
+  }, [motorVoz, selectedVoiceId, omniVoces]);
+
+  const vocesDelMotor = motorVoz === 'omnivoice' ? omniVoces : elevenLabsVoices;
 
   const playVoicePreview = (voice: any) => {
     if (playingPreviewVoiceId === voice.voice_id && previewAudio) {
@@ -2284,7 +2348,7 @@ const GRAFICOS_VISIBLES = false;
   // objetos en el resto). Vive DENTRO del porcentaje de Motion: no toca los pesos. Un proyecto
   // guardado antes de esto se abre en objetos y se monta igual; uno nuevo empieza en auto.
   // Ver docs/MOTION-MAPA.md y src/main/visuals/motion-mapa.ts.
-  const [motionEstilo, setMotionEstilo] = useState<'objetos' | 'mapa' | 'auto'>('objetos')
+  const [motionEstilo, setMotionEstilo] = useState<'objetos' | 'mapa' | 'auto' | 'detective'>('objetos')
   // El estilo de Visuales (12-11-2026): plantillas, lo de siempre, o un solo tablero para el vídeo.
   const [visualsEstilo, setVisualsEstilo] = useState<'plantillas' | 'tablero'>('plantillas')
   // La pista de musica (`musica`) se declara arriba, junto a su reproductor: ver «LA MUSICA».
@@ -2805,7 +2869,7 @@ const GRAFICOS_VISIBLES = false;
         // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
-        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
+        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' || loadedData.motionEstilo === 'detective' ? loadedData.motionEstilo : 'objetos');
         // Sin el campo (proyecto anterior al selector), plantillas: los visuales salen como siempre.
         setVisualsEstilo(loadedData.visualsEstilo === 'tablero' ? 'tablero' : 'plantillas');
         setMusica(musicaValida(loadedData.musica));
@@ -3156,7 +3220,7 @@ const GRAFICOS_VISIBLES = false;
         // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
-        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' ? loadedData.motionEstilo : 'objetos');
+        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' || loadedData.motionEstilo === 'detective' ? loadedData.motionEstilo : 'objetos');
         // Sin el campo (proyecto anterior al selector), plantillas: los visuales salen como siempre.
         setVisualsEstilo(loadedData.visualsEstilo === 'tablero' ? 'tablero' : 'plantillas');
         setMusica(musicaValida(loadedData.musica));
@@ -4363,6 +4427,9 @@ const GRAFICOS_VISIBLES = false;
   // El estilo de Visuales para los vídeos de Crear IA (docs/ESTILO-TABLERO.md). SE RECUERDA, como el formato.
   const [crearEstiloVisuales, setCrearEstiloVisuales] = useState<'plantillas' | 'tablero'>(
     () => leerAjusteCrear<string>('estilo-visuales', 'plantillas') === 'tablero' ? 'tablero' : 'plantillas');
+  // El estilo de Motion para los vídeos de Crear IA (18-11-2026). Se recuerda, como el de Visuales.
+  const [crearEstiloMotion, setCrearEstiloMotion] = useState<'auto' | 'mapa' | 'objetos' | 'detective'>(() => {
+    const e = leerAjusteCrear<string>('estilo-motion', 'auto'); return e === 'mapa' || e === 'objetos' || e === 'detective' ? e : 'auto'; });
   // Fase 3 de docs/ESTILOS-NARRATIVOS.md: la ficha de estilo y la investigación del tema.
   const [crearEstilo, setCrearEstilo] = useState<EstiloElegido>(() => {
     const e = leerAjusteCrear<any>('estilo', MI_ESTILO);
@@ -4380,8 +4447,12 @@ const GRAFICOS_VISIBLES = false;
   // elegía el enlace y «Mi estilo» y esperaba las imágenes. Ahora con un vídeo de origen se hace «Vídeos cortos»
   // salvo que elija «Normal». La clave es nueva (`tipo-video`) para que aquel `false` guardado no lo apague.
   const [crearCortos, setCrearCortos] = useState<boolean>(() => leerAjusteCrear<string>('tipo-video', 'cortos') !== 'normal');
+  // ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): se recuerda en la misma clave ('detective'). Con él no hay
+  // «Vídeos cortos» ni mezcla: el montaje lo hace el motor de `detective/`.
+  const [crearDetective, setCrearDetective] = useState<boolean>(() => leerAjusteCrear<string>('tipo-video', 'cortos') === 'detective');
+  const crearConDetective = crearDetective && valeDetective(crearFuente);
   // Con el plan legal no se combina (los dos deciden la estructura del guion): se apaga solo, sin bloquear.
-  const crearConCortos = crearCortos && conVideoDeOrigen(crearFuente) && !conPlanLegal(crearEstilo);
+  const crearConCortos = crearCortos && !crearConDetective && conVideoDeOrigen(crearFuente) && !conPlanLegal(crearEstilo);
   const [crearPais, setCrearPais] = useState<string>(() => { const v = leerAjusteCrear<any>('pais', 'México'); return typeof v === 'string' ? v : 'México'; });
   useEffect(() => {
     try {
@@ -4391,10 +4462,11 @@ const GRAFICOS_VISIBLES = false;
       localStorage.setItem('crear-ia:estilo', JSON.stringify(crearEstilo));
       localStorage.setItem('crear-ia:investigar', JSON.stringify(crearInvestigar));
       localStorage.setItem('crear-ia:pais', JSON.stringify(crearPais));
-      localStorage.setItem('crear-ia:tipo-video', JSON.stringify(crearCortos ? 'cortos' : 'normal'));
+      localStorage.setItem('crear-ia:tipo-video', JSON.stringify(crearDetective ? 'detective' : crearCortos ? 'cortos' : 'normal'));
       localStorage.setItem('crear-ia:estilo-visuales', JSON.stringify(crearEstiloVisuales));
+      localStorage.setItem('crear-ia:estilo-motion', JSON.stringify(crearEstiloMotion));
     } catch (e) { /* sin almacenamiento solo se pierde la preferencia */ }
-  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones, crearEstilo, crearInvestigar, crearPais, crearCortos, crearEstiloVisuales]);
+  }, [crearMinutos, crearFormato, crearPesos, crearTransiciones, crearEstilo, crearInvestigar, crearPais, crearCortos, crearDetective, crearEstiloVisuales, crearEstiloMotion]);
 
   const [crearRun, setCrearRun] = useState<EstadoCrear | null>(null);
   const crearRunRef = React.useRef<EstadoCrear | null>(null);
@@ -4424,6 +4496,7 @@ const GRAFICOS_VISIBLES = false;
   const crearBloqueo =
     crearEnMarcha ? 'Hay un video en marcha.' :
     crearBloqueoLegal ? crearBloqueoLegal :
+    crearDetective && !valeDetective(crearFuente) ? 'El estilo Detective se hace desde un vídeo (enlace o de tu PC) o un guion propio.' :
     isGeneratingAssets || isTranscribing || isGeneratingVoice || isRewriting ? 'El editor está trabajando en el proyecto abierto; espera a que termine.' :
     crearFuente === 'enlace' && !/^https?:\/\/\S+$/i.test(crearEnlace.trim()) ? 'Pega un enlace que empiece por http.' :
     crearFuente === 'archivo' && !crearArchivo ? 'Elige un vídeo de tu PC (o suéltalo en el recuadro).' :
@@ -4431,8 +4504,8 @@ const GRAFICOS_VISIBLES = false;
     crearFuente === 'guion' && crearGuionPropio.trim().length < 40 ? 'Pega tu guion (al menos un par de frases).' :
     crearFuente === 'idea' && crearIdea.trim().split(/\s+/).filter(Boolean).length < 5 ? 'Escribe la idea con algo más de detalle (5 palabras o más).' :
     crearFuente === 'idea' && crearMinutos == null ? 'Con una idea, elige una duración.' :
-    crearTotal !== 100 ? `La mezcla tiene que sumar 100 % (ahora ${crearTotal} %).` :
-    !selectedVoiceId ? 'Elige una voz de ElevenLabs.' : '';
+    !crearConDetective && crearTotal !== 100 ? `La mezcla tiene que sumar 100 % (ahora ${crearTotal} %).` :
+    !selectedVoiceId ? 'Elige una voz.' : '';
 
   const crearIr = (paso: PasoCrear, extra: Partial<EstadoCrear> = {}) =>
     setCrearRun(r => r ? { ...r, paso, error: '', detalle: '', ...extra, intento: r.intento + 1 } : r);
@@ -4463,7 +4536,8 @@ const GRAFICOS_VISIBLES = false;
       // Con «Vídeos cortos», también siempre: el cierre sale de lo investigado.
       investigar: !conPlanLegal(estiloUsado) && (crearFuente === 'idea' || crearConCortos || (seReescribe(crearFuente, crearMinutos) && crearInvestigar)),
       pais: crearPais.trim() || 'México', dosier: null, planLegal: null,
-      cortos: crearConCortos
+      cortos: crearConCortos,
+      detective: crearConDetective
     });
   };
 
@@ -4520,9 +4594,11 @@ const GRAFICOS_VISIBLES = false;
           if (!await handleCreateProject(nombre)) { crearFallar('No se pudo crear el proyecto nuevo.'); return; }
           // `handleCreateProject` deja los ajustes por defecto; se ponen los de esta pantalla.
           setDirectorProviderId(directorElegido.providerId); setDirectorModelId(directorElegido.modelId);
-          setAspectRatio(crearFormato); setFormatSelectionConfirmed(true);
+          setAspectRatio(run.detective ? 'horizontal' : crearFormato); setFormatSelectionConfirmed(true);
           // El estilo de Visuales elegido en esta pantalla pasa al proyecto, que es de donde lo lee el orquestador.
           setVisualsEstilo(crearFormato === 'vertical' ? crearEstiloVisuales : 'plantillas');
+          // Y el de Motion igual: un proyecto nuevo nace en Automático, y aquí manda lo elegido en esta pantalla.
+          setMotionEstilo(crearEstiloMotion);
           // «Vídeos cortos»: el reparto lo pone el estilo, no las barras. Las barras quedan con el del CUERPO
           // (es el que el montaje usa fuera del cierre, y el que hace que se prepare stock, Visuales y Motion);
           // el del cierre lo aplica el montaje con el texto del cierre (fase 3 de docs/ESTILO-VIDEOS-CORTOS.md).
@@ -4720,6 +4796,51 @@ const GRAFICOS_VISIBLES = false;
           return;
         }
 
+        if (run.paso === 'montaje' && run.detective) {
+          // ESTILO DETECTIVE: el montaje de mezcla no se usa; la voz va dentro de la mezcla del estilo.
+          crearIr('detective');
+          return;
+        }
+
+        if (run.paso === 'detective') {
+          // EL MOTOR DE `detective/` (docs/ESTILO-DETECTIVE.md): contexto, director, búsqueda verificada, dibujo y
+          // sonidos. Usa la voz y SUS palabras con tiempo (las que dejó Whisper al generarla): no se transcribe otra vez.
+          const voz = generatedVoices[0];
+          if (!voz || !voz.filePath) { crearFallar('No hay voz generada.'); return; }
+          if (!newAudioSegments.some(sg => sg.words && sg.words.length)) {
+            crearFallar('La voz no tiene sus palabras con tiempo (la transcripción de Whisper de la voz). Vuelve a generar la voz.');
+            return;
+          }
+          crearDetalle('🕵️ Detective: preparando…');
+          try { await handleSaveProjectDirectly(); } catch (e) { /* lo que importa va en la llamada */ }
+          const quitar = window.electronAPI.onDetectiveProgreso?.(m => crearDetalle(m));
+          const rd = await window.electronAPI.detectiveCrear({ projectPath: proyecto || '', vozPath: voz.filePath, segmentos: newAudioSegments, guion: run.texto })
+            .catch((e: any) => ({ success: false, error: e?.message } as any));
+          quitar?.();
+          if (!sigueAqui()) return;
+          if (crearRunRef.current?.cancelado) { crearSiSigue('listo'); return; }
+          if (!rd || !rd.success || !rd.resultado) { crearFallar('Detective: ' + ((rd && rd.error) || 'sin respuesta')); return; }
+          const res = rd.resultado;
+          const sello = Date.now();
+          // Cada escena es un clip suelto (se puede borrar o mover) y el audio es la voz con los efectos y la cama.
+          const escenas: TimelineClip[] = res.escenas.map((e: { id: string; ruta: string; inicio: number; duracion: number; texto: string }) => ({
+            id: `detective-${sello}-${e.id}`, name: `🕵️ ${e.id}`, startSeconds: e.inicio, durationSeconds: e.duracion,
+            origDurationSeconds: e.duracion, segmentStartOffset: 0, type: 'video', path: e.ruta, url: rutaAUrl(e.ruta), text: e.texto,
+          }));
+          const audio: TimelineClip = {
+            id: `detective-${sello}-audio`, name: 'Voz + sonidos (Detective)', startSeconds: 0, durationSeconds: res.duracion,
+            origDurationSeconds: res.duracion, type: 'audio', path: res.audio, url: rutaAUrl(res.audio),
+          };
+          const updated = [...escenas, audio];
+          setTimelineVideoClips(updated);
+          pushHistory(updated);
+          const avisos: string[] = [];
+          if (res.sin_material.length) avisos.push(`Detective: ${res.sin_material.length} de ${res.piezas} imágenes no se encontraron o no pasaron la verificación; esas escenas van con menos material.`);
+          if (res.fotos_de_prensa.length) avisos.push(`Detective: hay fotos de prensa (${res.fotos_de_prensa.join(', ')}); no son libres, revisa antes de publicar.`);
+          setCrearRun(r => r ? { ...r, paso: 'listo', detalle: '', intento: r.intento + 1, avisos } : r);
+          return;
+        }
+
         if (run.paso === 'montaje') {
           if (!run.vozColocada) {
             // La voz al principio, sola: el montaje cuadra las escenas con ella.
@@ -4862,6 +4983,8 @@ const GRAFICOS_VISIBLES = false;
     if (run.paso === 'guiones') void window.electronAPI.investigarCancelar();
     // El plan legal también: se para entre un acto y el siguiente.
     if (run.paso === 'plan' || (run.paso === 'guiones' && run.planLegal)) void window.electronAPI.planLegalCancelar();
+    // Detective: son minutos de búsqueda y dibujo; se mata el proceso.
+    if (run.paso === 'detective') void window.electronAPI.detectiveCancelar();
     setCrearRun(r => r ? { ...r, cancelado: true } : r);
   };
   // El avance del plan legal (escenas, fiscal, penas…), en la línea de lo que se está haciendo.
@@ -5722,9 +5845,14 @@ const GRAFICOS_VISIBLES = false;
               pesos={crearPesosEfectivos} hayVideo={crearHayVideo} bloqueado={crearEnMarcha}
               onPeso={(indice, valor) => setCrearPesos(p => repartirPesos(crearHayVideo ? p : crearPesosEfectivos, indice, valor,
                 crearHayVideo ? VIVAS : VIVAS.filter(x => x !== ORIGINAL)))}
-              voces={elevenLabsVoices} vozId={selectedVoiceId} onVoz={handleVoiceSelect}
+              voces={elevenLabsVoices} vocesClonadas={omniVoces} vozId={selectedVoiceId} onVoz={handleVoiceSelect}
+              motorVoz={motorVoz} onMotorVoz={elegirMotorVoz} estadoClonadas={omniEstado} errorClonadas={omniError} onActualizarClonadas={cargarVocesClonadas}
+              estiloMotion={crearEstiloMotion} onEstiloMotion={setCrearEstiloMotion}
+              velocidad={voiceSpeed} onVelocidad={setVoiceSpeed} estabilidad={voiceStability} onEstabilidad={setVoiceStability}
+              modelo={voiceModel} onModelo={setVoiceModel}
               transiciones={crearTransiciones} onTransiciones={setCrearTransiciones}
-              estiloVisuales={crearEstiloVisuales} onEstiloVisuales={setCrearEstiloVisuales} vertical={crearFormato === 'vertical'} />
+              estiloVisuales={crearEstiloVisuales} onEstiloVisuales={setCrearEstiloVisuales} vertical={crearFormato === 'vertical'}
+              congelado={crearConDetective} />
           ) : (
             <>
           {/* Library Tabs */}
@@ -5903,22 +6031,26 @@ const GRAFICOS_VISIBLES = false;
                   van apagados y dicen por que (el mapa es 1080 x 1920; horizontal es la fase 6). */}
               {(timelineWeights[MOTION] ?? 0) > 0 && (() => {
                 const vertical = aspectRatio === 'vertical';
-                const opciones: { id: 'auto' | 'mapa' | 'objetos'; nombre: string; ayuda: string }[] = [
+                const opciones: { id: 'auto' | 'mapa' | 'objetos' | 'detective'; nombre: string; ayuda: string }[] = [
                   { id: 'auto', nombre: 'Automático', ayuda: 'Mapa en las escenas que nombran sitios; objetos en el resto' },
                   { id: 'mapa', nombre: 'Mapa', ayuda: 'Todas las escenas de Motion sobre el mapamundi' },
                   { id: 'objetos', nombre: 'Objetos', ayuda: 'Motion de siempre, con piezas dibujadas' },
+                  // ESTILO DETECTIVE en Motion (docs/ESTILO-DETECTIVE.md): vale en vertical y en horizontal.
+                  { id: 'detective', nombre: 'Detective', ayuda: 'Corcho con fotos clavadas, hilo rojo y rótulos de papel. Solo las escenas con foto; las demás las cubre otra fuente' },
                 ];
                 return (
                   <div className="flex items-center space-x-2.5 pl-[18px]">
                     <span className="text-[9px] text-slate-500 w-[50px] select-none">Estilo</span>
                     <div className="flex-1 flex gap-1">
                       {opciones.map(o => {
-                        const apagado = isGeneratingAssets || (!vertical && o.id !== 'objetos');
-                        const activo = (vertical ? motionEstilo : 'objetos') === o.id;
+                        // el mapa solo es vertical; Detective y Objetos valen en los dos formatos
+                        const soloVertical = o.id === 'mapa' || o.id === 'auto';
+                        const apagado = isGeneratingAssets || (!vertical && soloVertical);
+                        const activo = (vertical || motionEstilo === 'detective' ? motionEstilo : 'objetos') === o.id;
                         return (
                           <button key={o.id} type="button" disabled={apagado}
                             onClick={() => setMotionEstilo(o.id)}
-                            title={!vertical && o.id !== 'objetos' ? 'De momento el mapa solo sale en vídeos verticales' : o.ayuda}
+                            title={!vertical && soloVertical ? 'De momento el mapa solo sale en vídeos verticales' : o.ayuda}
                             className={`flex-1 text-[9px] font-semibold rounded px-1 py-0.5 border transition-colors select-none ${activo
                               ? 'bg-rose-500/20 border-rose-500 text-rose-300'
                               : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${apagado ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
@@ -6875,6 +7007,7 @@ const GRAFICOS_VISIBLES = false;
                 enlace={crearEnlace} onEnlace={setCrearEnlace}
                 archivo={crearArchivo} onArchivo={setCrearArchivo}
                 cortos={crearCortos} onCortos={setCrearCortos}
+                detective={crearDetective} onDetective={setCrearDetective}
                 guionPropio={crearGuionPropio} onGuionPropio={setCrearGuionPropio}
                 idea={crearIdea} onIdea={setCrearIdea}
                 noticia={crearNoticia} onNoticia={setCrearNoticia}
@@ -7967,7 +8100,39 @@ const GRAFICOS_VISIBLES = false;
                       <div className="bg-[#1C1C1E]/90 border border-slate-805 rounded-xl p-3.5 flex flex-col space-y-4 shadow-xl">
                         <span className="text-[10px] text-slate-400 font-bold uppercase font-sans tracking-wide">Configuración de Voz</span>
                         
-                        {/* Selector de Modelo (Eleven Multilingual v2) */}
+                        {/* Motor de voz: ElevenLabs o las voces clonadas de OmniVoice (PC de tarjeta gráfica) */}
+                        <div className="space-y-1.5">
+                          <div className="grid grid-cols-2 gap-1 bg-[#0D0D0F] border border-slate-805 rounded-lg p-0.5">
+                            {([['elevenlabs', 'ElevenLabs'], ['omnivoice', 'Voces clonadas']] as const).map(([id, nombre]) => (
+                              <button key={id} type="button" onClick={() => elegirMotorVoz(id)}
+                                className={`text-[10px] font-bold rounded-md py-1.5 transition-colors cursor-pointer ${
+                                  motorVoz === id ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/30' : 'text-slate-500 hover:text-slate-300 border border-transparent'}`}>
+                                {nombre}
+                              </button>
+                            ))}
+                          </div>
+                          {motorVoz === 'omnivoice' && (
+                            <div className="flex items-start justify-between gap-2 text-[10px]">
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <span className={`mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                                  omniEstado === 'ok' ? 'bg-emerald-500' : omniEstado === 'cargando' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
+                                <span className={omniEstado === 'ok' ? 'text-emerald-400' : omniEstado === 'cargando' ? 'text-amber-300' : 'text-rose-400'}>
+                                  {omniEstado === 'ok' && `Conectado a la PC de tarjeta gráfica · ${omniVoces.length} voces`}
+                                  {omniEstado === 'cargando' && 'Buscando la PC de tarjeta gráfica…'}
+                                  {omniEstado === 'sin-conexion' && 'Sin conexión. ¿Está encendida la PC de tarjeta gráfica y abierto el puente de OmniVoice?'}
+                                  {omniEstado === 'sin-configurar' && 'Falta configurar el puente: OMNIVOICE_PUENTE_URL y OMNIVOICE_PUENTE_TOKEN en el .env.'}
+                                </span>
+                              </div>
+                              <button type="button" onClick={cargarVocesClonadas} disabled={omniEstado === 'cargando'} title={omniError || 'Volver a pedir las voces clonadas'}
+                                className="flex-shrink-0 px-2 py-0.5 rounded border border-[#3a3a3c] text-slate-300 hover:bg-[#3a3a3c] disabled:opacity-40 cursor-pointer">
+                                Actualizar
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Selector de Modelo (Eleven Multilingual v2): solo ElevenLabs */}
+                        {motorVoz === 'elevenlabs' && (
                         <div className="space-y-1">
                           <label className="text-[9px] text-slate-500 font-bold uppercase font-sans">Modelo</label>
                           <select 
@@ -7980,10 +8145,11 @@ const GRAFICOS_VISIBLES = false;
                             <option value="Eleven Turbo v2">Eleven Turbo v2</option>
                           </select>
                         </div>
+                        )}
 
-                        {/* Selector de Voz */}
+                        {/* Selector de Voz: la lista es la del motor elegido */}
                         <div className="space-y-1 relative">
-                          <label className="text-[9px] text-slate-500 font-bold uppercase font-sans">Clon o Locutor</label>
+                          <label className="text-[9px] text-slate-500 font-bold uppercase font-sans">{motorVoz === 'omnivoice' ? 'Voz clonada' : 'Clon o Locutor'}</label>
                           <div className="relative">
                             <button
                               type="button"
@@ -7991,20 +8157,24 @@ const GRAFICOS_VISIBLES = false;
                               className="w-full bg-[#0D0D0F] border border-slate-805 text-xs rounded-lg p-2 text-slate-355 flex items-center justify-between hover:bg-[#1C1C1E] transition-colors cursor-pointer select-none text-left"
                             >
                               <span>
-                                {elevenLabsVoices.find(v => v.voice_id === selectedVoiceId)?.name
-                                  || (elevenLabsVoices.length ? 'Elige una voz' : 'Cargando voces...')}
+                                {vocesDelMotor.find(v => v.voice_id === selectedVoiceId)?.name
+                                  || (motorVoz === 'omnivoice'
+                                    ? (omniEstado === 'ok' ? 'Elige una voz clonada' : omniEstado === 'cargando' ? 'Buscando voces clonadas...' : 'Sin voces: no hay conexión')
+                                    : (elevenLabsVoices.length ? 'Elige una voz' : 'Cargando voces...'))}
                               </span>
                               <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
                             </button>
                             
                             {isVoiceDropdownOpen && (
                               <div className="absolute left-0 right-0 mt-1 bg-[#1C1C1E] border border-[#3a3a3c] rounded-xl shadow-2xl z-50 max-h-48 overflow-y-auto p-1 space-y-0.5 scrollbar-thin">
-                                {elevenLabsVoices.length === 0 ? (
+                                {vocesDelMotor.length === 0 ? (
                                   <div className="text-[10px] text-slate-500 italic p-2 text-center">
-                                    Cargando voces desde ElevenLabs...
+                                    {motorVoz === 'omnivoice'
+                                      ? (omniEstado === 'cargando' ? 'Buscando voces clonadas...' : 'No hay voces clonadas a la vista. Enciende la PC de tarjeta gráfica y pulsa Actualizar.')
+                                      : 'Cargando voces desde ElevenLabs...'}
                                   </div>
                                 ) : (
-                                  elevenLabsVoices.map(voice => (
+                                  vocesDelMotor.map(voice => (
                                     <div
                                       key={voice.voice_id}
                                       onClick={() => {

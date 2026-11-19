@@ -143,6 +143,9 @@ export interface IElectronAPI {
   getVisualsReadiness: () => Promise<{ success: boolean; readiness?: VisualsReadiness; error?: string }>;
   pegatinasPreparar: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas }>;
   pegatinasLeer: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas | null }>;
+  detectiveCrear: (params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string }) => Promise<{ success: boolean; error?: string; resultado?: import('../main/visuals/detective').ResultadoDetective }>;
+  detectiveCancelar: () => Promise<{ success: boolean; error?: string }>;
+  onDetectiveProgreso: (callback: (mensaje: string) => void) => () => void;
   pegatinasActivar: (params: { projectPath: string; activo: boolean }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas | null }>;
   onPegatinasProgreso: (callback: (mensaje: string) => void) => () => void;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
@@ -164,7 +167,7 @@ export interface IElectronAPI {
   onVentanasCambiaron: (cb: (estado: import('../shared/titulo-ventana').EstadoVentanas) => void) => () => void;
   /** El pase de stock por separado, para poder lanzarlo a la vez que los visuales. */
   prepareStock: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix }) => Promise<{ success: boolean; clips?: any[]; pendientes?: any[]; omitido?: string | null; durationMs?: number; error?: string }>;
-  prepareMotion: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; buscar?: boolean; actaDir?: string; motionEstilo?: 'objetos' | 'mapa' | 'auto' }) => Promise<{ success: boolean; clips?: import('../main/visuals/motion').ClipDeMotion[]; omitido?: string | null; durationMs?: number; error?: string }>;
+  prepareMotion: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; buscar?: boolean; actaDir?: string; motionEstilo?: 'objetos' | 'mapa' | 'auto' | 'detective' }) => Promise<{ success: boolean; clips?: import('../main/visuals/motion').ClipDeMotion[]; omitido?: string | null; durationMs?: number; error?: string }>;
   abandonStockWait: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string }>;
   runVisualsDemo: () => Promise<VisualsDemoResult>;
   getVisualsDemoState: () => Promise<{ success: boolean; data?: any; error?: string }>;
@@ -236,6 +239,7 @@ export interface IElectronAPI {
   youtubeTendencias: (params: { region?: string }) => Promise<{ success: boolean; error?: string; code?: string; videos?: any[] }>;
   onDescargaProgreso: (cb: (p: { fase: 'preparando' | 'descargando' | 'listo' | 'error'; porcentaje?: number; detalle?: string }) => void) => () => void;
   getElevenLabsVoices: () => Promise<{ success: boolean; voices?: any[]; error?: string }>;
+  getOmniVoiceVoices: () => Promise<{ configurado: boolean; conectado: boolean; voces: any[]; error?: string }>;
   listProjects: () => Promise<{ success: boolean; projects?: any[]; error?: string }>;
   createProject: (params: { name: string }) => Promise<{ success: boolean; data?: any; projectPath?: string; error?: string }>;
   loadProject: (params: { projectPath: string }) => Promise<{ success: boolean; data?: any; projectPath?: string; error?: string }>;

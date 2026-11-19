@@ -37,7 +37,14 @@ export type ArchivoCrear = { ruta: string; nombre: string; bytes?: number }
 export const EXTENSIONES_VIDEO = ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi']
 export const esRutaDeVideo = (ruta: string) => EXTENSIONES_VIDEO.includes((ruta.split('.').pop() || '').toLowerCase())
 export type NoticiaElegida = { clave: string; titulo: string; texto: string; origen: string }
-export type PasoCrear = 'proyecto' | 'descargar' | 'transcribir' | 'plan' | 'guiones' | 'elegir' | 'voz' | 'montaje' | 'pegatinas' | 'listo'
+export type PasoCrear = 'proyecto' | 'descargar' | 'transcribir' | 'plan' | 'guiones' | 'elegir' | 'voz' | 'montaje' | 'detective' | 'pegatinas' | 'listo'
+/**
+ * ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md, 14-11-2026): el montaje lo hace entero el motor de `detective/`
+ * (tablero de corcho, transiciones de cámara, imágenes verificadas y sonidos). Solo desde un vídeo (enlace o del
+ * PC) o un guion propio; Tendencias, Idea, la mezcla y el formato quedan congelados (John, 14-11-2026).
+ */
+export const FUENTES_DETECTIVE: FuenteCrear[] = ['enlace', 'archivo', 'guion']
+export const valeDetective = (f: FuenteCrear | null | undefined) => !!f && FUENTES_DETECTIVE.includes(f)
 /** `avisos`: lo que la revisión del plan legal no pudo arreglar en esa propuesta. */
 /** `orden`: con «Vídeos cortos», el orden en que esta propuesta cuenta la historia (A final, B mitad, C libre). */
 export type Propuesta = { texto: string; error?: string; avisos?: string[]; orden?: OrdenCortos }
@@ -92,6 +99,8 @@ export type EstadoCrear = {
   cortos?: boolean
   /** El paso de las imágenes (pegatinas) ya se hizo o se pidió en este vídeo, sea del tipo que sea. */
   imagenes?: boolean
+  /** Estilo Detective: después de la voz, el motor de `detective/` en vez del montaje de mezcla. */
+  detective?: boolean
 }
 export type EstiloElegido = { id: string; nombre: string; formato?: FormatoEstilo; receta?: RecetaEstilo }
 export const MI_ESTILO: EstiloElegido = { id: '', nombre: '' }
@@ -115,7 +124,7 @@ export function bloqueoPlanLegal (estilo: EstiloElegido, fuente: FuenteCrear, mi
 
 export type FormatoCrear = 'vertical' | 'horizontal' | 'square'
 
-const PASOS: Array<{ id: PasoCrear; etiqueta: string; solo?: FuenteCrear[]; planLegal?: true; etiquetaArchivo?: string; cortos?: true }> = [
+const PASOS: Array<{ id: PasoCrear; etiqueta: string; solo?: FuenteCrear[]; planLegal?: true; etiquetaArchivo?: string; cortos?: true; detective?: boolean }> = [
   { id: 'proyecto', etiqueta: 'Proyecto' },
   // Con un vídeo del PC no se descarga nada: el paso solo lo pone en el proyecto.
   { id: 'descargar', etiqueta: 'Descargar', solo: ['enlace', 'archivo'], etiquetaArchivo: 'Importar' },
@@ -124,7 +133,8 @@ const PASOS: Array<{ id: PasoCrear; etiqueta: string; solo?: FuenteCrear[]; plan
   { id: 'guiones', etiqueta: '3 guiones' },
   { id: 'elegir', etiqueta: 'Tú eliges' },
   { id: 'voz', etiqueta: 'Voz' },
-  { id: 'montaje', etiqueta: 'Montaje' },
+  { id: 'montaje', etiqueta: 'Montaje', detective: false },
+  { id: 'detective', etiqueta: '🕵️ Detective', detective: true },
   // Solo «Vídeos cortos»: las imágenes recortadas encima de los clips del original (fase 5).
   { id: 'pegatinas', etiqueta: 'Pegatinas', cortos: true },
   { id: 'listo', etiqueta: 'Listo' },
@@ -347,12 +357,17 @@ function Progreso ({ run }: { run: EstadoCrear }) {
   // Un guion propio «como el original» no se reescribe: no pasa por los 3 guiones.
   const pasos = PASOS.filter(p => (!p.solo || p.solo.includes(run.fuente)) &&
     !(p.id === 'guiones' && run.fuente === 'guion' && run.minutos == null) &&
-    (!p.planLegal || conPlanLegal(run.estilo)) && (!p.cortos || !!run.cortos || !!run.imagenes))
+    (!p.planLegal || conPlanLegal(run.estilo)) && (!p.cortos || !!run.cortos || !!run.imagenes) &&
+    (p.detective === undefined || p.detective === !!run.detective))
   const actual = pasos.findIndex(p => p.id === run.paso)
   return (
     <div className="flex items-center gap-1 mb-4 flex-wrap">
       {/* Qué tipo de vídeo es ESTE, a la vista todo el rato: si dice «Normal», no lleva imágenes. */}
-      {conVideoDeOrigen(run.fuente) && (
+      {run.detective ? (
+        <div className="text-[10px] px-2 py-1 rounded-full border font-semibold mr-1 bg-amber-600/20 border-amber-400/60 text-amber-300">
+          🕵️ Detective · horizontal
+        </div>
+      ) : conVideoDeOrigen(run.fuente) && (
         <div className={`text-[10px] px-2 py-1 rounded-full border font-semibold mr-1 ${run.cortos
           ? 'bg-emerald-600/20 border-emerald-400/60 text-emerald-300' : 'border-slate-500/60 text-slate-300'}`}>
           {run.cortos ? '✂️ Vídeos cortos · con imágenes' : 'Normal · sin imágenes'}
@@ -470,6 +485,8 @@ export type CrearIAProps = {
   enlace: string; onEnlace: (s: string) => void
   archivo: ArchivoCrear | null; onArchivo: (a: ArchivoCrear | null) => void
   cortos: boolean; onCortos: (v: boolean) => void
+  /** Estilo Detective elegido (solo vale con enlace, vídeo del PC o guion propio). */
+  detective: boolean; onDetective: (v: boolean) => void
   guionPropio: string; onGuionPropio: (s: string) => void
   idea: string; onIdea: (s: string) => void
   noticia: NoticiaElegida | null; onNoticia: (n: NoticiaElegida | null) => void
@@ -591,7 +608,8 @@ export default function CrearIA (p: CrearIAProps) {
 
   if (vista === 'estilos') return <EstilosNarrativos onVolver={() => setVista('crear')} />
   // Lo que de verdad se va a hacer: «Vídeos cortos» necesita un vídeo de origen y no se combina con el plan legal.
-  const cortosActivo = p.cortos && conVideoDeOrigen(p.fuente) && !conPlanLegal(p.estilo)
+  const detectiveActivo = p.detective && valeDetective(p.fuente)
+  const cortosActivo = p.cortos && !detectiveActivo && conVideoDeOrigen(p.fuente) && !conPlanLegal(p.estilo)
 
   return (
     <div className="w-full max-w-2xl">
@@ -606,8 +624,9 @@ export default function CrearIA (p: CrearIAProps) {
           { id: 'guion', label: '📄 Guion propio' },
           { id: 'idea', label: '💡 Idea' },
         ] as const).map(t => (
-          <button key={t.id} onClick={() => p.onFuente(t.id)} disabled={enMarcha}
-            className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all ${
+          <button key={t.id} onClick={() => p.onFuente(t.id)} disabled={enMarcha || (p.detective && !valeDetective(t.id))}
+            title={p.detective && !valeDetective(t.id) ? 'El estilo Detective se hace desde un vídeo o un guion propio' : undefined}
+            className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
               p.fuente === t.id ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30' : 'text-slate-500 hover:text-slate-300 hover:bg-[#3a3a3c]/30'}`}>{t.label}</button>
         ))}
       </div>
@@ -637,23 +656,32 @@ export default function CrearIA (p: CrearIAProps) {
 
       {/* EL TIPO DE VÍDEO, ARRIBA Y GRANDE (11-11-2026). Estaba más abajo, pequeño y en «Normal» de entrada: John
           hizo cuatro vídeos creyendo que eran «Vídeos cortos» y ninguno llevó imágenes. Ahora viene marcado. */}
-      {conVideoDeOrigen(p.fuente) && (
+      {valeDetective(p.fuente) && (
         <div className="mb-5">
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => p.onCortos(true)} disabled={conPlanLegal(p.estilo)}
+          <div className={`grid ${conVideoDeOrigen(p.fuente) ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+            {conVideoDeOrigen(p.fuente) && <button onClick={() => { p.onDetective(false); p.onCortos(true) }} disabled={conPlanLegal(p.estilo)}
               title={conPlanLegal(p.estilo) ? 'No se combina con el plan legal' : undefined}
               className={`text-left p-3 rounded-xl border transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
                 cortosActivo ? 'border-emerald-400 bg-emerald-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
               <div className={`text-[13px] font-semibold ${cortosActivo ? 'text-emerald-300' : 'text-slate-300'}`}>{cortosActivo ? '✓ ' : ''}✂️ Vídeos cortos</div>
               <div className="text-[10px] text-slate-400 mt-1 leading-snug">Con imágenes recortadas encima de tu vídeo, el guion en otro orden y un final con stock, Visuales y Motion.</div>
-            </button>
-            <button onClick={() => p.onCortos(false)}
+            </button>}
+            <button onClick={() => { p.onDetective(false); p.onCortos(false) }}
               className={`text-left p-3 rounded-xl border transition-all ${
-                !cortosActivo ? 'border-indigo-400 bg-indigo-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
-              <div className={`text-[13px] font-semibold ${!cortosActivo ? 'text-indigo-300' : 'text-slate-300'}`}>{!cortosActivo ? '✓ ' : ''}Normal</div>
+                !cortosActivo && !detectiveActivo ? 'border-indigo-400 bg-indigo-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
+              <div className={`text-[13px] font-semibold ${!cortosActivo && !detectiveActivo ? 'text-indigo-300' : 'text-slate-300'}`}>{!cortosActivo && !detectiveActivo ? '✓ ' : ''}Normal</div>
               <div className="text-[10px] text-slate-400 mt-1 leading-snug">Como siempre: sin imágenes encima, y el reparto de las barras de la izquierda.</div>
             </button>
+            <button onClick={() => { p.onDetective(true); p.onFormato('horizontal') }}
+              className={`text-left p-3 rounded-xl border transition-all ${
+                detectiveActivo ? 'border-amber-400 bg-amber-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
+              <div className={`text-[13px] font-semibold ${detectiveActivo ? 'text-amber-300' : 'text-slate-300'}`}>{detectiveActivo ? '✓ ' : ''}🕵️ Detective</div>
+              <div className="text-[10px] text-slate-400 mt-1 leading-snug">Tablero de corcho con pistas, fotos verificadas, transiciones de cámara y sonidos. Horizontal y automático.</div>
+            </button>
           </div>
+          {detectiveActivo && <div className="text-[10px] text-amber-300/80 mt-1.5">
+            Solo eliges el guion: el resto lo hace el estilo. La mezcla, el formato y las transiciones de la izquierda no cuentan. Buscar y verificar las imágenes tarda unos minutos por cada minuto de vídeo.
+          </div>}
           {cortosActivo && <div className="text-[10px] text-emerald-300/80 mt-1.5">
             La propuesta A empieza por el final, la B por la mitad y la C elige el orden que más enganche. Termina con un cierre de {p.duracion ? `${segundosDeCierre(p.duracion * 60)} s` : 'la cuarta parte del vídeo (15-30 s)'}.
             {' '}El reparto lo pone el estilo (las barras no cuentan): ~70 % de tu vídeo y ~15 % de stock en el cuerpo. Las imágenes salen en vídeos verticales.
@@ -678,7 +706,9 @@ export default function CrearIA (p: CrearIAProps) {
         <div>
           <label className="block text-[11px] text-slate-500 mb-1.5">Formato</label>
           <div className={`grid grid-cols-3 gap-1 ${caja} rounded-lg p-1`}>
-            {FORMATOS.map(f => <button key={f.id} onClick={() => p.onFormato(f.id)} className={chip(p.formato === f.id, 'violet')}>{f.etiqueta}</button>)}
+            {FORMATOS.map(f => <button key={f.id} onClick={() => p.onFormato(f.id)} disabled={detectiveActivo && f.id !== 'horizontal'}
+              title={detectiveActivo && f.id !== 'horizontal' ? 'El estilo Detective sale en horizontal' : undefined}
+              className={`${chip(detectiveActivo ? f.id === 'horizontal' : p.formato === f.id, 'violet')} disabled:opacity-30 disabled:cursor-not-allowed`}>{f.etiqueta}</button>)}
           </div>
         </div>
       </div>
@@ -687,7 +717,7 @@ export default function CrearIA (p: CrearIAProps) {
 
       <button onClick={p.onCrear} disabled={!!p.bloqueo}
         className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-sm font-medium flex items-center justify-center gap-2 hover:from-indigo-500 hover:to-violet-500 transition-all shadow-lg shadow-indigo-600/20 disabled:opacity-40 disabled:cursor-not-allowed">
-        ▶ Crear video{conVideoDeOrigen(p.fuente) ? (cortosActivo ? ' · ✂️ Vídeos cortos, con imágenes' : ' · Normal, sin imágenes') : ''}
+        ▶ Crear video{detectiveActivo ? ' · 🕵️ Detective' : conVideoDeOrigen(p.fuente) ? (cortosActivo ? ' · ✂️ Vídeos cortos, con imágenes' : ' · Normal, sin imágenes') : ''}
       </button>
       <p className="text-center text-[10px] text-slate-500 mt-2">{p.bloqueo || 'Crea un proyecto nuevo y se para una vez, en el guion, antes de gastar voz.'}</p>
     </div>
@@ -697,11 +727,23 @@ export default function CrearIA (p: CrearIAProps) {
 /** El panel izquierdo de «Crear IA»: mezcla, voz y efectos, todos de verdad. */
 export function AjustesCrear (p: {
   pesos: number[]; onPeso: (indice: number, valor: number) => void; hayVideo: boolean; bloqueado: boolean
-  voces: any[]; vozId: string; onVoz: (id: string) => void
+  voces: any[]; vocesClonadas?: any[]; vozId: string; onVoz: (id: string) => void
+  /** El motor de voz, igual que en el editor: ElevenLabs o las voces clonadas de OmniVoice (PC de tarjeta gráfica). */
+  motorVoz: 'elevenlabs' | 'omnivoice'; onMotorVoz: (m: 'elevenlabs' | 'omnivoice') => void
+  estadoClonadas: 'cargando' | 'ok' | 'sin-conexion' | 'sin-configurar'; errorClonadas?: string; onActualizarClonadas: () => void
+  /** Los mismos mandos de voz que el editor. La velocidad solo la obedece OmniVoice; el modelo y la estabilidad, ElevenLabs. */
+  velocidad: number; onVelocidad: (v: number) => void
+  estabilidad: number; onEstabilidad: (v: number) => void
+  modelo: string; onModelo: (m: string) => void
+  /** El estilo de Motion: mapa en las escenas con sitios (auto), todo sobre el mapamundi (mapa) u objetos. */
+  estiloMotion: 'auto' | 'mapa' | 'objetos' | 'detective'; onEstiloMotion: (e: 'auto' | 'mapa' | 'objetos' | 'detective') => void
   transiciones: number; onTransiciones: (pct: number) => void
   /** El estilo de Visuales (docs/ESTILO-TABLERO.md). El tablero solo sale en vertical. */
   estiloVisuales: 'plantillas' | 'tablero'; onEstiloVisuales: (e: 'plantillas' | 'tablero') => void; vertical: boolean
+  /** Estilo Detective: la mezcla, el estilo de Visuales y las transiciones no cuentan; la voz sí. */
+  congelado?: boolean
 }) {
+  const quieto = p.bloqueado || !!p.congelado
   // Los indices son los del editor: [Original, Stock, IA, Visuales, Motion]. IA no se ofrece.
   const filas: Array<{ i: number; nombre: string; color: string; rgb: string }> = [
     { i: 0, nombre: 'Original', color: 'bg-emerald-500', rgb: '16,185,129' },
@@ -714,6 +756,7 @@ export function AjustesCrear (p: {
     <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-4">
       <div>
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">Mezcla del montaje</div>
+        {p.congelado && <div className="text-[10px] text-amber-300/80 mb-2">🕵️ Con el estilo Detective el montaje lo hace el estilo: estas barras no cuentan.</div>}
         <div className="space-y-2.5">
           {filas.map(f => {
             const apagado = f.i === 0 && !p.hayVideo
@@ -723,7 +766,7 @@ export function AjustesCrear (p: {
                 <div className="flex items-center gap-2">
                   <span className={`w-2 h-2 rounded-full ${f.color} flex-shrink-0`} />
                   <span className="text-[11px] text-slate-400 w-16">{f.nombre}</span>
-                  <input type="range" min={0} max={100} value={v} disabled={p.bloqueado || apagado}
+                  <input type="range" min={0} max={100} value={v} disabled={quieto || apagado}
                     onChange={e => p.onPeso(f.i, parseInt(e.target.value))}
                     className="flex-1 h-1 rounded-lg appearance-none cursor-pointer disabled:cursor-not-allowed"
                     style={{ background: `linear-gradient(to right, rgb(${f.rgb}) ${v}%, rgb(30, 41, 59) 0%)` }} />
@@ -740,11 +783,35 @@ export function AjustesCrear (p: {
                       const sinTablero = id === 'tablero' && !p.vertical
                       const activo = (p.vertical ? p.estiloVisuales : 'plantillas') === id
                       return (
-                        <button key={id} type="button" disabled={p.bloqueado || sinTablero} onClick={() => p.onEstiloVisuales(id)}
+                        <button key={id} type="button" disabled={quieto || sinTablero} onClick={() => p.onEstiloVisuales(id)}
                           title={sinTablero ? 'De momento el tablero solo sale en vídeos verticales' : ayuda}
                           className={`flex-1 text-[10px] font-semibold rounded px-1 py-0.5 border transition-colors ${activo
                             ? 'bg-slate-300/20 border-slate-300 text-slate-100'
-                            : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${p.bloqueado || sinTablero ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                            : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${quieto || sinTablero ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
+                          {nombre}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {/* EL ESTILO DE MOTION, aquí también (18-11-2026): solo estaba en el editor, y desde esta pantalla
+                    Motion iba siempre en Automático. Fuera de vertical el mapa no sale (es 1080 x 1920). */}
+                {f.i === 4 && v > 0 && (
+                  <div className="flex items-center gap-1.5 pl-4 mt-1.5">
+                    <span className="text-[10px] text-slate-500 w-[52px]">Estilo</span>
+                    {([['auto', 'Automático', 'Mapa en las escenas que nombran sitios; objetos en el resto'],
+                       ['mapa', 'Mapa', 'Todas las escenas de Motion sobre el mapamundi'],
+                       ['objetos', 'Objetos', 'Motion de siempre, con piezas dibujadas'],
+                       ['detective', 'Detective', 'Corcho con fotos clavadas, hilo rojo y rótulos de papel. Solo las escenas con foto; las demás las cubre otra fuente']] as const).map(([id, nombre, ayuda]) => {
+                      // el mapa solo es vertical; Detective y Objetos valen en los dos formatos
+                      const sinMapa = (id === 'mapa' || id === 'auto') && !p.vertical
+                      const activo = (p.vertical || p.estiloMotion === 'detective' ? p.estiloMotion : 'objetos') === id
+                      return (
+                        <button key={id} type="button" disabled={quieto || sinMapa} onClick={() => p.onEstiloMotion(id)}
+                          title={sinMapa ? 'De momento el mapa solo sale en vídeos verticales' : ayuda}
+                          className={`flex-1 text-[10px] font-semibold rounded px-1 py-0.5 border transition-colors ${activo
+                            ? 'bg-rose-500/20 border-rose-400 text-rose-100'
+                            : 'bg-transparent border-slate-700 text-slate-400 hover:border-slate-500'} ${quieto || sinMapa ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}`}>
                           {nombre}
                         </button>
                       )
@@ -760,24 +827,81 @@ export function AjustesCrear (p: {
 
       <div className="border-t border-[#3a3a3c] pt-3">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Voz</div>
-        <select value={p.vozId} onChange={e => p.onVoz(e.target.value)} disabled={p.bloqueado}
-          className="w-full bg-[#0D0D0F] border border-[#3a3a3c] rounded-lg p-1.5 text-[11px] text-slate-300 mb-1">
-          {p.voces.length === 0 && <option value="">Cargando voces de ElevenLabs…</option>}
-          <optgroup label="ElevenLabs">
+        {/* EL MISMO APARTADO QUE EN EL EDITOR (18-11-2026): dos pestañas, y cada una con su lista. Las clonadas
+            traen su luz de estado y un botón para volver a pedirlas sin cerrar CIPHER. */}
+        <div className="grid grid-cols-2 gap-1 bg-[#0D0D0F] border border-[#3a3a3c] rounded-lg p-0.5 mb-1.5">
+          {([['elevenlabs', 'ElevenLabs'], ['omnivoice', 'Voces clonadas']] as const).map(([id, nombre]) => (
+            <button key={id} type="button" disabled={p.bloqueado} onClick={() => p.onMotorVoz(id)}
+              className={`text-[10px] font-bold rounded-md py-1 transition-colors ${p.bloqueado ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${
+                p.motorVoz === id ? 'bg-indigo-600/30 text-indigo-300 border border-indigo-500/30' : 'text-slate-500 hover:text-slate-300 border border-transparent'}`}>
+              {nombre}
+            </button>
+          ))}
+        </div>
+        {p.motorVoz === 'omnivoice' ? (
+          <>
+            <div className="flex items-start justify-between gap-2 text-[10px] mb-1.5">
+              <div className="flex items-start gap-1.5 min-w-0">
+                <span className={`mt-1 w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                  p.estadoClonadas === 'ok' ? 'bg-emerald-500' : p.estadoClonadas === 'cargando' ? 'bg-amber-400 animate-pulse' : 'bg-rose-500'}`} />
+                <span className={p.estadoClonadas === 'ok' ? 'text-emerald-400' : p.estadoClonadas === 'cargando' ? 'text-amber-300' : 'text-rose-400'}>
+                  {p.estadoClonadas === 'ok' && `Conectado a la PC de tarjeta gráfica · ${(p.vocesClonadas || []).length} voces`}
+                  {p.estadoClonadas === 'cargando' && 'Buscando la PC de tarjeta gráfica…'}
+                  {p.estadoClonadas === 'sin-conexion' && 'Sin conexión. ¿Está encendida la PC de tarjeta gráfica y abierto el puente de OmniVoice?'}
+                  {p.estadoClonadas === 'sin-configurar' && 'Falta configurar el puente de OmniVoice en el .env.'}
+                </span>
+              </div>
+              <button type="button" onClick={p.onActualizarClonadas} disabled={p.estadoClonadas === 'cargando'} title={p.errorClonadas || 'Volver a pedir las voces clonadas'}
+                className="flex-shrink-0 px-2 py-0.5 rounded border border-[#3a3a3c] text-slate-300 hover:bg-[#3a3a3c] disabled:opacity-40 cursor-pointer">
+                Actualizar
+              </button>
+            </div>
+            <select value={(p.vocesClonadas || []).some((v: any) => v.voice_id === p.vozId) ? p.vozId : ''} onChange={e => p.onVoz(e.target.value)}
+              disabled={p.bloqueado || !(p.vocesClonadas || []).length}
+              className="w-full bg-[#0D0D0F] border border-[#3a3a3c] rounded-lg p-1.5 text-[11px] text-slate-300 mb-1 disabled:opacity-50">
+              {!(p.vocesClonadas || []).some((v: any) => v.voice_id === p.vozId) &&
+                <option value="">{(p.vocesClonadas || []).length ? 'Elige una voz clonada' : 'Sin voces clonadas a la vista'}</option>}
+              {(p.vocesClonadas || []).map((v: any) => <option key={v.voice_id} value={v.voice_id}>{v.name}</option>)}
+            </select>
+            {/* OmniVoice acepta de 0,7 a 1,3: fuera de ahí el puente lo recorta. */}
+            <div className="flex items-center gap-2 mt-1.5">
+              <span className="text-[10px] text-slate-400 w-16">Velocidad</span>
+              <input type="range" min={0.7} max={1.3} step={0.05} value={Math.min(1.3, Math.max(0.7, p.velocidad))} disabled={p.bloqueado}
+                onChange={e => p.onVelocidad(parseFloat(e.target.value))} className="flex-1 h-1 rounded-lg appearance-none cursor-pointer bg-slate-800 disabled:cursor-not-allowed" />
+              <span className="font-mono text-[10px] text-indigo-300 w-9 text-right">{Math.min(1.3, Math.max(0.7, p.velocidad)).toFixed(2)}x</span>
+            </div>
+          </>
+        ) : (
+          <>
+          <select value={p.voces.some((v: any) => v.voice_id === p.vozId) ? p.vozId : ''} onChange={e => p.onVoz(e.target.value)} disabled={p.bloqueado}
+            className="w-full bg-[#0D0D0F] border border-[#3a3a3c] rounded-lg p-1.5 text-[11px] text-slate-300 mb-1">
+            {!p.voces.some((v: any) => v.voice_id === p.vozId) && <option value="">{p.voces.length ? 'Elige una voz' : 'Cargando voces de ElevenLabs…'}</option>}
             {p.voces.map((v: any) => <option key={v.voice_id} value={v.voice_id}>{v.name}{v.is_my_voice ? ' (tuya)' : ''}</option>)}
-          </optgroup>
-          <optgroup label="Voice Studio">
-            <option value="__voice_studio__" disabled>Voice Studio (próximamente)</option>
-          </optgroup>
-        </select>
-        <div className="text-[9px] text-slate-600">Voice Studio se conecta cuando esté tu IA local de voces.</div>
+          </select>
+          <div className="flex items-center gap-2 mt-1.5">
+            <span className="text-[10px] text-slate-400 w-16">Estabilidad</span>
+            <input type="range" min={0} max={100} value={p.estabilidad} disabled={p.bloqueado}
+              onChange={e => p.onEstabilidad(parseInt(e.target.value))} className="flex-1 h-1 rounded-lg appearance-none cursor-pointer bg-slate-800 disabled:cursor-not-allowed" />
+            <span className="font-mono text-[10px] text-indigo-300 w-9 text-right">{p.estabilidad}%</span>
+          </div>
+          <div className="flex items-center gap-2 mt-1.5">
+            <span className="text-[10px] text-slate-400 w-16">Modelo</span>
+            <select value={p.modelo} onChange={e => p.onModelo(e.target.value)} disabled={p.bloqueado}
+              className="flex-1 bg-[#0D0D0F] border border-[#3a3a3c] rounded-md px-1.5 py-0.5 text-[10px] text-slate-300">
+              <option value="Eleven Multilingual v2">Eleven Multilingual v2</option>
+              <option value="Eleven English v1">Eleven English v1</option>
+              <option value="Eleven Turbo v2">Eleven Turbo v2</option>
+            </select>
+          </div>
+          </>
+        )}
       </div>
 
       <div className="border-t border-[#3a3a3c] pt-3">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Efectos</div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-[11px] text-slate-300">Transiciones</span>
-          <select value={p.transiciones} onChange={e => p.onTransiciones(Number(e.target.value))} disabled={p.bloqueado}
+          <select value={p.transiciones} onChange={e => p.onTransiciones(Number(e.target.value))} disabled={quieto}
             className="bg-[#0D0D0F] border border-[#3a3a3c] rounded-md px-1.5 py-0.5 text-[10px] text-slate-300">
             {[0, 25, 50, 100].map(n => <option key={n} value={n}>{n === 0 ? 'ninguna' : n + ' % de los cortes'}</option>)}
           </select>
