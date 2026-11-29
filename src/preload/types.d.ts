@@ -166,6 +166,8 @@ export interface IElectronAPI {
   editorIaInspeccionarArchivos: (params: { rutas: string[]; projectPath?: string; vertical?: boolean }) => Promise<{ success: boolean; archivos: import('../main/editor-ia').AdjuntoEditorIA[]; error?: string }>;
   imagenesIaPreparar: (params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean }) => Promise<{ success: boolean; motivo?: string; generadas: import('../main/visuals/imagenes-ia').ImagenIaGenerada[]; error?: string }>;
   onImagenesIaProgreso: (callback: (mensaje: string) => void) => () => void;
+  sonidosPrepararPreview: (params: { projectPath: string; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => Promise<{ success: boolean; rutaPreview?: string; cantidad?: number; cama?: string; motivo?: string; error?: string }>;
+  sonidosAplicarCambios: (params: { projectPath: string; cambios: import('../main/sonidos-export').CambioSonidoPersonalizado; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => Promise<{ success: boolean; rutaPreview?: string; cantidad?: number; cama?: string; motivo?: string; error?: string }>;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
   crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;

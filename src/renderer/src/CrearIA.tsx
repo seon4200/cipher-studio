@@ -762,6 +762,7 @@ export function AjustesCrear (p: {
   const filas: Array<{ i: number; nombre: string; color: string; rgb: string }> = [
     { i: 0, nombre: 'Original', color: 'bg-emerald-500', rgb: '16,185,129' },
     { i: 1, nombre: 'Stock', color: 'bg-sky-500', rgb: '14,165,233' },
+    { i: 2, nombre: 'IA Fotos', color: 'bg-amber-400', rgb: '245,158,11' },
     { i: 3, nombre: 'Visuales', color: 'bg-slate-300', rgb: '203,213,225' },
     { i: 4, nombre: 'Motion IA', color: 'bg-rose-500', rgb: '244,63,94' },
   ]
@@ -920,23 +921,6 @@ export function AjustesCrear (p: {
             {[0, 25, 50, 100].map(n => <option key={n} value={n}>{n === 0 ? 'ninguna' : n + ' % de los cortes'}</option>)}
           </select>
         </div>
-        {p.onIaImagesPercent && (
-          <div className="flex items-center gap-2 mb-2" title="Genera fotografías fotorrealistas con NVIDIA FLUX.1-schnell para los momentos clave del guion">
-            <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
-            <span className="text-[10px] font-semibold text-amber-200 w-20 select-none">IA Imágenes</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              value={p.iaImagesPercent ?? 0}
-              disabled={quieto}
-              onChange={e => p.onIaImagesPercent?.(parseInt(e.target.value))}
-              className="flex-1 h-1 rounded-lg appearance-none cursor-pointer bg-slate-800 accent-amber-400 disabled:cursor-not-allowed"
-            />
-            <span className="font-mono text-[10px] text-amber-300 font-bold w-8 text-right">{p.iaImagesPercent ?? 0}%</span>
-          </div>
-        )}
         <div className="flex items-center justify-between opacity-50" title="CIPHER todavía no tiene sistema de música">
           <span className="text-[11px] text-slate-300">Música de fondo</span>
           <span className="text-[9px] text-slate-500">próximamente</span>

@@ -35,7 +35,7 @@ import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
 import { DURACIONES, caracteresPara, ganchoDeSegmentos, etiquetaDeDuracion, nombreDeDuracion, esEspanol, type MinutosGuion } from '../../shared/duracion-guion'
 import { repartirTransiciones } from '../../shared/reparto-transiciones'
 import { repartirCorreccion, textoDeSegmentos } from '../../shared/reparto-correccion'
-import { repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
+import { repartirEnteros, repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
 import { partirClip } from './partir-clip'
 import { encajarClip, type ClipDeTimeline } from './encajar-clip'
 import { musicaValida, VOLUMEN_MUSICA_POR_DEFECTO, type PistaMusica } from '../../shared/musica'
@@ -273,9 +273,7 @@ const GRAFICOS_VISIBLES = true;
   const [showTrendsPanel, setShowTrendsPanel] = useState<boolean>(false);
   const [showPublicarPanel, setShowPublicarPanel] = useState<boolean>(false);
   const [showEditorIAPanel, setShowEditorIAPanel] = useState<boolean>(false);
-  const [iaImagesPercent, setIaImagesPercent] = useState<number>(0);
-  const iaImagesPercentRef = React.useRef(iaImagesPercent);
-  iaImagesPercentRef.current = iaImagesPercent;
+  const iaImagesPercentRef = React.useRef<number>(0);
   const generarImagenesIaAhora = async (clipsBase?: TimelineClip[]) => {
     const proyecto = activeProjectPathRef.current;
     const pct = iaImagesPercentRef.current;
@@ -976,10 +974,67 @@ const GRAFICOS_VISIBLES = true;
   // Una por proyecto; null = sin musica. Ver `shared/musica.ts`. Se declara AQUI, antes de su
   // efecto: un `const` de estado declarado mas abajo romperia el componente al pintar.
   const [musica, setMusica] = useState<PistaMusica | null>(null)
-  // SONIDOS AL EXPORTAR (18-11-2026): efectos en los cambios de clip y una cama, como en el estilo Detective.
-  // Encendidos por defecto, igual que los subtítulos; es una preferencia de John, no del proyecto: se recuerda aquí.
+  // SONIDOS EN PREVIEW Y AL EXPORTAR: efectos en los cambios de clip, cama sonora y ediciones del Editor IA.
+  // Encendidos por defecto; suenan sincronizados al darle Play igual que la música.
   const [sonidosExport, setSonidosExport] = useState<boolean>(() => { try { return localStorage.getItem('cipher:sonidos-export') !== '0' } catch { return true } })
   useEffect(() => { try { localStorage.setItem('cipher:sonidos-export', sonidosExport ? '1' : '0') } catch { /* sin almacenamiento */ } }, [sonidosExport])
+  const [sonidosPreviewUrl, setSonidosPreviewUrl] = useState<string | null>(null)
+  const [sonidosPreviewCount, setSonidosPreviewCount] = useState<number>(0)
+  const sonidosPreviewRef = React.useRef<HTMLAudioElement | null>(null)
+  const refrescarPreviewSonidos = async (clipsOverride?: TimelineClip[], transOverride?: Record<string, string>) => {
+    const proyecto = activeProjectPathRef.current
+    if (!proyecto || !sonidosExport || !window.electronAPI?.sonidosPrepararPreview) return
+    const lista = clipsOverride ?? timelineClipsRef.current
+    const hayVideo = lista.some((c) => c.type === 'video' && c.path)
+    const hayAudio = lista.some((c) => c.type === 'audio' && c.path)
+    if (!hayVideo || !hayAudio) return
+    try {
+      const r = await window.electronAPI.sonidosPrepararPreview({
+        projectPath: proyecto,
+        clips: lista,
+        assignedTransitions: transOverride ?? assignedTransitions,
+        conMusica: !!musica,
+      })
+      if (activeProjectPathRef.current !== proyecto) return
+      if (r?.success && r.rutaPreview) {
+        setSonidosPreviewUrl(rutaAUrl(r.rutaPreview) + `?v=${Date.now()}`)
+        setSonidosPreviewCount(r.cantidad || 0)
+      }
+    } catch { /* sin preview de sonidos */ }
+  }
+  const hayVideoYAudioParaSonidos = useMemo(
+    () => timelineVideoClips.some((c) => c.type === 'video' && c.path) && timelineVideoClips.some((c) => c.type === 'audio' && c.path),
+    [timelineVideoClips],
+  )
+  useEffect(() => {
+    if (!activeProjectPath || !sonidosExport || !hayVideoYAudioParaSonidos) {
+      setSonidosPreviewUrl(null)
+      setSonidosPreviewCount(0)
+      return
+    }
+    const t = window.setTimeout(() => { void refrescarPreviewSonidos() }, 350)
+    return () => window.clearTimeout(t)
+  }, [activeProjectPath, sonidosExport, !!musica, hayVideoYAudioParaSonidos])
+  useEffect(() => {
+    const a = sonidosPreviewRef.current
+    if (!a || !sonidosPreviewUrl || !sonidosExport) return
+    a.volume = 1
+    const colocar = () => {
+      const d = a.duration
+      if (!(d > 0)) return
+      const objetivo = Math.min(d, Math.max(0, currentTimeRef.current))
+      if (Math.abs(a.currentTime - objetivo) > 0.25) a.currentTime = objetivo
+    }
+    if (isPlaying) {
+      colocar()
+      void a.play().catch(() => {})
+      const t = window.setInterval(colocar, 400)
+      return () => { window.clearInterval(t); a.pause() }
+    }
+    a.pause()
+    colocar()
+    return undefined
+  }, [isPlaying, sonidosPreviewUrl, sonidosExport])
   const [musicaBajoArrastre, setMusicaBajoArrastre] = useState(false)
   const musicaRef = React.useRef<HTMLAudioElement | null>(null)
   const ponerMusica = async (f: File) => {
@@ -2476,7 +2531,7 @@ const GRAFICOS_VISIBLES = true;
   // MOTION ES UNA FUENTE VIVA. Estaba fuera de esta lista, y eso lo dejaba sin mando: el total
   // de 100 % no contaba su porcentaje, asi que con Motion al 60 el panel decia "total 100 %"
   // mientras la mezcla real sumaba 160 y el validador la rechazaba al lanzar.
-  const VIVAS = [ORIGINAL, STOCK, VISUALES, MOTION];
+  const VIVAS = [ORIGINAL, STOCK, IA, VISUALES, MOTION];
   // CINCO RANURAS, NO CUATRO. Cortaba a cuatro, y Motion es la quinta: abrir un proyecto
   // guardado con Motion al 60 lo devolvia a 0 sin avisar.
   const conVisuales = (pesos: unknown): number[] => {
@@ -2507,19 +2562,27 @@ const GRAFICOS_VISIBLES = true;
   // iba en un solo sentido: el panel de abajo escribia `localMixState.mix` y NO
   // `timelineWeights`, que es lo que se guarda y lo que recibe el planificador. Escribir en el
   // sitio equivocado desfasaba el proyecto sin avisar. Derivar lo hace imposible.
-  const mezclaDeFuentes = useMemo(() => ({
-    original: timelineWeights[ORIGINAL] ?? 0,
-    stock: timelineWeights[STOCK] ?? 0,
-    visuals: timelineWeights[VISUALES] ?? 0,
-    motion: timelineWeights[MOTION] ?? 0,
-  }), [timelineWeights])
-  // EL TOTAL DE LA MEZCLA, CON LAS CUATRO. Los dos botones de montaje sumaban solo
-  // original + stock + visuales. Con Motion al 39 % la suma daba 61, el boton se quedaba
-  // apagado y su explicacion decia "Original, Stock y Visuales deben sumar 100 %" -- mientras
-  // el panel, justo encima, enseñaba "total 100 %". Motion es una fuente de la mezcla y cuenta
-  // para el 100 igual que las otras tres.
-  const sumaDeLaMezcla = useMemo(() => mezclaDeFuentes.original + mezclaDeFuentes.stock +
-    mezclaDeFuentes.visuals + mezclaDeFuentes.motion, [mezclaDeFuentes])
+  iaImagesPercentRef.current = timelineWeights[IA] ?? 0;
+  const mezclaDeFuentes = useMemo(() => {
+    const base = [
+      timelineWeights[ORIGINAL] ?? 0,
+      timelineWeights[STOCK] ?? 0,
+      timelineWeights[VISUALES] ?? 0,
+      timelineWeights[MOTION] ?? 0,
+    ];
+    const sumaBase = base.reduce((a, b) => a + b, 0);
+    const [original, stock, visuals, motion] = sumaBase > 0 ? repartirEnteros(100, base) : [0, 100, 0, 0];
+    return { original, stock, visuals, motion };
+  }, [timelineWeights])
+  const sumaDeLaMezcla = useMemo(
+    () =>
+      (timelineWeights[ORIGINAL] ?? 0) +
+      (timelineWeights[STOCK] ?? 0) +
+      (timelineWeights[IA] ?? 0) +
+      (timelineWeights[VISUALES] ?? 0) +
+      (timelineWeights[MOTION] ?? 0),
+    [timelineWeights],
+  )
   const [directorProviderId, setDirectorProviderId] = useState<DirectorProviderId>(DEFAULT_DIRECTOR_PROVIDER)
   const [directorModelId, setDirectorModelId] = useState(DEFAULT_DIRECTOR_MODEL)
   // QUIEN MIRA LAS FOTOS. Es otra decision que la del director, y hasta ahora no se podia tomar:
@@ -3821,6 +3884,10 @@ const GRAFICOS_VISIBLES = true;
         timelineClipsRef.current = nextTimeline;
         await generarImagenesIaAhora(nextTimeline);
       }
+      // SONIDOS EN PREVIEW: regenerar pista de efectos sincronizada al terminar el montaje
+      if (result.success && result.clips && sonidosExport) {
+        void refrescarPreviewSonidos(nextTimeline, transicionesNuevas);
+      }
       // INTRO PERSONALIZADO AUTOMÁTICO (si John dejó instrucciones o clips/imágenes antes de crear/montar)
       let introError = '';
       const instIntro = introInstruccionesRef.current.trim();
@@ -3879,9 +3946,7 @@ const GRAFICOS_VISIBLES = true;
 
   const handleWeightChange = (index: number, newValue: number) => {
     if (isGeneratingAssets) return;
-    // IA NO SE TOCA. Ya estaba clavada a 0 antes de Visuales y sigue igual: su camino historico
-    // se conserva para poder leer proyectos viejos, pero no se habilita desde aqui.
-    if (index === IA) return;
+    // Todas las 5 fuentes vivas (Original, Stock, IA Fotos, Visuales, Motion) se reparten hasta sumar 100 %.
     // EL RESTO SE REPARTE EN PROPORCION a lo que ya tenian, en CINCO casillas (con cuatro se
     // borraba Motion), y a partes iguales si las demas estaban a cero. Lo hace `repartirPesos`
     // (shared/repartir-pesos.ts), el mismo que usa Crear IA. Antes estaba escrito aqui y
@@ -4659,6 +4724,11 @@ const GRAFICOS_VISIBLES = true;
     let cambioCapas = false;
     const pasosPendientes: Array<'montaje' | 'detective' | 'transiciones'> = [];
     const instruccionesDetective: string[] = [];
+    const sonidosAgregar: Array<{ t: number; efecto: string; peso?: 'fuerte' | 'medio' | 'suave' }> = [];
+    const sonidosQuitar: Array<{ desde: number; hasta: number }> = [];
+    const sonidosRafagas: Array<{ desde: number; hasta: number; paso?: number; tipo?: 'collage' | 'rafaga' }> = [];
+    const sonidosTramosCama: Array<{ desde: number; hasta: number; cama: import('../../main/sonidos-export').NombreCamaSonido | 'silencio' }> = [];
+    let sonidoCama: import('../../main/sonidos-export').NombreCamaSonido | 'ninguna' | undefined;
 
     // Recorta limpiamente cualquier capa que pise [inicio, fin] SIN borrar la parte que queda fuera del hueco.
     const recortarHuecoEnCapas = (lista: Capa[], inicio: number, fin: number): Capa[] => {
@@ -4769,6 +4839,15 @@ const GRAFICOS_VISIBLES = true;
         aplicadas.push(
           `Escena ${acc.modo} (${inicio.toFixed(2)}s–${fin.toFixed(2)}s · ${nFrames} fotogramas · ${nImg} imágenes) colocada en v${pista}`,
         );
+        // Ráfaga rítmica de sonidos (disparo de cámara / tarjeta / swipe) sincronizada automáticamente con el collage/ráfaga
+        if (acc.modo === 'collage' || acc.modo === 'rafaga') {
+          sonidosRafagas.push({
+            desde: inicio,
+            hasta: fin,
+            paso: acc.ritmo || 0.28,
+            tipo: acc.modo,
+          });
+        }
       } else if (acc.tipo === 'generar_imagen_ia') {
         if (!acc.rutaGenerada || !(Number(acc.duracionExacta) > 0)) {
           avisos.push(`No se pudo generar la imagen IA (${acc.inicio}s–${acc.fin}s).`);
@@ -4872,6 +4951,27 @@ const GRAFICOS_VISIBLES = true;
         setTransitionsPercent(acc.porcentaje);
         setIsDirty(true);
         aplicadas.push(`Transiciones ajustadas al ${acc.porcentaje}%`);
+      } else if (acc.tipo === 'agregar_sonido') {
+        sonidosAgregar.push({ t: acc.segundo, efecto: acc.efecto, peso: acc.intensidad || 'fuerte' });
+        aplicadas.push(`Sonido "${acc.efecto}" añadido en ${acc.segundo.toFixed(1)}s`);
+      } else if (acc.tipo === 'quitar_sonido') {
+        sonidosQuitar.push({ desde: acc.desde, hasta: acc.hasta });
+        aplicadas.push(`Sonidos quitados de ${acc.desde.toFixed(1)}s a ${acc.hasta.toFixed(1)}s`);
+      } else if (acc.tipo === 'configurar_sonidos') {
+        if (acc.activo !== undefined) {
+          setSonidosExport(acc.activo);
+          aplicadas.push(acc.activo ? 'Sonidos activados' : 'Sonidos desactivados');
+        }
+        if (acc.cama) {
+          sonidoCama = acc.cama;
+          aplicadas.push(`Cama sonora cambiada a "${acc.cama}"`);
+        }
+      } else if (acc.tipo === 'tramo_cama') {
+        sonidosTramosCama.push({ desde: acc.desde, hasta: acc.hasta, cama: acc.cama });
+        aplicadas.push(`Atmósfera "${acc.cama}" de ${acc.desde.toFixed(1)}s a ${acc.hasta.toFixed(1)}s`);
+      } else if (acc.tipo === 'rafaga_sonido') {
+        sonidosRafagas.push({ desde: acc.desde, hasta: acc.hasta, paso: acc.paso, tipo: acc.estilo || 'collage' });
+        aplicadas.push(`Ráfaga de sonidos (${acc.estilo || 'collage'}) de ${acc.desde.toFixed(1)}s a ${acc.hasta.toFixed(1)}s`);
       } else if (acc.tipo === 'instruir_detective') {
         instruccionesDetective.push(acc.instruccion);
       } else if (acc.tipo === 'ejecutar_paso') {
@@ -4892,6 +4992,32 @@ const GRAFICOS_VISIBLES = true;
     for (const inst of instruccionesDetective) {
       await aplicarInstruccionConClaude(inst);
       aplicadas.push(`Instrucción enviada a Detective gráficos`);
+    }
+
+    if (sonidosAgregar.length > 0 || sonidosQuitar.length > 0 || sonidosRafagas.length > 0 || sonidosTramosCama.length > 0 || sonidoCama) {
+      const proyecto = activeProjectPathRef.current;
+      if (proyecto && window.electronAPI?.sonidosAplicarCambios) {
+        setSonidosExport(true);
+        const rSon = await window.electronAPI.sonidosAplicarCambios({
+          projectPath: proyecto,
+          cambios: {
+            ...(sonidosAgregar.length > 0 ? { agregar: sonidosAgregar } : {}),
+            ...(sonidosQuitar.length > 0 ? { quitar: sonidosQuitar } : {}),
+            ...(sonidosRafagas.length > 0 ? { rafagas: sonidosRafagas } : {}),
+            ...(sonidosTramosCama.length > 0 ? { tramosCama: sonidosTramosCama } : {}),
+            ...(sonidoCama ? { cama: sonidoCama } : {}),
+          },
+          clips: nextTimeline,
+          assignedTransitions,
+          conMusica: !!musica,
+        });
+        if (rSon?.success && rSon.rutaPreview) {
+          setSonidosPreviewUrl(rutaAUrl(rSon.rutaPreview) + `?v=${Date.now()}`);
+          setSonidosPreviewCount(rSon.cantidad || 0);
+        } else if (rSon?.error) {
+          avisos.push('Sonidos: ' + rSon.error);
+        }
+      }
     }
 
     for (const paso of pasosPendientes) {
@@ -6624,8 +6750,7 @@ const GRAFICOS_VISIBLES = true;
               congelado={crearConDetective}
               introInstrucciones={introInstrucciones} onIntroInstrucciones={setIntroInstrucciones}
               introAdjuntos={introAdjuntos} onElegirAdjuntosIntro={() => void elegirAdjuntosIntro()}
-              onQuitarAdjuntoIntro={(ruta) => setIntroAdjuntos((prev) => prev.filter((x) => x.ruta !== ruta))}
-              iaImagesPercent={iaImagesPercent} onIaImagesPercent={setIaImagesPercent} />
+              onQuitarAdjuntoIntro={(ruta) => setIntroAdjuntos((prev) => prev.filter((x) => x.ruta !== ruta))} />
           ) : (
             <>
           {/* Library Tabs */}
@@ -6708,7 +6833,7 @@ const GRAFICOS_VISIBLES = true;
                 <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.stock.texto} font-bold w-8 text-right select-none`}>{timelineWeights[1]}%</span>
               </div>
 
-              {/* Slider 3: IA (Imágenes realistas NVIDIA FLUX.1-schnell para momentos clave) */}
+              {/* Slider 3: IA Fotos (Imágenes realistas NVIDIA FLUX.1-schnell, repartido al 100 % con las demás) */}
               <div className="flex items-center space-x-2" title="Genera imágenes fotorrealistas con NVIDIA FLUX.1-schnell y zoom suave para los momentos clave del guion">
                 <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.ia.punto} flex-shrink-0`} />
                 <span className="text-[10px] font-semibold text-amber-200 w-16 select-none">IA Fotos</span>
@@ -6716,16 +6841,15 @@ const GRAFICOS_VISIBLES = true;
                   type="range"
                   min="0"
                   max="100"
-                  step="5"
-                  value={iaImagesPercent} disabled={isGeneratingAssets}
-                  onChange={(e) => setIaImagesPercent(parseInt(e.target.value))}
+                  value={timelineWeights[IA] ?? 0} disabled={isGeneratingAssets}
+                  onChange={(e) => handleWeightChange(IA, parseInt(e.target.value))}
                   className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.ia.acento} transition-all outline-none`}
                   style={{
-                    background: `linear-gradient(to right, rgb(245, 158, 11) ${iaImagesPercent}%, rgb(30, 41, 59) 0%)`
+                    background: `linear-gradient(to right, rgb(245, 158, 11) ${timelineWeights[IA] ?? 0}%, rgb(30, 41, 59) 0%)`
                   }}
                 />
-                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.ia.texto} font-bold w-8 text-right select-none`}>{iaImagesPercent}%</span>
-                {iaImagesPercent > 0 && activeProjectPath && (
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.ia.texto} font-bold w-8 text-right select-none`}>{timelineWeights[IA] ?? 0}%</span>
+                {(timelineWeights[IA] ?? 0) > 0 && activeProjectPath && (
                   <button
                     type="button"
                     disabled={isGeneratingAssets}
@@ -10611,6 +10735,7 @@ const GRAFICOS_VISIBLES = true;
               </div>
 
               {musica && <audio ref={musicaRef} src={rutaAUrl(musica.ruta)} loop preload="auto" className="hidden" />}
+              {sonidosExport && sonidosPreviewUrl && <audio ref={sonidosPreviewRef} src={sonidosPreviewUrl} preload="auto" className="hidden" />}
               {/* Pista de MUSICA (a2), 09-11-2026: solo audio, debajo de la voz. Se arrastra un
                   audio desde Windows o se elige con el botón. Empieza con el vídeo, se repite si es
                   más corta y se corta (con fundido) donde acaba la voz. Ver `shared/musica.ts`. */}
@@ -10635,8 +10760,11 @@ const GRAFICOS_VISIBLES = true;
                     title="Al exportar: un efecto en cada cambio de clip y una cama de fondo que baja cuando hablas. Si pones música, la cama no entra.">
                     <input type="checkbox" className="accent-amber-500 h-2.5 w-2.5"
                       checked={sonidosExport} onChange={(e) => setSonidosExport(e.target.checked)} />
-                    Sonidos al exportar
+                    Sonidos (Play + Export){sonidosExport && sonidosPreviewCount > 0 ? ` · ${sonidosPreviewCount}` : ''}
                   </label>
+                  {sonidosExport && sonidosPreviewCount > 0 && (
+                    <span className="text-[8px] font-semibold text-emerald-400">🔊 {sonidosPreviewCount} SFX activos</span>
+                  )}
                   {musica && (
                     <>
                       <div className="flex items-center space-x-1.5">

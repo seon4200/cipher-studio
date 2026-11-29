@@ -77,6 +77,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('imagenes-ia-progreso', listener)
     return () => { ipcRenderer.removeListener('imagenes-ia-progreso', listener) }
   },
+  // Sonidos en preview y edición por segundo: ver src/main/sonidos-export.ts
+  sonidosPrepararPreview: (params: any) => ipcRenderer.invoke('sonidos-preparar-preview', params),
+  sonidosAplicarCambios: (params: any) => ipcRenderer.invoke('sonidos-aplicar-cambios', params),
   // Estilo Detective de «Crear IA»: ver src/main/visuals/detective.ts
   detectiveCrear: (params: any) => ipcRenderer.invoke('detective-crear', params),
   detectiveCancelar: () => ipcRenderer.invoke('detective-cancelar'),

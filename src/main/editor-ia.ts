@@ -112,6 +112,35 @@ export type AccionEditorIA =
       porcentaje: number;
     }
   | {
+      tipo: 'agregar_sonido';
+      segundo: number;
+      efecto: string;
+      intensidad?: 'fuerte' | 'medio' | 'suave';
+    }
+  | {
+      tipo: 'quitar_sonido';
+      desde: number;
+      hasta: number;
+    }
+  | {
+      tipo: 'configurar_sonidos';
+      activo?: boolean;
+      cama?: 'nostalgia' | 'misterio' | 'tension' | 'calma' | 'animo' | 'triste' | 'subida' | 'impacto' | 'synthwave' | 'epica' | 'descubrimiento' | 'ninguna';
+    }
+  | {
+      tipo: 'tramo_cama';
+      desde: number;
+      hasta: number;
+      cama: 'nostalgia' | 'misterio' | 'tension' | 'calma' | 'animo' | 'triste' | 'subida' | 'impacto' | 'synthwave' | 'epica' | 'descubrimiento' | 'silencio';
+    }
+  | {
+      tipo: 'rafaga_sonido';
+      desde: number;
+      hasta: number;
+      paso?: number;
+      estilo?: 'collage' | 'rafaga';
+    }
+  | {
       tipo: 'ejecutar_paso';
       paso: 'montaje' | 'detective' | 'transiciones';
     };
@@ -424,6 +453,16 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
 - {"tipo": "instruir_detective", "instruccion": "orden clara para Detective gráficos (sin solapar tiempos)"}
 - {"tipo": "ajustar_subtitulos", "activo": true, "estiloId": "acento", "tamano": 110, "y": 78}
 - {"tipo": "ajustar_transiciones", "porcentaje": 50}
+- {"tipo": "agregar_sonido", "segundo": 3.0, "efecto": "positivo" | "acierto" | "retro" | "oscuro" | "incomodo" | "negativo" | "latido" | "tictac" | "impacto-cine" | "epico" | "descubrimiento" | "whoosh" | "impacto" | "golpe" | "doble-golpe" | "subida" | "glitch" | "zoom" | "pop" | "camara" | "teclado" | "pagina" | "brillo" | "ding" | "contador" | "corte", "intensidad": "fuerte" | "medio" | "suave"}
+  (Efectos emocionales y mecánicos en el segundo exacto: positivo/acierto/retro = algo bueno o cómodo; oscuro/incomodo/negativo/latido/tictac = algo malo, alerta o incomodidad.)
+- {"tipo": "quitar_sonido", "desde": 10.0, "hasta": 15.0}
+  (Quita todos los efectos de sonido dentro del tramo [desde, hasta].)
+- {"tipo": "tramo_cama", "desde": 0.0, "hasta": 6.0, "cama": "nostalgia" | "subida" | "impacto" | "synthwave" | "epica" | "descubrimiento" | "misterio" | "tension" | "calma" | "animo" | "triste" | "silencio"}
+  (Cambia la atmósfera/música de fondo solo en ese tramo: nostalgia=cálido/cómodo, subida=aceleración/arranque, impacto=beat moderno/acción, synthwave=retro 80s enérgico, epica=taiko/conflicto, descubrimiento=marimba misteriosa, silencio=corte dramático 1–2s.)
+- {"tipo": "rafaga_sonido", "desde": 0.0, "hasta": 3.0, "paso": 0.28, "estilo": "collage" | "rafaga"}
+  (Coloca sonidos rítmicos de disparo de cámara / tarjeta / swipe sincronizados con cada foto de un collage o ráfaga.)
+- {"tipo": "configurar_sonidos", "activo": true, "cama": "nostalgia" | "subida" | "impacto" | "synthwave" | "epica" | "descubrimiento" | "misterio" | "tension" | "calma" | "animo" | "triste" | "ninguna"}
+  (Activa/desactiva sonidos o cambia la cama sonora base del vídeo.)
 - {"tipo": "ejecutar_paso", "paso": "montaje" | "detective" | "transiciones"}`;
 }
 
@@ -960,6 +999,39 @@ async function validarYSanearAcciones(
       const pct = Number(a.porcentaje);
       if (!Number.isFinite(pct)) continue;
       limpias.push({ tipo: 'ajustar_transiciones', porcentaje: Math.max(0, Math.min(100, Math.round(pct))) });
+    } else if (tipo === 'agregar_sonido') {
+      const segundo = Number(a.segundo);
+      const efecto = typeof a.efecto === 'string' ? a.efecto.trim().toLowerCase() : '';
+      if (!Number.isFinite(segundo) || segundo < 0 || !efecto) continue;
+      const intensidad = a.intensidad === 'fuerte' || a.intensidad === 'suave' || a.intensidad === 'medio' ? a.intensidad : 'fuerte';
+      limpias.push({ tipo: 'agregar_sonido', segundo: Math.round(segundo * 100) / 100, efecto: efecto.slice(0, 40), intensidad });
+    } else if (tipo === 'quitar_sonido') {
+      const desde = Number(a.desde);
+      const hasta = Number(a.hasta);
+      if (!Number.isFinite(desde) || !Number.isFinite(hasta) || hasta < desde) continue;
+      limpias.push({ tipo: 'quitar_sonido', desde: Math.max(0, Math.round(desde * 100) / 100), hasta: Math.max(0, Math.round(hasta * 100) / 100) });
+    } else if (tipo === 'configurar_sonidos') {
+      const activo = typeof a.activo === 'boolean' ? a.activo : undefined;
+      const rawCama = typeof a.cama === 'string' ? a.cama.trim().toLowerCase().replace(/^cama-/, '') : '';
+      const CAMAS_VALIDAS = new Set(['nostalgia', 'misterio', 'tension', 'calma', 'animo', 'triste', 'subida', 'impacto', 'synthwave', 'epica', 'descubrimiento', 'ninguna']);
+      const cama = CAMAS_VALIDAS.has(rawCama) ? (rawCama as any) : undefined;
+      if (activo === undefined && !cama) continue;
+      limpias.push({ tipo: 'configurar_sonidos', ...(activo !== undefined ? { activo } : {}), ...(cama ? { cama } : {}) });
+    } else if (tipo === 'tramo_cama') {
+      const desde = Number(a.desde);
+      const hasta = Number(a.hasta);
+      const rawCama = typeof a.cama === 'string' ? a.cama.trim().toLowerCase().replace(/^cama-/, '') : '';
+      const CAMAS_TRAMO = new Set(['nostalgia', 'misterio', 'tension', 'calma', 'animo', 'triste', 'subida', 'impacto', 'synthwave', 'epica', 'descubrimiento', 'silencio']);
+      const cama = CAMAS_TRAMO.has(rawCama) ? (rawCama as any) : undefined;
+      if (!Number.isFinite(desde) || !Number.isFinite(hasta) || hasta - desde < 0.2 || !cama) continue;
+      limpias.push({ tipo: 'tramo_cama', desde: Math.max(0, Math.round(desde * 100) / 100), hasta: Math.round(hasta * 100) / 100, cama });
+    } else if (tipo === 'rafaga_sonido') {
+      const desde = Number(a.desde);
+      const hasta = Number(a.hasta);
+      if (!Number.isFinite(desde) || !Number.isFinite(hasta) || hasta - desde < 0.3) continue;
+      const paso = Number.isFinite(Number(a.paso)) ? Math.max(0.18, Math.min(1.0, Number(a.paso))) : 0.28;
+      const estilo = a.estilo === 'rafaga' ? 'rafaga' : 'collage';
+      limpias.push({ tipo: 'rafaga_sonido', desde: Math.max(0, Math.round(desde * 100) / 100), hasta: Math.round(hasta * 100) / 100, paso, estilo });
     } else if (tipo === 'ejecutar_paso') {
       if (a.paso === 'montaje' || a.paso === 'detective' || a.paso === 'transiciones') {
         limpias.push({ tipo: 'ejecutar_paso', paso: a.paso });

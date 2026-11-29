@@ -135,6 +135,198 @@ def decodificar(ruta, canales=1):
     return np.frombuffer(p.stdout, np.float32)
 
 
+ALIAS_SONIDOS = {
+    'whoosh': 'whoosh-fast-medium',
+    'barrido': 'whoosh-medium-soft',
+    'swish': 'swish-medium',
+    'swipe': 'swipe-fast-soft',
+    'impacto': 'impact-heavy-hard',
+    'impacto-suave': 'impact-medium-firm',
+    'golpe': 'fab-golpe-grave',
+    'doble-golpe': 'fab-doble-golpe',
+    'subida': 'fab-subida-y-golpe',
+    'riser': 'riser-1s-soft',
+    'glitch': 'digital-glitch-subtle',
+    'zoom': 'move-zoom-in',
+    'zoom-out': 'move-zoom-out',
+    'pop': 'pop-large-in',
+    'camara': 'mechanical-shutter-light',
+    'foto': 'mechanical-shutter-light',
+    'teclado': 'keyboard-letter-soft',
+    'pagina': 'props-page-turn',
+    'papel': 'foley-card-slide',
+    'brillo': 'shimmer-short-bright',
+    'ding': 'tone-ding-mid',
+    'contador': 'data-countup-short',
+    'corte': 'click-clip-soft',
+    # Emocionales / narrativos
+    'positivo': 'emo-positivo-acorde',
+    'comodo': 'emo-positivo-acorde',
+    'alivio': 'emo-positivo-acorde',
+    'bueno': 'emo-positivo-acorde',
+    'acierto': 'emo-acierto-brillo',
+    'logro': 'emo-acierto-brillo',
+    'retro': 'emo-retro-alegre',
+    'alegre': 'emo-retro-alegre',
+    'arcade': 'emo-retro-alegre',
+    'divertido': 'emo-retro-alegre',
+    'oscuro': 'emo-giro-oscuro',
+    'giro-oscuro': 'emo-giro-oscuro',
+    'alerta': 'emo-giro-oscuro',
+    'malo': 'emo-giro-oscuro',
+    'incomodo': 'emo-incomodo-tension',
+    'tension': 'emo-incomodo-tension',
+    'inquietante': 'emo-incomodo-tension',
+    'negativo': 'emo-negativo-caida',
+    'error': 'emo-negativo-caida',
+    'caida': 'emo-negativo-caida',
+    'latido': 'emo-latido',
+    'suspense': 'emo-latido',
+    'tictac': 'emo-tictac',
+    'reloj': 'emo-tictac',
+    'urgencia': 'emo-tictac',
+    'impacto-cine': 'emo-impacto-cine',
+    'accion': 'emo-impacto-cine',
+    'epico': 'emo-epico-percusion',
+    'taiko': 'emo-epico-percusion',
+    'conflicto': 'emo-epico-percusion',
+    'misterio-arpegio': 'emo-misterio-arpegio',
+    'descubrimiento': 'emo-misterio-arpegio',
+    'marimba-misterio': 'emo-misterio-arpegio',
+}
+
+
+def aplicar_personalizados(plan, bib, proyecto):
+    """Aplica ediciones manuales/Editor IA guardadas en <proyecto>/sonidos/personalizados.json."""
+    ruta_p = os.path.join(proyecto, 'sonidos', 'personalizados.json')
+    cama_override = None
+    tramos_cama = []
+    if not os.path.exists(ruta_p):
+        return plan, cama_override, tramos_cama
+    try:
+        pers = json.load(open(ruta_p, encoding='utf-8'))
+    except Exception:
+        return plan, cama_override, tramos_cama
+
+    quitar = pers.get('quitar') or []
+    if quitar:
+        filtrado = []
+        for a in plan:
+            t = float(a.get('t', 0))
+            if any(float(q.get('desde', 0)) - 0.05 <= t <= float(q.get('hasta', 0)) + 0.05 for q in quitar):
+                continue
+            filtrado.append(a)
+        plan = filtrado
+
+    # Ráfagas rítmicas sincronizadas con collages o ráfagas de imágenes
+    for raf in pers.get('rafagas') or []:
+        desde = max(0.0, float(raf.get('desde', 0)))
+        hasta = max(desde, float(raf.get('hasta', desde)))
+        paso = max(0.18, min(1.0, float(raf.get('paso') or 0.28)))
+        tipo = str(raf.get('tipo') or 'collage').lower()
+        paleta = (
+            ['mechanical-shutter-light', 'foley-card-slide', 'pop-medium-in']
+            if tipo == 'collage'
+            else ['swipe-fast-soft', 'whoosh-fast-soft', 'click-clip-soft']
+        )
+        paleta = [x for x in paleta if x in bib] or ['whoosh-fast-soft']
+        t_cur = desde + 0.02
+        idx = 0
+        while t_cur < hasta - 0.05 and idx < 28:
+            plan.append({
+                't': round(t_cur, 3),
+                'id': paleta[idx % len(paleta)],
+                'regla': 'rafaga-collage',
+                'peso': 'suave',
+                'sincronia': 'inicio',
+                'motivo': f'rafaga-{tipo}',
+            })
+            t_cur += paso
+            idx += 1
+
+    for item in pers.get('agregar') or []:
+        t = max(0.0, float(item.get('t', 0)))
+        ef = str(item.get('efecto') or 'whoosh').strip().lower()
+        sid = ef if ef in bib else ALIAS_SONIDOS.get(ef)
+        if not sid or sid not in bib:
+            sid = next((k for k in bib.keys() if ef in k), 'whoosh-fast-medium')
+        if sid not in bib:
+            continue
+        peso = str(item.get('peso') or 'fuerte')
+        if peso not in ('fuerte', 'medio', 'suave'):
+            peso = 'medio'
+        plan.append({
+            't': round(t, 3),
+            'id': sid,
+            'regla': 'personalizado',
+            'peso': peso,
+            'sincronia': 'inicio',
+            'motivo': f'editor-ia: {ef}',
+        })
+
+    if isinstance(pers.get('cama'), str) and pers['cama'].strip():
+        cama_override = pers['cama'].strip().lower()
+    if isinstance(pers.get('tramosCama'), list):
+        tramos_cama = pers['tramosCama']
+
+    plan.sort(key=lambda x: float(x.get('t', 0)))
+    return plan, cama_override, tramos_cama
+
+
+def construir_cama_compuesta(dur, cama_base, tramos_cama, destino):
+    """Construye una cama estéreo que cambia de emoción por tramo (incluyendo `silencio` dramático)."""
+    n_total = max(SR, int(round(dur * SR)))
+    cache = {}
+
+    def cargar_cama(nombre):
+        limpio = str(nombre or '').strip().lower()
+        if limpio in ('silencio', 'ninguna', 'off'):
+            return None
+        fn = limpio if limpio.startswith('cama-') else f'cama-{limpio}'
+        ruta = os.path.join(ps.SON, 'fabricados', 'camas', fn + '.wav')
+        if not os.path.exists(ruta):
+            ruta = os.path.join(ps.SON, 'fabricados', 'camas', 'cama-misterio.wav')
+        if ruta not in cache:
+            arr = decodificar(ruta, canales=2).reshape(-1, 2)
+            cache[ruta] = arr
+        return cache[ruta]
+
+    def trozo_loop(arr, i0, n):
+        if arr is None or len(arr) == 0:
+            return np.zeros((n, 2), dtype=np.float32)
+        idx = (np.arange(n) + i0) % len(arr)
+        return arr[idx]
+
+    base_arr = cargar_cama(cama_base)
+    out = trozo_loop(base_arr, 0, n_total).copy()
+
+    for tr in tramos_cama:
+        a = max(0, min(n_total, int(round(float(tr.get('desde', 0)) * SR))))
+        b = max(a, min(n_total, int(round(float(tr.get('hasta', 0)) * SR))))
+        if b - a < int(0.15 * SR):
+            continue
+        nombre = str(tr.get('cama') or '').strip().lower()
+        seg = trozo_loop(cargar_cama(nombre), a, b - a)
+        # Corte rápido en silencio dramático (0.06s), fundido suave entre camas (0.30s)
+        fade = min((b - a) // 3, int((0.06 if nombre in ('silencio', 'ninguna') else 0.30) * SR))
+        if fade > 1:
+            rampa = np.linspace(0.0, 1.0, fade, dtype=np.float32)[:, None]
+            out[a:a + fade] = out[a:a + fade] * (1.0 - rampa) + seg[:fade] * rampa
+            if b - a > fade * 2:
+                out[a + fade:b - fade] = seg[fade:-fade]
+            out[b - fade:b] = seg[-fade:] * (1.0 - rampa) + out[b - fade:b] * rampa
+        else:
+            out[a:b] = seg
+
+    ruta_out = os.path.join(destino, 'cama-compuesta.wav')
+    mx = float(np.max(np.abs(out))) or 1.0
+    pcm = (np.clip(out / max(mx, 1.0), -0.99, 0.99) * 32767.0).astype(np.int16)
+    with wave.open(ruta_out, 'wb') as w:
+        w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    return ruta_out
+
+
 def main():
     d, clips, audios = leer_estado()
     if not clips:
@@ -147,6 +339,7 @@ def main():
     bib = ps.biblioteca()
     ps.VOZ_LUFS = ps.lufs(voz_ruta)
     plan, usos = sr.plan_de_sonidos(sr.resolver(ev), bib)
+    plan, cama_override, tramos_cama = aplicar_personalizados(plan, bib, PROYECTO)
     faltan = sorted(set(a['id'] for a in plan if a['id'] not in bib))
     if faltan:
         raise SystemExit('ERROR: sonidos que no estan en la biblioteca: ' + ', '.join(faltan))
@@ -164,28 +357,55 @@ def main():
 
     # MEZCLA: voz (o el audio del video exportado) + efectos + cama con la voz como llave
     base = arg('video') or voz_ruta
-    con_cama = '--sin-cama' not in sys.argv and not d.get('musica')
+    cama_nombre = arg('cama', 'cama-misterio')
+    if cama_override == 'ninguna':
+        con_cama = False
+    else:
+        if cama_override:
+            cama_nombre = cama_override if cama_override.startswith('cama-') else f'cama-{cama_override}'
+        con_cama = '--sin-cama' not in sys.argv and not d.get('musica')
+
+    cama_path = os.path.join(ps.SON, 'fabricados', 'camas', cama_nombre + '.wav')
+    if con_cama and not os.path.exists(cama_path):
+        cama_path = os.path.join(ps.SON, 'fabricados', 'camas', 'cama-misterio.wav')
+    if con_cama and tramos_cama:
+        cama_path = construir_cama_compuesta(dur, cama_nombre, tramos_cama, DESTINO)
+
+    solo_preview = '--solo-preview' in sys.argv
     entradas = ['-i', base, '-i', efectos]
-    filtros = ['[0:a]aformat=sample_rates=44100:channel_layouts=stereo[voz]',
-               f'[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={fx_db:.2f}dB[fx]']
-    pistas, n = '[voz][fx]', 2
+    filtros = []
+    if (not solo_preview) or con_cama:
+        filtros.append('[0:a]aformat=sample_rates=44100:channel_layouts=stereo[voz]')
+    filtros.append(f'[1:a]aformat=sample_rates=44100:channel_layouts=stereo,volume={fx_db:.2f}dB[fx]')
+    pistas, n = ('[fx]', 1) if solo_preview else ('[voz][fx]', 2)
     if con_cama:
-        cama = os.path.join(ps.SON, 'fabricados', 'camas', arg('cama', 'cama-misterio') + '.wav')
-        gan = (ps.VOZ_LUFS - ps.CAMA_BAJO_VOZ) - ps.lufs(cama)
-        entradas += ['-stream_loop', '-1', '-i', cama]
-        filtros += [f'[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,'
-                    f'afade=t=in:d=1,afade=t=out:st={max(0, dur - 1.5):.3f}:d=1.5,volume={gan:.1f}dB[c0]',
-                    '[voz]asplit=2[voz][llave]',
-                    '[c0][llave]sidechaincompress=threshold=0.06:ratio=2.5:attack=30:release=500[cama]']
+        gan = (ps.VOZ_LUFS - ps.CAMA_BAJO_VOZ) - ps.lufs(cama_path)
+        entradas += ['-stream_loop', '-1', '-i', cama_path]
+        filtros.append(
+            f'[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:{dur:.3f},asetpts=PTS-STARTPTS,'
+            f'afade=t=in:d=1,afade=t=out:st={max(0, dur - 1.5):.3f}:d=1.5,volume={gan:.1f}dB[c0]'
+        )
+        if solo_preview:
+            filtros.append('[c0][voz]sidechaincompress=threshold=0.06:ratio=2.5:attack=30:release=500[cama]')
+        else:
+            filtros.append('[voz]asplit=2[voz][llave]')
+            filtros.append('[c0][llave]sidechaincompress=threshold=0.06:ratio=2.5:attack=30:release=500[cama]')
         pistas += '[cama]'
         n += 1
     # Sobre un video ya exportado el audio se alarga con silencio y manda el video (-shortest): si no, el audio,
     # unas milesimas mas corto, le quitaba los 3 ultimos fotogramas (medido: 2557 -> 2554).
     cola = ',apad' if arg('video') else ''
-    filtros.append(f'{pistas}amix=inputs={n}:normalize=0:duration=first,alimiter=limit=0.95{cola}[aout]')
+    if n == 1:
+        filtros.append(f'{pistas}alimiter=limit=0.95{cola}[aout]')
+    else:
+        filtros.append(f'{pistas}amix=inputs={n}:normalize=0:duration=first,alimiter=limit=0.95{cola}[aout]')
     script = os.path.join(DESTINO, 'revision', 'filtro-audio.txt')
     open(script, 'w', encoding='utf-8').write(';'.join(filtros))
-    if arg('video'):
+    if solo_preview:
+        salida = os.path.join(DESTINO, 'preview-sonidos.m4a')
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', *entradas, '-filter_complex_script', script, '-map', '[aout]',
+                        '-c:a', 'aac', '-b:a', '160k', '-t', f'{dur:.3f}', salida], check=True)
+    elif arg('video'):
         salida = arg('salida') or os.path.join(DESTINO, 'video-con-sonidos.mp4')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', *entradas, '-filter_complex_script', script, '-map', '0:v', '-map', '[aout]',
                         '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', salida], check=True)
@@ -193,7 +413,7 @@ def main():
         salida = os.path.join(DESTINO, 'mezcla.m4a')
         subprocess.run(['ffmpeg', '-v', 'error', '-y', *entradas, '-filter_complex_script', script, '-map', '[aout]',
                         '-c:a', 'aac', '-b:a', '192k', '-t', f'{dur:.3f}', salida], check=True)
-    avisa(json.dumps({'sonidos': len(plan), 'cama': con_cama, 'salida': salida}))
+    avisa(json.dumps({'sonidos': len(plan), 'cama': con_cama, 'camaNombre': cama_nombre if con_cama else 'ninguna', 'salida': salida}))
 
 
 if __name__ == '__main__':

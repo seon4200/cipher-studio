@@ -4581,6 +4581,28 @@ ipcMain.handle('imagenes-ia-preparar', async (event, params: { projectPath: stri
     return { success: false, generadas: [], error: String(error?.message || error) };
   }
 });
+// ─── SONIDOS EN PREVIEW Y EDICIÓN POR SEGUNDO: src/main/sonidos-export.ts ───
+ipcMain.handle('sonidos-preparar-preview', async (event, params: { projectPath: string; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    const SE = await import('./sonidos-export');
+    const r = await SE.prepararPreviewSonidos(params);
+    return { success: r.ok, rutaPreview: r.rutaPreview, cantidad: r.cantidad, cama: r.cama, motivo: r.motivo, error: r.ok ? undefined : r.motivo };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('sonidos-aplicar-cambios', async (event, params: { projectPath: string; cambios: import('./sonidos-export').CambioSonidoPersonalizado; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    const SE = await import('./sonidos-export');
+    const r = await SE.aplicarCambiosSonidos(params);
+    await writeDebugLog('[SONIDOS] cambios aplicados: ' + r.motivo);
+    return { success: r.ok, rutaPreview: r.rutaPreview, cantidad: r.cantidad, cama: r.cama, motivo: r.motivo, error: r.ok ? undefined : r.motivo };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
 // ─── ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): el vídeo entero lo hace el motor de Python de `detective/` ───
 // Solo el proyecto abierto en esta ventana, como el montaje. Va DESPUÉS de la voz: usa sus palabras con tiempo.
 ipcMain.handle('detective-crear', async (event, params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string; vertical?: boolean }) => {
