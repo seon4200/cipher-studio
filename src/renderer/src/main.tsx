@@ -10,6 +10,7 @@ import './styles/globals.css'
 import TrendsPanel from './TrendsPanel'
 import { ORDENES_CORTOS, MEZCLA_CUERPO, cierreDelGuion, type OrdenCortos } from '../../shared/videos-cortos'
 import type { ManifiestoPegatinas } from '../../main/visuals/pegatinas'
+import type { ManifiestoDetectiveGraficos, PiezaCatalogoDetective, ElementoDetectiveGrafico } from '../../main/visuals/detective-graficos'
 import FondoDifuminado from './FondoDifuminado'
 import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, conVideoDeOrigen, valeDetective, detectiveEnVertical, type ArchivoCrear, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
 import { AnimatedGraphic } from './AnimatedGraphic'
@@ -252,7 +253,7 @@ function App() {
 // `docs/graficos-forma-y-medida-20261023.md`, pendiente de implementar.
 //
 // Para volver a encenderlos: poner esta constante en true. Nada mas.
-const GRAFICOS_VISIBLES = false;
+const GRAFICOS_VISIBLES = true;
 
   const [graphicsPercent, setGraphicsPercent] = useState<number>(0);
 
@@ -538,30 +539,33 @@ const GRAFICOS_VISIBLES = false;
   }, [timelineVideoClips]);
 
   if (false as any) {
-    console.log(perfectSyncMode, setPerfectSyncMode, showVideoV2Track, setShowVideoV2Track, syncWeights, setSyncWeights, videoV2Ref, videoV2Clip, activeV2OverlayClip, transitionDuration, setTransitionDuration, setIsTransitionActive, selectedTransitions, setSelectedTransitions);
+    console.log(perfectSyncMode, setPerfectSyncMode, showVideoV2Track, setShowVideoV2Track, syncWeights, setSyncWeights, videoV2Ref, videoV2Clip, activeV2OverlayClip, transitionDuration, setTransitionDuration, setIsTransitionActive, selectedTransitions, setSelectedTransitions, graphicVisible, setGraphicVisible, setGraphicFading);
   }
 
   useEffect(() => {
-    if (activeGraphicClip?.id && isPlaying) {
-      const durMs = (activeGraphicClip.durationSeconds || 2.0) * 1000;
-      const fadeMs = Math.max(0, durMs - 300);
-
-      setGraphicVisible(true);
-      setGraphicFading(false);
-      const fadeTimer = setTimeout(() => setGraphicFading(true), fadeMs);
-      const hideTimer = setTimeout(() => {
-        setGraphicVisible(false);
-        setGraphicFading(false);
-      }, durMs);
-      return () => {
-        clearTimeout(fadeTimer);
-        clearTimeout(hideTimer);
-      };
-    } else {
-      setGraphicVisible(false);
-      setGraphicFading(false);
+    const v = detectiveWebmRef.current
+    const webm = activeGraphicClip?.graphicData?.webm
+    if (!v || !webm) return
+    const url = rutaAUrl(String(webm)) + (activeGraphicClip?.graphicData?._v ? `?v=${activeGraphicClip.graphicData._v}` : '')
+    if (v.dataset.src !== url) {
+      v.src = url
+      v.dataset.src = url
     }
-  }, [activeGraphicClip?.id, isPlaying]);
+    const colocar = () => {
+      if (!activeGraphicClip) return
+      const t = audioRef.current ? audioRef.current.currentTime : currentTimeRef.current
+      const rel = Math.max(0, t - activeGraphicClip.startSeconds)
+      if (Math.abs(v.currentTime - rel) > 0.25) v.currentTime = rel
+    }
+    colocar()
+    if (isPlaying) {
+      void v.play().catch(() => {})
+      const timer = window.setInterval(colocar, 300)
+      return () => window.clearInterval(timer)
+    }
+    v.pause()
+    return undefined
+  }, [activeGraphicClip, isPlaying, isPlaying ? 0 : currentTimeForUI])
 
   interface MilestoneState {
     label: string;
@@ -999,6 +1003,37 @@ const GRAFICOS_VISIBLES = false;
     if (!capasDelDetective) return
     ponerCapas(quitarStockDetective(capasRef.current), 'Quitar Detective con stock')
   }
+  // DETECTIVE GRÁFICOS (28-11-2026, src/main/visuals/detective-graficos.ts): elementos encima del montaje.
+  const [detectiveGraficos, setDetectiveGraficos] = useState<ManifiestoDetectiveGraficos | null>(null)
+  const [catalogoDetective, setCatalogoDetective] = useState<PiezaCatalogoDetective[]>([])
+  const [detectiveGraficosOcupado, setDetectiveGraficosOcupado] = useState('')
+  const [detectiveInstrucciones, setDetectiveInstrucciones] = useState<string>('')
+  const [editandoElementoId, setEditandoElementoId] = useState<string | null>(null)
+  const [borradorElemento, setBorradorElemento] = useState<{
+    esNuevo?: boolean;
+    id: string;
+    pieza: string;
+    textos: string[];
+    inicio: number;
+    duracion: number;
+    dy: number;
+    frase: string;
+  } | null>(null)
+  const detectiveWebmRef = React.useRef<HTMLVideoElement | null>(null)
+  useEffect(() => {
+    let vivo = true
+    setDetectiveGraficos(null)
+    if (activeProjectPath && window.electronAPI?.detectiveGraficosLeer) {
+      window.electronAPI.detectiveGraficosLeer({ projectPath: activeProjectPath })
+        .then(r => {
+          if (!vivo || !r || !r.success) return
+          setDetectiveGraficos(r.manifiesto || null)
+          if (Array.isArray(r.catalogo)) setCatalogoDetective(r.catalogo)
+        }).catch(() => {})
+    }
+    return () => { vivo = false }
+  }, [activeProjectPath])
+  void detectiveGraficos; void catalogoDetective;
   // La misma animación que el export (`animar` en pegatinas-py.ts): entra con rebote, flota y sale con fundido.
   const pegatinasVisibles = useMemo(() => {
     if (!pegatinas || !pegatinas.activo) return []
@@ -2696,7 +2731,7 @@ const GRAFICOS_VISIBLES = false;
     }, 2000);
 
     return () => clearTimeout(timer);
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, directorProviderId, directorModelId, verificadorFotosId, visualsEstilo, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, activeProjectId, activeProjectName, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, timelineWeights, localMixState, graphicsPercent, detectiveInstrucciones, directorProviderId, directorModelId, verificadorFotosId, visualsEstilo, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
 
   // UN solo sitio construye lo que se guarda. Estaba copiado en TRES (guardar al cerrar,
   // guardar, y guardar como), y por eso cada funcion nueva nacia sin persistencia en dos de
@@ -2723,7 +2758,7 @@ const GRAFICOS_VISIBLES = false;
     // envia siempre, derivada de los deslizadores que el usuario ve.
     localMixState, sourceMix: mezclaDeFuentes,
     localMixScenes: localMixState.scenes || [],
-    generatedVoices, graphicsPercent, timelineWeights, transitionsPercent, directorProviderId, directorModelId,
+    generatedVoices, graphicsPercent, detectiveInstrucciones, timelineWeights, transitionsPercent, directorProviderId, directorModelId,
     // El estilo de Motion. Va en las DOS listas de dependencias del guardado: sin eso, cambiarlo
     // no disparaba el autoguardado (lo que le pasó a `selectedTransitions` en 97 proyectos).
     motionEstilo,
@@ -2772,7 +2807,7 @@ const GRAFICOS_VISIBLES = false;
       });
       return () => unsubscribe();
     }
-  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, visualsEstilo, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
+  }, [clips, timelineVideoClips, timelineVersions, activeVersionId, transcriptionStatus, transcriptSegments, newAudioSegments, transcripcionCruda, correccionTranscripcion, aiScript, originalTranscriptText, libraryWidth, toolsWidth, timelineHeight, voiceModel, voiceSpeaker, voiceSpeed, voiceStability, generatedVoices, graphicsPercent, detectiveInstrucciones, activeProjectId, activeProjectName, timelineWeights, localMixState, directorProviderId, directorModelId, verificadorFotosId, visualsEstilo, aspectRatio, formatSelectionConfirmed, exportResolution, exportFormat, exportQuality, assignedTransitions, transitionDuration, selectedTransitions, transitionsPercent, motionEstilo, activeCrop, zoom, panOffset, isMirrored, subtitulos, musica, capas]);
 
   const handleSaveProjectDirectly = async (): Promise<boolean> => {
     setSaveStatus('saving');
@@ -2920,6 +2955,9 @@ const GRAFICOS_VISIBLES = false;
         // Un proyecto guardado antes del mando de tamaño no trae el campo: se queda al 100 %, como se veía.
         setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ? { tamano: 100, ...loadedData.subtitulos } : {}) });
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
+        setDetectiveInstrucciones(typeof loadedData.detectiveInstrucciones === 'string' ? loadedData.detectiveInstrucciones : '');
+        setEditandoElementoId(null);
+        setBorradorElemento(null);
         
         setActiveProjectPath(projectPath);
         setActiveProjectId(loadedData.id || null);
@@ -3010,6 +3048,9 @@ const GRAFICOS_VISIBLES = false;
         setTransitionsPercent(0);
         setNewAudioSegments([]);
         setGraphicsPercent(0);
+        setDetectiveInstrucciones('');
+        setEditandoElementoId(null);
+        setBorradorElemento(null);
         setDirectorProviderId(DEFAULT_DIRECTOR_PROVIDER); setDirectorModelId(DEFAULT_DIRECTOR_MODEL);
         setAspectRatio('horizontal'); setFormatSelectionConfirmed(false);
 
@@ -3095,6 +3136,9 @@ const GRAFICOS_VISIBLES = false;
       setPanOffset({ x: 0, y: 0 });
       setIsMirrored(false);
       setSubtitulos(CONFIG_SUBTITULOS_POR_DEFECTO);
+      setDetectiveInstrucciones('');
+      setEditandoElementoId(null);
+      setBorradorElemento(null);
 
       refreshProjectsList();
     } catch (err: any) {
@@ -3272,6 +3316,9 @@ const GRAFICOS_VISIBLES = false;
         // Un proyecto guardado antes del mando de tamaño no trae el campo: se queda al 100 %, como se veía.
         setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ? { tamano: 100, ...loadedData.subtitulos } : {}) });
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
+        setDetectiveInstrucciones(typeof loadedData.detectiveInstrucciones === 'string' ? loadedData.detectiveInstrucciones : '');
+        setEditandoElementoId(null);
+        setBorradorElemento(null);
         
         setActiveProjectPath(res.projectPath);
         setActiveProjectId(loadedData.id || null);
@@ -3538,7 +3585,7 @@ const GRAFICOS_VISIBLES = false;
       // esperaba ocho minutos unas consultas que no iban a llegar y el montaje terminaba con
       // "Faltan 49,533 segundos de recursos compatibles". MEDIDO en un proyecto real, y escrito
       // tres veces en el registro: "stock omitido: no hay escenas con consultas del director".
-      if (mezclaDeFuentes.visuals > 0 || mezclaDeFuentes.stock > 0) {
+      if (mezclaDeFuentes.visuals > 0 || mezclaDeFuentes.stock > 0 || mezclaDeFuentes.motion > 0) {
         // VISUALES EXIGE CHATGPT Y NO ACEPTA SUSTITUTO (`orchestrator.ts:87`), pero el selector
         // arranca en DeepSeek (`DEFAULT_DIRECTOR_PROVIDER`). Resultado: el primer intento de
         // cada proyecto nuevo fallaba con CHATGPT_REQUIRED hasta que el usuario cambiaba el
@@ -3610,8 +3657,13 @@ const GRAFICOS_VISIBLES = false;
       if (activeProjectPathRef.current !== project) return;
       const next = { ...localMixState, plan: result.plan, manifestPath: result.manifestPath };
       setLocalMixState(next);
-      const nextTimeline = result.success && result.clips
-        ? [...result.clips, ...timelineVideoClips.filter(c => c.type === 'audio')]
+      // Si ya había elementos Detective corregidos por John en la pista y la barra sigue > 0, se conservan
+      // para que volver a construir no borre sus ediciones. Si no había, y Detective % > 0, se generan ahora.
+      const graficosPrevios = graphicsPercent > 0
+        ? timelineVideoClips.filter(c => c.type === 'graphic' && (c.graphicData as any)?.editadoPorJohn)
+        : [];
+      let nextTimeline = result.success && result.clips
+        ? [...result.clips, ...timelineVideoClips.filter(c => c.type === 'audio'), ...graficosPrevios]
         : timelineVideoClips;
       let versions = timelineVersions;
       let versionId = activeVersionId;
@@ -3621,9 +3673,6 @@ const GRAFICOS_VISIBLES = false;
         setTimelineVersions(versions);
         setActiveVersionId(versionId);
         setTimelineVideoClips(nextTimeline);
-        // EL MONTAJE ES UN PASO DE DESHACER. Sin él, mover un clip y pulsar Ctrl+Z no devolvía el
-        // clip a su sitio: saltaba a ANTES del montaje, y Ctrl+Y ya no podía traerlo de vuelta.
-        pushMilestone('Montaje construido', { timelineVideoClips: nextTimeline });
       }
       // ── LAS TRANSICIONES SE REPARTEN AL CONSTRUIR ──
       // Antes este boton no las repartia: solo lo hacia el camino viejo de «IA». Con 50 % o
@@ -3638,7 +3687,55 @@ const GRAFICOS_VISIBLES = false;
         localMixState: next, timelineVideoClips: nextTimeline, timelineVersions: versions, activeVersionId: versionId,
         assignedTransitions: transicionesNuevas });
       if (!saved.success) throw new Error(saved.error || 'No se pudo guardar el plan.');
-      setGenerationError([directionError, result.error].filter(Boolean).join(' '));
+
+      // ── DETECTIVE GRÁFICOS AL CONSTRUIR MONTAJE (Fase 4) ──
+      // Cuando la barra Detective % > 0, se generan y colocan automáticamente encima del montaje recién guardado,
+      // salvo que ya tengamos la lista editada por John (que se conserva arriba).
+      let detectiveError = '';
+      if (result.success && result.clips && graphicsPercent > 0 && graficosPrevios.length === 0) {
+        setDetectiveGraficosOcupado('Detective: eligiendo y dibujando elementos…');
+        const quitarDet = window.electronAPI.onDetectiveGraficosProgreso?.(m => {
+          setDetectiveGraficosOcupado(m);
+          setVisualsProgress({ stage: 'rendering', message: '🕵️ ' + m });
+        });
+        try {
+          const dgRes = await window.electronAPI.detectiveGraficosPreparar({
+            projectPath: project,
+            pct: graphicsPercent,
+            instrucciones: detectiveInstrucciones.trim() || undefined,
+          });
+          if (activeProjectPathRef.current !== project) return;
+          if (dgRes && dgRes.success && dgRes.manifiesto) {
+            setDetectiveGraficos(dgRes.manifiesto);
+            if (Array.isArray(dgRes.catalogo)) setCatalogoDetective(dgRes.catalogo);
+            const clipsDet = elementosAClips(dgRes.manifiesto.elementos || []);
+            nextTimeline = [...nextTimeline.filter(c => c.type !== 'graphic'), ...clipsDet];
+            versions = versions.map(v => v.id === versionId ? { ...v, timelineVideoClips: nextTimeline } : v);
+            setTimelineVersions(versions);
+            setTimelineVideoClips(nextTimeline);
+            await window.electronAPI.saveProjectState({
+              ...construirEstadoAGuardar(),
+              localMixState: next,
+              timelineVideoClips: nextTimeline,
+              timelineVersions: versions,
+              activeVersionId: versionId,
+              assignedTransitions: transicionesNuevas,
+            });
+          } else if (dgRes && (dgRes.error || dgRes.motivo)) {
+            detectiveError = 'Detective: ' + (dgRes.error || dgRes.motivo);
+          }
+        } catch (dgErr: any) {
+          detectiveError = 'Detective: ' + (dgErr?.message || String(dgErr));
+        } finally {
+          quitarDet?.();
+          setDetectiveGraficosOcupado('');
+        }
+      }
+      if (result.success && result.clips) {
+        // EL MONTAJE ES UN PASO DE DESHACER (incluyendo los elementos Detective si se generaron).
+        pushMilestone('Montaje construido', { timelineVideoClips: nextTimeline });
+      }
+      setGenerationError([directionError, result.error, detectiveError].filter(Boolean).join(' '));
     } catch (error: any) { setGenerationError(error.message); }
     finally { setIsGeneratingAssets(false); }
   };
@@ -4180,75 +4277,243 @@ const GRAFICOS_VISIBLES = false;
     setAssignedTransitions(repartirTransiciones(timelineVideoClips, transitionsPercent, selectedTransitions));
   };
 
-  const handleRegenerateGraphics = async () => {
-    const textToUse = aiScript.trim() || originalTranscriptText.trim();
-    if (!textToUse) return;
-    const voiceClip = timelineVideoClips.find(
-      c => c.type === 'audio');
-    const audioPath = voiceClip?.path || '';
-    const v2Clips = timelineVideoClips.filter(c => c.category === 'v2_overlay');
-    const v1Clips = timelineVideoClips.filter(c => 
-      c.type !== 'audio' && 
-      c.type !== 'graphic' && 
-      c.category !== 'v2_overlay'
-    );
-    const videoClips = perfectSyncMode && v2Clips.length > 0
-      ? [...v1Clips, ...v2Clips]
-      : v1Clips;
-    if (videoClips.length === 0) return;
-    setIsGeneratingAssets(true);
-    // Se captura al EMPEZAR, no justo antes del lote: asi la ventana de riesgo cubre tambien
-    // la llamada a DeepSeek, que son decenas de segundos.
-    const proyectoAlEmpezar = activeProjectPathRef.current;
-    try {
-      const res = await window.electronAPI.regenerateGraphics({
-        scriptText: textToUse,
-        audioPath: audioPath,
-        clips: videoClips.map(c => ({ 
-          id: c.id, 
-          name: c.name,
-          startSeconds: c.startSeconds,
-          phraseIdx: (c as any).phraseIdx ?? -1
-        })),
-        graphicsPercent: graphicsPercent,
-        audioSegments: newAudioSegments && newAudioSegments.length > 0 
-          ? newAudioSegments 
-          : transcriptSegments
+  const elementosAClips = (elementos: ElementoDetectiveGrafico[], sello = Date.now(), editadoPorJohn = false): TimelineClip[] =>
+    elementos.map(el => {
+      const textos = Array.isArray(el.textos) && el.textos.length ? el.textos.join(' · ') : el.pieza;
+      return {
+        id: `det-${el.id}`,
+        name: `${el.pieza}: ${textos}`,
+        startSeconds: Number(el.inicio) || 0,
+        durationSeconds: Math.max(0.5, (Number(el.fin) || 0) - (Number(el.inicio) || 0)),
+        type: 'graphic' as const,
+        path: el.webm,
+        url: el.webm ? rutaAUrl(el.webm) : undefined,
+        text: el.frase,
+        graphicData: {
+          ...el,
+          emoji: '🕵️',
+          label: `${textos} (${el.pieza})`,
+          _v: sello,
+          editadoPorJohn: editadoPorJohn || (el as any).editadoPorJohn === true,
+        },
+      };
+    });
+
+  const manifiestoDesdeTimeline = (): ManifiestoDetectiveGraficos => {
+    const clipsG = timelineClipsRef.current
+      .filter(c => c.type === 'graphic')
+      .sort((a, b) => a.startSeconds - b.startSeconds);
+    const elementos: ElementoDetectiveGrafico[] = clipsG.map((c, idx) => {
+      const gd = c.graphicData || {};
+      const eid = String(gd.id || String(c.id || '').replace(/^det-/, '') || `el-${String(idx + 1).padStart(3, '0')}`);
+      return {
+        id: eid,
+        pieza: String(gd.pieza || 'Nombre con rayita (naranja)'),
+        textos: Array.isArray(gd.textos) ? gd.textos.map(String) : [String(gd.label || c.name || '')],
+        inicio: Math.round((Number(c.startSeconds) || 0) * 100) / 100,
+        fin: Math.round(((Number(c.startSeconds) || 0) + (Number(c.durationSeconds) || 2.0)) * 100) / 100,
+        dy: Number(gd.dy) || 0,
+        frase: String(gd.frase || c.text || ''),
+        por: String(gd.por || 'editado por John'),
+        sobre: gd.sobre,
+        frames: gd.frames,
+        carpeta: gd.carpeta,
+        webm: gd.webm || c.path,
+      };
+    });
+    return {
+      version: 1,
+      director: detectiveGraficos?.director || 'john',
+      pct: graphicsPercent,
+      instrucciones: detectiveInstrucciones,
+      total: detectiveGraficos?.total || totalDuration,
+      cuadro: detectiveGraficos?.cuadro || { w: 1080, h: 1920 },
+      elementos,
+      rechazados: detectiveGraficos?.rechazados || [],
+    };
+  };
+
+  const abrirEditorElemento = (gClip?: TimelineClip) => {
+    const piezasDisp = catalogoDetective.length
+      ? catalogoDetective
+      : [{ nombre: 'Nombre con rayita (naranja)', grupo: 'Personas', textos: ['Nombre', 'Cargo'] }];
+    if (!gClip) {
+      const p0 = piezasDisp[0];
+      const nums = timelineVideoClips
+        .filter(c => c.type === 'graphic')
+        .map(c => Number(String(c.graphicData?.id || c.id).replace(/\D+/g, '')) || 0);
+      const sig = Math.max(0, ...nums) + 1;
+      const nuevoId = `el-${String(sig).padStart(3, '0')}`;
+      const tActual = Math.round(Math.max(0, currentTimeRef.current) * 100) / 100;
+      setEditandoElementoId(nuevoId);
+      setBorradorElemento({
+        esNuevo: true,
+        id: nuevoId,
+        pieza: p0.nombre,
+        textos: [...p0.textos],
+        inicio: tActual,
+        duracion: 2.2,
+        dy: 0,
+        frase: '',
       });
-      if (res && res.success && res.clips) {
-        const nonGraphicClips = timelineVideoClips.filter(c => c.type !== 'graphic');
-        const newGraphicClips = res.clips
-          .filter((c: any) => c.graphicData)
-          .map((c: any) => {
-            const matchingVideo = nonGraphicClips.find((tc: any) => tc.id === c.id || tc.name === c.name);
-            console.log('[DIAG-GRAFICO]', { phraseIdx: c.phraseIdx, absoluteStart: c.graphicAbsoluteStart, fallbackStart: matchingVideo?.startSeconds, usaFallback: c.graphicAbsoluteStart === undefined || c.graphicAbsoluteStart === null });
-            return {
-              id: `timeline-graphic-${Math.random()}`,
-              name: `Gráfico: ${c.graphicData.label || c.graphicData.type}`,
-              startSeconds: c.graphicAbsoluteStart ?? (matchingVideo?.startSeconds || 0),
-              durationSeconds: c.graphicDuration ?? Math.min(2.0, matchingVideo?.durationSeconds || 2.0),
-              phraseIdx: c.phraseIdx ?? -1,
-              type: 'graphic' as const,
-              graphicData: c.graphicData
-            };
-          });
+      return;
+    }
+    const gd = gClip.graphicData || {};
+    const eid = String(gd.id || String(gClip.id).replace(/^det-/, ''));
+    const piezaActual = String(gd.pieza || piezasDisp[0].nombre);
+    const fichaCat = piezasDisp.find(p => p.nombre === piezaActual);
+    const textosBase = Array.isArray(gd.textos) && gd.textos.length
+      ? gd.textos.map(String)
+      : (fichaCat ? [...fichaCat.textos] : [String(gd.label || gClip.name || '')]);
+    setEditandoElementoId(eid);
+    setBorradorElemento({
+      esNuevo: false,
+      id: eid,
+      pieza: piezaActual,
+      textos: textosBase,
+      inicio: Math.round((Number(gClip.startSeconds) || 0) * 100) / 100,
+      duracion: Math.round((Number(gClip.durationSeconds) || 2.0) * 100) / 100,
+      dy: Number(gd.dy) || 0,
+      frase: String(gd.frase || gClip.text || ''),
+    });
+  };
 
-        const sellados = await renderizarYSellar(
-          newGraphicClips, aspectRatio, exportResolution, proyectoAlEmpezar);
-        // null = el proyecto cambio a mitad. No se escribe nada: los MOV hechos siguen en
-        // cache/graficos del proyecto correcto y volver a pulsar ⟳ alli los recupera a ~2 ms
-        // cada uno por la cache, asi que no se pierde trabajo.
-        if (!sellados) return;
+  const guardarEdicionElemento = async () => {
+    const proyecto = activeProjectPathRef.current;
+    if (!proyecto || !borradorElemento) return;
+    const manBase = manifiestoDesdeTimeline();
+    const fin = Math.round((borradorElemento.inicio + Math.max(0.8, borradorElemento.duracion)) * 100) / 100;
+    const elActualizado: ElementoDetectiveGrafico = {
+      id: borradorElemento.id,
+      pieza: borradorElemento.pieza,
+      textos: borradorElemento.textos,
+      inicio: Math.round(Math.max(0, borradorElemento.inicio) * 100) / 100,
+      fin,
+      dy: Math.round(Number(borradorElemento.dy) || 0),
+      frase: borradorElemento.frase,
+      por: 'editado por John',
+    };
+    const existe = manBase.elementos.some(e => e.id === elActualizado.id);
+    const elementosNuevos = (existe
+      ? manBase.elementos.map(e => (e.id === elActualizado.id ? { ...e, ...elActualizado } : e))
+      : [...manBase.elementos, elActualizado]
+    ).sort((a, b) => a.inicio - b.inicio);
+    const manNuevo: ManifiestoDetectiveGraficos = { ...manBase, elementos: elementosNuevos };
 
-        // El timeline se escribe UNA vez, al final. Meter los clips antes y completarlos
-        // despues dispararia el autoguardado con clips sin MOV en disco, y la PIEZA 3 no
-        // podria distinguir "fallo" de "aun renderizando".
-        setTimelineVideoClips([...nonGraphicClips, ...sellados]);
-        setIsDirty(true);
+    setDetectiveGraficosOcupado(`Redibujando ${elActualizado.pieza}…`);
+    const quitar = window.electronAPI.onDetectiveGraficosProgreso?.(m => setDetectiveGraficosOcupado(m));
+    try {
+      const r = await window.electronAPI.detectiveGraficosRedibujar({
+        projectPath: proyecto,
+        manifiesto: manNuevo,
+        soloIds: [elActualizado.id],
+      });
+      if (activeProjectPathRef.current !== proyecto) return;
+      if (!r || !r.success || !r.manifiesto) {
+        alert('No se pudo redibujar el elemento: ' + ((r && (r.error || r.motivo)) || 'sin respuesta'));
+        return;
       }
-    } catch (err) {
-      console.error('Error regenerando gráficos:', err);
+      setDetectiveGraficos(r.manifiesto);
+      const nonGraphic = timelineClipsRef.current.filter(c => c.type !== 'graphic');
+      const nuevosClips = elementosAClips(r.manifiesto.elementos || [], Date.now(), true);
+      const nextTimeline = [...nonGraphic, ...nuevosClips];
+      setTimelineVideoClips(nextTimeline);
+      pushMilestone(borradorElemento.esNuevo ? 'Elemento Detective agregado' : 'Elemento Detective editado', {
+        timelineVideoClips: nextTimeline,
+      });
+      setIsDirty(true);
+      setEditandoElementoId(null);
+      setBorradorElemento(null);
+    } catch (e: any) {
+      alert('Error al guardar elemento: ' + (e?.message || String(e)));
     } finally {
+      quitar?.();
+      setDetectiveGraficosOcupado('');
+    }
+  };
+
+  const aplicarInstruccionConClaude = async () => {
+    const proyecto = activeProjectPathRef.current;
+    const inst = detectiveInstrucciones.trim();
+    if (!proyecto || !inst) return;
+    const hayElementos = timelineClipsRef.current.some(c => c.type === 'graphic');
+    if (!hayElementos) {
+      await handleRegenerateGraphics(inst);
+      return;
+    }
+    setIsGeneratingAssets(true);
+    setGenerationError('');
+    setDetectiveGraficosOcupado('Claude aplicando tu instrucción…');
+    const quitar = window.electronAPI.onDetectiveGraficosProgreso?.(m => {
+      setDetectiveGraficosOcupado(m);
+      setVisualsProgress({ stage: 'rendering', message: '🕵️ ' + m });
+    });
+    try {
+      const manActual = manifiestoDesdeTimeline();
+      const r = await window.electronAPI.detectiveGraficosInstruir({
+        projectPath: proyecto,
+        instrucciones: inst,
+        manifiesto: manActual,
+      });
+      if (activeProjectPathRef.current !== proyecto) return;
+      if (!r || !r.success || !r.manifiesto) {
+        setGenerationError('Detective gráficos: ' + ((r && (r.error || r.motivo)) || 'Claude no pudo aplicar el cambio'));
+        return;
+      }
+      setDetectiveGraficos(r.manifiesto);
+      const nonGraphic = timelineClipsRef.current.filter(c => c.type !== 'graphic');
+      const nuevosClips = elementosAClips(r.manifiesto.elementos || [], Date.now(), true);
+      const nextTimeline = [...nonGraphic, ...nuevosClips];
+      setTimelineVideoClips(nextTimeline);
+      pushMilestone('Instrucción Detective aplicada', { timelineVideoClips: nextTimeline });
+      setIsDirty(true);
+    } catch (e: any) {
+      setGenerationError('Detective gráficos: ' + (e?.message || String(e)));
+    } finally {
+      quitar?.();
+      setDetectiveGraficosOcupado('');
+      setIsGeneratingAssets(false);
+    }
+  };
+
+  const handleRegenerateGraphics = async (instruccionesExtra?: string) => {
+    const proyecto = activeProjectPathRef.current;
+    if (!proyecto || graphicsPercent <= 0) return;
+    const v1Clips = timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic' && c.category !== 'v2_overlay');
+    if (v1Clips.length === 0) return;
+    setIsGeneratingAssets(true);
+    setGenerationError('');
+    setDetectiveGraficosOcupado('Detective: preparando elementos…');
+    const quitar = window.electronAPI.onDetectiveGraficosProgreso?.(m => {
+      setDetectiveGraficosOcupado(m);
+      setVisualsProgress({ stage: 'rendering', message: '🕵️ ' + m });
+    });
+    try {
+      try { await handleSaveProjectDirectly(); } catch (e) { /* usa lo último guardado */ }
+      const res = await window.electronAPI.detectiveGraficosPreparar({
+        projectPath: proyecto,
+        pct: graphicsPercent,
+        instrucciones: (instruccionesExtra ?? detectiveInstrucciones).trim() || undefined,
+      });
+      if (activeProjectPathRef.current !== proyecto) return;
+      if (!res || !res.success || !res.manifiesto) {
+        setGenerationError('Detective gráficos: ' + ((res && (res.error || res.motivo)) || 'no se pudieron generar'));
+        return;
+      }
+      setDetectiveGraficos(res.manifiesto);
+      if (Array.isArray(res.catalogo)) setCatalogoDetective(res.catalogo);
+      const nonGraphicClips = timelineClipsRef.current.filter(c => c.type !== 'graphic');
+      const nuevos = elementosAClips(res.manifiesto.elementos || []);
+      const nextTimeline = [...nonGraphicClips, ...nuevos];
+      setTimelineVideoClips(nextTimeline);
+      pushMilestone('Detective gráficos generados', { timelineVideoClips: nextTimeline });
+      setIsDirty(true);
+    } catch (err: any) {
+      console.error('Error generando Detective gráficos:', err);
+      setGenerationError('Detective gráficos: ' + (err?.message || String(err)));
+    } finally {
+      quitar?.();
+      setDetectiveGraficosOcupado('');
       setIsGeneratingAssets(false);
     }
   };
@@ -4473,7 +4738,7 @@ const GRAFICOS_VISIBLES = false;
   };
   const [crearMinutos, setCrearMinutos] = useState<MinutosGuion | null>(() => leerAjusteCrear<MinutosGuion | null>('minutos', 1));
   const [crearFormato, setCrearFormato] = useState<FormatoCrear>(() => leerAjusteCrear<FormatoCrear>('formato', 'vertical'));
-  const [crearPesos, setCrearPesos] = useState<number[]>(() => conVisuales(leerAjusteCrear<number[]>('pesos', [0, 50, 0, 30, 20])));
+  const [crearPesos, setCrearPesos] = useState<number[]>(() => conVisuales(leerAjusteCrear<number[]>('pesos', [0, 70, 0, 0, 30])));
   // TRANSICIONES: CADA VÍDEO NUEVO EMPIEZA EN 50 %. Antes arrancaba en 25 y RECORDABA la última
   // elección; John la había dejado en «ninguna» y el vídeo de Noah (08-11-2026) salió sin ninguna
   // sin que él lo supiera. Pidió: "en Crear con IA, por defecto transiciones al 50; desde el editor
@@ -6227,17 +6492,42 @@ const GRAFICOS_VISIBLES = false;
                 </button>
                 {/* ----- Transiciones GL ----- */}
                 <div className='mt-4'>
-                  <button
-                    onClick={() => setShowTransitionsPanel(!showTransitionsPanel)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                      showTransitionsPanel
-                        ? 'bg-violet-500/20 border-violet-500/40 text-violet-300'
-                        : 'bg-[#1C1C1E]/60 border-[#3a3a3c] text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    <span>✦ Transiciones</span>
-                    <span className='text-[10px] font-normal opacity-70'>{transitionsPercent}% activo</span>
-                  </button>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <button
+                      onClick={() => setShowTransitionsPanel(!showTransitionsPanel)}
+                      className={`flex-1 flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                        showTransitionsPanel
+                          ? 'bg-violet-500/20 border-violet-500/40 text-violet-300'
+                          : 'bg-[#1C1C1E]/60 border-[#3a3a3c] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      <span>✦ Transiciones</span>
+                      <span className='text-[10px] font-normal opacity-70'>{transitionsPercent}% activo</span>
+                    </button>
+                    <button
+                      className="text-xs px-2.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-sm shadow-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      title="Aplicar transiciones al montaje"
+                      disabled={
+                        timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic').length === 0 ||
+                        isGeneratingAssets ||
+                        transitionsPercent <= 0
+                      }
+                      onClick={() => {
+                        if (transitionsPercent > 0) handleBuildTransitions();
+                        else alert('Elige antes cuántas transiciones quieres: 50 % o 100 %.');
+                      }}
+                    >
+                      ⟳
+                    </button>
+                    <button
+                      className="text-xs px-2.5 py-2 rounded-xl bg-red-500/20 hover:bg-red-500/40 border border-red-500/40 text-red-400 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                      title="Quitar transiciones"
+                      disabled={transitionsPercent <= 0 || Object.keys(assignedTransitions).length === 0}
+                      onClick={() => handleClearTransitions()}
+                    >
+                      🗑
+                    </button>
+                  </div>
                   {!showTransitionsPanel && (
                     <div className='mt-2 grid grid-cols-3 gap-1 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]'>
                       {[0,50,100].map((val) => (
@@ -6254,66 +6544,298 @@ const GRAFICOS_VISIBLES = false;
                     </div>
                   )}
                 </div>
-                {/* ----- Selector de Porcentaje de Gráficos ----- */}
-                <div className="mt-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-sm font-medium text-slate-300">
-                      {GRAFICOS_VISIBLES ? 'Gráficos' : 'Transiciones'}
-                    </label>
-                    <div className="flex gap-1">
-                      <button
-                        className="text-xs px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium shadow-sm shadow-indigo-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
-                        disabled={
-                          (!aiScript?.trim() && !originalTranscriptText?.trim()) ||
-                          timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic').length === 0 ||
-                          isGeneratingAssets ||
-                          ((!GRAFICOS_VISIBLES || graphicsPercent <= 0) && transitionsPercent <= 0)
-                        }
-                        onClick={() => {
-                          if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleRegenerateGraphics();
-                          if (transitionsPercent > 0) handleBuildTransitions();
-                          else alert('Elige antes cuántas transiciones quieres: 50 % o 100 %.');
-                        }}
-                      >
-                        {isGeneratingAssets ? '...' : '⟳ Generar'}
-                      </button>
-                      <button
-                        className="text-xs px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/40 border border-red-500/40 text-red-400 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
-                        disabled={
-                          (!GRAFICOS_VISIBLES || graphicsPercent <= 0 || timelineVideoClips.filter(c => c.type === 'graphic').length === 0) &&
-                          (transitionsPercent <= 0 || Object.keys(assignedTransitions).length === 0)
-                        }
-                        onClick={() => {
-                          if (GRAFICOS_VISIBLES && graphicsPercent > 0) handleClearGraphics();
-                          // limpiar vale siempre: tambien es la salida de un estado raro
-                          handleClearTransitions();
-                        }}
-                      >
-                        🗑 Limpiar
-                      </button>
+                {/* ----- Barra Detective % (elementos encima del vídeo) ----- */}
+                {(() => {
+                  const frasesVoz = (newAudioSegments && newAudioSegments.length > 0 ? newAudioSegments : transcriptSegments).length;
+                  const estimados = graphicsPercent <= 0 ? 0 : frasesVoz > 0 ? Math.max(1, Math.round((frasesVoz * graphicsPercent) / 100)) : 0;
+                  return (
+                    <div className="mt-4 p-2.5 bg-[#1C1C1E]/60 border border-[#3a3a3c] rounded-xl space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-1.5">
+                          <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+                          <label className="text-xs font-bold text-slate-200 select-none">
+                            Detective %
+                          </label>
+                          <span className="font-mono text-[11px] font-bold text-cyan-400 select-none">
+                            {graphicsPercent}%
+                          </span>
+                        </div>
+                        <div className="flex gap-1">
+                          <button
+                            className="text-[11px] px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm shadow-cyan-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
+                            disabled={
+                              (!aiScript?.trim() && !originalTranscriptText?.trim()) ||
+                              timelineVideoClips.filter(c => c.type !== 'audio' && c.type !== 'graphic').length === 0 ||
+                              isGeneratingAssets ||
+                              graphicsPercent <= 0
+                            }
+                            onClick={() => handleRegenerateGraphics()}
+                          >
+                            {isGeneratingAssets ? '...' : '⟳ Generar'}
+                          </button>
+                          <button
+                            className="text-[11px] px-2 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/40 border border-red-500/40 text-red-400 font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1"
+                            disabled={timelineVideoClips.filter(c => c.type === 'graphic').length === 0}
+                            onClick={() => handleClearGraphics()}
+                            title="Limpiar elementos de Detective gráficos"
+                          >
+                            🗑
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="5"
+                          value={graphicsPercent}
+                          disabled={isGeneratingAssets}
+                          onChange={(e) => setGraphicsPercent(parseInt(e.target.value, 10) || 0)}
+                          className="flex-1 h-1.5 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer accent-cyan-400 transition-all outline-none"
+                          style={{
+                            background: `linear-gradient(to right, rgb(34, 211, 238) ${graphicsPercent}%, rgb(30, 41, 59) 0%)`
+                          }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-400 select-none">
+                        <span>
+                          {graphicsPercent <= 0
+                            ? '0 % · Sin elementos encima'
+                            : frasesVoz > 0
+                              ? `~${estimados} de ${frasesVoz} frases llevarán elemento`
+                              : `${graphicsPercent} % de las frases llevarán elemento`}
+                        </span>
+                        {timelineVideoClips.filter(c => c.type === 'graphic').length > 0 && (
+                          <span className="text-cyan-300 font-semibold">
+                            {timelineVideoClips.filter(c => c.type === 'graphic').length} en pista
+                          </span>
+                        )}
+                      </div>
+                      {detectiveGraficosOcupado && (
+                        <div className="text-[10px] text-cyan-300 font-mono truncate">
+                          🕵️ {detectiveGraficosOcupado}
+                        </div>
+                      )}
+                      {/* Apartado de Instrucciones para Claude (Fase 6) */}
+                      <div className="pt-1.5 border-t border-[#3a3a3c]/60 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-semibold text-slate-300 select-none">
+                            Instrucciones para Claude
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => abrirEditorElemento()}
+                              disabled={!activeProjectPath || isGeneratingAssets || !!detectiveGraficosOcupado}
+                              className="text-[9px] px-1.5 py-0.5 rounded bg-[#2c2c2e] hover:bg-cyan-600/30 border border-[#3a3a3c] hover:border-cyan-500/40 text-cyan-300 font-semibold disabled:opacity-40 cursor-pointer"
+                              title="Agregar un elemento nuevo en el segundo actual del cabezal"
+                            >
+                              + Agregar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void aplicarInstruccionConClaude()}
+                              disabled={!activeProjectPath || !detectiveInstrucciones.trim() || isGeneratingAssets || !!detectiveGraficosOcupado}
+                              className="text-[9px] px-2 py-0.5 rounded bg-cyan-600/80 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40 cursor-pointer"
+                              title="Pedir a Claude que aplique esta instrucción a la lista de elementos"
+                            >
+                              Aplicar con Claude
+                            </button>
+                          </div>
+                        </div>
+                        <textarea
+                          value={detectiveInstrucciones}
+                          onChange={(e) => setDetectiveInstrucciones(e.target.value)}
+                          rows={2}
+                          placeholder="Ej: «cambia el color del elemento 3 a rojo» o «pon un sello en 0:12»"
+                          className="w-full bg-[#0D0D0F]/80 border border-[#3a3a3c] focus:border-cyan-500/60 rounded-lg px-2 py-1 text-[10px] text-slate-200 outline-none resize-y"
+                        />
+                      </div>
+                      {/* Editor de un elemento individual (Fase 5: pieza/color, textos, hora, duración, posición dy) */}
+                      {borradorElemento && (
+                        <div className="p-2 rounded-lg bg-[#0D0D0F]/95 border border-cyan-500/50 space-y-2 text-[10px]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-cyan-300">
+                              {borradorElemento.esNuevo ? 'Nuevo elemento' : `Editar ${borradorElemento.id}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => { setEditandoElementoId(null); setBorradorElemento(null); }}
+                              className="text-slate-400 hover:text-white px-1"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[9px] text-slate-400 block">Pieza (forma / color):</label>
+                            <select
+                              value={borradorElemento.pieza}
+                              onChange={(e) => {
+                                const nuevaPieza = e.target.value;
+                                const ficha = catalogoDetective.find(p => p.nombre === nuevaPieza);
+                                const nTextos = ficha ? ficha.textos.length : borradorElemento.textos.length;
+                                const ajustados = Array.from({ length: Math.max(1, nTextos) }, (_, k) =>
+                                  borradorElemento.textos[k] ?? (ficha?.textos[k] || '')
+                                );
+                                setBorradorElemento({ ...borradorElemento, pieza: nuevaPieza, textos: ajustados });
+                              }}
+                              className="w-full bg-[#1C1C1E] border border-[#3a3a3c] rounded px-1.5 py-1 text-[10px] text-slate-200 outline-none"
+                            >
+                              {(catalogoDetective.length ? catalogoDetective : [{ nombre: borradorElemento.pieza, grupo: 'General', textos: borradorElemento.textos }]).map(p => (
+                                <option key={p.nombre} value={p.nombre}>
+                                  [{p.grupo}] {p.nombre}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[9px] text-slate-400 block">Textos:</label>
+                            {borradorElemento.textos.map((txt, idxT) => (
+                              <input
+                                key={idxT}
+                                type="text"
+                                value={txt}
+                                onChange={(e) => {
+                                  const copia = [...borradorElemento.textos];
+                                  copia[idxT] = e.target.value;
+                                  setBorradorElemento({ ...borradorElemento, textos: copia });
+                                }}
+                                placeholder={`Texto ${idxT + 1}`}
+                                className="w-full bg-[#1C1C1E] border border-[#3a3a3c] rounded px-1.5 py-1 text-[10px] text-slate-200 outline-none"
+                              />
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            <div>
+                              <label className="text-[8px] text-slate-400 block">Inicio (s)</label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                value={borradorElemento.inicio}
+                                onChange={(e) => setBorradorElemento({ ...borradorElemento, inicio: Math.max(0, parseFloat(e.target.value) || 0) })}
+                                className="w-full bg-[#1C1C1E] border border-[#3a3a3c] rounded px-1.5 py-0.5 text-[10px] text-slate-200 outline-none font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[8px] text-slate-400 block">Duración (s)</label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0.8"
+                                max="8"
+                                value={borradorElemento.duracion}
+                                onChange={(e) => setBorradorElemento({ ...borradorElemento, duracion: Math.max(0.8, parseFloat(e.target.value) || 2.0) })}
+                                className="w-full bg-[#1C1C1E] border border-[#3a3a3c] rounded px-1.5 py-0.5 text-[10px] text-slate-200 outline-none font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[8px] text-slate-400 block">Posición Y (px)</label>
+                              <input
+                                type="number"
+                                step="40"
+                                min="-900"
+                                max="900"
+                                value={borradorElemento.dy}
+                                onChange={(e) => setBorradorElemento({ ...borradorElemento, dy: parseInt(e.target.value, 10) || 0 })}
+                                className="w-full bg-[#1C1C1E] border border-[#3a3a3c] rounded px-1.5 py-0.5 text-[10px] text-slate-200 outline-none font-mono"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-1.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => { setEditandoElementoId(null); setBorradorElemento(null); }}
+                              className="px-2 py-1 rounded bg-[#2c2c2e] text-slate-300 hover:text-white text-[9px] font-semibold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!!detectiveGraficosOcupado}
+                              onClick={() => void guardarEdicionElemento()}
+                              className="px-2.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white text-[9px] font-bold cursor-pointer disabled:opacity-40"
+                            >
+                              Guardar y redibujar
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {timelineVideoClips.filter(c => c.type === 'graphic').length > 0 && (
+                        <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin border-t border-[#3a3a3c]/60 pt-2">
+                          {timelineVideoClips
+                            .filter(c => c.type === 'graphic')
+                            .sort((a, b) => a.startSeconds - b.startSeconds)
+                            .map((gClip, idx) => {
+                              const gd = gClip.graphicData || {};
+                              const eid = String(gd.id || String(gClip.id).replace(/^det-/, ''));
+                              const textos = Array.isArray(gd.textos) ? gd.textos.join(' · ') : (gd.label || gClip.name);
+                              const pieza = gd.pieza || gd.type || 'Elemento';
+                              const dy = Number(gd.dy) || 0;
+                              const activo = editandoElementoId === eid;
+                              return (
+                                <div
+                                  key={gClip.id}
+                                  onClick={() => seekGlobalTime(gClip.startSeconds + 0.1)}
+                                  className={`p-1.5 rounded-lg bg-[#0D0D0F]/70 border cursor-pointer transition-all text-[10px] space-y-0.5 ${
+                                    activo ? 'border-cyan-400 ring-1 ring-cyan-400/50' : 'border-[#3a3a3c]/80 hover:border-cyan-500/50'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="font-bold text-cyan-300 truncate">
+                                      #{idx + 1} · {textos}
+                                    </span>
+                                    <div className="flex items-center gap-1 flex-shrink-0">
+                                      <span className="font-mono text-[9px] text-slate-400">
+                                        {formatTimeMinutesSeconds(gClip.startSeconds)} ({gClip.durationSeconds.toFixed(1)}s)
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          abrirEditorElemento(gClip);
+                                        }}
+                                        className="px-1 text-slate-400 hover:text-cyan-300 font-bold"
+                                        title="Editar texto, color, hora o posición"
+                                      >
+                                        ✎
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          const next = timelineVideoClips.filter(tc => tc.id !== gClip.id);
+                                          setTimelineVideoClips(next);
+                                          pushMilestone('Elemento Detective eliminado', { timelineVideoClips: next });
+                                          setIsDirty(true);
+                                        }}
+                                        className="px-1 text-slate-500 hover:text-rose-400 font-bold"
+                                        title="Borrar elemento"
+                                      >
+                                        ✕
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center justify-between text-[9px] text-slate-400">
+                                    <span className="truncate" title={pieza}>{pieza}</span>
+                                    <span className="font-mono text-[8px] text-slate-500 flex-shrink-0">
+                                      pos: {dy === 0 ? 'centro' : `${dy > 0 ? '+' : ''}${dy}px`}
+                                    </span>
+                                  </div>
+                                  {(gd.frase || gClip.text) && (
+                                    <div className="text-[9px] text-slate-500 italic truncate" title={gd.frase || gClip.text}>
+                                      «{gd.frase || gClip.text}»
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                  {GRAFICOS_VISIBLES && <div className="grid grid-cols-3 gap-2 bg-[#1C1C1E]/60 p-1 rounded-xl border border-[#3a3a3c]">
-                    {[0, 50, 100].map((val) => {
-                      const active = graphicsPercent === val;
-                      return (
-                        <button
-                          key={val}
-                          type="button"
-                          onClick={() => setGraphicsPercent(val)}
-                          disabled={!timelineVideoClips.find(c => c.type === 'audio')}
-                          className={`py-1.5 text-xs font-bold rounded-lg transition-all duration-200 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
-                            active
-                              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-500/40 ring-2 ring-indigo-400/60'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-[#3a3a3c]/50'
-                          }`}
-                        >
-                          {val}%
-                        </button>
-                      );
-                    })}
-                  </div>}
-                </div>
+                  );
+                })()}
               </>
             )}
             {/* ── QUE ESTA HACIENDO AHORA MISMO ──────────────────────────────────────────────
@@ -7348,16 +7870,26 @@ const GRAFICOS_VISIBLES = false;
                    </div>
                  )}
 
-                 {/* Overlay de Gráficos Animados (Fase 3) */}
-                 {graphicVisible && activeGraphicClip && activeGraphicClip.graphicData && (
-                   <div 
-                     key={activeGraphicClip.id}
-                     className={`absolute inset-0 z-20 flex items-end justify-center pb-[20%] transition-opacity duration-300 select-none pointer-events-none ${
-                       graphicFading ? 'opacity-0' : 'opacity-100'
-                     }`}
-                   >
-                     <AnimatedGraphic graphic={activeGraphicClip.graphicData} />
-                   </div>
+                 {/* Overlay de Detective Gráficos (WebM con transparencia) o Gráficos Animados antiguos */}
+                 {activeGraphicClip && activeGraphicClip.graphicData && (
+                   activeGraphicClip.graphicData.webm ? (
+                     <video
+                       ref={detectiveWebmRef}
+                       key={activeGraphicClip.id}
+                       muted
+                       playsInline
+                       className="absolute inset-0 w-full h-full object-contain z-20 select-none pointer-events-none"
+                     />
+                   ) : (
+                     <div 
+                       key={activeGraphicClip.id}
+                       className={`absolute inset-0 z-20 flex items-end justify-center pb-[20%] transition-opacity duration-300 select-none pointer-events-none ${
+                         graphicFading ? 'opacity-0' : 'opacity-100'
+                       }`}
+                     >
+                       <AnimatedGraphic graphic={activeGraphicClip.graphicData} />
+                     </div>
+                   )
                  )}
               </div>
             ) : (
@@ -9336,20 +9868,43 @@ const GRAFICOS_VISIBLES = false;
                 </div>
               )}
 
-              {/* Track 1.5: Gráficos Track */}
+              {/* Track 1.5: Detective gráficos Track */}
               <div className="flex items-center space-x-3">
-                <div className="w-28 text-[11px] font-bold text-slate-400 flex flex-col justify-center space-y-1.5 flex-shrink-0 pr-2">
+                <div className="w-28 text-[11px] font-bold text-slate-400 flex flex-col justify-center space-y-1 flex-shrink-0 pr-2">
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-1">
-                      <Sparkles className="h-3.5 w-3.5 text-cyan-400 animate-pulse" />
-                      <span>Gráficos g1</span>
+                    <div className="flex items-center space-x-1 min-w-0">
+                      <Sparkles className="h-3.5 w-3.5 text-cyan-400 animate-pulse flex-shrink-0" />
+                      <span className="truncate" title="Detective gráficos">Detective gráficos</span>
                     </div>
+                  </div>
+                  <div className="flex items-center space-x-1.5" title={`Detective %: ${graphicsPercent}% de las frases con elemento`}>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      step="5"
+                      value={graphicsPercent}
+                      disabled={isGeneratingAssets}
+                      onChange={(e) => setGraphicsPercent(parseInt(e.target.value, 10) || 0)}
+                      className="w-full h-1 bg-[#3a3a3c] rounded appearance-none cursor-pointer accent-cyan-400 transition-all outline-none"
+                      style={{
+                        background: `linear-gradient(to right, rgb(34, 211, 238) ${graphicsPercent}%, rgb(30, 41, 59) 0%)`
+                      }}
+                    />
+                    <span className="font-mono text-[8px] text-cyan-400 w-6 text-right select-none">{graphicsPercent}%</span>
                   </div>
                 </div>
                 <div className="flex-1 h-12 bg-[#1C1C1E]/60 border border-[#3a3a3c]/80 rounded-xl relative overflow-hidden">
                   {timelineVideoClips.filter(tClip => tClip.type === 'graphic').length === 0 && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                      <span className="text-[10px] text-slate-600 font-medium">Sin gráficos asignados</span>
+                      <span className="text-[10px] text-slate-600 font-medium">
+                        {graphicsPercent > 0
+                          ? `Detective al ${graphicsPercent} % (${(() => {
+                              const nFrases = (newAudioSegments && newAudioSegments.length > 0 ? newAudioSegments : transcriptSegments).length;
+                              return nFrases > 0 ? `~${Math.max(1, Math.round((nFrases * graphicsPercent) / 100))} elementos al construir montaje` : 'se generará al construir montaje';
+                            })()})`
+                          : 'Sin elementos Detective (sube Detective % para activarlos)'}
+                      </span>
                     </div>
                   )}
                   {timelineVideoClips
@@ -9365,6 +9920,7 @@ const GRAFICOS_VISIBLES = false;
                           key={tClip.id}
                           style={{ left: `${leftPercent}%`, width: `${widthPercent}%` }}
                           onMouseDown={(e) => handleClipMouseDown(e, tClip.id, 'move')}
+                          onDoubleClick={() => abrirEditorElemento(tClip)}
                           className={`absolute h-full border border-cyan-500/35 bg-cyan-950/15 text-cyan-300 rounded-lg flex items-center px-2 justify-between group/tclip cursor-move transition-shadow z-10 hover:bg-cyan-950/25`}
                         >
                           {/* Left Trim Handle */}
@@ -9395,11 +9951,13 @@ const GRAFICOS_VISIBLES = false;
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              setTimelineVideoClips(prev => prev.filter(tc => tc.id !== tClip.id));
+                              const next = timelineVideoClips.filter(tc => tc.id !== tClip.id);
+                              setTimelineVideoClips(next);
+                              pushMilestone('Elemento Detective eliminado', { timelineVideoClips: next });
                               setIsDirty(true);
                             }}
                             className="w-3.5 h-3.5 rounded-full bg-[#0D0D0F]/40 hover:bg-rose-500/80 hover:text-white flex items-center justify-center text-[8px] font-bold transition-all z-20 cursor-pointer border-none"
-                            title="Eliminar gráfico"
+                            title="Eliminar elemento Detective"
                           >
                             ×
                           </button>

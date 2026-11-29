@@ -3786,6 +3786,22 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       }
     }
 
+    // ─── DETECTIVE GRÁFICOS (28-11-2026): elementos gráficos encima del montaje ───
+    if (projectPath) {
+      try {
+        const DG = await import('./visuals/detective-graficos');
+        const man = await DG.leerDetectiveGraficos(projectPath);
+        const hayClipsGraficos = Array.isArray(clips) && clips.some((c: any) => c && c.type === 'graphic');
+        if (man && man.elementos && man.elementos.length && hayClipsGraficos) {
+          event.sender.send('export-progress', { step: 'layers', current: videoClipsOnly.length, total: videoClipsOnly.length, message: 'Pegando los elementos Detective...' });
+          const r = await DG.pegarDetectiveGraficos({ entrada: filePath, projectPath, clips, avisar: (m) => { void writeDebugLog(m); } });
+          await writeDebugLog(r.ok ? `[EXPORT] Detective gráficos en ${r.segundos?.toFixed(1)}s — ${r.motivo}` : `[EXPORT] AVISO: el video se exporto SIN Detective gráficos — ${r.motivo}`);
+        }
+      } catch (e: any) {
+        await writeDebugLog(`[EXPORT] AVISO: fallo al pegar Detective gráficos — ${e.message}`);
+      }
+    }
+
     // ─── SONIDOS (18-11-2026): efectos en los cambios y una cama, medidos contra la voz ───
     // Van ANTES de la musica y de los subtitulos: cada sonido se mide contra la voz limpia. Con el
     // interruptor apagado no se llama. Si falla, el video ya esta entero y sale sin sonidos.
@@ -4434,6 +4450,70 @@ ipcMain.handle('pegatinas-activar', async (event, params: { projectPath: string;
   try {
     requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     return { success: true, manifiesto: await (await import('./visuals/pegatinas')).activarPegatinas(params.projectPath, params.activo === true) };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+// ─── DETECTIVE GRÁFICOS (28-11-2026): elementos gráficos encima del montaje (`detective/elementos/graficos.py`) ───
+ipcMain.handle('detective-graficos-preparar', async (event, params: { projectPath: string; pct: number; instrucciones?: string; director?: 'claude' | 'reglas' }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    loadEnv();
+    const DG = await import('./visuals/detective-graficos');
+    const r = await DG.prepararDetectiveGraficos({
+      projectPath: params.projectPath,
+      pct: Number(params.pct) || 0,
+      instrucciones: params.instrucciones,
+      director: params.director,
+      avisar: (m) => {
+        void writeDebugLog('[DETECTIVE-GRAFICOS] ' + m);
+        try { event.sender.send('detective-graficos-progreso', m); } catch (e) { /* ventana cerrada */ }
+      },
+    });
+    await writeDebugLog('[DETECTIVE-GRAFICOS] ' + (r.ok ? 'hecho: ' : 'AVISO: ') + r.motivo);
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto, catalogo: DG.leerCatalogoDetectiveGraficos() };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('detective-graficos-leer', async (event, params: { projectPath: string }) => {
+  try {
+    requireCipherWindow(event);
+    const DG = await import('./visuals/detective-graficos');
+    return {
+      success: true,
+      manifiesto: await DG.leerDetectiveGraficos(String(params?.projectPath || '')),
+      catalogo: DG.leerCatalogoDetectiveGraficos(),
+    };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('detective-graficos-redibujar', async (event, params: { projectPath: string; manifiesto?: any; soloIds?: string[] }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    const DG = await import('./visuals/detective-graficos');
+    const r = await DG.redibujarDetectiveGraficos({
+      projectPath: params.projectPath,
+      manifiesto: params.manifiesto,
+      soloIds: Array.isArray(params.soloIds) ? params.soloIds : undefined,
+      avisar: (m) => {
+        void writeDebugLog('[DETECTIVE-GRAFICOS] ' + m);
+        try { event.sender.send('detective-graficos-progreso', m); } catch (e) { /* ventana cerrada */ }
+      },
+    });
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('detective-graficos-instruir', async (event, params: { projectPath: string; instrucciones: string; manifiesto?: any }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    const DG = await import('./visuals/detective-graficos');
+    const r = await DG.instruirDetectiveGraficos({
+      projectPath: params.projectPath,
+      instrucciones: String(params.instrucciones || ''),
+      manifiesto: params.manifiesto,
+      avisar: (m) => {
+        void writeDebugLog('[DETECTIVE-GRAFICOS] ' + m);
+        try { event.sender.send('detective-graficos-progreso', m); } catch (e) { /* ventana cerrada */ }
+      },
+    });
+    await writeDebugLog('[DETECTIVE-GRAFICOS] instruir: ' + (r.ok ? 'hecho: ' : 'AVISO: ') + r.motivo);
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto };
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });
 // ─── ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): el vídeo entero lo hace el motor de Python de `detective/` ───

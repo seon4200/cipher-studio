@@ -56,6 +56,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('stock-detective-progreso', listener)
     return () => { ipcRenderer.removeListener('stock-detective-progreso', listener) }
   },
+  // Detective gráficos (elementos encima del montaje): ver src/main/visuals/detective-graficos.ts
+  detectiveGraficosPreparar: (params: any) => ipcRenderer.invoke('detective-graficos-preparar', params),
+  detectiveGraficosLeer: (params: any) => ipcRenderer.invoke('detective-graficos-leer', params),
+  detectiveGraficosRedibujar: (params: any) => ipcRenderer.invoke('detective-graficos-redibujar', params),
+  detectiveGraficosInstruir: (params: any) => ipcRenderer.invoke('detective-graficos-instruir', params),
+  onDetectiveGraficosProgreso: (callback: (mensaje: string) => void) => {
+    const listener = (_event: any, value: any) => callback(String(value))
+    ipcRenderer.on('detective-graficos-progreso', listener)
+    return () => { ipcRenderer.removeListener('detective-graficos-progreso', listener) }
+  },
   // Estilo Detective de «Crear IA»: ver src/main/visuals/detective.ts
   detectiveCrear: (params: any) => ipcRenderer.invoke('detective-crear', params),
   detectiveCancelar: () => ipcRenderer.invoke('detective-cancelar'),

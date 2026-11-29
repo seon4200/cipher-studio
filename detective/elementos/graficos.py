@@ -47,7 +47,8 @@ def norm(s):
 
 # ═══ 1. qué se puede usar ═══════════════════════════════════════════════════════════════════════
 # Sin fotos ni banderas (solo elementos), y sin las que dibujan una silueta o cara de muestra: sin foto quedan vacías.
-SIN_FOTO_NO = ('silueta', 'sobre una cara', 'Recorte de persona')
+# Tampoco «Subtítulo (centrado mayúsculas)»: dibuja la sombra como un 4º texto y duplica los subtítulos de CIPHER.
+SIN_FOTO_NO = ('silueta', 'sobre una cara', 'Recorte de persona', 'Subtítulo (centrado mayúsculas)')
 PIEZAS_OK = [n for n, p in K.INV.items() if p['tipo'] == 'pieza' and not p['fotos'] and not p['banderas']
              and not any(x in n for x in SIN_FOTO_NO)]
 
@@ -74,10 +75,138 @@ def clip_en(tramos, t):
 
 
 def frases_del_estado(estado, destino):
-    segs = [s for s in (estado.get('newAudioSegments') or []) if s.get('words')] or (estado.get('transcriptSegments') or [])
+    segs = [s for s in (estado.get('newAudioSegments') or []) if s.get('words')] or (estado.get('newAudioSegments') or []) or (estado.get('transcriptSegments') or [])
+    con_palabras = []
+    for s in segs:
+        if s.get('words'):
+            con_palabras.append(s)
+            continue
+        ini = float(s.get('start') or s.get('startSeconds') or 0)
+        fin = float(s.get('end') or (ini + float(s.get('durationSeconds') or 0)) or ini)
+        ws = str(s.get('text') or '').strip().split()
+        if not ws or fin <= ini: continue
+        paso = (fin - ini) / len(ws)
+        con_palabras.append(dict(s, words=[dict(word=w, start=round(ini + k * paso, 3), end=round(ini + (k + 1) * paso, 3)) for k, w in enumerate(ws)]))
     tmp = os.path.join(destino, '_voz.json')
-    json.dump({'segments': segs}, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+    json.dump({'segments': con_palabras}, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
     return K.frases(tmp)
+
+
+# ═══ 1b. cifras escritas en palabras y textos del mapa de Motion ════════════════════════════════
+_NUM_PAL = {
+    'cero': 0, 'un': 1, 'uno': 1, 'una': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5,
+    'seis': 6, 'siete': 7, 'ocho': 8, 'nueve': 9, 'diez': 10, 'once': 11, 'doce': 12,
+    'trece': 13, 'catorce': 14, 'quince': 15, 'dieciseis': 16, 'diecisiete': 17,
+    'dieciocho': 18, 'diecinueve': 19, 'veinte': 20, 'veintiun': 21, 'veintiuno': 21,
+    'veintiuna': 21, 'veintidos': 22, 'veintitres': 23, 'veinticuatro': 24, 'veinticinco': 25,
+    'veintiseis': 26, 'veintisiete': 27, 'veintiocho': 28, 'veintinueve': 29,
+    'treinta': 30, 'cuarenta': 40, 'cincuenta': 50, 'sesenta': 60, 'setenta': 70,
+    'ochenta': 80, 'noventa': 90, 'cien': 100, 'ciento': 100, 'doscientos': 200,
+    'doscientas': 200, 'trescientos': 300, 'trescientas': 300, 'cuatrocientos': 400,
+    'cuatrocientas': 400, 'quinientos': 500, 'quinientas': 500, 'seiscientos': 600,
+    'seiscientas': 600, 'setecientos': 700, 'setecientas': 700, 'ochocientos': 800,
+    'ochocientas': 800, 'novecientos': 900, 'novecientas': 900,
+    'primero': 1, 'primera': 1, 'primer': 1, 'segundo': 2, 'segunda': 2, 'tercero': 3,
+    'tercera': 3, 'tercer': 3, 'cuarto': 4, 'cuarta': 4, 'quinto': 5, 'quinta': 5,
+    'sexto': 6, 'sexta': 6, 'septimo': 7, 'septima': 7, 'octavo': 8, 'octava': 8,
+    'noveno': 9, 'novena': 9, 'decimo': 10, 'decima': 10, 'ambos': 2, 'ambas': 2,
+    'par': 2, 'docena': 12, 'media': 50, 'mitad': 50,
+}
+_MULT_PAL = {'mil': 1000, 'millon': 1000000, 'millones': 1000000, 'billon': 1000000000, 'billones': 1000000000}
+
+
+def numeros_en_voz(texto):
+    """Devuelve el conjunto de cadenas numéricas presentes en `texto`, tanto en dígitos como escritas en palabras."""
+    v = norm(texto)
+    limpio = re.sub(r'[.,]', '', v)
+    hallados = set(re.findall(r'\d+', limpio)) | set(re.findall(r'\d+', v))
+    tokens = [w.strip('.,;:¿?¡!«»"()[]') for w in v.split()]
+    for w in tokens:
+        if w in _NUM_PAL: hallados.add(str(_NUM_PAL[w]))
+        if w in _MULT_PAL: hallados.add(str(_MULT_PAL[w]))
+    i = 0
+    while i < len(tokens):
+        w = tokens[i]
+        if w not in _NUM_PAL and w not in _MULT_PAL:
+            i += 1
+            continue
+        total = 0
+        grupo = 0
+        j = i
+        while j < len(tokens):
+            tk = tokens[j]
+            if tk == 'y' and j + 1 < len(tokens) and tokens[j + 1] in _NUM_PAL:
+                j += 1
+                continue
+            if tk in _NUM_PAL:
+                grupo += _NUM_PAL[tk]
+                j += 1
+            elif tk in _MULT_PAL:
+                mult = _MULT_PAL[tk]
+                grupo = (grupo if grupo > 0 else 1) * mult
+                if mult >= 1000000:
+                    total += grupo
+                    grupo = 0
+                j += 1
+            else:
+                break
+        val = total + grupo
+        if val > 0:
+            hallados.add(str(val))
+            if grupo > 0: hallados.add(str(grupo))
+        i = max(i + 1, j)
+    return hallados
+
+
+def cifra_en_voz(num_str, texto_voz):
+    v = norm(texto_voz)
+    if num_str in re.sub(r'[.,]', '', v) or num_str in v: return True
+    nums = numeros_en_voz(texto_voz)
+    if num_str in nums: return True
+    return any(num_str in n for n in nums)
+
+
+def textos_mapa_de_tramo(tramo, estado_path=None):
+    """Textos que ya muestra un clip de Motion mapa, para no repetirlos encima."""
+    if not tramo: return []
+    c = tramo.get('clip') or {}
+    if not (c.get('category') == 'motion' and str(c.get('resourceId', '')).startswith('motion:mapa')):
+        return []
+    textos = []
+    for k in ('label', 'name', 'text'):
+        val = str(c.get(k) or '').strip()
+        if val: textos.append(val)
+    if estado_path:
+        proy = os.path.dirname(os.path.abspath(estado_path))
+        sid = str(c.get('sceneId') or '')
+        for rel in (('motion', 'mapa', 'manifiesto-mapa.json'), ('motion', 'manifiesto.json')):
+            p = os.path.join(proy, *rel)
+            if not os.path.exists(p): continue
+            try:
+                man = json.load(open(p, encoding='utf-8'))
+                for mc in man.get('clips') or []:
+                    if sid and str(mc.get('escena') or mc.get('sceneId') or '') != sid: continue
+                    for campo in ('rotulo', 'titular', 'lugar', 'pais', 'texto', 'etiqueta', 'sitio', 'label'):
+                        v = mc.get(campo)
+                        if isinstance(v, str) and v.strip(): textos.append(v.strip())
+                        elif isinstance(v, list): textos.extend(str(x).strip() for x in v if str(x).strip())
+            except Exception:
+                pass
+    return textos
+
+
+def repite_texto_mapa(textos_el, textos_mapa):
+    if not textos_mapa: return False
+    joined_mapa = ' '.join(norm(x) for x in textos_mapa)
+    palabras_mapa = {w.strip('.,;:¿?¡!«»"()') for w in joined_mapa.split() if len(w.strip('.,;:¿?¡!«»"()')) > 3 and w not in K.PARADAS}
+    if not palabras_mapa: return False
+    for t in textos_el:
+        nt = norm(t).strip()
+        if not nt: continue
+        pals = [w.strip('.,;:¿?¡!«»"()') for w in nt.split() if len(w.strip('.,;:¿?¡!«»"()')) > 3 and w not in K.PARADAS]
+        if pals and all(w in palabras_mapa for w in pals):
+            return True
+    return False
 
 
 # ═══ 2. el director ═════════════════════════════════════════════════════════════════════════════
@@ -90,24 +219,25 @@ def catalogo_texto():
     return '\n'.join(filas)
 
 
-def pedir_a_claude(F, pct, instrucciones, modelo, esfuerzo):
-    frases = [dict(i=i, desde=round(f['a'], 2), hasta=round(f['b'], 2), texto=f['texto']) for i, f in enumerate(F)]
-    n = max(1, round(len(F) * pct / 100))
+def _llamar_claude_bloque(bloque_frases, n_bloque, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt):
     sistema = ("Eres el director de los elementos gráficos «Detective» de un vídeo vertical en español. Los elementos van ENCIMA del "
                "vídeo (nombres, lugares, cifras, fechas, conceptos, fuentes, listas, preguntas), sin fondos. Respondes SOLO un JSON.")
+    aviso_mapa = ("\n- AVISO DEL MAPA: en las frases con \"fondo\": \"motion:mapa\", el vídeo de fondo ya es un mapa animado que muestra "
+                  "el lugar o rótulo en pantalla. SÍ puedes poner elementos en esas frases, pero NO repitas el país o lugar que el mapa "
+                  "ya muestra; destaca un dato distinto (cifra, fecha, concepto o persona que el mapa no tenga).") if hay_mapa else ""
     pedido = f"""CATÁLOGO (nombre exacto | grupo | textos de ejemplo — tu lista de textos debe tener EL MISMO número que el ejemplo):
-{catalogo_texto()}
+{cat_txt}
 
-FRASES DE LA VOZ:
-{json.dumps(frases, ensure_ascii=False)}
+FRASES ELEGIBLES DE LA VOZ (todas caen sobre clips permitidos; usa el índice «i» exacto en el campo «frase»):
+{json.dumps(bloque_frases, ensure_ascii=False)}
 
 REGLAS:
-- Elige unas {n} frases (las que más piden un elemento: cifras, nombres, lugares, fechas, contrastes, preguntas, listas).
+- Elige EXACTAMENTE unas {n_bloque} frases de esta lista (las que más piden un elemento: cifras, nombres, lugares, fechas, contrastes, preguntas, listas). No te quedes corto.
 - Una pieza por frase. «pieza» tiene que ser un nombre EXACTO del catálogo.
 - «palabra» es la palabra de la frase donde entra el elemento (tal cual se oye).
 - «textos»: cortos (máx. 4 palabras cada uno), en español neutro, sacados de lo que dice la frase. No inventes cifras, nombres,
-  fechas ni fuentes que la voz no diga. Mismo número de textos que el ejemplo de la pieza.
-- Varía: no repitas la misma pieza más de 2 veces.
+  fechas ni fuentes que la voz no diga (las cifras dichas en palabras en la voz, como «doscientas mil», sí puedes ponerlas en número). Mismo número de textos que el ejemplo de la pieza.
+- Varía las piezas todo lo posible.{aviso_mapa}
 {('INSTRUCCIONES DE JOHN (mandan sobre lo anterior si chocan):' + chr(10) + instrucciones) if instrucciones.strip() else ''}
 
 Formato: {{"elementos":[{{"frase":0,"palabra":"...","pieza":"...","textos":["..."],"por":"motivo corto"}}]}}"""
@@ -126,22 +256,55 @@ Formato: {{"elementos":[{{"frase":0,"palabra":"...","pieza":"...","textos":["...
     return json.loads(m.group(0)).get('elementos') or []
 
 
-def validar(e, F):
+def pedir_a_claude(F, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_path=None):
+    elegibles = []
+    for i, f in enumerate(F):
+        tr = (clip_en(tramos, (f['a'] + f['b']) / 2) or clip_en(tramos, f['a'] + 0.05)) if tramos else None
+        if tramos and not tr:
+            continue
+        item = dict(i=i, desde=round(f['a'], 2), hasta=round(f['b'], 2), texto=f['texto'])
+        if tr:
+            cat = tr['clip'].get('category')
+            es_mapa = cat == 'motion' and str(tr['clip'].get('resourceId', '')).startswith('motion:mapa')
+            item['fondo'] = 'motion:mapa' if es_mapa else cat
+            if es_mapa:
+                tm = textos_mapa_de_tramo(tr, estado_path)
+                if tm: item['mapa_muestra'] = tm
+        elegibles.append(item)
+    if not elegibles:
+        return []
+    cat_txt = catalogo_texto()
+    tam_bloque = 30
+    bloques = [elegibles[k:k + tam_bloque] for k in range(0, len(elegibles), tam_bloque)]
+    todos = []
+    for idx_b, b in enumerate(bloques):
+        if len(bloques) > 1:
+            avisa(f'Claude elige elementos (bloque {idx_b + 1}/{len(bloques)})…')
+        n_b = max(1, min(len(b), round(len(b) * pct / 100)))
+        hay_mapa = any(x.get('fondo') == 'motion:mapa' for x in b)
+        todos.extend(_llamar_claude_bloque(b, n_b, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt))
+    return todos
+
+
+def validar(e, F, tramos=None, estado_path=None):
     """None si el elemento es válido; si no, el motivo. Corrige lo que se puede (recorta textos sobrantes)."""
     if e.get('pieza') not in PIEZAS_OK: return 'pieza fuera del catálogo'
     try: f = F[int(e.get('frase'))]
     except Exception: return 'frase inexistente'
     p = K.INV[e['pieza']]; textos = [str(t) for t in (e.get('textos') or [])][:len(p['textos'])]
     if len(textos) < len(p['textos']): return 'faltan textos'
-    voz = norm(f['texto'])
     for t in textos:
         for num in re.findall(r'\d+', t):
-            if num not in re.sub(r'[.,]', '', voz) and num not in voz: return f'cifra «{num}» que la voz no dice'
+            if not cifra_en_voz(num, f['texto']): return f'cifra «{num}» que la voz no dice'
         if len(t.split()) > 6: return 'texto demasiado largo'
     e['textos'] = textos
     pal = norm(e.get('palabra') or '').strip('.,;:¿?¡!«»"')
     w = next((w for w in f['palabras'] if pal and norm(w['w']).strip('.,;:¿?¡!«»"').startswith(pal)), None)
     e['a'] = (w or f['palabras'][0])['a']; e['fin_frase'] = f['b']; e['frase_texto'] = f['texto']
+    if tramos:
+        tr = clip_en(tramos, e['a'] + 0.05)
+        if tr and repite_texto_mapa(textos, textos_mapa_de_tramo(tr, estado_path)):
+            return 'repite texto que el mapa de Motion ya muestra'
     return None
 
 
@@ -174,7 +337,11 @@ def cuadro_de(tramos, t):
 
 def colocar(elementos, tramos, total, pct):
     """Tiempos dentro de un solo tramo permitido, respiros entre elementos y tope por porcentaje del vídeo."""
-    tope = total * pct / 100; usado = 0.0; out = []; por_ficha = {}
+    dur_elegible = sum(max(0.0, t['b'] - t['a']) for t in tramos)
+    tope = max(total * pct / 100, dur_elegible * pct / 100)
+    respiro = 0.25 if pct >= 70 else (0.4 if pct >= 50 else RESPIRO)
+    max_ficha = max(MAX_POR_FICHA, round(len(elementos) / 15))
+    usado = 0.0; out = []; por_ficha = {}
     for e in sorted(elementos, key=lambda x: x['a']):
         x = clip_en(tramos, e['a'] + 0.05)
         if not x: continue                                         # cae en Visuales o Motion objetos: no va
@@ -189,10 +356,10 @@ def colocar(elementos, tramos, total, pct):
             nb = min(y['b'], a + DUR_MIN)
             if nb <= b + 1e-6: break
             b = nb
-        if out and a < out[-1]['fin'] + RESPIRO: continue
+        if out and a < out[-1]['fin'] + respiro: continue
         if b - a < DUR_MIN - 0.02 or usado + (b - a) > tope + 0.5: continue
         fam = K.FICHAS.get(e['pieza'], {}).get('id', e['pieza'])
-        if por_ficha.get(fam, 0) >= MAX_POR_FICHA: continue
+        if por_ficha.get(fam, 0) >= max_ficha: continue
         por_ficha[fam] = por_ficha.get(fam, 0) + 1
         usado += b - a
         out.append(dict(id=f"el-{len(out) + 1:03d}", pieza=e['pieza'], textos=e['textos'], inicio=round(a, 2), fin=round(b, 2),
@@ -254,18 +421,19 @@ def crear():
         try:
             avisa('Claude elige los elementos…')
             # Se pide más de la cuenta: la validación y el tope del porcentaje recortan.
-            propuestos = pedir_a_claude(F, min(100, pct + 20), instrucciones, ARG.get('modelo', 'claude-haiku-5-5'), ARG.get('esfuerzo', 'medium'))
+            propuestos = pedir_a_claude(F, min(100, pct + 20), instrucciones, ARG.get('modelo', 'claude-haiku-5-5'), ARG.get('esfuerzo', 'medium'),
+                                        tramos=tramos, estado_path=estado_p)
             quien = 'claude'
         except Exception as e:
             avisa(f'Claude no respondió ({str(e)[:160]}); uso las reglas')
     if not propuestos: propuestos = por_reglas(F, min(100, pct + 20)); quien = 'reglas'
     validos, rechazados = [], []
     for e in propuestos:
-        motivo = validar(e, F)
+        motivo = validar(e, F, tramos=tramos, estado_path=estado_p)
         (rechazados.append(dict(e, rechazo=motivo)) if motivo else validos.append(e))
     if quien == 'claude' and len(validos) < max(1, len(propuestos) // 3):
         avisa('demasiados elementos de Claude no pasaron la revisión; completo con las reglas')
-        extra = [e for e in por_reglas(F, pct) if validar(e, F) is None]
+        extra = [e for e in por_reglas(F, pct) if validar(e, F, tramos=tramos, estado_path=estado_p) is None]
         validos += [e for e in extra if all(abs(e['a'] - v['a']) > 1 for v in validos)]
     elementos, usado = colocar(validos, tramos, total, pct)
     elementos = [el for el in elementos if ubicar(el, tramos)]
@@ -294,8 +462,96 @@ def redibujar():
     resultado(True, f'{hechos} elementos redibujados', elementos=hechos)
 
 
+def instruir():
+    destino = ARG.get('destino')
+    ruta = os.path.join(destino or '', 'manifiesto.json')
+    if not os.path.exists(ruta): resultado(False, 'no hay manifiesto para editar')
+    instrucciones = open(ARG['instrucciones'], encoding='utf-8').read().strip() if ARG.get('instrucciones') and os.path.exists(ARG['instrucciones']) else ''
+    if not instrucciones: resultado(False, 'escribe una instrucción para Claude')
+    man = json.load(open(ruta, encoding='utf-8'))
+    actuales = [
+        dict(numero=i + 1, id=el['id'], pieza=el['pieza'], textos=el.get('textos') or [],
+             inicio=el.get('inicio', 0), fin=el.get('fin', 2), dy=el.get('dy', 0), frase=el.get('frase', ''))
+        for i, el in enumerate(man.get('elementos') or [])
+    ]
+    sistema = ("Eres el editor de los elementos gráficos «Detective» de un vídeo en español. "
+               "Recibes la lista actual de elementos, el catálogo de piezas permitidas y una instrucción de John "
+               "(por ejemplo: «cambia el color del elemento 3 a rojo», «pon un sello en el minuto 0:12», «borra el 2»). "
+               "Devuelves SOLO un JSON con la lista completa actualizada de elementos.")
+    pedido = f"""CATÁLOGO DE PIEZAS PERMITIDAS (nombre exacto | grupo | textos de ejemplo):
+{catalogo_texto()}
+
+ELEMENTOS ACTUALES EN EL VÍDEO (numerados 1..{len(actuales)}):
+{json.dumps(actuales, ensure_ascii=False)}
+
+INSTRUCCIÓN DE JOHN:
+{instrucciones}
+
+REGLAS:
+- Devuelve la lista completa «elementos» aplicando exactamente lo que pide John y dejando los demás elementos IGUALES (con su mismo id, pieza, textos, inicio, fin, dy, frase).
+- Si John pide cambiar color o forma de un elemento, busca en el CATÁLOGO la variante del color/forma pedido (p. ej. «Nombre con rayita (roja)») y mantén sus textos.
+- Si John pide agregar un elemento nuevo en un minuto/segundo (p. ej. «0:12» = 12.0), ponle un id nuevo como «el-901», inicio=12.0, fin=14.2, dy=0, una «pieza» EXACTA del catálogo y «textos» con la misma cantidad de textos que el ejemplo de esa pieza.
+- Si John pide borrar uno, quítalo de la lista.
+- Responde SOLO con JSON: {{"elementos":[{{"id":"el-001","pieza":"...","textos":["..."],"inicio":1.2,"fin":3.4,"dy":0,"frase":"..."}}]}}"""
+    avisa('Claude aplica la instrucción sobre los elementos…')
+    exe = shutil.which('claude') or 'claude'
+    modelo = ARG.get('modelo', 'claude-haiku-5-5')
+    esfuerzo = ARG.get('esfuerzo', 'medium')
+    args = [exe, '-p', '--model', modelo, '--effort', esfuerzo, '--output-format', 'json', '--tools', '']
+    try:
+        r = subprocess.run(args, input=sistema + '\n\n' + pedido, capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', timeout=300, cwd=tempfile.gettempdir())
+        datos = json.loads(r.stdout)
+        if datos.get('is_error'): raise RuntimeError(str(datos.get('result'))[:200])
+        texto = datos.get('result') or ''
+        m = re.search(r'\{[\s\S]*\}', texto)
+        if not m: raise RuntimeError('Claude no devolvió JSON')
+        nuevos_raw = json.loads(m.group(0)).get('elementos')
+        if not isinstance(nuevos_raw, list): raise RuntimeError('JSON sin lista de elementos')
+    except Exception as e:
+        resultado(False, f'Claude no pudo aplicar la instrucción: {str(e)[:180]}')
+
+    viejos_por_id = {el['id']: el for el in man.get('elementos') or []}
+    nuevos = []
+    cambiados = []
+    for k, item in enumerate(nuevos_raw):
+        pieza = item.get('pieza')
+        if pieza not in PIEZAS_OK: continue
+        p = K.INV[pieza]
+        eid = str(item.get('id') or f'el-{len(viejos_por_id) + k + 1:03d}')
+        prev = viejos_por_id.get(eid, {})
+        textos = [str(t) for t in (item.get('textos') or prev.get('textos') or p['textos'])][:len(p['textos'])]
+        while len(textos) < len(p['textos']):
+            textos.append(str(p['textos'][len(textos)]))
+        ini = round(max(0.0, float(item.get('inicio', prev.get('inicio', 0.0)))), 2)
+        fin = round(max(ini + 0.8, float(item.get('fin', prev.get('fin', ini + 2.2)))), 2)
+        dy = int(item.get('dy', prev.get('dy', 0)) or 0)
+        el_nuevo = dict(
+            prev,
+            id=eid, pieza=pieza, textos=textos, inicio=ini, fin=fin, dy=dy,
+            frase=str(item.get('frase', prev.get('frase', ''))),
+            por=str(item.get('por', prev.get('por', 'instrucción de John'))),
+        )
+        if (not prev or prev.get('pieza') != pieza or prev.get('textos') != textos
+                or round(float(prev.get('fin', 0)) - float(prev.get('inicio', 0)), 2) != round(fin - ini, 2)
+                or int(prev.get('dy') or 0) != dy
+                or not os.path.exists(os.path.join(destino, eid + '.webm'))):
+            cambiados.append(el_nuevo)
+        nuevos.append(el_nuevo)
+
+    for i, el in enumerate(cambiados):
+        avisa(f'redibujando {i + 1}/{len(cambiados)}: {el["pieza"]}')
+        dibujar(el, destino)
+    man['elementos'] = nuevos
+    man['instrucciones'] = instrucciones
+    json.dump(man, open(ruta, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    resultado(True, f'instrucción aplicada ({len(cambiados)} redibujados, {len(nuevos)} en total)',
+              elementos=len(nuevos), redibujados=len(cambiados))
+
+
 if __name__ == '__main__':
     orden = sys.argv[1] if len(sys.argv) > 1 else ''
     if orden == 'crear': crear()
     elif orden == 'dibujar': redibujar()
-    else: resultado(False, 'orden desconocida: usa crear o dibujar')
+    elif orden == 'instruir': instruir()
+    else: resultado(False, 'orden desconocida: usa crear, dibujar o instruir')

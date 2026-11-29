@@ -156,6 +156,11 @@ export interface IElectronAPI {
   onPegatinasProgreso: (callback: (mensaje: string) => void) => () => void;
   stockDetectivePreparar: (params: { projectPath: string; actaDir?: string }) => Promise<{ success: boolean; error?: string; motivo?: string; capas?: import('../shared/stock-detective').CapaStockDetective[]; credito?: string }>;
   onStockDetectiveProgreso: (callback: (mensaje: string) => void) => () => void;
+  detectiveGraficosPreparar: (params: { projectPath: string; pct: number; instrucciones?: string; director?: 'claude' | 'reglas' }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos; catalogo?: import('../main/visuals/detective-graficos').PiezaCatalogoDetective[] }>;
+  detectiveGraficosLeer: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos | null; catalogo?: import('../main/visuals/detective-graficos').PiezaCatalogoDetective[] }>;
+  detectiveGraficosRedibujar: (params: { projectPath: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos; soloIds?: string[] }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos }>;
+  detectiveGraficosInstruir: (params: { projectPath: string; instrucciones: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos }>;
+  onDetectiveGraficosProgreso: (callback: (mensaje: string) => void) => () => void;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
   crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;
