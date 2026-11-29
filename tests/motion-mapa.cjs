@@ -105,6 +105,17 @@ test('cipher.js de verdad: 2 escenas reutilizando la respuesta, sin gastar', { s
   assert.ok(r.mapaEn.length >= 1);
 });
 
+test('auto con Detective: primero Detective, luego mapa en las escenas de mapa, luego objetos', () => {
+  const c = (id, ruta) => ({ sceneId: id, maqueta: '', renderPath: ruta, sha256: '', frames: 30, seconds: 1 });
+  const r = M.combinarAuto([c('0', 'o0'), c('1', 'o1'), c('2', 'o2'), c('3', 'o3')], [c('1', 'm1'), c('2', 'm2'), c('3', 'm3')], ['1', '2'],
+    [c('0', 'd0'), c('1', 'd1')]);
+  assert.deepEqual(r.clips.map(x => x.renderPath), ['d0', 'd1', 'm2', 'o3']);
+  assert.deepEqual(r.fuentes, { 0: 'detective', 1: 'detective', 2: 'mapa', 3: 'objetos' });
+  // sin Detective queda el Automático de siempre; y una escena que solo tiene Detective no se pierde
+  assert.deepEqual(M.combinarAuto([c('0', 'o0'), c('1', 'o1')], [c('1', 'm1')], ['1'], []).clips.map(x => x.renderPath), ['o0', 'm1']);
+  assert.deepEqual(M.combinarAuto([], [], [], [c('7', 'd7')]).clips.map(x => x.renderPath), ['d7']);
+});
+
 test('detective: en cada escena el clip Detective si lo hay, si no el de objetos (ninguna se queda sin nadie)', () => {
   const c = (id, ruta) => ({ sceneId: id, maqueta: '', renderPath: ruta, sha256: '', frames: 30, seconds: 1 });
   const { clips, fuentes } = M.combinarDetective([c('0', 'o0'), c('1', 'o1'), c('9', 'o9'), c('10', 'o10')], [c('0', 'd0'), c('10', 'd10')]);

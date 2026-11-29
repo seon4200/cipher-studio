@@ -45,6 +45,13 @@ export type Capa = {
    */
   transicionEntrada?: string;
   transicionSalida?: string;
+  /**
+   * DE DONDE SALIO (20-11-2026). 'stock-detective' = un plano del Detective puesto por el boton 🕵️ encima de un clip de
+   * stock (`shared/stock-detective.ts`): se quitan y se rehacen juntas, sin tocar las que puso John a mano.
+   */
+  origen?: string;
+  /** Encima de esta capa NO van subtitulos: ya lleva su propio titulo (los planos del Detective). */
+  sinSubtitulos?: boolean;
 };
 
 /**
@@ -113,6 +120,8 @@ export function capasValidas(valor: unknown): Capa[] {
       ...(v.espejo === true ? { espejo: true } : {}),
       ...(typeof v.transicionEntrada === 'string' && v.transicionEntrada ? { transicionEntrada: v.transicionEntrada } : {}),
       ...(typeof v.transicionSalida === 'string' && v.transicionSalida ? { transicionSalida: v.transicionSalida } : {}),
+      ...(typeof v.origen === 'string' && v.origen ? { origen: v.origen.slice(0, 40) } : {}),
+      ...(v.sinSubtitulos === true ? { sinSubtitulos: true } : {}),
     });
   }
   return salida;

@@ -234,3 +234,60 @@ test('el pulido puede meter etiquetas de pausa sin que el control lo rechace', (
   const r = G.controlarPulido(antes, despues);
   assert.ok(r.vale, 'el control lo rechazó: ' + r.motivo);
 });
+
+// ── LA VOZ CLONADA (20-11-2026) ────────────────────────────────────────────────────────
+// La parte 4 del prompt maestro esta medida contra ElevenLabs. Con una voz de OmniVoice el
+// guion se escribe con otras reglas y los avisos miran otras cosas. Lo que se defiende: que
+// con ElevenLabs NO cambie nada, y que con la clonada las reglas lleguen SIEMPRE, tambien
+// con un estilo elegido y aunque alguien reescriba el prompt maestro.
+const MAESTRO = fs.readFileSync(path.resolve(__dirname, '..', 'src/prompt-maestro.txt'), 'utf8');
+const NOTICIA = 'Mientras el mundo mira GTA 6, la cadena NBC y la agencia EFE cuentan otra cosa. NO es poco.';
+
+test('con ElevenLabs las siglas no avisan: los avisos de siempre no cambian', () => {
+  assert.deepStrictEqual(G.avisosDelGuion(NOTICIA, '', null), G.avisosDelGuion(NOTICIA, '', null, false));
+  assert.ok(!claves(G.avisosDelGuion(NOTICIA, '', null)).includes('siglas'));
+});
+
+test('con la voz clonada avisa de las siglas, pero no de EFE ni de un NO en mayúsculas', () => {
+  const a = G.avisosDelGuion(NOTICIA, '', null, true).find(x => x.clave === 'siglas');
+  assert.ok(a, 'tiene que avisar de GTA y NBC');
+  assert.ok(a.texto.includes('GTA') && a.texto.includes('NBC'));
+  assert.ok(!a.texto.includes('EFE') && !/[(, ]NO[,)]/.test(a.texto));
+  assert.strictEqual(a.nivel, 'aviso');
+  const limpio = 'Mientras el mundo mira ge te a seis, la cadena ene be ce cuenta otra cosa.';
+  assert.ok(!claves(G.avisosDelGuion(limpio, '', null, true)).includes('siglas'));
+});
+
+test('con la voz clonada caza las parejas medidas con ella, y con ElevenLabs no', () => {
+  const g = 'Dicen que no está probado. Y se rompió el alto el fuego.';
+  const con = G.avisosDelGuion(g, '', null, true).filter(x => x.clave === 'se-oye-otra-cosa');
+  assert.strictEqual(con.length, 2);
+  assert.strictEqual(G.avisosDelGuion(g, '', null).filter(x => x.clave === 'se-oye-otra-cosa').length, 0);
+});
+
+test('la parte 4 se cambia entera por la de la voz clonada y lo demás queda igual', () => {
+  const r = G.plantillaParaVozClonada(MAESTRO);
+  assert.ok(r.sustituida, 'el prompt maestro real tiene su parte 4');
+  const corte = MAESTRO.indexOf('4. CÓMO SE ESCRIBE');
+  assert.strictEqual(r.plantilla.slice(0, corte), MAESTRO.slice(0, corte), 'las partes 1 a 3 no se tocan');
+  assert.ok(r.plantilla.includes('ene be ce') && r.plantilla.includes('NUNCA DOS NOMBRES EXTRANJEROS'));
+  assert.ok(!r.plantilla.includes('ElevenLabs'), 'no queda nada de la otra voz');
+  assert.ok(r.plantilla.trimEnd().endsWith('Transcripción a reescribir: [TRANSCRIPCIÓN]'));
+  assert.strictEqual(r.plantilla.split('4. CÓMO SE ESCRIBE').length, 2, 'una sola parte 4');
+});
+
+test('un estilo elegido conserva las reglas de la voz clonada', () => {
+  const PE = compila('src/main/prompt-estilo.ts');
+  const ficha = { bloquePrompt: Array(60).fill('palabra').join(' '), ticsQueNoSeCopian: [] };
+  const a = PE.aplicarEstilo(G.plantillaParaVozClonada(MAESTRO).plantilla, ficha);
+  assert.ok(a.ok, a.motivo);
+  assert.ok(a.plantilla.includes('ene be ce') && !a.plantilla.includes('ElevenLabs'));
+});
+
+test('si el prompt maestro pierde su parte 4, las reglas de la voz clonada llegan igual', () => {
+  const sin = 'Rol: guionista.\n1. Estilo.\nTranscripción a reescribir: [TRANSCRIPCIÓN]';
+  const r = G.plantillaParaVozClonada(sin);
+  assert.strictEqual(r.sustituida, false);
+  assert.ok(r.plantilla.includes('MANDAN') && r.plantilla.includes('ene be ce'));
+  assert.ok(r.plantilla.indexOf('ene be ce') < r.plantilla.indexOf('Transcripción a reescribir:'));
+});

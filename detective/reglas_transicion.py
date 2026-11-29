@@ -8,8 +8,14 @@ CICLO = {'cine': ['barrido', 'bajada', 'entrar', 'alejar', 'quemado', 'barrido']
          'pizarra': ['alejar', 'barrido', 'entrar', 'barrido'],
          'crema': ['papel', 'barrido'],
          'drama': ['entrar', 'bajada', 'barrido', 'quemado'],
-         'corcho': ['entrar', 'alejar', 'barrido', 'entrar', 'alejar']}   # detective: la camara viaja por el tablero
-A_CAPITULO = {'pizarra': 'iris', 'crema': 'papel', 'drama': 'tinta', 'cine': 'quemado', 'corcho': 'quemado'}
+         'corcho': ['entrar', 'alejar', 'barrido', 'entrar', 'alejar'],   # detective: la camara viaja por el tablero
+         'expediente': ['papel', 'barrido', 'entrar', 'papel', 'alejar']}  # expediente: se pasa de hoja
+A_CAPITULO = {'pizarra': 'iris', 'crema': 'papel', 'drama': 'tinta', 'cine': 'quemado', 'corcho': 'quemado', 'expediente': 'papel'}
+
+
+def familia(piel):
+    """expediente-azul, expediente-carton... son la misma piel con otra hoja."""
+    return 'expediente' if str(piel).startswith('expediente') else piel
 
 
 def foco_de(esc, W=1920, H=1080):
@@ -27,7 +33,7 @@ def asignar_transiciones(E, W=1920, H=1080):
         a, b = E[i], E[i + 1]
         es_capitulo = False
         if b.get('entrada') == 'negro':
-            tipo = A_CAPITULO.get(b['piel'], 'iris')
+            tipo = A_CAPITULO.get(familia(b['piel']), 'iris')
             capitulo, n_en_cap = b['piel'], 0
             b['entrada'] = 'corte'
             a['salida'] = 'corte'
@@ -39,7 +45,7 @@ def asignar_transiciones(E, W=1920, H=1080):
             a['salida'] = 'corte'
             b['entrada'] = 'corte'
         else:
-            ciclo = CICLO.get(capitulo if capitulo in CICLO else b['piel'], CICLO['cine'])
+            ciclo = CICLO.get(familia(capitulo) if familia(capitulo) in CICLO else familia(b['piel']), CICLO['cine'])
             tipo = ciclo[n_en_cap % len(ciclo)]
             n_en_cap += 1
         tr = {'tipo': tipo, 'capitulo': es_capitulo}
@@ -50,7 +56,7 @@ def asignar_transiciones(E, W=1920, H=1080):
         if tipo == 'alejar':
             tr['destino'] = destinos[i % 2]
         if tipo == 'papel':
-            tr['color'] = [236, 228, 210] if b['piel'] == 'crema' else [196, 30, 36]
+            tr['color'] = [236, 228, 210] if b['piel'] == 'crema' or familia(b['piel']) == 'expediente' else [196, 30, 36]
         if tipo == 'barrido':
             tr['sentido'] = 'izq' if i % 3 else 'der'
         a['transicion'] = tr

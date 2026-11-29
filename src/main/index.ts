@@ -20,7 +20,7 @@ import { createSceneDirector } from './build/director'
 import { deepseekDirector } from './director/deepseek'
 import { chatGPTDirector } from './director/chatgpt'
 import { SiwcError, SiwcRuntime } from './siwc/runtime'
-import { DEFAULT_DIRECTOR_MODEL } from '../shared/director-provider'
+import { DEFAULT_DEEPSEEK_MODEL } from '../shared/director-provider'
 import { atomicJson, readJson, projectBusy, claimProject, loadPlan, savePlan } from './build/storage'
 import { stockSearchReformulationError } from '../shared/build-plan'
 import { ProjectLocationStore } from './project-location'
@@ -1832,6 +1832,8 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
   const ganchoOriginal: string = esObjeto ? String(payload.ganchoOriginal || '') : ''
   // Lo pone el renderer cuando el texto que manda ya es el corregido y guardado.
   const yaCorregida: boolean = esObjeto ? payload.yaCorregida === true : false
+  // La voz elegida es una clonada de OmniVoice: cambia la parte 4 del prompt (ver mas abajo).
+  const vozClonada: boolean = esObjeto ? payload.vozClonada === true : false
   try {
     let promptPath = path.join(process.cwd(), 'src/prompt-maestro.txt')
     if (!(await exists(promptPath))) {
@@ -1853,7 +1855,21 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       return { success: false, error: 'No se encontró el archivo prompt-maestro.txt en cipher-studio/src' }
     }
 
-    const promptTemplate = await fs.promises.readFile(promptPath, 'utf8')
+    const hoyDicho = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })
+    // [HOY] lo pone aqui (20-11-2026): sin la fecha el guionista adivinaba el año de «este año».
+    const promptLeido = (await fs.promises.readFile(promptPath, 'utf8')).split('[HOY]').join(hoyDicho)
+    // ── LA VOZ CLONADA LLEVA SUS PROPIAS REGLAS DE ESCRITURA (20-11-2026) ──
+    // La parte 4 del prompt maestro esta medida contra ElevenLabs. Con una voz de OmniVoice se
+    // cambia entera por la medida contra esa voz (siglas con el nombre de las letras, un nombre
+    // extranjero por frase, sin etiquetas de pausa). El fichero no se toca, y va ANTES del estilo:
+    // `aplicarEstilo` conserva la parte 4 tal cual le llega, asi que vale para cualquier estilo.
+    let promptTemplate = promptLeido
+    if (vozClonada) {
+      const VZ = await import('./guion-para-voz')
+      const pv = VZ.plantillaParaVozClonada(promptLeido)
+      promptTemplate = pv.plantilla
+      await writeDebugLog(`[REESCRITURA] voz clonada: ${pv.sustituida ? 'la parte 4 es la de OmniVoice' : 'no encontre la parte 4 del prompt maestro; el bloque de OmniVoice va añadido'}`)
+    }
 
     // ── EL ESTILO NARRATIVO Y LOS DATOS INVESTIGADOS (fase 3 de docs/ESTILOS-NARRATIVOS.md) ──
     // Sin estilo y sin dosier no se entra aqui y el prompt sale por la misma linea de siempre.
@@ -2087,6 +2103,22 @@ ipcMain.handle('rewrite-transcript', async (_event, payload) => {
       }
     }
 
+    // ── EL REVISOR DE LO REAL (20-11-2026): solo con «Mi estilo», el prompt maestro «el guionista con conciencia» ──
+    // Ve la transcripcion y el dosier entero, y sus arreglos pasan por `aplicarArreglos`, como los del revisor de
+    // arriba. Si falla, el guion sale como lo dejo el revisor y se apunta por que.
+    if (claveDeepSeek && guionFinal.trim() && !plantillaEstilo) {
+      try {
+        const rr = await pedirJSON(RV.instruccionReal() + '\n\nHOY ES ' + hoyDicho + '.\n\nFUENTES:\nTRANSCRIPCIÓN DEL VÍDEO DE ORIGEN:\n' + textoUsado +
+          (datos.revisor ? '\n\n' + datos.revisor : '') + '\n\nGUION:\n' + guionFinal, 5000)
+        const real = RV.aplicarArreglos(guionFinal, rr?.arreglos)
+        guionFinal = real.texto
+        await writeDebugLog(`[REVISION-REAL] ${real.aplicados.length} arreglos aplicados, ${real.descartados.length} descartados` +
+          real.aplicados.map(a => `\n   «${a.fragmento}» -> «${a.correccion}» (${a.motivo})`).join(''))
+      } catch (e: any) {
+        await writeDebugLog(`[REVISION-REAL] no se pudo revisar: ${e?.message || e}`)
+      }
+    }
+
     // ── EL PLAN LEGAL: VERIFICADOR DE HECHOS, REVISIÓN POR CÓDIGO Y ARREGLOS (solo con el plan) ──
     // Va después del revisor de siempre y nunca deja el guion peor (ver `revisarGuionLegal`). Si falla,
     // el guion sale como lo dejó el revisor y se apunta por qué.
@@ -2161,9 +2193,9 @@ ipcMain.handle('pulir-guion', async (_event, { guion }) => {
 })
 
 // Los avisos NO llaman a nadie: son texto contra texto, y por eso se pueden pedir siempre.
-ipcMain.handle('avisos-del-guion', async (_event, { guion, transcripcion, minutos }) => {
+ipcMain.handle('avisos-del-guion', async (_event, { guion, transcripcion, minutos, vozClonada }) => {
   const V = await import('./guion-para-voz')
-  const avisos = V.avisosDelGuion(String(guion || ''), String(transcripcion || ''), minutos ?? null)
+  const avisos = V.avisosDelGuion(String(guion || ''), String(transcripcion || ''), minutos ?? null, vozClonada === true)
   return { success: true, avisos, hayAlgoGrave: V.hayAlgoGrave(avisos) }
 })
 
@@ -2960,7 +2992,7 @@ ipcMain.handle('estilos-crear-lote', async (event, { id, nombre }) => {
 // `ventana`: quién la pidió. Con varias ventanas (fase 2), cancelar en una no corta la de la otra.
 let investigacionEnCurso: { cancelado: boolean; ventana: number } | null = null
 
-ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectPath }) => {
+ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectPath, minutos, breve }) => {
   if (investigacionEnCurso) return { success: false, error: 'Ya hay una investigación en marcha: espera a que termine o cancélala.' }
   const I = await import('./investigar')
   const S = await import('./estilos')
@@ -2971,7 +3003,11 @@ ipcMain.handle('investigar-tema', async (event, { tema, pais, idEstilo, projectP
   try {
     const r = await I.investigar({
       tema: String(tema || ''), pais: typeof pais === 'string' ? pais : undefined,
-      tipoDeInformacion: estilo?.ficha.tipoDeInformacion,
+      // Sin estilo es «Mi estilo», el prompt maestro: siempre con paralelos y siguiendo el dinero (20-11-2026).
+      tipoDeInformacion: estilo ? estilo.ficha.tipoDeInformacion : I.TIPOS_MI_ESTILO,
+      vinculo: estilo ? estilo.ficha.vinculo === true : true,
+      minutos: typeof minutos === 'number' ? minutos : null,
+      breve: breve === true,
       buscar: I.buscadorWeb({ serper: (await import('./claves-serper')).clavesSerper(), brave: process.env.BRAVE_API_KEY,
         avisar: (m) => { void writeDebugLog('[INVESTIGAR] ' + m) } }),
       pedirIA: pedirIAEstilo, control,
@@ -3113,7 +3149,7 @@ ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {
 // PANEL DE TENDENCIAS: lee Cipher Noticias en solo lectura y guarda los votos en userData.
 registrarTendencias(ipcMain, { userData: () => app.getPath('userData'), mostrarEnCarpeta: f => shell.showItemInFolder(f), copiar: t => clipboard.writeText(t) })
 
-ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal, musica, capas }) => {
+ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal, musica, capas, sonidos }) => {
   try {
     if (projectPath) requireBuildProject(event.sender, projectPath);
     let aspectRatio = requestedAspectRatio;
@@ -3750,6 +3786,26 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       }
     }
 
+    // ─── SONIDOS (18-11-2026): efectos en los cambios y una cama, medidos contra la voz ───
+    // Van ANTES de la musica y de los subtitulos: cada sonido se mide contra la voz limpia. Con el
+    // interruptor apagado no se llama. Si falla, el video ya esta entero y sale sin sonidos.
+    if (sonidos && projectPath) {
+      event.sender.send('export-progress', {
+        step: 'sounds', current: videoClipsOnly.length, total: videoClipsOnly.length,
+        message: 'Poniendo los sonidos...'
+      });
+      try {
+        const { ponerSonidos } = await import('./sonidos-export');
+        const r = await ponerSonidos({ entrada: filePath, projectPath, clips, assignedTransitions,
+          conMusica: !!(musica && musica.ruta), avisar: (m) => { void writeDebugLog(m); } });
+        await writeDebugLog(r.ok
+          ? `[EXPORT] Sonidos puestos en ${r.segundos?.toFixed(1)}s — ${r.motivo}`
+          : `[EXPORT] AVISO: el video se exporto SIN sonidos — ${r.motivo}`);
+      } catch (e: any) {
+        await writeDebugLog(`[EXPORT] AVISO: fallo la pasada de sonidos — ${e.message}`);
+      }
+    }
+
     // ─── MUSICA: la pista a2 (09-11-2026), sumada encima de la voz ya montada ───
     // Va ANTES de los subtitulos, que copian el audio tal cual. Sin musica no se llama y el
     // archivo sale como siempre. Si falla, el video ya esta entero y sale sin musica.
@@ -3785,9 +3841,11 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
         const { tramosSinSubtitulo } = await import('../shared/subtitulos-tramos');
         const { subtitulosSoloSobreVideo } = await import('../shared/subtitulos-estilo');
         // Sobre un video de encima SI salen, aunque debajo haya un visual: se resta lo que tapan.
-        const { tramosDeCapas, restarTramos, capasValidas } = await import('../shared/capas');
-        const ocultarEn = subtitulosSoloSobreVideo(subtitulos) && clips.length > 1
-          ? restarTramos(tramosSinSubtitulo(clips), tramosDeCapas(capasValidas(capas))) : [];
+        const { capasValidas } = await import('../shared/capas');
+        // Encima de un plano del Detective con stock (20-11-2026) NO salen: ya lleva su titulo (`sinSubtitulos`).
+        const { tramosSinSubtitulosConCapas } = await import('../shared/stock-detective');
+        const ocultarEn = subtitulosSoloSobreVideo(subtitulos)
+          ? tramosSinSubtitulosConCapas(clips.length > 1 ? tramosSinSubtitulo(clips) : [], capasValidas(capas)) : [];
         const r = await grabarSubtitulos({
           entrada: filePath,
           config: subtitulos,
@@ -3959,6 +4017,33 @@ function siwcErrorResult(error: any) {
   return { success: false, code: error instanceof SiwcError ? error.code : 'AUTH_FAILED',
     error: error instanceof Error ? error.message : 'No se pudo completar la operación de ChatGPT.' };
 }
+// ── ANTIGRAVITY: ¿ESTA agy Y RESPONDE? ───────────────────────────────────────────────────────
+// Sin `probar` solo busca el programa y mira su version, que no gasta cupo. Con `probar`, una
+// pregunta de una palabra por el mismo camino que el director. Ver `director/agy.ts`.
+ipcMain.handle('antigravity-comprobar', async (event, params?: { probar?: boolean; modelo?: string }) => {
+  try {
+    requireCipherWindow(event);
+    const { comprobarAgy } = await import('./director/agy');
+    const { MODELOS_ANTIGRAVITY, DEFAULT_ANTIGRAVITY_MODEL } = await import('../shared/director-provider');
+    const elegido = MODELOS_ANTIGRAVITY.find(m => m.id === params?.modelo)
+      ?? MODELOS_ANTIGRAVITY.find(m => m.id === DEFAULT_ANTIGRAVITY_MODEL)!;
+    const estado = await comprobarAgy({ modelo: elegido.id, nombreModelo: elegido.nombre, probar: params?.probar === true,
+      registro: path.join(app.getPath('userData'), 'antigravity-llamadas.jsonl') });
+    return { success: true, ...estado };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('nvidia-comprobar', async (event, params?: { probar?: boolean; modelo?: string }) => {
+  try {
+    requireCipherWindow(event); loadEnv(true);
+    const { comprobarNvidia } = await import('./director/nvidia');
+    const { MODELOS_NVIDIA, DEFAULT_NVIDIA_MODEL } = await import('../shared/director-provider');
+    const elegido = MODELOS_NVIDIA.find(m => m.id === params?.modelo)
+      ?? MODELOS_NVIDIA.find(m => m.id === DEFAULT_NVIDIA_MODEL)!;
+    const estado = await comprobarNvidia({ modelo: elegido.id, nombreModelo: elegido.nombre, probar: params?.probar === true,
+      registro: path.join(app.getPath('userData'), 'nvidia-llamadas.jsonl') });
+    return { success: true, ...estado };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
 ipcMain.handle('director-state', async event => {
   try {
     requireCipherWindow(event); loadEnv();
@@ -4042,6 +4127,12 @@ async function verificadorParaStock(estadoProyecto: any, avisar: (m: string) => 
       return conClaude
         ? (await import('./visuals/verificador-claude')).crearVerificadorClaude()
         : (await import('./visuals/verificador-gemini')).crearVerificadorGemini();
+    }
+    // ANTIGRAVITY SOLO DIRIGE: no tiene verificador de fotos que sirva de reserva. Las fotos las
+    // miran DeepSeek o Jev, como siempre; si ninguno puede, se dice (no se cae a ChatGPT).
+    if (estadoProyecto.directorProviderId === 'antigravity' || estadoProyecto.directorProviderId === 'nvidia') {
+      hablar?.('con ' + (estadoProyecto.directorProviderId === 'nvidia' ? 'NVIDIA' : 'Antigravity') + ' dirigiendo, las fotos del stock las miran DeepSeek o Jev, y ninguno está disponible; se omite');
+      return undefined;
     }
     const auth = await siwc.getState();
     const perfil = auth.activeProfileId;
@@ -4301,6 +4392,22 @@ ipcMain.handle('local-mix-build', async (event, params) => {
       { cierre: typeof params.cierre === 'string' && params.cierre.trim() ? params.cierre : undefined });
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });
+// ─── DETECTIVE CON STOCK (20-11-2026, docs/ESTILO-DETECTIVE.md): un plano del Detective encima de cada clip de stock ───
+// Solo el proyecto abierto en esta ventana, como el montaje. Va DESPUÉS del montaje y no lo toca: devuelve capas.
+ipcMain.handle('stock-detective-preparar', async (event, params: { projectPath: string; actaDir?: string }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    loadEnv();
+    const S = await import('./visuals/stock-detective');
+    const r = await S.prepararStockDetective({ projectPath: params.projectPath, actaDir: params.actaDir, avisar: (m) => {
+      void writeDebugLog('[STOCK-DETECTIVE] ' + m);
+      try { event.sender.send('stock-detective-progreso', m) } catch (e) { /* ventana cerrada */ }
+    } });
+    await writeDebugLog('[STOCK-DETECTIVE] ' + (r.ok ? 'hecho: ' : 'AVISO: ') + r.motivo);
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo,
+      capas: r.manifiesto?.capas || [], credito: r.manifiesto?.credito || '' };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
 // ─── PEGATINAS (fase 5 de docs/ESTILO-VIDEOS-CORTOS.md): imágenes recortadas encima de los clips del original ───
 // Solo el proyecto abierto en esta ventana, como el montaje. Se preparan DESPUÉS del montaje.
 ipcMain.handle('pegatinas-preparar', async (event, params: { projectPath: string }) => {
@@ -4331,7 +4438,7 @@ ipcMain.handle('pegatinas-activar', async (event, params: { projectPath: string;
 });
 // ─── ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): el vídeo entero lo hace el motor de Python de `detective/` ───
 // Solo el proyecto abierto en esta ventana, como el montaje. Va DESPUÉS de la voz: usa sus palabras con tiempo.
-ipcMain.handle('detective-crear', async (event, params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string }) => {
+ipcMain.handle('detective-crear', async (event, params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string; vertical?: boolean }) => {
   try {
     requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     loadEnv();
@@ -4340,9 +4447,10 @@ ipcMain.handle('detective-crear', async (event, params: { projectPath: string; v
     const r = await D.crearDetective({
       projectPath: params.projectPath, vozPath: String(params.vozPath || ''),
       segmentos: Array.isArray(params.segmentos) ? params.segmentos : [], guion: String(params.guion || ''),
+      vertical: params.vertical === true,
       avisar: (m) => { try { event.sender.send('detective-progreso', m) } catch (e) { /* ventana cerrada */ } },
     });
-    await writeDebugLog(`[DETECTIVE] ${r.ok ? 'hecho' : 'FALLO'} en ${Math.round((Date.now() - comenzado) / 1000)} s — ${r.motivo}` +
+    await writeDebugLog(`[DETECTIVE] ${r.ok ? 'hecho' : 'FALLO'} (${params.vertical === true ? 'vertical' : 'horizontal'}) en ${Math.round((Date.now() - comenzado) / 1000)} s — ${r.motivo}` +
       (r.resultado ? ` · ${r.resultado.piezas} piezas, ${r.resultado.sin_material.length} sin material, fotos de prensa: ${r.resultado.fotos_de_prensa.join(', ') || 'ninguna'}` : ''));
     return { success: r.ok, error: r.ok ? undefined : r.motivo, resultado: r.resultado };
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
@@ -4715,7 +4823,9 @@ ipcMain.handle('visuals-run-automatic', async (event, params: { providerId?: str
     requireCipherWindow(event);
     const providerId = params?.providerId === 'chatgpt' ? 'chatgpt'
       : params?.providerId === 'anthropic' ? 'anthropic'
-      : params?.providerId === 'gemini' ? 'gemini' : 'deepseek';
+      : params?.providerId === 'gemini' ? 'gemini'
+      : params?.providerId === 'antigravity' ? 'antigravity'
+      : params?.providerId === 'nvidia' ? 'nvidia' : 'deepseek';
     return await directVisualsFromProject({
       userDataPath: app.getPath('userData'), sourceProjectPath: proyectoDe(event.sender),
       providerId, modelId: typeof params?.modelId === 'string' ? params.modelId : '', siwc, jev,
@@ -4748,8 +4858,12 @@ ipcMain.handle('generate-timeline-assets', async (event, params) => {
     let selectedDirector: ReturnType<typeof createSceneDirector>;
     if (providerId === 'deepseek') {
       loadEnv(true);
-      if (modelId !== DEFAULT_DIRECTOR_MODEL) throw new Error('El modelo de DeepSeek seleccionado no está disponible.');
+      if (modelId !== DEFAULT_DEEPSEEK_MODEL) throw new Error('El modelo de DeepSeek seleccionado no está disponible.');
       selectedDirector = createSceneDirector(deepseekDirector);
+    } else if (providerId === 'nvidia') {
+      loadEnv(true);
+      const { nvidiaDirector } = await import('./director/nvidia');
+      selectedDirector = createSceneDirector(nvidiaDirector({ modelo: modelId }));
     } else if (providerId === 'chatgpt') {
       const profileId = params.director?.profileId;
       if (typeof profileId !== 'string' || !profileId || typeof modelId !== 'string' || !modelId)

@@ -1,0 +1,4819 @@
+{
+ "catalogo": "cipher-elementos",
+ "version": 1,
+ "piezas": 314,
+ "familias": 227,
+ "elementos": [
+  {
+   "id": "nombre-con-rayita",
+   "grupo": "personas",
+   "nombre": "Nombre con rayita",
+   "formas": [
+    {
+     "forma": "naranja",
+     "pieza": 0,
+     "origen": ""
+    },
+    {
+     "forma": "roja",
+     "pieza": 1,
+     "origen": ""
+    },
+    {
+     "forma": "blanca",
+     "pieza": 2,
+     "origen": ""
+    },
+    {
+     "forma": "amarilla",
+     "pieza": 3,
+     "origen": ""
+    },
+    {
+     "forma": "con bandera",
+     "pieza": 4,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "foto-en-tarjeta",
+   "grupo": "personas",
+   "nombre": "Foto en tarjeta",
+   "formas": [
+    {
+     "forma": "simple",
+     "pieza": 5,
+     "origen": ""
+    },
+    {
+     "forma": "con cinta",
+     "pieza": 6,
+     "origen": ""
+    },
+    {
+     "forma": "con chincheta",
+     "pieza": 7,
+     "origen": ""
+    },
+    {
+     "forma": "con pie a mano",
+     "pieza": 8,
+     "origen": ""
+    },
+    {
+     "forma": "cinta y pie",
+     "pieza": 9,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "banda-con-apellido",
+   "grupo": "personas",
+   "nombre": "Banda con apellido",
+   "formas": [
+    {
+     "forma": "roja",
+     "pieza": 10,
+     "origen": ""
+    },
+    {
+     "forma": "negra",
+     "pieza": 11,
+     "origen": ""
+    },
+    {
+     "forma": "blanca",
+     "pieza": 12,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "placa-de-cargo",
+   "grupo": "personas",
+   "nombre": "Placa de cargo",
+   "formas": [
+    {
+     "forma": "la hermana",
+     "pieza": 13,
+     "origen": ""
+    },
+    {
+     "forma": "jefa de control interno",
+     "pieza": 14,
+     "origen": ""
+    },
+    {
+     "forma": "ex policía",
+     "pieza": 15,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "ficha-foto-nombre-bandera",
+   "grupo": "personas",
+   "nombre": "Ficha: foto + nombre + bandera",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 16,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cara-a-cara",
+   "grupo": "personas",
+   "nombre": "Cara a cara",
+   "formas": [
+    {
+     "forma": "flecha",
+     "pieza": 17,
+     "origen": ""
+    },
+    {
+     "forma": "hilo rojo",
+     "pieza": 18,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "fila-de-fichas-de-personas",
+   "grupo": "personas",
+   "nombre": "Fila de fichas de personas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 19,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "foto-con-rejas",
+   "grupo": "personas",
+   "nombre": "Foto con rejas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 20,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "foto-que-pasa-a-blanco-y-negro",
+   "grupo": "personas",
+   "nombre": "Foto que pasa a blanco y negro",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 21,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "foto-tachada-con-x",
+   "grupo": "personas",
+   "nombre": "Foto tachada con X",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 22,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "0-sobre-una-cara-con-aro-rojo",
+   "grupo": "personas",
+   "nombre": "«0» sobre una cara con aro rojo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 23,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "precio-sobre-la-escena",
+   "grupo": "personas",
+   "nombre": "Precio sobre la escena",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 24,
+     "origen": ""
+    },
+    {
+     "forma": "objeto",
+     "pieza": 284,
+     "origen": "R92"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "recorte-de-persona-silueta-con-nombre",
+   "grupo": "personas",
+   "nombre": "Recorte de persona (silueta) con nombre",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 25,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "numero-gigante",
+   "grupo": "cifras",
+   "nombre": "Número gigante",
+   "formas": [
+    {
+     "forma": "bebas blanco",
+     "pieza": 26,
+     "origen": ""
+    },
+    {
+     "forma": "con fuente",
+     "pieza": 27,
+     "origen": ""
+    },
+    {
+     "forma": "con bandera",
+     "pieza": 28,
+     "origen": ""
+    },
+    {
+     "forma": "rojo",
+     "pieza": 29,
+     "origen": ""
+    },
+    {
+     "forma": "amarillo",
+     "pieza": 30,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "contador-que-sube",
+   "grupo": "cifras",
+   "nombre": "Contador que sube",
+   "formas": [
+    {
+     "forma": "años",
+     "pieza": 31,
+     "origen": ""
+    },
+    {
+     "forma": "días",
+     "pieza": 32,
+     "origen": ""
+    },
+    {
+     "forma": "casos",
+     "pieza": 33,
+     "origen": ""
+    },
+    {
+     "forma": "porcentaje",
+     "pieza": 34,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cifra-que-cambia-de-valor",
+   "grupo": "cifras",
+   "nombre": "Cifra que cambia de valor",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 35,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "siluetas-que-cuentan",
+   "grupo": "cifras",
+   "nombre": "Siluetas que cuentan",
+   "formas": [
+    {
+     "forma": "3 de 4",
+     "pieza": 36,
+     "origen": ""
+    },
+    {
+     "forma": "soldados",
+     "pieza": 37,
+     "origen": ""
+    },
+    {
+     "forma": "7 de 10",
+     "pieza": 38,
+     "origen": ""
+    },
+    {
+     "forma": "2 de 5",
+     "pieza": 39,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "siluetas-que-se-apagan",
+   "grupo": "cifras",
+   "nombre": "Siluetas que se apagan",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 40,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "dos-grupos-de-siluetas-comparados",
+   "grupo": "cifras",
+   "nombre": "Dos grupos de siluetas comparados",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 41,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cuadricula-de-iconos-repetidos",
+   "grupo": "cifras",
+   "nombre": "Cuadrícula de íconos repetidos",
+   "formas": [
+    {
+     "forma": "aviones",
+     "pieza": 42,
+     "origen": ""
+    },
+    {
+     "forma": "personas",
+     "pieza": 43,
+     "origen": ""
+    },
+    {
+     "forma": "bancos",
+     "pieza": 44,
+     "origen": ""
+    },
+    {
+     "forma": "coches",
+     "pieza": 45,
+     "origen": ""
+    },
+    {
+     "forma": "bombas",
+     "pieza": 46,
+     "origen": ""
+    },
+    {
+     "forma": "con rótulo",
+     "pieza": 236,
+     "origen": "R76"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "rejilla-de-puntos",
+   "grupo": "cifras",
+   "nombre": "Rejilla de puntos",
+   "formas": [
+    {
+     "forma": "6.000 muertos",
+     "pieza": 47,
+     "origen": ""
+    },
+    {
+     "forma": "1,2 millones",
+     "pieza": 48,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "barras-que-comparan",
+   "grupo": "cifras",
+   "nombre": "Barras que comparan",
+   "formas": [
+    {
+     "forma": "antes y después",
+     "pieza": 49,
+     "origen": ""
+    },
+    {
+     "forma": "tres",
+     "pieza": 50,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "grafica-con-flecha-que-sube",
+   "grupo": "cifras",
+   "nombre": "Gráfica con flecha que sube",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 51,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "grafico-de-tarta",
+   "grupo": "cifras",
+   "nombre": "Gráfico de tarta",
+   "formas": [
+    {
+     "forma": "90 %",
+     "pieza": 52,
+     "origen": ""
+    },
+    {
+     "forma": "un tercio",
+     "pieza": 53,
+     "origen": ""
+    },
+    {
+     "forma": "50 %",
+     "pieza": 54,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "barra-de-umbral",
+   "grupo": "cifras",
+   "nombre": "Barra de umbral",
+   "formas": [
+    {
+     "forma": "meta",
+     "pieza": 55,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "velocimetro",
+   "grupo": "cifras",
+   "nombre": "Velocímetro",
+   "formas": [
+    {
+     "forma": "riesgo alto",
+     "pieza": 56,
+     "origen": ""
+    },
+    {
+     "forma": "riesgo bajo",
+     "pieza": 57,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "termometro-que-sube",
+   "grupo": "cifras",
+   "nombre": "Termómetro que sube",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 58,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "circulo-de-progreso",
+   "grupo": "cifras",
+   "nombre": "Círculo de progreso",
+   "formas": [
+    {
+     "forma": "días",
+     "pieza": 59,
+     "origen": ""
+    },
+    {
+     "forma": "porcentaje",
+     "pieza": 60,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "pastillas-de-datos-apiladas",
+   "grupo": "cifras",
+   "nombre": "Pastillas de datos apiladas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 61,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "torre-de-billetes-que-crece-con-la-cifra",
+   "grupo": "cifras",
+   "nombre": "Torre de billetes que crece con la cifra",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 62,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "fichas-por-periodo",
+   "grupo": "cifras",
+   "nombre": "Fichas por periodo",
+   "formas": [
+    {
+     "forma": "cada mes",
+     "pieza": 63,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cota-con-flecha-doble",
+   "grupo": "cifras",
+   "nombre": "Cota con flecha doble",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 64,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "barra-de-plazo-fija",
+   "grupo": "tiempo",
+   "nombre": "Barra de plazo fija",
+   "formas": [
+    {
+     "forma": "días",
+     "pieza": 65,
+     "origen": ""
+    },
+    {
+     "forma": "años",
+     "pieza": 66,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "reloj-de-dias-fijo",
+   "grupo": "tiempo",
+   "nombre": "Reloj de días fijo",
+   "formas": [
+    {
+     "forma": "1 a 21 días",
+     "pieza": 67,
+     "origen": ""
+    },
+    {
+     "forma": "21 a 365 días",
+     "pieza": 68,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "calendario-una-hoja",
+   "grupo": "tiempo",
+   "nombre": "Calendario: una hoja",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 69,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "calendario-dos-fechas",
+   "grupo": "tiempo",
+   "nombre": "Calendario: dos fechas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 70,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "calendario-tira-de-tres-dias",
+   "grupo": "tiempo",
+   "nombre": "Calendario: tira de tres días",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 71,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "calendario-de-mes-con-dia-marcado-y-sello",
+   "grupo": "tiempo",
+   "nombre": "Calendario de mes con día marcado y sello",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 72,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "linea-de-tiempo-con-evento",
+   "grupo": "tiempo",
+   "nombre": "Línea de tiempo con evento",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 73,
+     "origen": ""
+    },
+    {
+     "forma": "hitos",
+     "pieza": 230,
+     "origen": "P06"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "linea-de-anos-arriba",
+   "grupo": "tiempo",
+   "nombre": "Línea de años arriba",
+   "formas": [
+    {
+     "forma": "ancla",
+     "pieza": 74,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "ano-en-banda",
+   "grupo": "tiempo",
+   "nombre": "Año en banda",
+   "formas": [
+    {
+     "forma": "roja",
+     "pieza": 75,
+     "origen": ""
+    },
+    {
+     "forma": "negra",
+     "pieza": 76,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "dias-tachados",
+   "grupo": "tiempo",
+   "nombre": "Días tachados",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 77,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "calendario-de-anos",
+   "grupo": "tiempo",
+   "nombre": "Calendario de años",
+   "formas": [
+    {
+     "forma": "0 a 50",
+     "pieza": 78,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "titular-de-noticia-con-resaltado",
+   "grupo": "documentos",
+   "nombre": "Titular de noticia con resaltado",
+   "formas": [
+    {
+     "forma": "con foto",
+     "pieza": 79,
+     "origen": ""
+    },
+    {
+     "forma": "sin foto",
+     "pieza": 80,
+     "origen": ""
+    },
+    {
+     "forma": "oscuro",
+     "pieza": 81,
+     "origen": ""
+    },
+    {
+     "forma": "rojo",
+     "pieza": 82,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "captura-de-publicacion-con-resaltado",
+   "grupo": "documentos",
+   "nombre": "Captura de publicación con resaltado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 83,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "recorte-de-pagina-web-con-circulo",
+   "grupo": "documentos",
+   "nombre": "Recorte de página web con círculo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 84,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "ficha-de-registro-con-marcador",
+   "grupo": "documentos",
+   "nombre": "Ficha de registro con marcador",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 85,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "contratos-apilados",
+   "grupo": "documentos",
+   "nombre": "Contratos apilados",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 86,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "carpeta-de-expediente-con-asunto-rodeado",
+   "grupo": "documentos",
+   "nombre": "Carpeta de expediente con asunto rodeado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 87,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "lista-con-casillas-que-se-marcan",
+   "grupo": "documentos",
+   "nombre": "Lista con casillas que se marcan",
+   "formas": [
+    {
+     "forma": "check",
+     "pieza": 88,
+     "origen": ""
+    },
+    {
+     "forma": "X",
+     "pieza": 89,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cita-con-comillas",
+   "grupo": "documentos",
+   "nombre": "Cita con comillas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 90,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sobre-con-foto",
+   "grupo": "documentos",
+   "nombre": "Sobre con foto",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 91,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "globo-de-dialogo",
+   "grupo": "documentos",
+   "nombre": "Globo de diálogo",
+   "formas": [
+    {
+     "forma": "es mi amigo",
+     "pieza": 92,
+     "origen": ""
+    },
+    {
+     "forma": "un gran error",
+     "pieza": 93,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cartel-se-busca",
+   "grupo": "documentos",
+   "nombre": "Cartel «SE BUSCA»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 94,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "credito-fuente",
+   "grupo": "documentos",
+   "nombre": "Crédito / fuente",
+   "formas": [
+    {
+     "forma": "abajo",
+     "pieza": 95,
+     "origen": ""
+    },
+    {
+     "forma": "junto",
+     "pieza": 96,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "documento-que-se-rompe",
+   "grupo": "documentos",
+   "nombre": "Documento que se rompe",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 97,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "declaracion-con-puntos-que-se-marcan",
+   "grupo": "documentos",
+   "nombre": "Declaración con puntos que se marcan",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 98,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "circulo-a-mano",
+   "grupo": "marcas",
+   "nombre": "Círculo a mano",
+   "formas": [
+    {
+     "forma": "roja",
+     "pieza": 99,
+     "origen": ""
+    },
+    {
+     "forma": "amarilla",
+     "pieza": 100,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "x-que-tacha",
+   "grupo": "marcas",
+   "nombre": "X que tacha",
+   "formas": [
+    {
+     "forma": "roja",
+     "pieza": 101,
+     "origen": ""
+    },
+    {
+     "forma": "blanca",
+     "pieza": 102,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-quiebra",
+   "grupo": "marcas",
+   "nombre": "Sello «QUIEBRA»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 103,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-congelado",
+   "grupo": "marcas",
+   "nombre": "Sello «CONGELADO»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 104,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-nunca-los-abrio",
+   "grupo": "marcas",
+   "nombre": "Sello «NUNCA LOS ABRIÓ»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 105,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-prohibido",
+   "grupo": "marcas",
+   "nombre": "Sello «PROHIBIDO»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 106,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-otra-vez",
+   "grupo": "marcas",
+   "nombre": "Sello «OTRA VEZ»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 107,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-copia",
+   "grupo": "marcas",
+   "nombre": "Sello «COPIA»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 108,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-investigado",
+   "grupo": "marcas",
+   "nombre": "Sello «INVESTIGADO»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 109,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "sello-del-estado",
+   "grupo": "marcas",
+   "nombre": "Sello «DEL ESTADO»",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 110,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "palabra-en-caja-roja",
+   "grupo": "marcas",
+   "nombre": "Palabra en caja roja",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 111,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "subrayado-que-se-dibuja",
+   "grupo": "marcas",
+   "nombre": "Subrayado que se dibuja",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 112,
+     "origen": ""
+    },
+    {
+     "forma": "concepto",
+     "pieza": 242,
+     "origen": "R25"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "resaltado-de-marcador",
+   "grupo": "marcas",
+   "nombre": "Resaltado de marcador",
+   "formas": [
+    {
+     "forma": "amarillo",
+     "pieza": 113,
+     "origen": ""
+    },
+    {
+     "forma": "rojo",
+     "pieza": 114,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "diana-mira-sobre-un-punto",
+   "grupo": "marcas",
+   "nombre": "Diana / mira sobre un punto",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 115,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "aro-que-late",
+   "grupo": "marcas",
+   "nombre": "Aro que late",
+   "formas": [
+    {
+     "forma": "radar",
+     "pieza": 116,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "flecha-a-mano",
+   "grupo": "marcas",
+   "nombre": "Flecha a mano",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 117,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "icono-grande-en-tarjeta",
+   "grupo": "objetos",
+   "nombre": "Ícono grande en tarjeta",
+   "formas": [
+    {
+     "forma": "salud",
+     "pieza": 118,
+     "origen": ""
+    },
+    {
+     "forma": "universidad",
+     "pieza": 119,
+     "origen": ""
+    },
+    {
+     "forma": "vivienda",
+     "pieza": 120,
+     "origen": ""
+    },
+    {
+     "forma": "petróleo",
+     "pieza": 121,
+     "origen": ""
+    },
+    {
+     "forma": "el banco",
+     "pieza": 122,
+     "origen": ""
+    },
+    {
+     "forma": "la fábrica",
+     "pieza": 123,
+     "origen": ""
+    },
+    {
+     "forma": "el barco",
+     "pieza": 124,
+     "origen": ""
+    },
+    {
+     "forma": "la vacuna",
+     "pieza": 125,
+     "origen": ""
+    },
+    {
+     "forma": "bomba",
+     "pieza": 176,
+     "origen": ""
+    },
+    {
+     "forma": "cohete",
+     "pieza": 177,
+     "origen": ""
+    },
+    {
+     "forma": "juicio",
+     "pieza": 178,
+     "origen": ""
+    },
+    {
+     "forma": "elecciones",
+     "pieza": 179,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "fila-de-iconos-uno-por-palabra",
+   "grupo": "objetos",
+   "nombre": "Fila de íconos uno por palabra",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 126,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "iconos-en-circulo-con-texto",
+   "grupo": "objetos",
+   "nombre": "Íconos en círculo con texto",
+   "formas": [
+    {
+     "forma": "pasos",
+     "pieza": 127,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "icono-en-circulo-con-brillo",
+   "grupo": "objetos",
+   "nombre": "Ícono en círculo con brillo",
+   "formas": [
+    {
+     "forma": "mosquito",
+     "pieza": 128,
+     "origen": ""
+    },
+    {
+     "forma": "militar",
+     "pieza": 129,
+     "origen": ""
+    },
+    {
+     "forma": "prohibido",
+     "pieza": 130,
+     "origen": ""
+    },
+    {
+     "forma": "peligro",
+     "pieza": 131,
+     "origen": ""
+    },
+    {
+     "forma": "fuego",
+     "pieza": 132,
+     "origen": ""
+    },
+    {
+     "forma": "alerta",
+     "pieza": 133,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "fila-de-iconos-tachados",
+   "grupo": "objetos",
+   "nombre": "Fila de íconos tachados",
+   "formas": [
+    {
+     "forma": "«sin…»",
+     "pieza": 134,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "banderas-en-circulo-con-nombre",
+   "grupo": "objetos",
+   "nombre": "Banderas en círculo con nombre",
+   "formas": [
+    {
+     "forma": "fila",
+     "pieza": 135,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "bandera-rectangular-con-marco",
+   "grupo": "objetos",
+   "nombre": "Bandera rectangular con marco",
+   "formas": [
+    {
+     "forma": "Libia",
+     "pieza": 136,
+     "origen": ""
+    },
+    {
+     "forma": "Francia",
+     "pieza": 137,
+     "origen": ""
+    },
+    {
+     "forma": "Colombia",
+     "pieza": 138,
+     "origen": ""
+    },
+    {
+     "forma": "Alemania",
+     "pieza": 139,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "banderas-con-flechas-hacia-un-pais",
+   "grupo": "objetos",
+   "nombre": "Banderas con flechas hacia un país",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 140,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "calavera-grande-con-brillo",
+   "grupo": "objetos",
+   "nombre": "Calavera grande con brillo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 141,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "emoji-de-miedo",
+   "grupo": "objetos",
+   "nombre": "Emoji de miedo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 142,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "bandera-blanca",
+   "grupo": "objetos",
+   "nombre": "Bandera blanca",
+   "formas": [
+    {
+     "forma": "rendición",
+     "pieza": 143,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cadenas-con-candado",
+   "grupo": "objetos",
+   "nombre": "Cadenas con candado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 144,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "balanza-que-se-inclina",
+   "grupo": "objetos",
+   "nombre": "Balanza que se inclina",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 145,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "dos-sillas-con-caras-y-reloj",
+   "grupo": "objetos",
+   "nombre": "Dos sillas con caras y reloj",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 146,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "nubes-que-pasan",
+   "grupo": "objetos",
+   "nombre": "Nubes que pasan",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 147,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "fuego-sobre-la-foto",
+   "grupo": "objetos",
+   "nombre": "Fuego sobre la foto",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 148,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "objetos-que-cambian-de-estado",
+   "grupo": "objetos",
+   "nombre": "Objetos que cambian de estado",
+   "formas": [
+    {
+     "forma": "plantas que se secan",
+     "pieza": 149,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "telefono-con-chat",
+   "grupo": "pantallas",
+   "nombre": "Teléfono con chat",
+   "formas": [
+    {
+     "forma": "mensajes que entran",
+     "pieza": 150,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "mano-que-toca-la-pantalla",
+   "grupo": "pantallas",
+   "nombre": "Mano que toca la pantalla",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 151,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "dos-pantallas-comparadas",
+   "grupo": "pantallas",
+   "nombre": "Dos pantallas comparadas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 152,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "llamada-entrante",
+   "grupo": "pantallas",
+   "nombre": "Llamada entrante",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 153,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "lista-que-se-tacha",
+   "grupo": "pantallas",
+   "nombre": "Lista que se tacha",
+   "formas": [
+    {
+     "forma": "ni… ni… ni…",
+     "pieza": 154,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "pasos-con-barra-de-progreso",
+   "grupo": "pantallas",
+   "nombre": "Pasos con barra de progreso",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 155,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cuadricula-que-se-ilumina",
+   "grupo": "pantallas",
+   "nombre": "Cuadrícula que se ilumina",
+   "formas": [
+    {
+     "forma": "afectados",
+     "pieza": 156,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "titulo-de-dos-colores",
+   "grupo": "texto",
+   "nombre": "Título de dos colores",
+   "formas": [
+    {
+     "forma": "27 años",
+     "pieza": 157,
+     "origen": ""
+    },
+    {
+     "forma": "la nueva",
+     "pieza": 158,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "titulo-de-caso-con-contador",
+   "grupo": "texto",
+   "nombre": "Título de caso con contador",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 159,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "palabra-en-otra-fuente",
+   "grupo": "texto",
+   "nombre": "Palabra en otra fuente",
+   "formas": [
+    {
+     "forma": "serif itálica",
+     "pieza": 160,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "titulo-con-brillo-de-neon",
+   "grupo": "texto",
+   "nombre": "Título con brillo de neón",
+   "formas": [
+    {
+     "forma": "rojo",
+     "pieza": 161,
+     "origen": ""
+    },
+    {
+     "forma": "verde",
+     "pieza": 162,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "pregunta-al-espectador",
+   "grupo": "texto",
+   "nombre": "Pregunta al espectador",
+   "formas": [
+    {
+     "forma": "cierre",
+     "pieza": 163,
+     "origen": ""
+    },
+    {
+     "forma": "pregunta central",
+     "pieza": 240,
+     "origen": "R18"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cierre-con-llamada-a-seguir",
+   "grupo": "texto",
+   "nombre": "Cierre con llamada a seguir",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 164,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "subtitulo",
+   "grupo": "texto",
+   "nombre": "Subtítulo",
+   "formas": [
+    {
+     "forma": "centrado mayúsculas",
+     "pieza": 165,
+     "origen": ""
+    },
+    {
+     "forma": "arriba pequeño",
+     "pieza": 166,
+     "origen": ""
+    },
+    {
+     "forma": "con caja",
+     "pieza": 167,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "etiqueta-de-lugar-en-pildora",
+   "grupo": "texto",
+   "nombre": "Etiqueta de lugar en píldora",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 168,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "etiqueta-con-punto-rojo-y-linea",
+   "grupo": "texto",
+   "nombre": "Etiqueta con punto rojo y línea",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 169,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "rotulo-de-camara-de-seguridad",
+   "grupo": "texto",
+   "nombre": "Rótulo de cámara de seguridad",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 170,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "ciclo-en-circulo",
+   "grupo": "diagramas",
+   "nombre": "Ciclo en círculo",
+   "formas": [
+    {
+     "forma": "el patrón",
+     "pieza": 171,
+     "origen": ""
+    },
+    {
+     "forma": "repetición",
+     "pieza": 231,
+     "origen": "P07"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "flujo-de-icono-a-icono",
+   "grupo": "diagramas",
+   "nombre": "Flujo de ícono a ícono",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 172,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cambio-tachado",
+   "grupo": "diagramas",
+   "nombre": "Cambio tachado",
+   "formas": [
+    {
+     "forma": "viejo a nuevo",
+     "pieza": 173,
+     "origen": ""
+    },
+    {
+     "forma": "desmentido",
+     "pieza": 243,
+     "origen": "R60"
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "corte-bajo-tierra-con-profundidad",
+   "grupo": "diagramas",
+   "nombre": "Corte bajo tierra con profundidad",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 174,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "numero-sobre-una-cara",
+   "grupo": "personas",
+   "nombre": "Número sobre una cara",
+   "formas": [
+    {
+     "forma": "42 años",
+     "pieza": 175,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "objeto-recortado-flotando",
+   "grupo": "objetos",
+   "nombre": "Objeto recortado flotando",
+   "formas": [
+    {
+     "forma": "avión",
+     "pieza": 180,
+     "origen": ""
+    },
+    {
+     "forma": "barril",
+     "pieza": 181,
+     "origen": ""
+    },
+    {
+     "forma": "bomba",
+     "pieza": 182,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "bandera-en-circulo-grande",
+   "grupo": "objetos",
+   "nombre": "Bandera en círculo grande",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 183,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "flecha-recta-que-senala",
+   "grupo": "marcas",
+   "nombre": "Flecha recta que señala",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 184,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "esquinas-de-enfoque",
+   "grupo": "marcas",
+   "nombre": "Esquinas de enfoque",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 185,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "zona-con-contorno-brillante",
+   "grupo": "marcas",
+   "nombre": "Zona con contorno brillante",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 186,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "reloj-de-arena",
+   "grupo": "tiempo",
+   "nombre": "Reloj de arena",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 187,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "reloj-que-gira",
+   "grupo": "tiempo",
+   "nombre": "Reloj que gira",
+   "formas": [
+    {
+     "forma": "cuenta atrás",
+     "pieza": 188,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "empresa-en-tarjeta",
+   "grupo": "documentos",
+   "nombre": "Empresa en tarjeta",
+   "formas": [
+    {
+     "forma": "sin logo real 1",
+     "pieza": 189,
+     "origen": ""
+    },
+    {
+     "forma": "sin logo real 2",
+     "pieza": 190,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "contador-de-figuras",
+   "grupo": "texto",
+   "nombre": "Contador de figuras",
+   "formas": [
+    {
+     "forma": "ancla abajo",
+     "pieza": 191,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cabecera-de-serie",
+   "grupo": "texto",
+   "nombre": "Cabecera de serie",
+   "formas": [
+    {
+     "forma": "ancla arriba",
+     "pieza": 192,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "porcentaje-grande-que-sube",
+   "grupo": "cifras",
+   "nombre": "Porcentaje grande que sube",
+   "formas": [
+    {
+     "forma": "87 a 90 %",
+     "pieza": 193,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "zoom-golpe",
+   "grupo": "movimientos",
+   "nombre": "Zoom golpe",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 194,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "el-fondo-se-encoge-a-tarjeta",
+   "grupo": "movimientos",
+   "nombre": "El fondo se encoge a tarjeta",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 195,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "tarjeta-que-vuela-de-lado",
+   "grupo": "movimientos",
+   "nombre": "Tarjeta que vuela de lado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 196,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "paneo-con-desenfoque",
+   "grupo": "movimientos",
+   "nombre": "Paneo con desenfoque",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 197,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "glitch-desenfoque-entre-tarjetas",
+   "grupo": "movimientos",
+   "nombre": "Glitch / desenfoque entre tarjetas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 198,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "destello-blanco-en-el-corte",
+   "grupo": "movimientos",
+   "nombre": "Destello blanco en el corte",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 199,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "empuje-lento",
+   "grupo": "movimientos",
+   "nombre": "Empuje lento",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 200,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "cambio-de-hoja-de-papel",
+   "grupo": "movimientos",
+   "nombre": "Cambio de hoja de papel",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 201,
+     "origen": ""
+    }
+   ],
+   "campos": [],
+   "cuando": "",
+   "cuando_no": "",
+   "tamano": null,
+   "origen": "libreria-202",
+   "listo": false
+  },
+  {
+   "id": "lupa-sobre-detalle",
+   "grupo": "objetos",
+   "nombre": "Lupa sobre detalle",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 202,
+     "origen": ""
+    }
+   ],
+   "campos": [
+    "titulo",
+    "etiquetas (3)",
+    "zona de enfoque"
+   ],
+   "cuando": "La frase baja de lo general a una parte concreta de algo que ya se ha mostrado.",
+   "cuando_no": "No hay una parte concreta que enseñar, o la frase habla del conjunto.",
+   "tamano": null,
+   "origen": "P03",
+   "listo": false
+  },
+  {
+   "id": "foco-en-protagonista",
+   "grupo": "personas",
+   "nombre": "Foco en protagonista",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 203,
+     "origen": ""
+    }
+   ],
+   "campos": [
+    "titulo",
+    "protagonista",
+    "2 apoyos"
+   ],
+   "cuando": "Hay un protagonista que domina la frase y dos apoyos que lo rodean.",
+   "cuando_no": "Hay dos protagonistas iguales (usar Dos recortes enfrentados).",
+   "tamano": null,
+   "origen": "P17",
+   "listo": false
+  },
+  {
+   "id": "nombre-con-insignia",
+   "grupo": "personas",
+   "nombre": "Nombre con insignia",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 204,
+     "origen": ""
+    },
+    {
+     "forma": "con botón",
+     "pieza": 212,
+     "origen": "R11"
+    }
+   ],
+   "campos": [
+    "nombre",
+    "atributo"
+   ],
+   "cuando": "Una persona con un dato que la distingue, con su nombre completo.",
+   "cuando_no": "El nombre no sale en el guion, o es un lugar (usar Etiqueta de lugar).",
+   "tamano": null,
+   "origen": "R01",
+   "listo": false
+  },
+  {
+   "id": "dos-recortes-enfrentados",
+   "grupo": "personas",
+   "nombre": "Dos recortes enfrentados",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 205,
+     "origen": ""
+    }
+   ],
+   "campos": [
+    "2 nombres",
+    "2 fotos"
+   ],
+   "cuando": "Se comparan dos personas o dos cosas con peso parecido.",
+   "cuando_no": "Solo hay una persona en la frase.",
+   "tamano": null,
+   "origen": "R04",
+   "listo": false
+  },
+  {
+   "id": "tres-etiquetas-sobre-persona",
+   "grupo": "personas",
+   "nombre": "Tres etiquetas sobre persona",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 206,
+     "origen": ""
+    },
+    {
+     "forma": "condiciones",
+     "pieza": 213,
+     "origen": "R13"
+    },
+    {
+     "forma": "pasos",
+     "pieza": 214,
+     "origen": "R16"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "3 atributos",
+    "foto"
+   ],
+   "cuando": "La frase describe a alguien en tres rasgos.",
+   "cuando_no": "Hay menos de tres rasgos o no hay persona.",
+   "tamano": null,
+   "origen": "R05",
+   "listo": false
+  },
+  {
+   "id": "jerarquia-de-planos",
+   "grupo": "personas",
+   "nombre": "Jerarquía de planos",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 207,
+     "origen": ""
+    }
+   ],
+   "campos": [
+    "titulo",
+    "idea principal"
+   ],
+   "cuando": "Una idea le quita prioridad a otra: la de atrás pierde protagonismo.",
+   "cuando_no": "Las dos ideas tienen el mismo peso.",
+   "tamano": null,
+   "origen": "R06",
+   "listo": false
+  },
+  {
+   "id": "espera-con-reloj",
+   "grupo": "tiempo",
+   "nombre": "Espera con reloj",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 208,
+     "origen": ""
+    }
+   ],
+   "campos": [
+    "titulo",
+    "esperar",
+    "accion"
+   ],
+   "cuando": "La frase habla de esperar algo y de lo que hay que hacer después.",
+   "cuando_no": "No hay tiempo ni espera en la frase.",
+   "tamano": null,
+   "origen": "R07",
+   "listo": false
+  },
+  {
+   "id": "foto-con-apoyo",
+   "grupo": "personas",
+   "nombre": "Foto con apoyo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 209,
+     "origen": ""
+    },
+    {
+     "forma": "dos con botón",
+     "pieza": 221,
+     "origen": "R21"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "foto principal",
+    "recurso de apoyo"
+   ],
+   "cuando": "Una foto domina la escena y un objeto secundario la acompaña.",
+   "cuando_no": "No hay foto de apoyo disponible.",
+   "tamano": null,
+   "origen": "R08",
+   "listo": false
+  },
+  {
+   "id": "reconocimiento-con-estrellas",
+   "grupo": "personas",
+   "nombre": "Reconocimiento con estrellas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 210,
+     "origen": ""
+    }
+   ],
+   "campos": [
+    "foto",
+    "reconocimiento"
+   ],
+   "cuando": "La frase habla de mérito, premio o aspiración de una persona.",
+   "cuando_no": "Se usa para una crítica o un hecho negativo.",
+   "tamano": null,
+   "origen": "R09",
+   "listo": false
+  },
+  {
+   "id": "antes-y-despues",
+   "grupo": "cifras",
+   "nombre": "Antes y después",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 211,
+     "origen": ""
+    },
+    {
+     "forma": "con flecha",
+     "pieza": 272,
+     "origen": "R50"
+    },
+    {
+     "forma": "dibujado",
+     "pieza": 279,
+     "origen": "R79"
+    }
+   ],
+   "campos": [
+    "estado presente",
+    "estado deseado"
+   ],
+   "cuando": "La frase contrasta lo que hay ahora con lo que se quiere o se espera.",
+   "cuando_no": "Solo hay un estado, sin contraste.",
+   "tamano": null,
+   "origen": "R10",
+   "listo": false
+  },
+  {
+   "id": "persona-con-objeto-de-apoyo",
+   "grupo": "personas",
+   "nombre": "Persona con objeto de apoyo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 215,
+     "origen": "R14"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "persona",
+    "objeto de apoyo"
+   ],
+   "cuando": "La frase une a una persona con la herramienta o el objeto que usa para actuar.",
+   "cuando_no": "No hay objeto que aporte a la frase.",
+   "tamano": null,
+   "origen": "R14",
+   "listo": false
+  },
+  {
+   "id": "foto-horizontal-con-accion",
+   "grupo": "personas",
+   "nombre": "Foto horizontal con acción",
+   "formas": [
+    {
+     "forma": "impulso",
+     "pieza": 216,
+     "origen": "R15"
+    },
+    {
+     "forma": "cierre",
+     "pieza": 217,
+     "origen": "R28"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "foto horizontal",
+    "texto corto del boton"
+   ],
+   "cuando": "La frase marca el inicio o el cierre de una acción.",
+   "cuando_no": "La frase no habla de empezar ni de concluir algo.",
+   "tamano": null,
+   "origen": "R15 / R28",
+   "listo": false
+  },
+  {
+   "id": "foto-vertical-con-recorrido",
+   "grupo": "documentos",
+   "nombre": "Foto vertical con recorrido",
+   "formas": [
+    {
+     "forma": "hoy",
+     "pieza": 218,
+     "origen": "R19"
+    },
+    {
+     "forma": "atravesar",
+     "pieza": 219,
+     "origen": "R23"
+    }
+   ],
+   "campos": [
+    "foto vertical",
+    "texto corto"
+   ],
+   "cuando": "La frase habla de avance, de recorrido o de atravesar algo.",
+   "cuando_no": "No hay avance ni recorrido en la frase.",
+   "tamano": null,
+   "origen": "R19 / R23",
+   "listo": false
+  },
+  {
+   "id": "orbita-de-repeticion",
+   "grupo": "personas",
+   "nombre": "Órbita de repetición",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 220,
+     "origen": "R20"
+    },
+    {
+     "forma": "tramos",
+     "pieza": 237,
+     "origen": "R84"
+    }
+   ],
+   "campos": [
+    "protagonista",
+    "texto corto"
+   ],
+   "cuando": "La frase insiste en algo que vuelve a pasar o en una energía repetida.",
+   "cuando_no": "La frase no repite nada.",
+   "tamano": null,
+   "origen": "R20",
+   "listo": false
+  },
+  {
+   "id": "imagen-a-toda-pagina",
+   "grupo": "objetos",
+   "nombre": "Imagen a toda página",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 222,
+     "origen": "R49"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "imagen",
+    "etiquetas",
+    "pie"
+   ],
+   "cuando": "La frase nombra a una persona, un lugar o una cosa que merece verse entera.",
+   "cuando_no": "La frase compara o explica algo que necesita dos imágenes.",
+   "tamano": null,
+   "origen": "R49",
+   "listo": false
+  },
+  {
+   "id": "imagen-con-bloque-al-lado",
+   "grupo": "documentos",
+   "nombre": "Imagen con bloque al lado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 223,
+     "origen": "R52"
+    }
+   ],
+   "campos": [
+    "dato",
+    "escena"
+   ],
+   "cuando": "Una afirmación concreta necesita la escena de la que habla al lado.",
+   "cuando_no": "No hay una escena que ilustre el dato.",
+   "tamano": null,
+   "origen": "R52",
+   "listo": false
+  },
+  {
+   "id": "principal-con-dos-apoyos",
+   "grupo": "objetos",
+   "nombre": "Principal con dos apoyos",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 224,
+     "origen": "R53"
+    }
+   ],
+   "campos": [
+    "asunto principal",
+    "2 detalles"
+   ],
+   "cuando": "Un asunto principal se matiza con dos detalles que cuelgan de él.",
+   "cuando_no": "Hay un solo asunto, sin detalles.",
+   "tamano": null,
+   "origen": "R53",
+   "listo": false
+  },
+  {
+   "id": "lugar-senalado",
+   "grupo": "marcas",
+   "nombre": "Lugar señalado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 225,
+     "origen": "R85"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "lugar",
+    "que hay alli"
+   ],
+   "cuando": "La frase sitúa un hecho en un sitio concreto.",
+   "cuando_no": "El hecho no tiene un lugar concreto.",
+   "tamano": null,
+   "origen": "R85",
+   "listo": false
+  },
+  {
+   "id": "pantalla-del-aparato",
+   "grupo": "pantallas",
+   "nombre": "Pantalla del aparato",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 226,
+     "origen": "R86"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "captura de la pantalla"
+   ],
+   "cuando": "La interfaz de un aparato es el sujeto de la frase.",
+   "cuando_no": "El aparato no importa en la frase.",
+   "tamano": null,
+   "origen": "R86",
+   "listo": false
+  },
+  {
+   "id": "gesto-sobre-la-pantalla",
+   "grupo": "pantallas",
+   "nombre": "Gesto sobre la pantalla",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 227,
+     "origen": "R87"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "lugar del toque",
+    "direccion"
+   ],
+   "cuando": "Hay una acción concreta sobre un aparato: dónde toca el dedo y hacia dónde va.",
+   "cuando_no": "Se describe la pantalla sin ninguna acción.",
+   "tamano": null,
+   "origen": "R87",
+   "listo": false
+  },
+  {
+   "id": "causas-que-convergen",
+   "grupo": "personas",
+   "nombre": "Causas que convergen",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 228,
+     "origen": "P01"
+    }
+   ],
+   "campos": [
+    "protagonista",
+    "3 causas"
+   ],
+   "cuando": "Varios factores contribuyen a un mismo resultado o se relacionan alrededor de un protagonista.",
+   "cuando_no": "Hay una sola causa.",
+   "tamano": null,
+   "origen": "P01",
+   "listo": false
+  },
+  {
+   "id": "recorrido-en-tres-actos",
+   "grupo": "diagramas",
+   "nombre": "Recorrido en tres actos",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 229,
+     "origen": "P04"
+    }
+   ],
+   "campos": [
+    "3 pasos (texto corto)"
+   ],
+   "cuando": "La frase explica una secuencia o un procedimiento en tres partes.",
+   "cuando_no": "El proceso tiene otro número de pasos o no es una secuencia.",
+   "tamano": null,
+   "origen": "P04",
+   "listo": false
+  },
+  {
+   "id": "de-ruido-a-senal",
+   "grupo": "cifras",
+   "nombre": "De ruido a señal",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 232,
+     "origen": "P08"
+    }
+   ],
+   "campos": [
+    "titulo",
+    "criterio",
+    "opcion elegida"
+   ],
+   "cuando": "La frase explica cómo se elige una opción o se descarta información con un criterio.",
+   "cuando_no": "No hay criterio ni selección en la frase.",
+   "tamano": null,
+   "origen": "P08",
+   "listo": false
+  },
+  {
+   "id": "efecto-domino",
+   "grupo": "diagramas",
+   "nombre": "Efecto dominó",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 233,
+     "origen": "R39"
+    }
+   ],
+   "campos": [
+    "primer gesto",
+    "efecto final"
+   ],
+   "cuando": "Un primer gesto provoca una cadena de cambios hasta un efecto final.",
+   "cuando_no": "Los hechos no tienen relación causal entre sí.",
+   "tamano": null,
+   "origen": "R39",
+   "listo": false
+  },
+  {
+   "id": "tres-casos-en-fila",
+   "grupo": "documentos",
+   "nombre": "Tres casos en fila",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 234,
+     "origen": "R51"
+    }
+   ],
+   "campos": [
+    "3 fotos",
+    "titulo"
+   ],
+   "cuando": "Tres ejemplos distintos sostienen la misma afirmación.",
+   "cuando_no": "Hay un solo ejemplo o los casos no apoyan lo mismo.",
+   "tamano": null,
+   "origen": "R51",
+   "listo": false
+  },
+  {
+   "id": "la-lista-que-crece-y-remata",
+   "grupo": "texto",
+   "nombre": "La lista que crece y remata",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 235,
+     "origen": "R75"
+    }
+   ],
+   "campos": [
+    "3 datos",
+    "lo mas fuerte"
+   ],
+   "cuando": "Se enumeran cosas que se suman y la última es la más fuerte.",
+   "cuando_no": "Todos los elementos pesan lo mismo.",
+   "tamano": null,
+   "origen": "R75",
+   "listo": false
+  },
+  {
+   "id": "documento-con-lectura-guiada",
+   "grupo": "documentos",
+   "nombre": "Documento con lectura guiada",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 238,
+     "origen": "P35"
+    }
+   ],
+   "campos": [
+    "referencia",
+    "termino destacado"
+   ],
+   "cuando": "Se presenta un documento o una referencia y se lee una parte concreta de él.",
+   "cuando_no": "No hay documento que citar.",
+   "tamano": null,
+   "origen": "P35",
+   "listo": false
+  },
+  {
+   "id": "concepto-en-tarjeta",
+   "grupo": "texto",
+   "nombre": "Concepto en tarjeta",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 239,
+     "origen": "R02"
+    }
+   ],
+   "campos": [
+    "concepto",
+    "etiqueta a cuestionar"
+   ],
+   "cuando": "Se destaca un concepto y se pone en duda la forma en que se le llama.",
+   "cuando_no": "El concepto no necesita discutirse.",
+   "tamano": null,
+   "origen": "R02",
+   "listo": false
+  },
+  {
+   "id": "claqueta-de-autoria",
+   "grupo": "documentos",
+   "nombre": "Claqueta de autoría",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 241,
+     "origen": "R22"
+    }
+   ],
+   "campos": [
+    "titulo de la produccion"
+   ],
+   "cuando": "La frase habla de autoría, protagonismo o producción audiovisual.",
+   "cuando_no": "No hay nada de producción ni de autoría en la frase.",
+   "tamano": null,
+   "origen": "R22",
+   "listo": false
+  },
+  {
+   "id": "varios-intentos-con-resultado",
+   "grupo": "cifras",
+   "nombre": "Varios intentos con resultado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 244,
+     "origen": "R68"
+    }
+   ],
+   "campos": [
+    "3 fotos",
+    "resultado de cada una"
+   ],
+   "cuando": "Se muestran varios intentos del mismo experimento y uno falla.",
+   "cuando_no": "Todos los intentos salen igual.",
+   "tamano": null,
+   "origen": "R68",
+   "listo": false
+  },
+  {
+   "id": "pide-y-entrega",
+   "grupo": "personas",
+   "nombre": "Pide y entrega",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 245,
+     "origen": "R94"
+    }
+   ],
+   "campos": [
+    "lo que se pide",
+    "lo que se entrega",
+    "pregunta"
+   ],
+   "cuando": "Una parte pide y la otra entrega sin que se diga para qué.",
+   "cuando_no": "La intención se dice abiertamente.",
+   "tamano": null,
+   "origen": "R94",
+   "listo": false
+  },
+  {
+   "id": "varias-cosas-a-la-vez",
+   "grupo": "diagramas",
+   "nombre": "Varias cosas a la vez",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 246,
+     "origen": "R97"
+    }
+   ],
+   "campos": [
+    "3 cosas en paralelo"
+   ],
+   "cuando": "Se muestran varias cosas que ocurren al mismo tiempo.",
+   "cuando_no": "Las cosas ocurren una después de otra.",
+   "tamano": null,
+   "origen": "R97",
+   "listo": false
+  },
+  {
+   "id": "mismo-patron-en-varios",
+   "grupo": "personas",
+   "nombre": "Mismo patrón en varios",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 247,
+     "origen": "R100"
+    }
+   ],
+   "campos": [
+    "patron",
+    "3 ejemplares"
+   ],
+   "cuando": "El mismo patrón se repite en ejemplares distintos.",
+   "cuando_no": "Los ejemplos no se parecen.",
+   "tamano": null,
+   "origen": "R100",
+   "listo": false
+  },
+  {
+   "id": "cita-que-se-revela",
+   "grupo": "texto",
+   "nombre": "Cita que se revela",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 248,
+     "origen": "R69"
+    }
+   ],
+   "campos": [
+    "2 lineas de cita",
+    "quien lo dijo",
+    "etiqueta corta"
+   ],
+   "cuando": "Una frase citada se va revelando por partes y se atribuye a alguien.",
+   "cuando_no": "No hay frase citada ni atribución.",
+   "tamano": null,
+   "origen": "R69",
+   "listo": false
+  },
+  {
+   "id": "remate-de-la-cita",
+   "grupo": "texto",
+   "nombre": "Remate de la cita",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 249,
+     "origen": "R70"
+    }
+   ],
+   "campos": [
+    "ultima parte de la cita"
+   ],
+   "cuando": "La última parte de una cita es el golpe y conviene leerla sola.",
+   "cuando_no": "La cita no tiene un remate.",
+   "tamano": null,
+   "origen": "R70",
+   "listo": false
+  },
+  {
+   "id": "cierre-que-vuelve-al-inicio",
+   "grupo": "diagramas",
+   "nombre": "Cierre que vuelve al inicio",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 250,
+     "origen": "R77"
+    }
+   ],
+   "campos": [
+    "frase inicial",
+    "confirmacion"
+   ],
+   "cuando": "El cierre confirma lo que se dijo al principio.",
+   "cuando_no": "El texto no tiene apertura que recuperar.",
+   "tamano": null,
+   "origen": "R77",
+   "listo": false
+  },
+  {
+   "id": "replanteo",
+   "grupo": "diagramas",
+   "nombre": "Replanteo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 251,
+     "origen": "R81"
+    }
+   ],
+   "campos": [
+    "etiqueta del dato",
+    "etiqueta de la lectura nueva"
+   ],
+   "cuando": "Un hecho ya contado se lee de otra forma sin cambiar el dato.",
+   "cuando_no": "El dato cambia de verdad.",
+   "tamano": null,
+   "origen": "R81",
+   "listo": false
+  },
+  {
+   "id": "mas-que-a-es-b",
+   "grupo": "texto",
+   "nombre": "Más que A, es B",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 252,
+     "origen": "R82"
+    }
+   ],
+   "campos": [
+    "lo que parecía menor",
+    "la definición mayor"
+   ],
+   "cuando": "Algo que se tenía por menor resulta ser otra cosa más grande.",
+   "cuando_no": "La definición no cambia.",
+   "tamano": null,
+   "origen": "R82",
+   "listo": false
+  },
+  {
+   "id": "prohibicion-con-excepcion",
+   "grupo": "marcas",
+   "nombre": "Prohibición con excepción",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 253,
+     "origen": "R95"
+    }
+   ],
+   "campos": [
+    "lo prohibido",
+    "excepción"
+   ],
+   "cuando": "Una norma impide algo concreto, con o sin excepción.",
+   "cuando_no": "No hay ninguna norma que mencionar.",
+   "tamano": null,
+   "origen": "R95",
+   "listo": false
+  },
+  {
+   "id": "tramite-resuelto",
+   "grupo": "documentos",
+   "nombre": "Trámite resuelto",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 254,
+     "origen": "R96"
+    }
+   ],
+   "campos": [
+    "sujeto afectado",
+    "resolución"
+   ],
+   "cuando": "Una instancia oficial decidió y cerró un asunto.",
+   "cuando_no": "El asunto sigue abierto.",
+   "tamano": null,
+   "origen": "R96",
+   "listo": false
+  },
+  {
+   "id": "regla-y-excepcion",
+   "grupo": "diagramas",
+   "nombre": "Regla y excepción",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 255,
+     "origen": "R29"
+    }
+   ],
+   "campos": [
+    "regla general",
+    "excepcion"
+   ],
+   "cuando": "Una regla general se matiza o contradice con una excepción.",
+   "cuando_no": "No hay excepción que mostrar.",
+   "tamano": null,
+   "origen": "R29",
+   "listo": false
+  },
+  {
+   "id": "bifurcacion-por-condicion",
+   "grupo": "diagramas",
+   "nombre": "Bifurcación por condición",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 256,
+     "origen": "R30"
+    }
+   ],
+   "campos": [
+    "condicion",
+    "camino A",
+    "camino B"
+   ],
+   "cuando": "Una condición abre dos caminos distintos.",
+   "cuando_no": "Hay un único camino posible.",
+   "tamano": null,
+   "origen": "R30",
+   "listo": false
+  },
+  {
+   "id": "resultado-diferido",
+   "grupo": "diagramas",
+   "nombre": "Resultado diferido",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 257,
+     "origen": "R32"
+    }
+   ],
+   "campos": [
+    "accion de hoy",
+    "resultado posterior"
+   ],
+   "cuando": "Una acción de hoy produce un efecto que llega más tarde.",
+   "cuando_no": "El efecto es inmediato.",
+   "tamano": null,
+   "origen": "R32",
+   "listo": false
+  },
+  {
+   "id": "cuello-de-botella",
+   "grupo": "diagramas",
+   "nombre": "Cuello de botella",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 258,
+     "origen": "R33"
+    }
+   ],
+   "campos": [
+    "punto limitante"
+   ],
+   "cuando": "Muchas entradas se frenan en un único punto que limita la salida.",
+   "cuando_no": "No hay un punto que limite el conjunto.",
+   "tamano": null,
+   "origen": "R33",
+   "listo": false
+  },
+  {
+   "id": "carga-acumulada",
+   "grupo": "diagramas",
+   "nombre": "Carga acumulada",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 259,
+     "origen": "R34"
+    }
+   ],
+   "campos": [
+    "capas de tareas"
+   ],
+   "cuando": "Pequeñas tareas se apilan hasta volverse una carga pesada.",
+   "cuando_no": "Las tareas no se acumulan.",
+   "tamano": null,
+   "origen": "R34",
+   "listo": false
+  },
+  {
+   "id": "interrupciones-del-foco",
+   "grupo": "diagramas",
+   "nombre": "Interrupciones del foco",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 260,
+     "origen": "R35"
+    }
+   ],
+   "campos": [
+    "meta",
+    "avisos"
+   ],
+   "cuando": "Alguien avanza hacia una meta y los avisos lo desvían.",
+   "cuando_no": "No hay nada que distraiga.",
+   "tamano": null,
+   "origen": "R35",
+   "listo": false
+  },
+  {
+   "id": "correccion-de-rumbo",
+   "grupo": "diagramas",
+   "nombre": "Corrección de rumbo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 261,
+     "origen": "R36"
+    }
+   ],
+   "campos": [
+    "error",
+    "ajuste"
+   ],
+   "cuando": "Un desvío de la ruta se corrige y se retoma el camino.",
+   "cuando_no": "La ruta no se desvía.",
+   "tamano": null,
+   "origen": "R36",
+   "listo": false
+  },
+  {
+   "id": "barrera-protectora",
+   "grupo": "diagramas",
+   "nombre": "Barrera protectora",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 262,
+     "origen": "R38"
+    }
+   ],
+   "campos": [
+    "lo esencial",
+    "riesgo externo"
+   ],
+   "cuando": "Una regla o límite protege algo esencial de riesgos externos.",
+   "cuando_no": "No hay nada que proteger.",
+   "tamano": null,
+   "origen": "R38",
+   "listo": false
+  },
+  {
+   "id": "requisitos-de-entrada",
+   "grupo": "diagramas",
+   "nombre": "Requisitos de entrada",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 263,
+     "origen": "R40"
+    }
+   ],
+   "campos": [
+    "condicion",
+    "recurso",
+    "acuerdo"
+   ],
+   "cuando": "Hay requisitos que cumplir antes de poder empezar.",
+   "cuando_no": "No se exige nada para empezar.",
+   "tamano": null,
+   "origen": "R40",
+   "listo": false
+  },
+  {
+   "id": "traspaso-de-responsabilidad",
+   "grupo": "diagramas",
+   "nombre": "Traspaso de responsabilidad",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 264,
+     "origen": "R42"
+    }
+   ],
+   "campos": [
+    "quien entrega",
+    "quien recibe"
+   ],
+   "cuando": "Una parte entrega y otra continúa sin perder lo importante.",
+   "cuando_no": "Nadie cambia de responsable.",
+   "tamano": null,
+   "origen": "R42",
+   "listo": false
+  },
+  {
+   "id": "contraste-con-un-puente",
+   "grupo": "diagramas",
+   "nombre": "Contraste con un puente",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 265,
+     "origen": "P02"
+    }
+   ],
+   "campos": [
+    "estado A",
+    "estado B"
+   ],
+   "cuando": "Dos estados, opciones o enfoques se relacionan entre sí.",
+   "cuando_no": "No hay relación que explicar entre los dos lados.",
+   "tamano": null,
+   "origen": "P02",
+   "listo": false
+  },
+  {
+   "id": "contraste-entre-dos-fotos",
+   "grupo": "diagramas",
+   "nombre": "Contraste entre dos fotos",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 266,
+     "origen": "R03"
+    }
+   ],
+   "campos": [
+    "concepto 1",
+    "concepto 2"
+   ],
+   "cuando": "Dos conceptos que no deben confundirse se contrastan.",
+   "cuando_no": "Los dos conceptos son el mismo.",
+   "tamano": null,
+   "origen": "R03",
+   "listo": false
+  },
+  {
+   "id": "dos-objetos-con-trazo-de-progreso",
+   "grupo": "diagramas",
+   "nombre": "Dos objetos con trazo de progreso",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 267,
+     "origen": "R12"
+    }
+   ],
+   "campos": [
+    "idea",
+    "ejecución"
+   ],
+   "cuando": "Dos objetos representan idea y ejecución, o avance.",
+   "cuando_no": "No hay avance entre los dos objetos.",
+   "tamano": null,
+   "origen": "R12",
+   "listo": false
+  },
+  {
+   "id": "dos-objetos-en-contraste",
+   "grupo": "diagramas",
+   "nombre": "Dos objetos en contraste",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 268,
+     "origen": "R17"
+    }
+   ],
+   "campos": [
+    "objeto A",
+    "objeto B"
+   ],
+   "cuando": "Dos conceptos u objetos son diferentes.",
+   "cuando_no": "Los objetos se parecen.",
+   "tamano": null,
+   "origen": "R17",
+   "listo": false
+  },
+  {
+   "id": "dos-fotos-conectadas",
+   "grupo": "diagramas",
+   "nombre": "Dos fotos conectadas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 269,
+     "origen": "R24"
+    }
+   ],
+   "campos": [
+    "actividad 1",
+    "actividad 2"
+   ],
+   "cuando": "Dos actividades o conceptos se relacionan entre sí.",
+   "cuando_no": "No hay relación entre ellos.",
+   "tamano": null,
+   "origen": "R24",
+   "listo": false
+  },
+  {
+   "id": "intercambio-de-prioridades",
+   "grupo": "diagramas",
+   "nombre": "Intercambio de prioridades",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 270,
+     "origen": "R37"
+    }
+   ],
+   "campos": [
+    "prioridad que gana",
+    "lo que se pierde"
+   ],
+   "cuando": "Elegir una prioridad implica ceder otra.",
+   "cuando_no": "No hay nada que ceder.",
+   "tamano": null,
+   "origen": "R37",
+   "listo": false
+  },
+  {
+   "id": "urgente-frente-a-importante",
+   "grupo": "diagramas",
+   "nombre": "Urgente frente a importante",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 271,
+     "origen": "R41"
+    }
+   ],
+   "campos": [
+    "urgente",
+    "importante"
+   ],
+   "cuando": "Lo que reclama atención ya se contrasta con lo que orienta la meta.",
+   "cuando_no": "No hay diferencia entre urgente e importante.",
+   "tamano": null,
+   "origen": "R41",
+   "listo": false
+  },
+  {
+   "id": "dos-opciones-comparadas",
+   "grupo": "diagramas",
+   "nombre": "Dos opciones comparadas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 273,
+     "origen": "R57"
+    }
+   ],
+   "campos": [
+    "opción A",
+    "opción B"
+   ],
+   "cuando": "Dos opciones que no pesan igual se comparan.",
+   "cuando_no": "Las dos opciones pesan lo mismo.",
+   "tamano": null,
+   "origen": "R57",
+   "listo": false
+  },
+  {
+   "id": "la-analogia-cotidiana",
+   "grupo": "diagramas",
+   "nombre": "La analogía cotidiana",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 274,
+     "origen": "R59"
+    }
+   ],
+   "campos": [
+    "asunto",
+    "lo conocido"
+   ],
+   "cuando": "Algo desconocido se explica con algo cotidiano.",
+   "cuando_no": "No hay nada cotidiano que sirva de comparación.",
+   "tamano": null,
+   "origen": "R59",
+   "listo": false
+  },
+  {
+   "id": "dos-hipotesis-en-pie",
+   "grupo": "diagramas",
+   "nombre": "Dos hipótesis en pie",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 275,
+     "origen": "R62"
+    }
+   ],
+   "campos": [
+    "hipotesis 1",
+    "hipotesis 2"
+   ],
+   "cuando": "Dos explicaciones rivales siguen sin resolverse.",
+   "cuando_no": "Una de las dos explicaciones ya está descartada.",
+   "tamano": null,
+   "origen": "R62",
+   "listo": false
+  },
+  {
+   "id": "el-matiz-final",
+   "grupo": "diagramas",
+   "nombre": "El matiz final",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 276,
+     "origen": "R64"
+    }
+   ],
+   "campos": [
+    "lo que parece",
+    "lo que no hace"
+   ],
+   "cuando": "Se cierra corrigiendo lo que se acaba de decir.",
+   "cuando_no": "No hay nada que matizar.",
+   "tamano": null,
+   "origen": "R64",
+   "listo": false
+  },
+  {
+   "id": "la-concesion-antes-del-giro",
+   "grupo": "diagramas",
+   "nombre": "La concesión antes del giro",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 277,
+     "origen": "R73"
+    }
+   ],
+   "campos": [
+    "lo que se concede",
+    "el giro"
+   ],
+   "cuando": "Se reconoce el lado bueno y la frase gira hacia el pero.",
+   "cuando_no": "No hay concesión que hacer.",
+   "tamano": null,
+   "origen": "R73",
+   "listo": false
+  },
+  {
+   "id": "rasgo-por-rasgo",
+   "grupo": "diagramas",
+   "nombre": "Rasgo por rasgo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 278,
+     "origen": "R78"
+    }
+   ],
+   "campos": [
+    "opcion A",
+    "opcion B",
+    "3 rasgos"
+   ],
+   "cuando": "Dos opciones se comparan atributo por atributo.",
+   "cuando_no": "Las opciones no tienen atributos comparables.",
+   "tamano": null,
+   "origen": "R78",
+   "listo": false
+  },
+  {
+   "id": "deja-de-x-empieza-y",
+   "grupo": "diagramas",
+   "nombre": "Deja de X, empieza Y",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 280,
+     "origen": "R83"
+    }
+   ],
+   "campos": [
+    "lo que se deja",
+    "lo que se empieza"
+   ],
+   "cuando": "Se manda cambiar una conducta por otra.",
+   "cuando_no": "No se pide cambiar nada.",
+   "tamano": null,
+   "origen": "R83",
+   "listo": false
+  },
+  {
+   "id": "de-la-comodidad-a-la-accion",
+   "grupo": "diagramas",
+   "nombre": "De la comodidad a la acción",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 281,
+     "origen": "R93"
+    }
+   ],
+   "campos": [
+    "lado quieto",
+    "lado en marcha"
+   ],
+   "cuando": "Se muestra el paso de pensarlo a hacerlo.",
+   "cuando_no": "No hay paso que dar.",
+   "tamano": null,
+   "origen": "R93",
+   "listo": false
+  },
+  {
+   "id": "lo-que-venia-subiendo",
+   "grupo": "cifras",
+   "nombre": "Lo que venía subiendo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 282,
+     "origen": "R54"
+    }
+   ],
+   "campos": [
+    "antes",
+    "despues"
+   ],
+   "cuando": "Algo venía creciendo desde antes del principio mostrado.",
+   "cuando_no": "La serie no sube.",
+   "tamano": null,
+   "origen": "R54",
+   "listo": false
+  },
+  {
+   "id": "proporcion-desigual",
+   "grupo": "cifras",
+   "nombre": "Proporción desigual",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 283,
+     "origen": "R63"
+    }
+   ],
+   "campos": [
+    "muchos",
+    "pocos"
+   ],
+   "cuando": "De una cantidad enorme solo una parte minúscula cuenta.",
+   "cuando_no": "La proporción es equilibrada.",
+   "tamano": null,
+   "origen": "R63",
+   "listo": false
+  },
+  {
+   "id": "lo-que-se-vino-abajo",
+   "grupo": "cifras",
+   "nombre": "Lo que se vino abajo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 285,
+     "origen": "R55"
+    }
+   ],
+   "campos": [
+    "antes",
+    "despues"
+   ],
+   "cuando": "Algo se sostenía y ahora cayó: se muestra el antes y el después.",
+   "cuando_no": "Nada se ha venido abajo.",
+   "tamano": null,
+   "origen": "R55",
+   "listo": false
+  },
+  {
+   "id": "una-se-sale-de-la-norma",
+   "grupo": "cifras",
+   "nombre": "Una se sale de la norma",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 286,
+     "origen": "R56"
+    }
+   ],
+   "campos": [
+    "caso",
+    "detalle"
+   ],
+   "cuando": "Entre muchos casos parecidos, uno se sale de la regla.",
+   "cuando_no": "Todos los casos son iguales.",
+   "tamano": null,
+   "origen": "R56",
+   "listo": false
+  },
+  {
+   "id": "la-tendencia-sobre-la-escena",
+   "grupo": "cifras",
+   "nombre": "La tendencia sobre la escena",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 287,
+     "origen": "R58"
+    }
+   ],
+   "campos": [
+    "escena",
+    "detalle"
+   ],
+   "cuando": "Una tendencia ocurre en un lugar concreto que conviene mostrar.",
+   "cuando_no": "La tendencia no tiene un lugar concreto.",
+   "tamano": null,
+   "origen": "R58",
+   "listo": false
+  },
+  {
+   "id": "el-experimento",
+   "grupo": "cifras",
+   "nombre": "El experimento",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 288,
+     "origen": "R61"
+    }
+   ],
+   "campos": [
+    "montaje",
+    "detalle"
+   ],
+   "cuando": "Se explica cómo se midió algo: montaje, quién, dónde y cuándo.",
+   "cuando_no": "No hubo medición.",
+   "tamano": null,
+   "origen": "R61",
+   "listo": false
+  },
+  {
+   "id": "subir-a-todos-borra-la-diferencia",
+   "grupo": "cifras",
+   "nombre": "Subir a todos borra la diferencia",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 289,
+     "origen": "R71"
+    }
+   ],
+   "campos": [
+    "escena"
+   ],
+   "cuando": "Igualar hacia arriba borra lo que distinguía a unos pocos.",
+   "cuando_no": "La igualdad no cambia la distancia entre nadie.",
+   "tamano": null,
+   "origen": "R71",
+   "listo": false
+  },
+  {
+   "id": "lo-que-destacaba-se-vuelve-el-suelo",
+   "grupo": "cifras",
+   "nombre": "Lo que destacaba se vuelve el suelo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 290,
+     "origen": "R72"
+    }
+   ],
+   "campos": [
+    "asunto"
+   ],
+   "cuando": "Lo que era excepcional pasa a ser lo normal.",
+   "cuando_no": "Lo excepcional sigue siendo excepcional.",
+   "tamano": null,
+   "origen": "R72",
+   "listo": false
+  },
+  {
+   "id": "la-operacion-que-lo-explica",
+   "grupo": "cifras",
+   "nombre": "La operación que lo explica",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 291,
+     "origen": "R98"
+    }
+   ],
+   "campos": [
+    "termino",
+    "resultado"
+   ],
+   "cuando": "Una cuenta simple explica el resultado mejor que una frase.",
+   "cuando_no": "No hay una operación que mostrar.",
+   "tamano": null,
+   "origen": "R98",
+   "listo": false
+  },
+  {
+   "id": "el-dato-que-no-se-publica",
+   "grupo": "cifras",
+   "nombre": "El dato que no se publica",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 292,
+     "origen": "R99"
+    }
+   ],
+   "campos": [
+    "escena"
+   ],
+   "cuando": "Se sabe que algo ocurre, pero la cifra no existe públicamente.",
+   "cuando_no": "El dato sí se publicó.",
+   "tamano": null,
+   "origen": "R99",
+   "listo": false
+  },
+  {
+   "id": "magnitudes-a-la-vista",
+   "grupo": "cifras",
+   "nombre": "Magnitudes a la vista",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 293,
+     "origen": "P09"
+    }
+   ],
+   "campos": [
+    "cantidad 1",
+    "cantidad 2",
+    "cantidad 3"
+   ],
+   "cuando": "Tres cantidades se comparan con una escala visible.",
+   "cuando_no": "Las cantidades no tienen una unidad común.",
+   "tamano": null,
+   "origen": "P09",
+   "listo": false
+  },
+  {
+   "id": "un-sistema-por-capas",
+   "grupo": "diagramas",
+   "nombre": "Un sistema por capas",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 294,
+     "origen": "P05"
+    }
+   ],
+   "campos": [
+    "capa inferior",
+    "capa intermedia",
+    "capa superior"
+   ],
+   "cuando": "Un conjunto se entiende mejor como capas que dependen unas de otras.",
+   "cuando_no": "El tema no tiene componentes.",
+   "tamano": null,
+   "origen": "P05",
+   "listo": false
+  },
+  {
+   "id": "del-caos-a-la-estructura",
+   "grupo": "diagramas",
+   "nombre": "Del caos a la estructura",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 295,
+     "origen": "P10"
+    }
+   ],
+   "campos": [
+    "imagen"
+   ],
+   "cuando": "Un conjunto se entiende al ordenar sus piezas.",
+   "cuando_no": "Las piezas no forman un conjunto que ordenar.",
+   "tamano": null,
+   "origen": "P10",
+   "listo": false
+  },
+  {
+   "id": "rompecabezas-que-se-completa",
+   "grupo": "diagramas",
+   "nombre": "Rompecabezas que se completa",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 296,
+     "origen": "R26"
+    }
+   ],
+   "campos": [
+    "accion"
+   ],
+   "cuando": "Falta una sola parte para que el conjunto quede completo.",
+   "cuando_no": "El conjunto ya está completo.",
+   "tamano": null,
+   "origen": "R26",
+   "listo": false
+  },
+  {
+   "id": "proyector-hacia-un-resultado",
+   "grupo": "diagramas",
+   "nombre": "Proyector hacia un resultado",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 297,
+     "origen": "R27"
+    }
+   ],
+   "campos": [
+    "resultado"
+   ],
+   "cuando": "Se proyecta un resultado que todavía no existe.",
+   "cuando_no": "El resultado ya ocurrió.",
+   "tamano": null,
+   "origen": "R27",
+   "listo": false
+  },
+  {
+   "id": "lo-visible-y-lo-oculto",
+   "grupo": "diagramas",
+   "nombre": "Lo visible y lo oculto",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 298,
+     "origen": "R31"
+    }
+   ],
+   "campos": [
+    "visible",
+    "oculto"
+   ],
+   "cuando": "Lo que se ve no cuenta todo lo que hay detrás.",
+   "cuando_no": "No hay nada detrás de lo que se ve.",
+   "tamano": null,
+   "origen": "R31",
+   "listo": false
+  },
+  {
+   "id": "umbral-de-cambio",
+   "grupo": "diagramas",
+   "nombre": "Umbral de cambio",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 299,
+     "origen": "R43"
+    }
+   ],
+   "campos": [
+    "presion",
+    "cede"
+   ],
+   "cuando": "Una presión sostenida rompe algo que parecía inmóvil.",
+   "cuando_no": "La presión no llega a superar el límite.",
+   "tamano": null,
+   "origen": "R43",
+   "listo": false
+  },
+  {
+   "id": "fuerzas-en-conflicto",
+   "grupo": "diagramas",
+   "nombre": "Fuerzas en conflicto",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 300,
+     "origen": "R44"
+    }
+   ],
+   "campos": [
+    "impulso",
+    "resistencia"
+   ],
+   "cuando": "Dos fuerzas opuestas actúan sobre lo mismo.",
+   "cuando_no": "Solo hay una fuerza en juego.",
+   "tamano": null,
+   "origen": "R44",
+   "listo": false
+  },
+  {
+   "id": "palanca-y-apoyo",
+   "grupo": "diagramas",
+   "nombre": "Palanca y apoyo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 301,
+     "origen": "R45"
+    }
+   ],
+   "campos": [
+    "peso",
+    "gesto"
+   ],
+   "cuando": "Un gesto pequeño mueve algo grande con el apoyo adecuado.",
+   "cuando_no": "No hay apoyo que aproveche el gesto.",
+   "tamano": null,
+   "origen": "R45",
+   "listo": false
+  },
+  {
+   "id": "estimulo-y-respuesta",
+   "grupo": "diagramas",
+   "nombre": "Estímulo y respuesta",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 302,
+     "origen": "R46"
+    }
+   ],
+   "campos": [
+    "estimulo",
+    "respuesta"
+   ],
+   "cuando": "Una señal llega a un sistema y este reacciona.",
+   "cuando_no": "No hay señal ni reacción que mostrar.",
+   "tamano": null,
+   "origen": "R46",
+   "listo": false
+  },
+  {
+   "id": "inercia-del-habito",
+   "grupo": "diagramas",
+   "nombre": "Inercia del hábito",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 303,
+     "origen": "R47"
+    }
+   ],
+   "campos": [
+    "habito"
+   ],
+   "cuando": "Un hábito sigue funcionando sin empuje constante.",
+   "cuando_no": "El hábito no está en marcha.",
+   "tamano": null,
+   "origen": "R47",
+   "listo": false
+  },
+  {
+   "id": "abanico-de-posibilidades",
+   "grupo": "diagramas",
+   "nombre": "Abanico de posibilidades",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 304,
+     "origen": "R48"
+    }
+   ],
+   "campos": [
+    "posibilidad 1",
+    "posibilidad 2",
+    "posibilidad 3"
+   ],
+   "cuando": "Desde un mismo punto hay varios desenlaces posibles.",
+   "cuando_no": "Solo hay un desenlace posible.",
+   "tamano": null,
+   "origen": "R48",
+   "listo": false
+  },
+  {
+   "id": "el-bloqueo",
+   "grupo": "diagramas",
+   "nombre": "El bloqueo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 305,
+     "origen": "R65"
+    }
+   ],
+   "campos": [
+    "cadena",
+    "tapon"
+   ],
+   "cuando": "Una cadena que funcionaba se detiene en un punto concreto.",
+   "cuando_no": "Nada se interpone en la cadena.",
+   "tamano": null,
+   "origen": "R65",
+   "listo": false
+  },
+  {
+   "id": "la-onda-que-se-propaga",
+   "grupo": "diagramas",
+   "nombre": "La onda que se propaga",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 306,
+     "origen": "R66"
+    }
+   ],
+   "campos": [
+    "escena",
+    "detalle"
+   ],
+   "cuando": "Algo recorre una superficie y cambia lo que encuentra.",
+   "cuando_no": "Nada se propaga por la escena.",
+   "tamano": null,
+   "origen": "R66",
+   "listo": false
+  },
+  {
+   "id": "el-inventario-con-funcion",
+   "grupo": "diagramas",
+   "nombre": "El inventario con función",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 307,
+     "origen": "R67"
+    }
+   ],
+   "campos": [
+    "conjunto"
+   ],
+   "cuando": "Abrir algo muestra piezas y cada una tiene un trabajo.",
+   "cuando_no": "No hay piezas que mostrar.",
+   "tamano": null,
+   "origen": "R67",
+   "listo": false
+  },
+  {
+   "id": "todos-iguales",
+   "grupo": "diagramas",
+   "nombre": "Todos iguales",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 308,
+     "origen": "R74"
+    }
+   ],
+   "campos": [
+    "escena"
+   ],
+   "cuando": "Cosas que deberían distinguirse quedaron idénticas.",
+   "cuando_no": "Hay diferencias que sí se notan.",
+   "tamano": null,
+   "origen": "R74",
+   "listo": false
+  },
+  {
+   "id": "el-rechazo-que-lo-origina-todo",
+   "grupo": "diagramas",
+   "nombre": "El rechazo que lo origina todo",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 309,
+     "origen": "R80"
+    }
+   ],
+   "campos": [
+    "pide",
+    "rechaza"
+   ],
+   "cuando": "Una negativa es el origen de lo que viene después.",
+   "cuando_no": "No hubo negativa.",
+   "tamano": null,
+   "origen": "R80",
+   "listo": false
+  },
+  {
+   "id": "la-rejilla-con-un-cruce",
+   "grupo": "diagramas",
+   "nombre": "La rejilla con un cruce",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 310,
+     "origen": "R88"
+    }
+   ],
+   "campos": [
+    "cruce"
+   ],
+   "cuando": "Importa el punto en que dos líneas se cruzan.",
+   "cuando_no": "No hay cruce que señalar.",
+   "tamano": null,
+   "origen": "R88",
+   "listo": false
+  },
+  {
+   "id": "del-caso-al-sistema",
+   "grupo": "diagramas",
+   "nombre": "Del caso al sistema",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 311,
+     "origen": "R89"
+    }
+   ],
+   "campos": [
+    "caso",
+    "sistema"
+   ],
+   "cuando": "Un caso suelto pertenece a un conjunto más amplio.",
+   "cuando_no": "El caso no tiene conjunto que mostrar.",
+   "tamano": null,
+   "origen": "R89",
+   "listo": false
+  },
+  {
+   "id": "ya-esta-en-todas-partes",
+   "grupo": "diagramas",
+   "nombre": "Ya está en todas partes",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 312,
+     "origen": "R90"
+    }
+   ],
+   "campos": [
+    "ejemplar"
+   ],
+   "cuando": "Algo dejó de ser novedad porque está en casi todos lados.",
+   "cuando_no": "Lo que se muestra sigue siendo raro.",
+   "tamano": null,
+   "origen": "R90",
+   "listo": false
+  },
+  {
+   "id": "lo-cerrado-que-se-abre",
+   "grupo": "diagramas",
+   "nombre": "Lo cerrado que se abre",
+   "formas": [
+    {
+     "forma": "unica",
+     "pieza": 313,
+     "origen": "R91"
+    }
+   ],
+   "campos": [
+    "detras"
+   ],
+   "cuando": "Una barrera cae y deja pasar a quien antes no podía.",
+   "cuando_no": "La barrera sigue cerrada.",
+   "tamano": null,
+   "origen": "R91",
+   "listo": false
+  }
+ ]
+}

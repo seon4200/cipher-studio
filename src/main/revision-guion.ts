@@ -147,6 +147,28 @@ export const INSTRUCCION_REVISION = [
   'Fragmento: lo más corto posible pero único. Como mucho 10 arreglos.'
 ].join('\n')
 
+// ── 3 · LO REAL (20-11-2026, prompt maestro «el guionista con conciencia») ────────────────────────────
+// El revisor de arriba solo caza lo que CONTRADICE la transcripcion. MEDIDO con un guion real de Libia: dejaba pasar
+// «hoy se venden esclavos» (era 2017), «el petróleo ahora tiene otros dueños» (eran licencias de exploración) y
+// «primero se elimina al que estorba» (un culpable sin fuente). Este mira cinco cosas y cambio 8 a 18 frases por guion.
+export const MULETILLAS_PROHIBIDAS = ['y aquí es donde', 'piensa en eso un segundo', 'presta atención', 'conecta los puntos',
+  'no es una conspiración, es un patrón', 'no es una opinión, es un dato', 'esto lo cambia todo', 'la próxima vez que', 'pero esa no es toda la historia']
+export function instruccionReal (muletillas: readonly string[] = MULETILLAS_PROHIBIDAS): string {
+  return [
+    "Eres el revisor de un guion INFORMATIVO que se va a locutar. Te paso las FUENTES (la transcripción del vídeo de origen y los datos investigados, cada uno comprobado contra su página) y el GUION. Tu trabajo es que todo lo que dice sea REAL. Busca SOLO estos cinco errores:",
+    "1. Afirma un hecho, una cifra, una fecha, una intención o una consecuencia que no está en las fuentes, o dice MÁS de lo que dicen (por ejemplo «el petróleo ahora tiene otros dueños» cuando las fuentes hablan de licencias de exploración). Corrección: lo que sí dicen las fuentes, o la misma idea como pregunta.",
+    "   · Un hecho que SÍ está en las fuentes, aunque esté dicho con otras palabras, está BIEN: no lo toques y NO le añadas quién lo dice. Añadir «según…» a una frase no arregla nada y no es un arreglo.",
+    "2. Cuenta como de hoy algo que pasó en un año concreto, o pone mal una fecha. Si los datos investigados y la transcripción no coinciden en una fecha o una cifra, vale la de los datos investigados. Corrección: con su fecha.",
+    "3. Une dos hechos como causa y efecto, o afirma un patrón, un plan, un complot o un culpable, sin que ninguna fuente lo diga («primero se elimina al que estorba», «es el mismo patrón», «la secuencia tiene dueños», «no es una teoría»). Corrección: la misma idea como pregunta, o como una coincidencia que al narrador le llama la atención.",
+    "4. Usa una de estas frases o una parecida: [TICS]. Corrección: la frase sin esa muletilla.",
+    "5. Riñe al espectador, le da un consejo o le dice lo que pensó o lo que le hicieron («la próxima vez que…», «pregúntate…», «nos enseñaron a mirar hacia otro lado»). Corrección: una pregunta o un dato.",
+    "NO toques nada más: ni el estilo, ni el «tú», ni las opiniones dichas como del narrador («yo creo», «a mí me recuerda»: no las conviertas en preguntas), ni las comparaciones de la vida diaria, ni los números escritos en letras. Una frase bien no se toca.",
+    "REGLA DE ORO: cada arreglo dice qué regla rompe y por qué. Si no puedes decirlo, no lo incluyas.",
+    "Responde SOLO este JSON: {\"arreglos\":[{\"fragmento\":\"<copia EXACTA del guion, lo más corta posible pero única>\",\"correccion\":\"<cómo debe quedar>\",\"motivo\":\"<regla 1 a 5 y por qué>\"}]}",
+    "Como mucho 20 arreglos.",
+  ].join('\n').split('[TICS]').join(muletillas.map(t => '«' + t + '»').join(', '))
+}
+
 export type Arreglo = { fragmento: string; correccion: string; motivo: string }
 
 /**
@@ -159,6 +181,8 @@ const planoMin = (t: string): string => String(t || '').normalize('NFD')
 const hablaAlEspectador = (t: string): boolean =>
   /(^|[^a-zñ])(tu|tus|te|ti|tuyo|tuya|tuyos|tuyas|contigo)([^a-zñ]|$)/.test(planoMin(t))
 // Las frases puente del prompt maestro que el modelo copiaba tal cual en vez de escribir las suyas.
+/** La frase sin sus «según …» y sin signos: para ver si un arreglo solo añade quién lo dice. */
+const sinSegun = (t: string): string => planoMin(t).replace(/,?\s*segun\s+[^.,;:!?]*/g, '').replace(/[^a-z0-9n]+/g, '')
 const PUENTES_PROHIBIDOS = ['pero esa no es toda la historia', 'y aqui es donde', 'lo que los libros no te dicen',
   'lo que los noticieros no te dicen']
 
@@ -192,6 +216,11 @@ export function aplicarArreglos (guion: string, arreglos: unknown): {
       // escrito en letras (la voz lo lee mal) y meter una frase puente que el prompt prohibe copiar.
       else if (hablaAlEspectador(a.fragmento) && !hablaAlEspectador(a.correccion)) por = 'le quita el «tú» al espectador'
       else if (/\d/.test(a.correccion) && !/\d/.test(a.fragmento)) por = 'pasa a cifra un número escrito en letras'
+      // MEDIDO el 20-11-2026: el revisor de lo real lo metió 28 veces en un guion. No dice quién; solo estorba al oírlo.
+      else if (/seg[uú]n (una )?fuentes?\b/i.test(planoMin(a.correccion)) && !/seg[uú]n (una )?fuentes?\b/i.test(planoMin(a.fragmento))) por = 'mete «según una fuente»'
+      // Y tampoco uno que SOLO añade quién lo dice («…, según la BBC»): MEDIDO, 18 de 18 arreglos de un guion eran eso.
+      else if (/segun/.test(planoMin(a.correccion)) && !/segun/.test(planoMin(a.fragmento)) && sinSegun(a.correccion) === sinSegun(a.fragmento)) por = 'solo añade «según…»'
+      else if (/\.(com|org|net|es|mx)\b/i.test(a.correccion) && !/\.(com|org|net|es|mx)\b/i.test(a.fragmento)) por = 'mete una dirección web, que la voz leería tal cual'
       else if (PUENTES_PROHIBIDOS.some(f => planoMin(a.correccion).includes(f) && !planoMin(a.fragmento).includes(f)))
         por = 'mete una frase puente que el prompt prohíbe copiar'
     }

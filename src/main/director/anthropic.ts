@@ -29,9 +29,13 @@ export function anthropicDirector(opciones: { apiKey?: string; modelo?: string; 
     id: 'anthropic',
     async propose(input: DirectorInput, signal: AbortSignal, onMetadata?: DirectorMetadataObserver): Promise<unknown> {
       const apiKey = opciones.apiKey ?? process.env.ANTHROPIC_API_KEY;
-      if (!opciones.cliente && !apiKey) throw new BuildFailure('CREDENTIALS', 'Falta ANTHROPIC_API_KEY para dirigir con Claude.');
+      // Transporte por el comando `claude` de la PC (sin API), si el .env lo pide.
+      const porCli = !opciones.cliente && process.env.CIPHER_CLAUDE_TRANSPORTE === 'cli';
+      if (!opciones.cliente && !porCli && !apiKey) throw new BuildFailure('CREDENTIALS', 'Falta ANTHROPIC_API_KEY para dirigir con Claude.');
       const modelo = opciones.modelo || process.env.CIPHER_CLAUDE_MODELO_DIRECTOR || MODELO_DIRECTOR_POR_DEFECTO;
-      const mensajes = opciones.cliente ?? new Anthropic({ apiKey }).messages;
+      const mensajes = opciones.cliente ?? (porCli
+        ? (await import('../visuals/claude-cli')).clienteClaudeCli()
+        : new Anthropic({ apiKey }).messages);
       let texto = '';
       try {
         // EN FLUJO, y no por gusto: la respuesta es una escena por frase -- en un video de cinco

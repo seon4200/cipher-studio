@@ -1,0 +1,5203 @@
+{
+ "version": 1,
+ "piezas": [
+  {
+   "n": 1,
+   "nombre": "Nombre con rayita (naranja)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "María Pérez",
+    "ministra de Hacienda"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 2,
+   "nombre": "Nombre con rayita (roja)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "María Pérez",
+    "ministra de Hacienda"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 3,
+   "nombre": "Nombre con rayita (blanca)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "María Pérez",
+    "ministra de Hacienda"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 4,
+   "nombre": "Nombre con rayita (amarilla)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "María Pérez",
+    "ministra de Hacienda"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 5,
+   "nombre": "Nombre con rayita (con bandera)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "María Pérez",
+    "ministra de Hacienda"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "co"
+   ]
+  },
+  {
+   "n": 6,
+   "nombre": "Foto en tarjeta (simple)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 420,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 7,
+   "nombre": "Foto en tarjeta (con cinta)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 420,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 8,
+   "nombre": "Foto en tarjeta (con chincheta)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 420,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 9,
+   "nombre": "Foto en tarjeta (con pie a mano)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "el testigo"
+   ],
+   "fotos": [
+    {
+     "ancho": 420,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 10,
+   "nombre": "Foto en tarjeta (cinta y pie)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "Bogotá · 2019"
+   ],
+   "fotos": [
+    {
+     "ancho": 420,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 11,
+   "nombre": "Banda con apellido (roja)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "PINEDA"
+   ],
+   "fotos": [
+    {
+     "ancho": 400,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 12,
+   "nombre": "Banda con apellido (negra)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "PINEDA"
+   ],
+   "fotos": [
+    {
+     "ancho": 400,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 13,
+   "nombre": "Banda con apellido (blanca)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "PINEDA"
+   ],
+   "fotos": [
+    {
+     "ancho": 400,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 14,
+   "nombre": "Placa de cargo (la hermana)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "LA HERMANA"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 15,
+   "nombre": "Placa de cargo (jefa de control interno)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "JEFA DE CONTROL INTERNO"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 16,
+   "nombre": "Placa de cargo (ex policía)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "EX POLICÍA"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 17,
+   "nombre": "Ficha: foto + nombre + bandera",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "Augusto R.",
+    "su hermano · superintendente"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": [
+    "co"
+   ]
+  },
+  {
+   "n": 18,
+   "nombre": "Cara a cara (flecha)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    },
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 19,
+   "nombre": "Cara a cara (hilo rojo)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    },
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 20,
+   "nombre": "Fila de fichas de personas",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "A. Gómez",
+    "L. Duarte",
+    "K. Sato",
+    "O. Ivanova"
+   ],
+   "fotos": [
+    {
+     "ancho": 190,
+     "alto": 190,
+     "bn": false
+    },
+    {
+     "ancho": 190,
+     "alto": 190,
+     "bn": false
+    },
+    {
+     "ancho": 190,
+     "alto": 190,
+     "bn": false
+    },
+    {
+     "ancho": 190,
+     "alto": 190,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": [
+    "co",
+    "fr",
+    "jp",
+    "ua"
+   ]
+  },
+  {
+   "n": 21,
+   "nombre": "Foto con rejas",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 440,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 22,
+   "nombre": "Foto que pasa a blanco y negro",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "1998",
+    "1998"
+   ],
+   "fotos": [
+    {
+     "ancho": 440,
+     "alto": 340,
+     "bn": false
+    },
+    {
+     "ancho": 440,
+     "alto": 340,
+     "bn": true
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 23,
+   "nombre": "Foto tachada con X",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 24,
+   "nombre": "«0» sobre una cara con aro rojo",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "0",
+    "NI UN JEFE CAPTURADO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 25,
+   "nombre": "Precio sobre la escena",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "US$ 341",
+    "por persona"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 26,
+   "nombre": "Recorte de persona (silueta) con nombre",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "el testigo",
+    "sin rostro por seguridad"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 27,
+   "nombre": "Número gigante (bebas blanco)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "77.930",
+    "presos",
+    "Gobierno de El Salvador"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "sv"
+   ]
+  },
+  {
+   "n": 28,
+   "nombre": "Número gigante (con fuente)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "1,4 millones",
+    "huyeron",
+    "OIM 2025"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 29,
+   "nombre": "Número gigante (con bandera)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "22.530",
+    "salidas",
+    "OTAN · hasta oct 2011"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "us"
+   ]
+  },
+  {
+   "n": 30,
+   "nombre": "Número gigante (rojo)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "6.000",
+    "muertos",
+    "ONU"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 31,
+   "nombre": "Número gigante (amarillo)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "US$ 11.386",
+    "por persona",
+    "Banco Mundial · 2010"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 32,
+   "nombre": "Contador que sube (años)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "42 años"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 33,
+   "nombre": "Contador que sube (días)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "500 días"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 34,
+   "nombre": "Contador que sube (casos)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "347 casos"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 35,
+   "nombre": "Contador que sube (porcentaje)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "90 %"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 36,
+   "nombre": "Cifra que cambia de valor",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "$299.000.000.000",
+    "$977.000.000.000"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 37,
+   "nombre": "Siluetas que cuentan (3 de 4)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "3 de cada 4"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 38,
+   "nombre": "Siluetas que cuentan (soldados)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "4 de cada 4"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 39,
+   "nombre": "Siluetas que cuentan (7 de 10)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "7 de cada 10"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 40,
+   "nombre": "Siluetas que cuentan (2 de 5)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "2 de cada 5"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 41,
+   "nombre": "Siluetas que se apagan",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "DESAPARECIERON"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 42,
+   "nombre": "Dos grupos de siluetas comparados",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "2.500",
+    "1.500"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "sv",
+    "blanca"
+   ]
+  },
+  {
+   "n": 43,
+   "nombre": "Cuadrícula de íconos repetidos (aviones)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "plane"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 44,
+   "nombre": "Cuadrícula de íconos repetidos (personas)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "user"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 45,
+   "nombre": "Cuadrícula de íconos repetidos (bancos)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "landmark"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 46,
+   "nombre": "Cuadrícula de íconos repetidos (coches)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "car"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 47,
+   "nombre": "Cuadrícula de íconos repetidos (bombas)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "bomb"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 48,
+   "nombre": "Rejilla de puntos (6.000 muertos)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "6.000 MUERTOS",
+    "1 punto = 20 personas"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 49,
+   "nombre": "Rejilla de puntos (1,2 millones)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "1,2 MILLONES",
+    "1 punto = 10.000"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 50,
+   "nombre": "Barras que comparan (antes y después)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "2010",
+    "11.386",
+    "2025",
+    "5.828"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 51,
+   "nombre": "Barras que comparan (tres)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "A",
+    "40",
+    "B",
+    "75",
+    "C",
+    "60"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 52,
+   "nombre": "Gráfica con flecha que sube",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 53,
+   "nombre": "Gráfico de tarta (90 %)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "90 % · FUENTE: ONU"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 54,
+   "nombre": "Gráfico de tarta (un tercio)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "1/3 DEL SISTEMA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 55,
+   "nombre": "Gráfico de tarta (50 %)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "LA MITAD"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 56,
+   "nombre": "Barra de umbral (meta)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "61 · mayoría",
+    "50 bancas"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 57,
+   "nombre": "Velocímetro (riesgo alto)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 58,
+   "nombre": "Velocímetro (riesgo bajo)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 59,
+   "nombre": "Termómetro que sube",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "45 °C"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 60,
+   "nombre": "Círculo de progreso (días)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "479",
+    "días preso"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 61,
+   "nombre": "Círculo de progreso (porcentaje)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "71",
+    "completado"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 62,
+   "nombre": "Pastillas de datos apiladas",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "25 países",
+    "47.000 km",
+    "27 años"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 63,
+   "nombre": "Torre de billetes que crece con la cifra",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "$920.000 millones"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 64,
+   "nombre": "Fichas por periodo (cada mes)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "+$248",
+    "MILLONES CADA MES",
+    "ENE",
+    "$$$",
+    "FEB",
+    "$$$",
+    "MAR",
+    "$$$",
+    "ABR",
+    "$$$",
+    "MAY",
+    "$$$",
+    "JUN",
+    "$$$"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 65,
+   "nombre": "Cota con flecha doble",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "160 km"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 66,
+   "nombre": "Barra de plazo fija (días)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "3 DÍAS"
+   ],
+   "fotos": [],
+   "iconos": [
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 67,
+   "nombre": "Barra de plazo fija (años)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "1969 – 2011"
+   ],
+   "fotos": [],
+   "iconos": [
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 68,
+   "nombre": "Reloj de días fijo (1 a 21 días)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "16 días"
+   ],
+   "fotos": [],
+   "iconos": [
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 69,
+   "nombre": "Reloj de días fijo (21 a 365 días)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "290 días"
+   ],
+   "fotos": [],
+   "iconos": [
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 70,
+   "nombre": "Calendario: una hoja",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "SÁBADO",
+    "7"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 71,
+   "nombre": "Calendario: dos fechas",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "OCT",
+    "8",
+    "NOV",
+    "3"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 72,
+   "nombre": "Calendario: tira de tres días",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "JUE",
+    "5",
+    "VIE",
+    "6",
+    "SÁB",
+    "7"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 73,
+   "nombre": "Calendario de mes con día marcado y sello",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "ELECCIONES",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "22",
+    "23",
+    "24",
+    "25",
+    "26",
+    "27",
+    "28",
+    "29",
+    "30",
+    "SUSPENDIDAS"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 74,
+   "nombre": "Línea de tiempo con evento",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "2021",
+    "2022",
+    "2023",
+    "2024",
+    "2025",
+    "2026",
+    "Jovenel Moïse · 7 jul 2021"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 75,
+   "nombre": "Línea de años arriba (ancla)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "1983",
+    "1994",
+    "1995",
+    "1999",
+    "2002",
+    "2026",
+    "VENEZUELA",
+    "1994"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 76,
+   "nombre": "Año en banda (roja)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "2017"
+   ],
+   "fotos": [
+    {
+     "ancho": 440,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 77,
+   "nombre": "Año en banda (negra)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "2011"
+   ],
+   "fotos": [
+    {
+     "ancho": 440,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 78,
+   "nombre": "Días tachados",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "17",
+    "18",
+    "19",
+    "20",
+    "21",
+    "14 DÍAS"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 79,
+   "nombre": "Calendario de años (0 a 50)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "AÑOS",
+    "45"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 80,
+   "nombre": "Titular de noticia con resaltado (con foto)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "DIARIO DEL SUR",
+    "14 nov",
+    "El gobierno firmó un acuerdo",
+    "histórico con tres potencias"
+   ],
+   "fotos": [
+    {
+     "ancho": 660,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 81,
+   "nombre": "Titular de noticia con resaltado (sin foto)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "EL OBSERVADOR",
+    "2 nov 2026",
+    "Japón eleva su gasto militar tras",
+    "la alerta"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 82,
+   "nombre": "Titular de noticia con resaltado (oscuro)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "NOTICIAS 24",
+    "21 nov",
+    "La fiscalía abre investigación",
+    "por lavado de activos"
+   ],
+   "fotos": [
+    {
+     "ancho": 660,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 83,
+   "nombre": "Titular de noticia con resaltado (rojo)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "LA CRÓNICA",
+    "hoy",
+    "El banco quiebra y congela los",
+    "ahorros de miles"
+   ],
+   "fotos": [
+    {
+     "ancho": 660,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 84,
+   "nombre": "Captura de publicación con resaltado",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "Cuenta de ejemplo",
+    "@cuenta_ejemplo",
+    "El gobernador explicó cómo dejó la casita",
+    "y compró un apartamento de $3.000 millones",
+    "10:10 a. m. · 2017"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 85,
+   "nombre": "Recorte de página web con círculo",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "www.periodico-ejemplo.com",
+    "La candidata no descartó",
+    "volver a presentarse"
+   ],
+   "fotos": [
+    {
+     "ancho": 640,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 86,
+   "nombre": "Ficha de registro con marcador",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "REGISTRO DE LA FUNDACIÓN",
+    "NOMBRE",
+    "LUZ Y SONRISAS",
+    "FECHA",
+    "7 DE JULIO DE 2026",
+    "CAPITAL",
+    "$10 MILLONES",
+    "REPRESENTANTE",
+    "A. L. PINEDA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 87,
+   "nombre": "Contratos apilados",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "CONTRATO",
+    "Alcaldía de ejemplo",
+    "CONTRATO",
+    "Alcaldía de ejemplo",
+    "CONTRATO",
+    "Alcaldía de ejemplo",
+    "2 CONTRATOS"
+   ],
+   "fotos": [],
+   "iconos": [
+    "landmark",
+    "landmark",
+    "landmark"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 88,
+   "nombre": "Carpeta de expediente con asunto rodeado",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "FISCALÍA",
+    "LAVADO DE\nACTIVOS"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 89,
+   "nombre": "Lista con casillas que se marcan (check)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "LA LEY LE EXIGE PUBLICAR:",
+    "QUIÉN DONÓ",
+    "CUÁNTO DONÓ",
+    "EN QUÉ SE GASTA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 90,
+   "nombre": "Lista con casillas que se marcan (X)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "LA LEY LE EXIGE PUBLICAR:",
+    "QUIÉN DONÓ",
+    "CUÁNTO DONÓ",
+    "EN QUÉ SE GASTA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 91,
+   "nombre": "Cita con comillas",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "“",
+    "No teníamos las",
+    "herramientas.",
+    "JAIME A. U. · gerente"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 92,
+   "nombre": "Sobre con foto",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 150,
+     "alto": 150,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 93,
+   "nombre": "Globo de diálogo (es mi amigo)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "«ES MI AMIGO»"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 94,
+   "nombre": "Globo de diálogo (un gran error)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "«UN GRAN ERROR»"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 95,
+   "nombre": "Cartel «SE BUSCA»",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "SE BUSCA",
+    "LA PRIMERA CASA",
+    "de la fundación"
+   ],
+   "fotos": [],
+   "iconos": [
+    "house"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 96,
+   "nombre": "Crédito / fuente (abajo)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "Foto: AFP · archivo"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 97,
+   "nombre": "Crédito / fuente (junto)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "Fuente: ONU, 2025"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 98,
+   "nombre": "Documento que se rompe",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "NEW START"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 99,
+   "nombre": "Declaración con puntos que se marcan",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "DECLARACIÓN CONJUNTA",
+    "1",
+    "Reformar la ONU",
+    "2",
+    "Más petróleo",
+    "3",
+    "Frenar la CPI",
+    "4",
+    "Reducir el riesgo"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 100,
+   "nombre": "Círculo a mano (roja)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 101,
+   "nombre": "Círculo a mano (amarilla)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 102,
+   "nombre": "X que tacha (roja)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "salud"
+   ],
+   "fotos": [],
+   "iconos": [
+    "hospital"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 103,
+   "nombre": "X que tacha (blanca)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "salud"
+   ],
+   "fotos": [],
+   "iconos": [
+    "hospital"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 104,
+   "nombre": "Sello «QUIEBRA»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "QUIEBRA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 105,
+   "nombre": "Sello «CONGELADO»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "CONGELADO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 106,
+   "nombre": "Sello «NUNCA LOS ABRIÓ»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "NUNCA LOS ABRIÓ"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 107,
+   "nombre": "Sello «PROHIBIDO»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "PROHIBIDO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 108,
+   "nombre": "Sello «OTRA VEZ»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "OTRA VEZ"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 109,
+   "nombre": "Sello «COPIA»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "COPIA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 110,
+   "nombre": "Sello «INVESTIGADO»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "INVESTIGADO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 111,
+   "nombre": "Sello «DEL ESTADO»",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "DEL ESTADO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 112,
+   "nombre": "Palabra en caja roja",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "ESTE ",
+    "CEREBRO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 113,
+   "nombre": "Subrayado que se dibuja",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "lo que firmaron"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 114,
+   "nombre": "Resaltado de marcador (amarillo)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "compró un apartamento"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 115,
+   "nombre": "Resaltado de marcador (rojo)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "compró un apartamento"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 116,
+   "nombre": "Diana / mira sobre un punto",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 117,
+   "nombre": "Aro que late (radar)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 118,
+   "nombre": "Flecha a mano",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 119,
+   "nombre": "Ícono grande en tarjeta (salud)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "salud"
+   ],
+   "fotos": [],
+   "iconos": [
+    "hospital"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 120,
+   "nombre": "Ícono grande en tarjeta (universidad)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "universidad"
+   ],
+   "fotos": [],
+   "iconos": [
+    "graduation-cap"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 121,
+   "nombre": "Ícono grande en tarjeta (vivienda)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "vivienda"
+   ],
+   "fotos": [],
+   "iconos": [
+    "house"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 122,
+   "nombre": "Ícono grande en tarjeta (petróleo)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "petróleo"
+   ],
+   "fotos": [],
+   "iconos": [
+    "fuel"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 123,
+   "nombre": "Ícono grande en tarjeta (el banco)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "el banco"
+   ],
+   "fotos": [],
+   "iconos": [
+    "landmark"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 124,
+   "nombre": "Ícono grande en tarjeta (la fábrica)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "la fábrica"
+   ],
+   "fotos": [],
+   "iconos": [
+    "factory"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 125,
+   "nombre": "Ícono grande en tarjeta (el barco)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "el barco"
+   ],
+   "fotos": [],
+   "iconos": [
+    "ship"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 126,
+   "nombre": "Ícono grande en tarjeta (la vacuna)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "la vacuna"
+   ],
+   "fotos": [],
+   "iconos": [
+    "syringe"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 127,
+   "nombre": "Fila de íconos uno por palabra",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "salud",
+    "universidad",
+    "vivienda"
+   ],
+   "fotos": [],
+   "iconos": [
+    "hospital",
+    "graduation-cap",
+    "house"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 128,
+   "nombre": "Íconos en círculo con texto (pasos)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "al suelo",
+    "a cubierto",
+    "24 h adentro"
+   ],
+   "fotos": [],
+   "iconos": [
+    "person-standing",
+    "house",
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 129,
+   "nombre": "Ícono en círculo con brillo (mosquito)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "bug"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 130,
+   "nombre": "Ícono en círculo con brillo (militar)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "shield"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 131,
+   "nombre": "Ícono en círculo con brillo (prohibido)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "ban"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 132,
+   "nombre": "Ícono en círculo con brillo (peligro)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "skull"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 133,
+   "nombre": "Ícono en círculo con brillo (fuego)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "flame"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 134,
+   "nombre": "Ícono en círculo con brillo (alerta)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "siren"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 135,
+   "nombre": "Fila de íconos tachados («sin…»)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "SIN TRANSPORTE"
+   ],
+   "fotos": [],
+   "iconos": [
+    "plane",
+    "ship",
+    "car"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 136,
+   "nombre": "Banderas en círculo con nombre (fila)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "ESTADOS UNIDOS",
+    "RUSIA",
+    "JAPÓN",
+    "UCRANIA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "us",
+    "ru",
+    "jp",
+    "ua"
+   ]
+  },
+  {
+   "n": 137,
+   "nombre": "Bandera rectangular con marco (Libia)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "lb"
+   ]
+  },
+  {
+   "n": 138,
+   "nombre": "Bandera rectangular con marco (Francia)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "fr"
+   ]
+  },
+  {
+   "n": 139,
+   "nombre": "Bandera rectangular con marco (Colombia)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "co"
+   ]
+  },
+  {
+   "n": 140,
+   "nombre": "Bandera rectangular con marco (Alemania)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "de"
+   ]
+  },
+  {
+   "n": 141,
+   "nombre": "Banderas con flechas hacia un país",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "lb",
+    "us",
+    "fr",
+    "de"
+   ]
+  },
+  {
+   "n": 142,
+   "nombre": "Calavera grande con brillo",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "skull"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 143,
+   "nombre": "Emoji de miedo",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 144,
+   "nombre": "Bandera blanca (rendición)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 145,
+   "nombre": "Cadenas con candado",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "lock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 146,
+   "nombre": "Balanza que se inclina",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "ru",
+    "ua"
+   ]
+  },
+  {
+   "n": 147,
+   "nombre": "Dos sillas con caras y reloj",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "40 MIN"
+   ],
+   "fotos": [
+    {
+     "ancho": 160,
+     "alto": 160,
+     "bn": false
+    },
+    {
+     "ancho": 160,
+     "alto": 160,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 148,
+   "nombre": "Nubes que pasan",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 149,
+   "nombre": "Fuego sobre la foto",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 520,
+     "alto": 360,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 150,
+   "nombre": "Objetos que cambian de estado (plantas que se secan)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "sprout",
+    "sprout"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 151,
+   "nombre": "Teléfono con chat (mensajes que entran)",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "Mamá",
+    "Hija, ¿me haces una",
+    "transferencia?",
+    "Es urgente",
+    "¿Qué pasó?"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 152,
+   "nombre": "Mano que toca la pantalla",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "pointer"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 153,
+   "nombre": "Dos pantallas comparadas",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "TU MÓVIL",
+    "OTRO DISPOSITIVO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 154,
+   "nombre": "Llamada entrante",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "M",
+    "Mamá",
+    "llamando…"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 155,
+   "nombre": "Lista que se tacha (ni… ni… ni…)",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "NI UN ENLACE",
+    "NI UN ARCHIVO",
+    "NI UN CÓDIGO POR SMS"
+   ],
+   "fotos": [],
+   "iconos": [
+    "x",
+    "x",
+    "message-square"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 156,
+   "nombre": "Pasos con barra de progreso",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "✓",
+    "Actualiza el teléfono",
+    "✓",
+    "Después, actualiza la app",
+    "3",
+    "Verificación en dos pasos"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 157,
+   "nombre": "Cuadrícula que se ilumina (afectados)",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 158,
+   "nombre": "Título de dos colores (27 años)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "27 AÑOS",
+    "CAMINANDO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 159,
+   "nombre": "Título de dos colores (la nueva)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "LA NUEVA",
+    "GUERRA FRÍA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 160,
+   "nombre": "Título de caso con contador",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "CASO 2 / 5",
+    "VENEZUELA",
+    "1994"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 161,
+   "nombre": "Palabra en otra fuente (serif itálica)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "Nunca los ",
+    "abrió."
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 162,
+   "nombre": "Título con brillo de neón (rojo)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "TE LA PUEDEN ROBAR"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 163,
+   "nombre": "Título con brillo de neón (verde)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "CÓMO PROTEGERTE"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 164,
+   "nombre": "Pregunta al espectador (cierre)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "¿QUÉ APELLIDO",
+    "LE FALTÓ?"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 165,
+   "nombre": "Cierre con llamada a seguir",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "¿Pasó algo así en tu país?",
+    "Cuéntalo en los comentarios",
+    "SÍGUEME PARA MÁS"
+   ],
+   "fotos": [],
+   "iconos": [
+    "forward"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 166,
+   "nombre": "Subtítulo (centrado mayúsculas)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "LIBIA QUEDÓ DESTRUIDA",
+    "LIBIA",
+    "QUEDÓ",
+    "DESTRUIDA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 167,
+   "nombre": "Subtítulo (arriba pequeño)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "Mientras tanto, Libia quedó destruida"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 168,
+   "nombre": "Subtítulo (con caja)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "LIBIA QUEDÓ DESTRUIDA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 169,
+   "nombre": "Etiqueta de lugar en píldora",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "PUERTO PRÍNCIPE, HAITÍ"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 170,
+   "nombre": "Etiqueta con punto rojo y línea",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "•  Estrecho de Ormuz"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 171,
+   "nombre": "Rótulo de cámara de seguridad",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "COMISARÍA DE MARTISSANT",
+    "REC"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 172,
+   "nombre": "Ciclo en círculo (el patrón)",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "Un grupo compra",
+    "El banco presta al grupo",
+    "Los créditos no se pagan",
+    "Todo cae",
+    "Pagan los ahorristas"
+   ],
+   "fotos": [],
+   "iconos": [
+    "users",
+    "landmark",
+    "file-text",
+    "trending-down",
+    "wallet"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 173,
+   "nombre": "Flujo de ícono a ícono",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "el banco",
+    "sus empresas",
+    "presta"
+   ],
+   "fotos": [],
+   "iconos": [
+    "landmark",
+    "factory"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 174,
+   "nombre": "Cambio tachado (viejo a nuevo)",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "SUCRE",
+    "US$"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 175,
+   "nombre": "Corte bajo tierra con profundidad",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "0 m",
+    "60 m",
+    "90 m"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 176,
+   "nombre": "Número sobre una cara (42 años)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "42",
+    "años"
+   ],
+   "fotos": [
+    {
+     "ancho": 460,
+     "alto": 460,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 177,
+   "nombre": "Ícono grande en tarjeta (bomba)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "bomba"
+   ],
+   "fotos": [],
+   "iconos": [
+    "bomb"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 178,
+   "nombre": "Ícono grande en tarjeta (cohete)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "cohete"
+   ],
+   "fotos": [],
+   "iconos": [
+    "rocket"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 179,
+   "nombre": "Ícono grande en tarjeta (juicio)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "juicio"
+   ],
+   "fotos": [],
+   "iconos": [
+    "gavel"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 180,
+   "nombre": "Ícono grande en tarjeta (elecciones)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "elecciones"
+   ],
+   "fotos": [],
+   "iconos": [
+    "vote"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 181,
+   "nombre": "Objeto recortado flotando (avión)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "plane"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 182,
+   "nombre": "Objeto recortado flotando (barril)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "fuel"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 183,
+   "nombre": "Objeto recortado flotando (bomba)",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "bomb"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 184,
+   "nombre": "Bandera en círculo grande",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "JAPÓN"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": [
+    "jp"
+   ]
+  },
+  {
+   "n": 185,
+   "nombre": "Flecha recta que señala",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 186,
+   "nombre": "Esquinas de enfoque",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 187,
+   "nombre": "Zona con contorno brillante",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "Darién"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 188,
+   "nombre": "Reloj de arena",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "11 AÑOS"
+   ],
+   "fotos": [],
+   "iconos": [
+    "hourglass"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 189,
+   "nombre": "Reloj que gira (cuenta atrás)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 190,
+   "nombre": "Empresa en tarjeta (sin logo real) 1",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "P",
+    "PETROLERA DEL NORTE",
+    "ganadora · licitación 2026"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 191,
+   "nombre": "Empresa en tarjeta (sin logo real) 2",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "F",
+    "FIDUCIARIA SUR",
+    "ganadora · licitación 2026"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 192,
+   "nombre": "Contador de figuras (ancla abajo)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "FIGURAS",
+    "4",
+    "/10"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 193,
+   "nombre": "Cabecera de serie (ancla arriba)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "mi canal",
+    "¿Y LA PLATA DEL TERREMOTO?"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 194,
+   "nombre": "Porcentaje grande que sube (87 a 90 %)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "90 %",
+    "lo controlan las pandillas"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 195,
+   "nombre": "Zoom golpe",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 196,
+   "nombre": "El fondo se encoge a tarjeta",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 197,
+   "nombre": "Tarjeta que vuela de lado",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 198,
+   "nombre": "Paneo con desenfoque",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 199,
+   "nombre": "Glitch / desenfoque entre tarjetas",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 200,
+   "nombre": "Destello blanco en el corte",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 201,
+   "nombre": "Empuje lento",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 202,
+   "nombre": "Cambio de hoja de papel",
+   "grupo": "Movimientos",
+   "tipo": "transicion",
+   "textos": [],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 203,
+   "nombre": "Lupa sobre detalle",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "el detalle"
+   ],
+   "fotos": [
+    {
+     "ancho": 400,
+     "alto": 400,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 204,
+   "nombre": "Foco en protagonista",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "apoyo 1",
+    "apoyo 2",
+    "el foco final"
+   ],
+   "fotos": [
+    {
+     "ancho": 400,
+     "alto": 400,
+     "bn": false
+    },
+    {
+     "ancho": 200,
+     "alto": 200,
+     "bn": false
+    },
+    {
+     "ancho": 200,
+     "alto": 200,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 205,
+   "nombre": "Nombre con insignia",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "MARÍA PÉREZ",
+    "ministra de Hacienda"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 380,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 206,
+   "nombre": "Dos recortes enfrentados",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "VS",
+    "Ana Ruiz",
+    "Luis Mora"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    },
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 207,
+   "nombre": "Tres etiquetas sobre persona",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "TALENTO",
+    "POTENCIAL",
+    "RECONOCIMIENTO"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 208,
+   "nombre": "Jerarquía de planos",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "primero esto, luego aquello"
+   ],
+   "fotos": [
+    {
+     "ancho": 560,
+     "alto": 420,
+     "bn": false
+    },
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 209,
+   "nombre": "Espera con reloj",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "ESPERAR",
+    "ACTUAR"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 210,
+   "nombre": "Foto con apoyo",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "el cuaderno",
+    "APRENDER"
+   ],
+   "fotos": [
+    {
+     "ancho": 520,
+     "alto": 380,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 230,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 211,
+   "nombre": "Reconocimiento con estrellas",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "RECONOCIMIENTO"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 212,
+   "nombre": "Antes y después",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "ahora",
+    "algún día"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 340,
+     "bn": true
+    },
+    {
+     "ancho": 300,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 213,
+   "nombre": "Nombre con insignia (con botón)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "NIKOLA TESLA",
+    "HACER"
+   ],
+   "fotos": [
+    {
+     "ancho": 360,
+     "alto": 360,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 214,
+   "nombre": "Tres etiquetas sobre persona (condiciones)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "SIN RECONOCIMIENTO",
+    "SIN EXPERIENCIA",
+    "SIN CONEXIONES"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 215,
+   "nombre": "Tres etiquetas sobre persona (pasos)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "1  INTENTAR",
+    "2  APRENDER",
+    "3  CRECER"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 216,
+   "nombre": "Persona con objeto de apoyo",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "ACTUAR"
+   ],
+   "fotos": [
+    {
+     "ancho": 360,
+     "alto": 360,
+     "bn": false
+    },
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 217,
+   "nombre": "Foto horizontal con acción (impulso)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "EMPEZAR"
+   ],
+   "fotos": [
+    {
+     "ancho": 520,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 218,
+   "nombre": "Foto horizontal con acción (cierre)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "TOMA ACCIÓN"
+   ],
+   "fotos": [
+    {
+     "ancho": 520,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 219,
+   "nombre": "Foto vertical con recorrido (hoy)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "HOY"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 420,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-up"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 220,
+   "nombre": "Foto vertical con recorrido (atravesar)",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "ATRAVESAR"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 420,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 221,
+   "nombre": "Órbita de repetición",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "OTRA VEZ"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "rotate-cw"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 222,
+   "nombre": "Foto con apoyo (dos con botón)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "USARLO"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 240,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 240,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 223,
+   "nombre": "Imagen a toda página",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "TÍTULO DE LA IMAGEN"
+   ],
+   "fotos": [
+    {
+     "ancho": 860,
+     "alto": 560,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 224,
+   "nombre": "Imagen con bloque al lado",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "2 de cada 3",
+    "afirmación concreta"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 225,
+   "nombre": "Principal con dos apoyos",
+   "grupo": "Objetos",
+   "tipo": "pieza",
+   "textos": [
+    "el asunto principal"
+   ],
+   "fotos": [
+    {
+     "ancho": 440,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 170,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 170,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 226,
+   "nombre": "Lugar señalado",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "AQUÍ"
+   ],
+   "fotos": [
+    {
+     "ancho": 860,
+     "alto": 520,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 227,
+   "nombre": "Pantalla del aparato",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "la pantalla"
+   ],
+   "fotos": [
+    {
+     "ancho": 320,
+     "alto": 600,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 228,
+   "nombre": "Gesto sobre la pantalla",
+   "grupo": "Pantallas",
+   "tipo": "pieza",
+   "textos": [
+    "toca aquí"
+   ],
+   "fotos": [
+    {
+     "ancho": 320,
+     "alto": 600,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-up-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 229,
+   "nombre": "Causas que convergen",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "CAUSA A",
+    "CAUSA B",
+    "CAUSA C"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 230,
+   "nombre": "Recorrido en tres actos",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "1  PLANTEAR",
+    "2  PROBAR",
+    "3  RESOLVER"
+   ],
+   "fotos": [],
+   "iconos": [
+    "arrow-right",
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 231,
+   "nombre": "Línea de tiempo con evento (hitos)",
+   "grupo": "Tiempo",
+   "tipo": "pieza",
+   "textos": [
+    "2019",
+    "2021",
+    "2023",
+    "2026"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 232,
+   "nombre": "Ciclo en círculo (repetición)",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "PLANEAR",
+    "HACER",
+    "REVISAR",
+    "MEJORAR"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 233,
+   "nombre": "De ruido a señal",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "check"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 234,
+   "nombre": "Efecto dominó",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "EFECTO FINAL"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 235,
+   "nombre": "Tres casos en fila",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "1",
+    "2",
+    "3"
+   ],
+   "fotos": [
+    {
+     "ancho": 230,
+     "alto": 280,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 280,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 280,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 236,
+   "nombre": "La lista que crece y remata",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "primer dato",
+    "segundo dato",
+    "tercer dato",
+    "LO MÁS FUERTE"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 420,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "check",
+    "check",
+    "check"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 237,
+   "nombre": "Cuadrícula de íconos repetidos (con rótulo)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "TIEMPO",
+    "PRUEBAS",
+    "CRECIMIENTO"
+   ],
+   "fotos": [
+    {
+     "ancho": 390,
+     "alto": 200,
+     "bn": false
+    },
+    {
+     "ancho": 390,
+     "alto": 200,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "clock",
+    "check",
+    "arrow-up"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 238,
+   "nombre": "Órbita de repetición (tramos)",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 160,
+     "alto": 180,
+     "bn": false
+    },
+    {
+     "ancho": 160,
+     "alto": 180,
+     "bn": false
+    },
+    {
+     "ancho": 160,
+     "alto": 180,
+     "bn": false
+    },
+    {
+     "ancho": 160,
+     "alto": 180,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "rotate-cw"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 239,
+   "nombre": "Documento con lectura guiada",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "search"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 240,
+   "nombre": "Concepto en tarjeta",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "etiqueta vieja",
+    "CONCEPTO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 241,
+   "nombre": "Pregunta al espectador (pregunta central)",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "POR QUÉ?"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 242,
+   "nombre": "Claqueta de autoría",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "AUTORÍA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 243,
+   "nombre": "Subrayado que se dibuja (concepto)",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "concepto clave"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 244,
+   "nombre": "Cambio tachado (desmentido)",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "TODOS LO CREEN",
+    "ESTO ES LO QUE PASA"
+   ],
+   "fotos": [
+    {
+     "ancho": 520,
+     "alto": 260,
+     "bn": false
+    },
+    {
+     "ancho": 520,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 245,
+   "nombre": "Varios intentos con resultado",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "UNA FALLÓ"
+   ],
+   "fotos": [
+    {
+     "ancho": 230,
+     "alto": 250,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 250,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 250,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "check",
+    "x",
+    "check"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 246,
+   "nombre": "Pide y entrega",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "PIDE",
+    "ENTREGA",
+    "PARA QUÉ?"
+   ],
+   "fotos": [
+    {
+     "ancho": 360,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 360,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 180,
+     "alto": 130,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 247,
+   "nombre": "Varias cosas a la vez",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "CORRE 1",
+    "CORRE 2",
+    "CORRE 3"
+   ],
+   "fotos": [
+    {
+     "ancho": 780,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 248,
+   "nombre": "Mismo patrón en varios",
+   "grupo": "Personas",
+   "tipo": "pieza",
+   "textos": [
+    "MISMO",
+    "MISMO",
+    "MISMO"
+   ],
+   "fotos": [
+    {
+     "ancho": 270,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 270,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 270,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 249,
+   "nombre": "Cita que se revela",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "\"LO QUE IMPORTA",
+    "ES LO QUE SE HACE\"",
+    "— quien lo dijo"
+   ],
+   "fotos": [
+    {
+     "ancho": 170,
+     "alto": 170,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 250,
+   "nombre": "Remate de la cita",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "EL GOLPE"
+   ],
+   "fotos": [
+    {
+     "ancho": 700,
+     "alto": 230,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 251,
+   "nombre": "Cierre que vuelve al inicio",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "AL PRINCIPIO",
+    "TENÍA RAZÓN"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-up"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 252,
+   "nombre": "Replanteo",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "MISMO DATO",
+    "OTRO SENTIDO"
+   ],
+   "fotos": [
+    {
+     "ancho": 290,
+     "alto": 190,
+     "bn": false
+    },
+    {
+     "ancho": 290,
+     "alto": 190,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "check",
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 253,
+   "nombre": "Más que A, es B",
+   "grupo": "Texto",
+   "tipo": "pieza",
+   "textos": [
+    "MÁS QUE UN DETALLE",
+    "ES UNA DEFINICIÓN"
+   ],
+   "fotos": [
+    {
+     "ancho": 900,
+     "alto": 460,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 254,
+   "nombre": "Prohibición con excepción",
+   "grupo": "Marcas",
+   "tipo": "pieza",
+   "textos": [
+    "PROHIBIDO",
+    "salvo con permiso"
+   ],
+   "fotos": [
+    {
+     "ancho": 240,
+     "alto": 250,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 255,
+   "nombre": "Trámite resuelto",
+   "grupo": "Documentos",
+   "tipo": "pieza",
+   "textos": [
+    "RESUELTO",
+    "CASO CERRADO"
+   ],
+   "fotos": [
+    {
+     "ancho": 240,
+     "alto": 230,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "check"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 256,
+   "nombre": "Regla y excepción",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "REGLA GENERAL",
+    "EXCEPCIÓN"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 257,
+   "nombre": "Bifurcación por condición",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "SI…",
+    "PASA A",
+    "PASA B"
+   ],
+   "fotos": [],
+   "iconos": [
+    "arrow-down"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 258,
+   "nombre": "Resultado diferido",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "HOY",
+    "DESPUÉS"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 220,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 259,
+   "nombre": "Cuello de botella",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "UN PUNTO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 260,
+   "nombre": "Carga acumulada",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "CARGA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 261,
+   "nombre": "Interrupciones del foco",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "AVISO",
+    "RUIDO",
+    "AVISO",
+    "MENSAJE"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 262,
+   "nombre": "Corrección de rumbo",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ERROR",
+    "AJUSTE"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 263,
+   "nombre": "Barrera protectora",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "LO ESENCIAL"
+   ],
+   "fotos": [
+    {
+     "ancho": 190,
+     "alto": 200,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "shield"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 264,
+   "nombre": "Requisitos de entrada",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "CONDICIÓN",
+    "RECURSO",
+    "ACUERDO"
+   ],
+   "fotos": [],
+   "iconos": [
+    "check",
+    "check",
+    "check"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 265,
+   "nombre": "Traspaso de responsabilidad",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ENTREGA",
+    "RECIBE"
+   ],
+   "fotos": [],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 266,
+   "nombre": "Contraste con un puente",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ESTADO A",
+    "ESTADO B",
+    "PUENTE"
+   ],
+   "fotos": [
+    {
+     "ancho": 330,
+     "alto": 220,
+     "bn": false
+    },
+    {
+     "ancho": 330,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 267,
+   "nombre": "Contraste entre dos fotos",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ESTO",
+    "ESO NO"
+   ],
+   "fotos": [
+    {
+     "ancho": 820,
+     "alto": 230,
+     "bn": false
+    },
+    {
+     "ancho": 360,
+     "alto": 170,
+     "bn": true
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 268,
+   "nombre": "Dos objetos con trazo de progreso",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "IDEA",
+    "EJECUCIÓN"
+   ],
+   "fotos": [
+    {
+     "ancho": 330,
+     "alto": 200,
+     "bn": false
+    },
+    {
+     "ancho": 330,
+     "alto": 200,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 269,
+   "nombre": "Dos objetos en contraste",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "A",
+    "B"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 420,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 270,
+   "nombre": "Dos fotos conectadas",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 230,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 230,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 271,
+   "nombre": "Intercambio de prioridades",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "MÁS ESPACIO",
+    "MENOS"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 110,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 272,
+   "nombre": "Urgente frente a importante",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "URGENTE",
+    "IMPORTANTE"
+   ],
+   "fotos": [
+    {
+     "ancho": 232,
+     "alto": 232,
+     "bn": false
+    },
+    {
+     "ancho": 540,
+     "alto": 320,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 273,
+   "nombre": "Antes y después (con flecha)",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ANTES",
+    "DESPUÉS"
+   ],
+   "fotos": [
+    {
+     "ancho": 330,
+     "alto": 230,
+     "bn": true
+    },
+    {
+     "ancho": 330,
+     "alto": 230,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 274,
+   "nombre": "Dos opciones comparadas",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "OPCIÓN A",
+    "rasgo uno",
+    "rasgo dos",
+    "rasgo tres",
+    "OPCIÓN B",
+    "rasgo uno"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 200,
+     "bn": false
+    },
+    {
+     "ancho": 320,
+     "alto": 150,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "check",
+    "check",
+    "check",
+    "check"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 275,
+   "nombre": "La analogía cotidiana",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ASUNTO",
+    "CONOCIDO"
+   ],
+   "fotos": [
+    {
+     "ancho": 230,
+     "alto": 90,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 90,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 90,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 90,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 90,
+     "bn": false
+    },
+    {
+     "ancho": 230,
+     "alto": 90,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 276,
+   "nombre": "Dos hipótesis en pie",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "HIPÓTESIS 1",
+    "HIPÓTESIS 2",
+    "?"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 260,
+     "bn": false
+    },
+    {
+     "ancho": 380,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 277,
+   "nombre": "El matiz final",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "LO QUE PARECE",
+    "NO HACE"
+   ],
+   "fotos": [
+    {
+     "ancho": 560,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 278,
+   "nombre": "La concesión antes del giro",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "SÍ",
+    "PERO",
+    "AHORA"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 260,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 279,
+   "nombre": "Rasgo por rasgo",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "OPCIÓN A",
+    "OPCIÓN B",
+    "rasgo 1",
+    "rasgo 2",
+    "rasgo 3"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 180,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 180,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "check",
+    "x",
+    "check",
+    "x",
+    "check",
+    "x"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 280,
+   "nombre": "Antes y después (dibujado)",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ANTES",
+    "DESPUÉS"
+   ],
+   "fotos": [],
+   "iconos": [
+    "arrow-right"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 281,
+   "nombre": "Deja de X, empieza Y",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "DEJA DE",
+    "EMPIEZA"
+   ],
+   "fotos": [
+    {
+     "ancho": 620,
+     "alto": 220,
+     "bn": false
+    },
+    {
+     "ancho": 620,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "arrow-down"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 282,
+   "nombre": "De la comodidad a la acción",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "QUIETO",
+    "UMBRAL",
+    "EN MARCHA"
+   ],
+   "fotos": [
+    {
+     "ancho": 330,
+     "alto": 260,
+     "bn": true
+    },
+    {
+     "ancho": 330,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 283,
+   "nombre": "Lo que venía subiendo",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "ANTES",
+    "DESPUÉS"
+   ],
+   "fotos": [
+    {
+     "ancho": 400,
+     "alto": 260,
+     "bn": false
+    },
+    {
+     "ancho": 400,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 284,
+   "nombre": "Proporción desigual",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "POCOS",
+    "MUCHOS"
+   ],
+   "fotos": [
+    {
+     "ancho": 240,
+     "alto": 170,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 285,
+   "nombre": "Precio sobre la escena (objeto)",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "PRECIO"
+   ],
+   "fotos": [
+    {
+     "ancho": 560,
+     "alto": 360,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 286,
+   "nombre": "Lo que se vino abajo",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "ANTES",
+    "DESPUÉS"
+   ],
+   "fotos": [
+    {
+     "ancho": 340,
+     "alto": 330,
+     "bn": false
+    },
+    {
+     "ancho": 340,
+     "alto": 330,
+     "bn": true
+    }
+   ],
+   "iconos": [
+    "arrow-down"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 287,
+   "nombre": "Una se sale de la norma",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "LA NORMA",
+    "EL CASO"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 190,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 288,
+   "nombre": "La tendencia sobre la escena",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "DETALLE",
+    "SUBE"
+   ],
+   "fotos": [
+    {
+     "ancho": 880,
+     "alto": 460,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 180,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 289,
+   "nombre": "El experimento",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "MONTAJE",
+    "DETALLE",
+    "QUIÉN",
+    "DÓNDE",
+    "CUÁNDO",
+    "MUESTRA"
+   ],
+   "fotos": [
+    {
+     "ancho": 420,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 420,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 290,
+   "nombre": "Subir a todos borra la diferencia",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "EL NIVEL SUBE"
+   ],
+   "fotos": [
+    {
+     "ancho": 880,
+     "alto": 470,
+     "bn": true
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 291,
+   "nombre": "Lo que destacaba se vuelve el suelo",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "ANTES: TECHO",
+    "AHORA: SUELO"
+   ],
+   "fotos": [
+    {
+     "ancho": 380,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 292,
+   "nombre": "La operación que lo explica",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "TÉRMINO",
+    "RESULTADO"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 260,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 293,
+   "nombre": "El dato que no se publica",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [
+    "?",
+    "SIN CIFRA"
+   ],
+   "fotos": [
+    {
+     "ancho": 880,
+     "alto": 440,
+     "bn": true
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 294,
+   "nombre": "Magnitudes a la vista",
+   "grupo": "Cifras",
+   "tipo": "pieza",
+   "textos": [],
+   "fotos": [],
+   "iconos": [
+    "users",
+    "package",
+    "clock"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 295,
+   "nombre": "Un sistema por capas",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "CAPA 1",
+    "CAPA 2",
+    "CAPA 3"
+   ],
+   "fotos": [
+    {
+     "ancho": 640,
+     "alto": 210,
+     "bn": false
+    },
+    {
+     "ancho": 640,
+     "alto": 210,
+     "bn": false
+    },
+    {
+     "ancho": 640,
+     "alto": 210,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 296,
+   "nombre": "Del caos a la estructura",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ORDEN"
+   ],
+   "fotos": [
+    {
+     "ancho": 480,
+     "alto": 480,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 297,
+   "nombre": "Rompecabezas que se completa",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ACCIÓN"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 298,
+   "nombre": "Proyector hacia un resultado",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ALGÚN DÍA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 299,
+   "nombre": "Lo visible y lo oculto",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "VISIBLE",
+    "OCULTO"
+   ],
+   "fotos": [
+    {
+     "ancho": 540,
+     "alto": 340,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 300,
+   "nombre": "Umbral de cambio",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "UMBRAL"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 301,
+   "nombre": "Fuerzas en conflicto",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "IMPULSO",
+    "RESISTENCIA"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 302,
+   "nombre": "Palanca y apoyo",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "PESO",
+    "GESTO"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 303,
+   "nombre": "Estímulo y respuesta",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "SISTEMA"
+   ],
+   "fotos": [],
+   "iconos": [
+    "bell"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 304,
+   "nombre": "Inercia del hábito",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "HÁBITO",
+    "SIN EMPUJE"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 305,
+   "nombre": "Abanico de posibilidades",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "POSIBLE 1",
+    "POSIBLE 2",
+    "POSIBLE 3"
+   ],
+   "fotos": [],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 306,
+   "nombre": "El bloqueo",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "TAPÓN"
+   ],
+   "fotos": [
+    {
+     "ancho": 820,
+     "alto": 230,
+     "bn": false
+    },
+    {
+     "ancho": 120,
+     "alto": 120,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 307,
+   "nombre": "La onda que se propaga",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ONDA",
+    "DETALLE"
+   ],
+   "fotos": [
+    {
+     "ancho": 820,
+     "alto": 380,
+     "bn": false
+    },
+    {
+     "ancho": 260,
+     "alto": 170,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 308,
+   "nombre": "El inventario con función",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "PIEZA 1",
+    "PIEZA 2",
+    "PIEZA 3",
+    "PIEZA 4"
+   ],
+   "fotos": [
+    {
+     "ancho": 820,
+     "alto": 300,
+     "bn": false
+    }
+   ],
+   "iconos": [
+    "shield",
+    "target",
+    "bell",
+    "package"
+   ],
+   "banderas": []
+  },
+  {
+   "n": 309,
+   "nombre": "Todos iguales",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "TODOS IGUALES"
+   ],
+   "fotos": [
+    {
+     "ancho": 820,
+     "alto": 560,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 310,
+   "nombre": "El rechazo que lo origina todo",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "PIDE",
+    "RECHAZA"
+   ],
+   "fotos": [
+    {
+     "ancho": 300,
+     "alto": 300,
+     "bn": false
+    },
+    {
+     "ancho": 300,
+     "alto": 300,
+     "bn": true
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 311,
+   "nombre": "La rejilla con un cruce",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "CRUCE"
+   ],
+   "fotos": [
+    {
+     "ancho": 220,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 312,
+   "nombre": "Del caso al sistema",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "CASO",
+    "SISTEMA"
+   ],
+   "fotos": [
+    {
+     "ancho": 860,
+     "alto": 520,
+     "bn": true
+    },
+    {
+     "ancho": 300,
+     "alto": 220,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 313,
+   "nombre": "Ya está en todas partes",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "EN TODAS PARTES"
+   ],
+   "fotos": [
+    {
+     "ancho": 220,
+     "alto": 150,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  },
+  {
+   "n": 314,
+   "nombre": "Lo cerrado que se abre",
+   "grupo": "Diagramas",
+   "tipo": "pieza",
+   "textos": [
+    "ABIERTO"
+   ],
+   "fotos": [
+    {
+     "ancho": 820,
+     "alto": 500,
+     "bn": false
+    }
+   ],
+   "iconos": [],
+   "banderas": []
+  }
+ ]
+}

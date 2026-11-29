@@ -4,7 +4,7 @@
 # solo esa escena:   python motor.py            (todas)
 #                    python motor.py E07 E12    (solo esas, y vuelve a pegar)
 #                    python motor.py --hoja     (hoja de revision del video final)
-import os, sys, json, math, random, subprocess, unicodedata, re
+import os, sys, json, math, random, subprocess, unicodedata, re, copy
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance, ImageChops
 
@@ -20,6 +20,21 @@ VERTICAL = '--formato=vertical' in sys.argv
 W, H, FPS = (1080, 1920, 30) if VERTICAL else (1920, 1080, 30)
 CX = 497 if VERTICAL else W / 2          # centro de composicion (en vertical, lejos de los botones de la app)
 ANCHO_TEXTO = 800 if VERTICAL else W - 240   # ningun rotulo pasa de aqui: si no cabe, se encoge
+# MOVIMIENTO DE CAMARA DE TODA ESCENA (20-11-2026; la regla esta en `cuadro` y en `plan_de_empuje`): cuanto se
+# acerca como mucho, en cuantos segundos lleva dos tercios de eso y por debajo de cuanto no merece la pena.
+EMPUJE_MAX, EMPUJE_TAU, EMPUJE_MIN = 0.04, 3.2, 0.006
+# LO QUE LA APP DEJA VER (izquierda, arriba, derecha, abajo). En vertical son los margenes medidos sobre capturas
+# (cabecera 170, pie 420, botones 150, izquierda 65), y la columna de botones empieza al 39 % de la altura. En
+# horizontal no hay franjas: basta con que nada se salga del cuadro.
+SEGURA = (65, 170, 930, 1500) if VERTICAL else (8, 8, W - 8, H - 8)
+BOTONES_DESDE = 0.39 * H
+ASOMA = 48        # hasta cuantos puntos por fuera de un margen se trata una pieza como «pegada al margen»
+MAS_FUERA = 8     # ...y cuantos puntos mas, como mucho, la puede sacar el acercamiento
+# El punto que la camara deja quieto si nada lo impide: el centro de lo que la app deja ver, no el del lienzo.
+EMPUJE_PUNTO = (float(CX), (SEGURA[1] + SEGURA[3]) / 2)
+LISO = (255, 0, 255, 255)        # un color que no usa ninguna pieza: sobre el se ve lo que pinta cada una
+# Y CADA FOTO se acerca (o se aleja) despacio DENTRO de su marco: cuanto como mucho y a que ritmo (ver `foto_viva`).
+VIVA_MAX, VIVA_TAU = 0.07, 3.0
 ROJO = (226, 24, 36)
 AMARILLO = (255, 214, 40)
 FUENTES = {
@@ -229,6 +244,14 @@ def zoom_centro(im, z, foco=(0.5, 0.5)):
     return im.resize((im.width, im.height), Image.BILINEAR, box=(x0, y0, x0 + bw, y0 + bh))
 
 
+def zoom_fijo(im, z, punto):
+    """Acerca la imagen z veces dejando `punto` (en puntos de la imagen) exactamente donde estaba."""
+    if z <= 1:
+        return im
+    x0, y0 = punto[0] * (1 - 1 / z), punto[1] * (1 - 1 / z)
+    return im.resize((im.width, im.height), Image.BILINEAR, box=(x0, y0, x0 + im.width / z, y0 + im.height / z))
+
+
 # ------------------------------------------------------------------ pieles
 _piel = {}
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -260,6 +283,11 @@ def piel(nombre):
         c = ImageEnhance.Brightness(ImageEnhance.Color(c).enhance(0.75)).enhance(0.45)
         luz = np.exp(-(((xx - W / 2) / (W * 0.45)) ** 2 + ((yy - H * 0.05) / (H * 0.8)) ** 2))
         arr = np.asarray(c).astype(np.float32) * (0.35 + 1.45 * luz[..., None]) * np.array([1.12, 0.9, 0.7], np.float32)
+    elif nombre.startswith('expediente'):
+        # EXPEDIENTE (18-11-2026): una hoja sobre una mesa de madera. Aquí la mesa: vetas a lo largo y luz desde arriba.
+        veta = np.asarray(Image.fromarray((rs.rand(H // 4, 5) * 255).astype(np.uint8)).resize((W, H), Image.BICUBIC)).astype(np.float32) / 255
+        luz = np.clip(1.18 - _r * 0.5, 0.5, 1.2)
+        arr = (np.array([106, 68, 40], np.float32) * (0.74 + 0.48 * veta)[..., None] + (ruido[..., None] - 0.5) * 10) * luz[..., None]
     else:  # cine-rojo
         g = np.exp(-(((xx - W / 2) / (W * 0.6)) ** 2 + ((yy - H * 0.5) / (H * 0.7)) ** 2))
         arr = np.stack([40 + 120 * g, 8 + 10 * g, 12 + 12 * g], -1) + (ruido[..., None] - 0.5) * 8
@@ -274,6 +302,20 @@ def piel(nombre):
             p = papel_rasgado(w, h, (28, 26, 26), s, diente=0.18, textura=0.12).rotate(r, expand=True, resample=Image.BICUBIC)
             im.alpha_composite(p, (x, y))
         d.rectangle([0, H - 46, 46, H], fill=(196, 58, 58, 255))
+    if nombre.startswith('expediente'):
+        # la hoja: blanca cuadriculada, o de otro color para «pasar de hoja» (azul, cartón, mostaza)
+        papel, raya = {'expediente': ((244, 241, 232), (214, 222, 234)), 'expediente-azul': ((30, 42, 78), (46, 60, 100)),
+                       'expediente-carton': ((202, 166, 114), (186, 150, 100)), 'expediente-mostaza': ((218, 174, 66), (200, 158, 54))}.get(nombre, ((244, 241, 232), (214, 222, 234)))
+        mx, arriba = int(W * 0.035), int(H * 0.045)
+        hoja = papel_rasgado(W - 2 * mx, H - arriba + 80, papel, 19, diente=0.0, textura=0.03)
+        d = ImageDraw.Draw(hoja)
+        for x in range(54, hoja.width, 54):
+            d.line([x, 0, x, hoja.height], fill=raya + (255,), width=1)
+        for y in range(54, hoja.height, 54):
+            d.line([0, y, hoja.width, y], fill=raya + (255,), width=1)
+        con = con_sombra(hoja, 10, 18, 0.6)
+        margen = (con.width - hoja.width) // 2
+        pegar(im, con, mx - margen, arriba - margen)
     _piel[nombre] = im
     return im
 
@@ -380,6 +422,14 @@ def dibujar_texto(c, lineas, clave, cuerpos, fuentes, colores, estado):
     medidas = medir(cuerpos)
     # REGLA: un rotulo no se sale del cuadro. Si la linea mas larga no cabe, se encogen todas por igual.
     tope = c.get('max_ancho', ANCHO_TEXTO)
+    # ...NI POR UN LADO (19-11, revision con videos reales). Un rotulo que no va en el centro del cuadro tiene menos
+    # sitio: el que hay hasta el borde mas cercano. El contador junto al monton («90 MILLONES DE PERSONAS», en
+    # horizontal) se salia por la derecha.
+    if not c.get('rot'):
+        cx0 = c.get('x', CX)
+        sitio = (W - 30 - cx0) if c.get('alinear', 'centro') == 'izq' else 2 * min(cx0 - 30, W - 30 - cx0)
+        if sitio > 160:
+            tope = min(tope, sitio)
     if max(x[4] for x in medidas) > tope:
         f = tope / max(x[4] for x in medidas)
         cuerpos = [max(20, int(cu * f)) for cu in cuerpos]
@@ -456,16 +506,73 @@ def dibujar_texto(c, lineas, clave, cuerpos, fuentes, colores, estado):
     return capa, (cx - capa.width / 2, cy - capa.height / 2)
 
 
-def preparar_tarjeta(c):
+# LAS FOTOS NO SE QUEDAN QUIETAS (20-11-2026, John: «las imagenes deben tener algo de movimiento ligero, que no se
+# queden quietas»). Cada foto clavada o pegada se acerca -o se aleja, una si y otra no- muy despacio DENTRO de su
+# marco: el marco, la chincheta y los rotulos no se mueven de su sitio, asi que nada se sale de los margenes.
+def foto_viva(grande, w, h, t, t0, foco=(0.5, 0.42), sentido=1):
+    """`grande` (la foto con un (1 + VIVA_MAX) de sobra) a tamaño (w, h) en el segundo t. Como la camara: mas al
+    principio y cada vez mas lento. La caja va en decimales, no a saltos de un punto: no tiembla."""
+    k = VIVA_MAX * (1 - math.exp(-max(0.0, t - t0) / VIVA_TAU))
+    f = 1 + (k if sentido > 0 else VIVA_MAX - k)
+    bw, bh = grande.width / f, grande.height / f
+    bx = clamp(foco[0] * grande.width - bw / 2, 0, grande.width - bw)
+    by = clamp(foco[1] * grande.height - bh / 2, 0, grande.height - bh)
+    return grande.resize((w, h), Image.BILINEAR, box=(bx, by, bx + bw, by + bh))
+
+
+def sentido_de(c, esc):
+    """Una foto se acerca y la siguiente de la escena se aleja: todas a la vez y al mismo lado parecia un efecto."""
+    if '_sentido' not in c:
+        esc['_vivas'] = esc.get('_vivas', 0) + 1
+        c['_sentido'] = 1 if esc['_vivas'] % 2 else -1
+    return c['_sentido']
+
+
+def con_sombra_fija(clave, im, desplaz=10, blur=14, fuerza=0.55):
+    """Como `con_sombra`, para una pieza que se arma en cada fotograma: la sombra solo depende de la silueta, que no
+    cambia, y se calcula una vez (el desenfoque es lo caro)."""
+    m = int(blur * 3 + desplaz)
+    if clave not in _cache:
+        a = Image.new('L', (im.width + 2 * m, im.height + 2 * m), 0)
+        a.paste(im.getchannel('A').point(lambda v: int(v * fuerza)), (m + desplaz // 3, m + desplaz))
+        s = Image.new('RGBA', a.size, (0, 0, 0, 0))
+        s.putalpha(a.filter(ImageFilter.GaussianBlur(blur)))
+        _cache[clave] = s
+    o = _cache[clave].copy()
+    o.alpha_composite(im, (m, m))
+    return o
+
+
+def foto_de_tarjeta(c):
+    """La foto de una tarjeta con sobra por los cuatro lados (el mismo encuadre, con mas puntos) y ya con su tinte o
+    en blanco y negro: es la que se mueve dentro del marco."""
+    k = ('tarjeta-foto', id(c))
+    if k not in _cache:
+        w, h = int(c['ancho']), int(c.get('alto', c['ancho'] * 0.66))
+        im = recortar_a(imagen(c['material']), int(round(w * (1 + VIVA_MAX))), int(round(h * (1 + VIVA_MAX))), tuple(c.get('foco', (0.5, 0.42))))
+        if c.get('tinte'):
+            im = Image.blend(im, Image.new('RGB', im.size, tuple(c['tinte'])), c.get('tinte_fuerza', 0.3))
+        if c.get('bn'):
+            im = ImageEnhance.Color(im).enhance(0.0)
+        _cache[k] = im
+    return _cache[k]
+
+
+def preparar_tarjeta(c, foto=None):
+    """La tarjeta entera (foto, marco, sombra, chincheta y giro). Con `foto` -la de ESTE fotograma, ya a su tamaño-
+    se arma cada vez; sin ella, la de siempre, que se guarda."""
     k = ('tarjeta', id(c))
-    if k in _cache:
+    if foto is None and k in _cache:
         return _cache[k]
     w, h = int(c['ancho']), int(c.get('alto', c['ancho'] * 0.66))
-    im = recortar_a(imagen(c['material']), w, h, tuple(c.get('foco', (0.5, 0.42))))
-    if c.get('tinte'):
-        im = Image.blend(im, Image.new('RGB', im.size, tuple(c['tinte'])), c.get('tinte_fuerza', 0.3))
-    if c.get('bn'):
-        im = ImageEnhance.Color(im).enhance(0.0)
+    if foto is None:
+        im = recortar_a(imagen(c['material']), w, h, tuple(c.get('foco', (0.5, 0.42))))
+        if c.get('tinte'):
+            im = Image.blend(im, Image.new('RGB', im.size, tuple(c['tinte'])), c.get('tinte_fuerza', 0.3))
+        if c.get('bn'):
+            im = ImageEnhance.Color(im).enhance(0.0)
+    else:
+        im = foto
     im = im.convert('RGBA')
     b = c.get('borde', 'redonda')
     if b == 'redonda':
@@ -484,7 +591,7 @@ def preparar_tarjeta(c):
         o = Image.new('RGBA', (w + 12, h + 12), ROJO + (255,))
         o.paste(im, (6, 6))
         im = o
-    im = con_sombra(im, 10, 16, 0.6)
+    im = con_sombra(im, 10, 16, 0.6) if foto is None else con_sombra_fija(('tarjeta-sombra', id(c)), im, 10, 16, 0.6)
     if c.get('chincheta'):   # estilo detective: la foto esta clavada al corcho
         d = ImageDraw.Draw(im)
         cx, cy = im.width / 2, 58 + 14
@@ -492,8 +599,10 @@ def preparar_tarjeta(c):
         d.ellipse([cx - 13, cy - 13, cx + 13, cy + 13], fill=(200, 26, 30, 255))
         d.ellipse([cx - 6, cy - 8, cx + 1, cy - 1], fill=(255, 140, 140, 255))
     if c.get('rot'):
-        im = im.rotate(c['rot'], expand=True, resample=Image.BICUBIC)
-    _cache[k] = im
+        # la que se arma en cada fotograma se gira con BILINEAR: tarda la mitad (8,7 ms frente a 18,4) y no se nota
+        im = im.rotate(c['rot'], expand=True, resample=Image.BICUBIC if foto is None else Image.BILINEAR)
+    if foto is None:
+        _cache[k] = im
     return im
 
 
@@ -505,7 +614,11 @@ def capa_tarjeta(dst, c, t, esc):
     salida = 1.0 if not c.get('t_out') else 1 - tramo(t, c['t_out'], c['t_out'] + 0.2)
     if salida <= 0:
         return
-    im = preparar_tarjeta(c)
+    if c.get('viva', True):
+        w, h = int(c['ancho']), int(c.get('alto', c['ancho'] * 0.66))
+        im = preparar_tarjeta(c, foto_viva(foto_de_tarjeta(c), w, h, t, t0, tuple(c.get('foco', (0.5, 0.42))), sentido_de(c, esc)))
+    else:
+        im = preparar_tarjeta(c)
     entra = c.get('entra', 'escala')
     deriva = (t - t0) * c.get('deriva', 0.0)
     x, y = c['x'] + deriva, c['y']
@@ -635,7 +748,12 @@ def capa_contador(dst, c, t, esc):
         return
     u = 1 - (1 - tramo(t, t0, t1)) ** 3
     v = c['desde'] + (c['hasta'] - c['desde']) * u
-    txt = f"{int(round(v)):,}".replace(',', '.')
+    # REGLA (19-11, revision con videos reales): UNA CIFRA CON DECIMALES SE ENSEÑA CON SUS DECIMALES. «99,8 %» salia
+    # como «100 %» y «magnitud 9,5» como «10»: el contador redondeaba siempre a enteros.
+    if float(c['hasta']) != int(c['hasta']):
+        txt = f"{v:.1f}".replace('.', ',')
+    else:
+        txt = f"{int(round(v)):,}".replace(',', '.')
     txt = c.get('prefijo', '') + txt + c.get('sufijo', '')
     sub = {'lineas': [txt], 'x': c['x'], 'y': c['y'], 'cuerpo': c.get('cuerpo', 200), 'fuente': c.get('fuente', 'bebas'),
            'color': c.get('color', [255, 255, 255]), 't_palabras': [t0] * len(txt.split()), 'sombra': True, 'brillo': c.get('brillo', False),
@@ -958,6 +1076,11 @@ def capa_nota(dst, c, t, esc):
         lineas = c['texto'].split(chr(10))
         cu = c.get('cuerpo', 46)
         fo = fuente('mano', cu)
+        # REGLA (19-11, revision con videos reales): LA PALABRA CABE EN SU NOTA. Una palabra larga («ESPERMATOZOIDE»)
+        # era mas ancha que el papel y salia cortada por los dos lados.
+        while cu > 24 and max(fo.getlength(ln) for ln in lineas) > w - 40:
+            cu -= 2
+            fo = fuente('mano', cu)
         y = h / 2 - (len(lineas) - 1) * cu * 0.55
         for ln in lineas:
             d.text((w / 2, y), ln, font=fo, fill=(36, 30, 28, 255), anchor='mm')
@@ -979,6 +1102,14 @@ CAPAS = {'texto': capa_texto, 'tarjeta': capa_tarjeta, 'recorte': capa_recorte, 
          'contador': capa_contador, 'linea-tiempo': capa_linea_tiempo, 'tachado': capa_tachado,
          'interrogacion': capa_interrogacion, 'cadena': capa_cadena, 'rejilla': capa_rejilla, 'barras': capa_barras,
          'documento': capa_documento, 'mancha': capa_mancha, 'color': capa_color, 'hilo': capa_hilo, 'nota': capa_nota}
+# LOS PLANOS NUEVOS (18-11-2026) viven en planos.py: sello, círculo, mensaje, escalera, calendario, carpeta,
+# collage, registro, casillas, tele, cita y montón. Se le pasa ESTE módulo (no se importa a sí mismo dos veces).
+import planos
+planos.registrar(sys.modules[__name__])
+# LAS PIEZAS DE LOS DOS VIDEOS DE REFERENCIA (19-11-2026) viven en planos2.py: fondo de lugar, hilos, vecinos, banda,
+# placa, pildora, tarjeta de icono, calendario en tira, ascenso, insignia, documentos apilados, cartel...
+import planos2
+planos2.registrar(sys.modules[__name__])
 
 
 def ordenar_relevos(esc):
@@ -992,13 +1123,10 @@ def ordenar_relevos(esc):
                 b['t'] = max(b.get('t', 0), a['t_out'] + 0.2)
 
 
-def cuadro(esc, t, estado, sin_entrada=False, sin_salida=False):
-    if not esc.get('_relevos'):
-        ordenar_relevos(esc)
-        esc['_relevos'] = True
-    dst = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+def pintar_capas(dst, capas, t, esc, estado):
+    """Pinta las capas, en orden, sobre dst. Devuelve si alguna era un video o una foto de fondo."""
     hay_media = False
-    for c in esc['capas']:
+    for c in capas:
         tipo = c['tipo']
         if tipo == 'fondo-piel':
             dst.alpha_composite(piel(c['piel']))
@@ -1013,9 +1141,113 @@ def cuadro(esc, t, estado, sin_entrada=False, sin_salida=False):
             CAPAS_VIDEO[tipo](dst, c, t, esc, estado)
         else:
             CAPAS[tipo](dst, c, t, esc)
-    x = np.asarray(dst.convert('RGB')).astype(np.float32)
+    return hay_media
+
+
+def cajas_de_capas(esc, t):
+    """La caja (x0, y0, x1, y1) de lo que pinta cada capa en el segundo t, con la camara quieta. Se pinta cada una
+    sola sobre un lienzo liso -copias, para no tocar la escena de verdad- y se mira que puntos cambia."""
+    capas = [c for c in copy.deepcopy(esc['capas']) if not str(c['tipo']).startswith('fondo') and c['tipo'] != 'ascuas']
+    falsa = dict(esc, capas=capas)
+    ya = set(_cache)
+    estado, cajas = {}, []
+    try:
+        for c in capas:
+            # cada una SOLA sobre su lienzo: encima de otra pieza, su sombra parecia parte de ella
+            dst = Image.new('RGBA', (W, H), LISO)
+            pintar_capas(dst, [c], t, falsa, estado)
+            ahora = np.asarray(dst)[::2, ::2, :3].astype(np.int16)
+            m = (ahora[..., 0] < 215) | (ahora[..., 1] > 40) | (ahora[..., 2] < 215)
+            # UNA SOMBRA NO ES UNA PIEZA: sobre el lienzo liso es ese mismo color mas oscuro (sin verde, rojo = azul).
+            # Sin esto la sombra de una foto pegada al margen lo «cruzaba» y la foto se quedaba sin proteger.
+            m &= ~((ahora[..., 1] <= 8) & (np.abs(ahora[..., 0] - ahora[..., 2]) <= 8) & (ahora[..., 0] >= 70))
+            if m.any():
+                ys, xs = np.flatnonzero(m.any(axis=1)), np.flatnonzero(m.any(axis=0))
+                cajas.append((int(xs[0]) * 2, int(ys[0]) * 2, int(xs[-1]) * 2 + 2, int(ys[-1]) * 2 + 2))
+    finally:
+        for v in estado.values():
+            if hasattr(v, 'cerrar'):
+                v.cerrar()
+        for k in set(_cache) - ya:          # lo que dibujaron las copias no vale para la escena de verdad
+            del _cache[k]
+    return cajas
+
+
+def plan_de_empuje(esc, hay_media=False):
+    """(cuanto se acerca la camara como mucho, punto que deja quieto) para ESTA escena.
+    REGLA (20-11-2026): EL ACERCAMIENTO NO SACA NADA DE LOS MARGENES DE LA APP. Acercar agranda todo desde un punto:
+    lo que esta a su derecha se va a la derecha, lo de arriba sube. Asi que se mira donde acaba cada pieza (a media
+    escena y al final) y se elige el punto y el tanto por ciento con los que ninguna pieza que este DENTRO de los
+    margenes los cruza. Si no cabe el 4 %, se acerca menos; si no cabe nada, la camara se queda quieta (las fotos
+    siguen moviendose dentro de su marco). La pieza que YA asoma un poco por un margen (la esquina de una banda
+    girada: hasta ASOMA puntos) se mueve como mucho MAS_FUERA puntos mas: con las dos fotos de un careo pegadas a
+    los dos margenes, «ni un punto» dejaba la camara quieta en una de cada seis escenas. La que lo
+    cruza de sobra y a proposito (un hilo que se sale del tablero, una hoja mas grande que la pantalla, la tarjeta
+    que cuelga desde arriba) no cuenta para ese lado."""
+    tope = EMPUJE_MAX * (0.5 if hay_media else 1.0)
+    if tope < EMPUJE_MIN:
+        return 0.0, EMPUJE_PUNTO
+    ini, fin = esc['inicio'], esc['fin']
+    try:
+        cajas = cajas_de_capas(esc, ini + (fin - ini) * 0.55) + cajas_de_capas(esc, fin - 0.05)
+    except Exception as ex:
+        print(f"  {esc.get('id')}: no se pudo medir donde acaba cada pieza ({ex}) -> camara quieta", flush=True)
+        return 0.0, EMPUJE_PUNTO
+    x_a, y_a, x_b, y_b = SEGURA
+
+    def hueco(k):
+        """Entre que puntos puede estar el punto quieto para acercarse un k sin sacar nada."""
+        lo_x, hi_x, lo_y, hi_y = 0.0, float(W), 0.0, float(H)
+        for x0, y0, x1, y1 in cajas:
+            der = x_b if (not VERTICAL or y1 > BOTONES_DESDE) else W - 8
+            if x0 >= x_a - ASOMA:
+                hi_x = min(hi_x, x0 + (max(0.0, x0 - x_a - 1) if x0 >= x_a else MAS_FUERA) / k)
+            if x1 <= der + ASOMA:
+                lo_x = max(lo_x, x1 - (max(0.0, der - x1 - 1) if x1 <= der else MAS_FUERA) / k)
+            if y0 >= y_a - ASOMA:
+                hi_y = min(hi_y, y0 + (max(0.0, y0 - y_a - 1) if y0 >= y_a else MAS_FUERA) / k)
+            if y1 <= y_b + ASOMA:
+                lo_y = max(lo_y, y1 - (max(0.0, y_b - y1 - 1) if y1 <= y_b else MAS_FUERA) / k)
+        return lo_x, hi_x, lo_y, hi_y
+
+    cabe = lambda h: h[0] <= h[1] and h[2] <= h[3]
+    k = tope
+    if not cabe(hueco(k)):
+        a, b = 0.0, tope
+        for _ in range(18):
+            m = (a + b) / 2
+            a, b = (m, b) if cabe(hueco(m)) else (a, m)
+        k = a
+    if k < EMPUJE_MIN:
+        return 0.0, EMPUJE_PUNTO
+    lo_x, hi_x, lo_y, hi_y = hueco(k)
+    return round(k, 5), (round(clamp(EMPUJE_PUNTO[0], lo_x, hi_x), 2), round(clamp(EMPUJE_PUNTO[1], lo_y, hi_y), 2))
+
+
+def cuadro(esc, t, estado, sin_entrada=False, sin_salida=False):
+    if not esc.get('_relevos'):
+        ordenar_relevos(esc)
+        esc['_relevos'] = True
+    dst = Image.new('RGBA', (W, H), (0, 0, 0, 255))
+    hay_media = pintar_capas(dst, esc['capas'], t, esc, estado)
+    # NADA SE QUEDA QUIETO (20-11-2026, John: «las imagenes deben tener algo de movimiento ligero, que no se queden
+    # quietas»). TODA escena se acerca despacio. Es una camara, no un efecto: mas deprisa al principio -lo que el
+    # montaje enseña de un clip de Motion son sus 2 primeros segundos- y cada vez mas lenta, sin pararse del todo.
+    # A 1 s lleva un 1,1 %, a 2 s un 1,9 %, a 5 s un 3,2 %, y nunca pasa del 4 %. Con video o foto de fondo, que ya
+    # se mueve, la mitad. Y NUNCA SACA NADA DE LOS MARGENES DE LA APP: cuanto se acerca y que punto deja quieto lo
+    # decide `plan_de_empuje` mirando donde acaba cada pieza de ESTA escena. El resto del movimiento lo pone cada
+    # foto dentro de su marco (`foto_viva`), que no mueve nada de sitio. Una escena lo quita con `empuje: 0`.
+    dst = dst.convert('RGB')        # ya sin transparencia: el acercamiento mueve tres canales en vez de cuatro
+    if esc.get('empuje', 1):
+        if '_empuje' not in esc:
+            esc['_empuje'] = plan_de_empuje(esc, hay_media)
+        tope, punto = esc['_empuje']
+        if tope:
+            dst = zoom_fijo(dst, 1 + tope * (1 - math.exp(-max(0.0, t - esc['inicio']) / EMPUJE_TAU)), punto)
+    x = np.asarray(dst).astype(np.float32)
     if esc.get('vineta', True):
-        x *= VINETA if hay_media or esc.get('piel') != 'crema' else (0.55 + 0.45 * VINETA)
+        piel_clara = esc.get('piel') == 'crema' or str(esc.get('piel', '')).startswith('expediente')
+        x *= VINETA if hay_media or not piel_clara else (0.55 + 0.45 * VINETA)
     # fundidos propios de la escena (no se aplican en el lado que tiene transicion de camara)
     a, b = esc['inicio'], esc['fin']
     lados = []
@@ -1246,10 +1478,12 @@ def quitar_faltantes(esc):
             print(f"  {esc['id']}: nota «{c.get('texto')}» sin su foto -> fuera", flush=True)
             quitada = False
             continue
+        if c.get('acompana') and quitada:      # lo que va pegado a una foto (el cargo de una ficha) se va con ella
+            continue
         if c['tipo'] == 'fondo-media' and m not in ix:
             capas.append({'tipo': 'fondo-piel', 'piel': {'cine': 'cine-rojo'}.get(esc.get('piel'), esc.get('piel', 'drama'))})
             print(f"  {esc['id']}: sin video de fondo ({m}) -> fondo de la piel", flush=True)
-        elif c['tipo'] in ('tarjeta', 'rejilla', 'recorte', 'recorte-video', 'video-pantalla') and m and m not in ix:
+        elif c['tipo'] in ('tarjeta', 'rejilla', 'recorte', 'recorte-video', 'video-pantalla', 'tele') + planos2.CON_MATERIAL and m and m not in ix:
             print(f"  {esc['id']}: sin {c['tipo']} ({m}) -> fuera", flush=True)
         elif c['tipo'] == 'recorte' and m in ix and not os.path.exists(os.path.join(MAT, m + '_rec.png')):
             print(f"  {esc['id']}: recorte sin fondo quitado ({m}) -> fuera", flush=True)
@@ -1259,11 +1493,50 @@ def quitar_faltantes(esc):
                 capas.append(c)
         else:
             capas.append(c)
+    # RESPALDO (19-11): un plano nuevo que pierde una foto NECESARIA no se queda cojo: pasa al plano sin foto que
+    # su receta dejo preparado para ese caso (recetas2.py).
+    planas = [h for c in esc['capas'] for h in [c] + list(c.get('capas') or [])]      # con las piezas de dentro de un paneo
+    if esc.get('respaldo') and any(c.get('necesaria') and c.get('material') and c['material'] not in ix for c in planas):
+        print(f"  {esc['id']}: falta su foto -> plano de respaldo", flush=True)
+        capas = [dict(c) for c in esc['respaldo']]
+        esc['piel'] = esc.get('piel_respaldo', esc.get('piel'))
     # REGLA (CEO): sobre corcho el texto suelto no se lee (la textura se lo come) -> va en tira de papel blanca
     if any(c['tipo'] == 'fondo-piel' and c.get('piel') == 'corcho' for c in capas):
         for c in capas:
             if c['tipo'] == 'texto' and not c.get('caja'):
                 c['caja'] = 'blanca'
+    # REGLA (18-11): sobre una piel CLARA (papel crema, hoja de expediente) un texto claro y suelto no se lee.
+    # Pasa cuando falta el video de fondo y la escena cae a la piel: ese texto va en tira negra.
+    CLARAS = ('crema', 'expediente', 'expediente-carton', 'expediente-mostaza')
+    if any(c['tipo'] == 'fondo-piel' and c.get('piel') in CLARAS for c in capas) and not any(c['tipo'] == 'fondo-media' for c in capas):
+        for c in capas:
+            if c['tipo'] == 'texto' and not c.get('caja') and min(c.get('color', [255, 255, 255])) > 170:
+                c['caja'] = 'negra'
+    # 4 · sobre una piel clara sin video, el contador amarillo con brillo no se lee: va en rojo oscuro
+    if any(c['tipo'] == 'fondo-piel' and c.get('piel') in CLARAS for c in capas) and not any(c['tipo'] == 'fondo-media' for c in capas):
+        for c in capas:
+            if c['tipo'] == 'contador':
+                c['color'], c['brillo'] = [176, 22, 28], False
+    # REGLA (19-11, «huecos»): UNA ESCENA NO SE QUEDA VACIA. Si se le cayeron todas las imagenes y solo le queda el
+    # fondo y el rotulo (una ficha sin su foto era un corcho con una tira de papel perdida), pasa a ser una frase
+    # fuerte: el rotulo grande y centrado sobre fondo oscuro. Es lo que haria la receta «tarjeta».
+    decorado = ('fondo-piel', 'fondo-media', 'texto', 'ascuas', 'color', 'hilos', 'vecinos', 'cabecera')
+    if len(capas) < len(esc['capas']) and not any(c['tipo'] not in decorado for c in capas) and not any(c['tipo'] == 'fondo-media' for c in capas):
+        textos = [c for c in capas if c['tipo'] == 'texto']
+        if textos:
+            principal = max(textos, key=lambda c: sum(len(l) for l in c['lineas']))
+            capas[:] = [c for c in capas if c['tipo'] != 'texto' or c is principal]
+            for c in capas:
+                if c['tipo'] == 'fondo-piel':
+                    c['piel'] = 'drama'
+            n = len(principal['lineas'])
+            principal.pop('caja', None)
+            principal.pop('cuerpo', None)
+            principal.update(x=CX, y=H * 0.44, alinear='centro', color=[255, 255, 255], color_clave=[226, 24, 36], brillo=True, sombra=True, fuente='bebas',
+                             cuerpos=[(150 if VERTICAL else 170) if i == n - 1 else (96 if VERTICAL else 110) for i in range(n)])
+            principal.pop('rot', None)
+            esc['piel'] = 'drama'
+            print(f"  {esc['id']}: se quedo sin imagenes -> frase grande", flush=True)
     # REGLA (CEO): un tablero no deja el corcho vacio esperando a que la voz diga la etiqueta:
     # la primera foto entra al empezar y entre foto y foto nunca pasa mas de 1 s.
     fotos = [c for c in capas if c['tipo'] == 'tarjeta' and c.get('chincheta') and 't' in c]

@@ -126,7 +126,9 @@ test('un gancho más corto que cinco palabras entra entero', () => {
 
 test('el «tú» es un suelo y la frase puente es propia', () => {
   const r = D.reglasDeDuracion(1)
-  assert.match(r, /NUNCA DOS FRASES SEGUIDAS SIN SEÑALAR AL ESPECTADOR/)
+  // 20-11-2026: «una de cada cuatro», lo medido en sus guiones buenos; «nunca dos frases seguidas» daba sermones.
+  assert.match(r, /una de cada cuatro frases le habla al espectador/)
+  assert.match(r, /Nunca para reñirlo/)
   assert.doesNotMatch(r, /EFECTO ESPEJO \("Tú"\): (una vez|dos veces|tres veces)/)
   assert.match(r, /una frase TUYA/)
   assert.doesNotMatch(r, /una obligatoria entre bloque y bloque/)
@@ -179,13 +181,16 @@ test('acepta startSeconds ademas de start', () => {
 // ── El prompt final ─────────────────────────────────────────────────────────────────────
 test('el estilo de John sobrevive entero: no se borra ni una linea suya', () => {
   const out = D.construirPrompt(PLANTILLA, 'EL TEXTO', 5, 'El gancho.')
+  // Desde el 20-11-2026 es el prompt maestro «el guionista con conciencia».
   for (const suya of [
-    'guionista experto y clon mental',
-    'Ingenier',           // Ingenieria Social Narrativa
+    'UN GUIONISTA CON CONCIENCIA',
+    'SIGUE EL DINERO',
+    'PARALELISMOS, SIEMPRE',
     'Neuro-traducci',
+    'TODO LO QUE CUENTO PASÓ',
     'El Efecto Espejo',
     'Gancho Org',
-    'Cierre de Empoderamiento',
+    '5. Cierre',
   ]) assert.ok(out.includes(suya), 'falta del prompt de John: ' + suya)
 })
 

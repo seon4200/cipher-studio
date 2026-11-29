@@ -114,7 +114,7 @@ const PLANES: Record<MinutosGuion, Plan> = {
     datos: 'CUATRO o CINCO datos reales',
     espejo: 'una vez por módulo, y una en el cierre',
     extra: 'SUBE LA TENSIÓN ENTRE EL MINUTO 3 Y EL 5: ahí es donde se cae la atención en ' +
-      'vídeo largo. Mete una revelación o un giro en ese tramo. Y añade UNA recapitulación ' +
+      'vídeo largo. Mete ahí una revelación o un giro, que salga de los datos: nunca de la imaginación. Y añade UNA recapitulación ' +
       'corta ("hasta aquí, lo que sabemos es...") para recoger a quien se distrajo.',
   },
   15: {
@@ -140,13 +140,13 @@ const PLANES: Record<MinutosGuion, Plan> = {
  */
 function reglasDeEstilo(plan: Plan): string {
   return [
-    `- DATOS REALES: ${plan.datos}. Cada bloque abre con un dato verificable sacado del texto`,
-    '  original -- una cifra, un hallazgo, un hecho comprobable. ESE DATO ES LA INTRIGA, NO EL',
+    `- DATOS REALES: ${plan.datos} como mínimo. Cada bloque abre con un dato verificable sacado del texto`,
+    '  original o de los datos investigados -- una cifra, un hallazgo, un hecho comprobable. ESE DATO ES LA INTRIGA, NO EL',
     '  ADORNO: se suelta antes de explicarlo, para que la explicación se vuelva necesaria.',
     // UN SUELO, NO UN TECHO. `plan.espejo` decia «dos veces» o «una vez, en el cierre», y el
     // prompt de John dice «nunca dos frases seguidas sin señalar al espectador»: ganaba el techo.
-    '- EFECTO ESPEJO ("Tú"): NUNCA DOS FRASES SEGUIDAS SIN SEÑALAR AL ESPECTADOR. Es un suelo, no',
-    '  un techo: devuelve cada dato exterior a la vida del que mira.',
+    '- EFECTO ESPEJO ("Tú"): más o menos una de cada cuatro frases le habla al espectador y devuelve el',
+    '  dato a su vida. Nunca para reñirlo, darle consejos ni decirle lo que pensó.',
     '- NEURO-TRADUCCIÓN: todo concepto técnico se traduce a algo visible ANTES de seguir.',
     '  Nunca dejes un término sin aterrizar.',
     '- ORACIONES CORTAS: máximo 18 palabras por frase en el gancho y en los cierres de bloque.',

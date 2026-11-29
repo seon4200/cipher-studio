@@ -36,6 +36,12 @@ export type Ficha = {
   puntosFuertes: string[]; temas: string[]; tipoDeInformacion: string[]
   ticsQueNoSeCopian: string[]; bloquePrompt: string
   receta?: RecetaEstilo
+  /**
+   * EL VÍNCULO (20-11-2026, estilo «Noticia crítica»): el guion compara el tema con un PARALELO real (historia,
+   * psicología, filosofía, ciencia). Con esto encendido, la investigación busca además ese paralelo y lo
+   * comprueba contra sus páginas, igual que cualquier otro dato. Sin esto, la investigación es la de siempre.
+   */
+  vinculo?: boolean
 }
 /** Lo que se puede corregir de una ficha a mano. `receta: null` la quita (por IPC no viaja undefined). */
 export type CambiosFicha = Omit<Partial<Ficha>, 'receta'> & { receta?: RecetaEstilo | null }

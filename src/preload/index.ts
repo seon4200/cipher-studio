@@ -24,7 +24,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('transcription-update', callback)
     }
   },
-  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: unknown; esIdea?: boolean; planLegal?: unknown; versionLegal?: number }) => ipcRenderer.invoke('rewrite-transcript', payload),
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: unknown; esIdea?: boolean; planLegal?: unknown; versionLegal?: number; vozClonada?: boolean }) => ipcRenderer.invoke('rewrite-transcript', payload),
   generateVoice: (params: any) => ipcRenderer.invoke('generate-voice', params),
   generateMinimaxVideo: (params: { prompt: string }) => ipcRenderer.invoke('generate-minimax-video', params),
   loadBankClips: (params: { category: string }) => ipcRenderer.invoke('load-bank-clips', params),
@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   resolveStockReview: (params: any) => ipcRenderer.invoke('resolve-stock-review', params),
   reformulateStockSearch: (params: any) => ipcRenderer.invoke('reformulate-stock-search', params),
   getDirectorState: () => ipcRenderer.invoke('director-state'),
+  antigravityComprobar: (params?: { probar?: boolean; modelo?: string }) => ipcRenderer.invoke('antigravity-comprobar', params || {}),
+  nvidiaComprobar: (params?: { probar?: boolean; modelo?: string }) => ipcRenderer.invoke('nvidia-comprobar', params || {}),
   getVisualsReadiness: () => ipcRenderer.invoke('get-visuals-readiness'),
   buildLocalMix: (params: any) => ipcRenderer.invoke('local-mix-build', params),
   // Pegatinas de «Vídeos cortos»: ver src/main/visuals/pegatinas.ts
@@ -46,6 +48,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = (_event: any, value: any) => callback(String(value))
     ipcRenderer.on('pegatinas-progreso', listener)
     return () => { ipcRenderer.removeListener('pegatinas-progreso', listener) }
+  },
+  // Detective con stock: ver src/main/visuals/stock-detective.ts
+  stockDetectivePreparar: (params: any) => ipcRenderer.invoke('stock-detective-preparar', params),
+  onStockDetectiveProgreso: (callback: (mensaje: string) => void) => {
+    const listener = (_event: any, value: any) => callback(String(value))
+    ipcRenderer.on('stock-detective-progreso', listener)
+    return () => { ipcRenderer.removeListener('stock-detective-progreso', listener) }
   },
   // Estilo Detective de «Crear IA»: ver src/main/visuals/detective.ts
   detectiveCrear: (params: any) => ipcRenderer.invoke('detective-crear', params),
@@ -112,7 +121,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteBankClip: (params: { category: string, file: string }) => ipcRenderer.invoke('delete-bank-clip', params),
   exportVideo: (params: any) => ipcRenderer.invoke('export-video', params),
   pulirGuion: (params: { guion: string }) => ipcRenderer.invoke('pulir-guion', params),
-  avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) =>
+  avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null; vozClonada?: boolean }) =>
     ipcRenderer.invoke('avisos-del-guion', params),
   corregirTranscripcion: (params: { segmentos: Array<{ start?: number; end?: number; text?: string }> }) =>
     ipcRenderer.invoke('corregir-transcripcion', params),
@@ -142,7 +151,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('estilos-progreso', h)
     return () => ipcRenderer.removeListener('estilos-progreso', h)
   },
-  investigarTema: (params: { tema: string; pais?: string; idEstilo?: string; projectPath?: string }) => ipcRenderer.invoke('investigar-tema', params),
+  investigarTema: (params: { tema: string; pais?: string; idEstilo?: string; projectPath?: string; minutos?: number | null; breve?: boolean }) => ipcRenderer.invoke('investigar-tema', params),
   investigarCancelar: () => ipcRenderer.invoke('investigar-cancelar'),
   elegirDatos: (params: { tema: string; dosier: unknown; minutos: number | null }) => ipcRenderer.invoke('elegir-datos', params),
   onInvestigarProgreso: (cb: (p: any) => void) => {

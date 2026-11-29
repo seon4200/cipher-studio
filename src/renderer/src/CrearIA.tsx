@@ -41,8 +41,11 @@ export type PasoCrear = 'proyecto' | 'descargar' | 'transcribir' | 'plan' | 'gui
 /**
  * ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md, 14-11-2026): el montaje lo hace entero el motor de `detective/`
  * (tablero de corcho, transiciones de cámara, imágenes verificadas y sonidos). Solo desde un vídeo (enlace o del
- * PC) o un guion propio; Tendencias, Idea, la mezcla y el formato quedan congelados (John, 14-11-2026).
+ * PC) o un guion propio; Tendencias, Idea y la mezcla quedan congelados (John, 14-11-2026).
+ * EL FORMATO SÍ SE ELIGE (20-11-2026, John: «sí, ponlo»): vertical u horizontal. Era solo horizontal, y los 40
+ * planos nuevos del estilo solo existen en vertical. El cuadrado no vale: con él sale en vertical.
  */
+export const detectiveEnVertical = (formato: FormatoCrear) => formato !== 'horizontal'
 export const FUENTES_DETECTIVE: FuenteCrear[] = ['enlace', 'archivo', 'guion']
 export const valeDetective = (f: FuenteCrear | null | undefined) => !!f && FUENTES_DETECTIVE.includes(f)
 /** `avisos`: lo que la revisión del plan legal no pudo arreglar en esa propuesta. */
@@ -101,6 +104,8 @@ export type EstadoCrear = {
   imagenes?: boolean
   /** Estilo Detective: después de la voz, el motor de `detective/` en vez del montaje de mezcla. */
   detective?: boolean
+  /** El Detective en vertical (1080×1920). Opcional: los guardados de antes no lo traen y siguen en horizontal. */
+  detectiveVertical?: boolean
 }
 export type EstiloElegido = { id: string; nombre: string; formato?: FormatoEstilo; receta?: RecetaEstilo }
 export const MI_ESTILO: EstiloElegido = { id: '', nombre: '' }
@@ -365,7 +370,7 @@ function Progreso ({ run }: { run: EstadoCrear }) {
       {/* Qué tipo de vídeo es ESTE, a la vista todo el rato: si dice «Normal», no lleva imágenes. */}
       {run.detective ? (
         <div className="text-[10px] px-2 py-1 rounded-full border font-semibold mr-1 bg-amber-600/20 border-amber-400/60 text-amber-300">
-          🕵️ Detective · horizontal
+          🕵️ Detective · {run.detectiveVertical ? 'vertical' : 'horizontal'}
         </div>
       ) : conVideoDeOrigen(run.fuente) && (
         <div className={`text-[10px] px-2 py-1 rounded-full border font-semibold mr-1 ${run.cortos
@@ -672,15 +677,15 @@ export default function CrearIA (p: CrearIAProps) {
               <div className={`text-[13px] font-semibold ${!cortosActivo && !detectiveActivo ? 'text-indigo-300' : 'text-slate-300'}`}>{!cortosActivo && !detectiveActivo ? '✓ ' : ''}Normal</div>
               <div className="text-[10px] text-slate-400 mt-1 leading-snug">Como siempre: sin imágenes encima, y el reparto de las barras de la izquierda.</div>
             </button>
-            <button onClick={() => { p.onDetective(true); p.onFormato('horizontal') }}
+            <button onClick={() => { p.onDetective(true); if (p.formato === 'square') p.onFormato('vertical') }}
               className={`text-left p-3 rounded-xl border transition-all ${
                 detectiveActivo ? 'border-amber-400 bg-amber-600/15' : 'border-[#3a3a3c] bg-[#1C1C1E] hover:border-slate-500'}`}>
               <div className={`text-[13px] font-semibold ${detectiveActivo ? 'text-amber-300' : 'text-slate-300'}`}>{detectiveActivo ? '✓ ' : ''}🕵️ Detective</div>
-              <div className="text-[10px] text-slate-400 mt-1 leading-snug">Tablero de corcho con pistas, fotos verificadas, transiciones de cámara y sonidos. Horizontal y automático.</div>
+              <div className="text-[10px] text-slate-400 mt-1 leading-snug">Tablero de corcho con pistas, fotos verificadas, transiciones de cámara y sonidos. En vertical u horizontal, y automático.</div>
             </button>
           </div>
           {detectiveActivo && <div className="text-[10px] text-amber-300/80 mt-1.5">
-            Solo eliges el guion: el resto lo hace el estilo. La mezcla, el formato y las transiciones de la izquierda no cuentan. Buscar y verificar las imágenes tarda unos minutos por cada minuto de vídeo.
+            Solo eliges el guion y el formato (9:16 o 16:9): el resto lo hace el estilo. La mezcla y las transiciones de la izquierda no cuentan. Buscar y verificar las imágenes tarda unos minutos por cada minuto de vídeo.
           </div>}
           {cortosActivo && <div className="text-[10px] text-emerald-300/80 mt-1.5">
             La propuesta A empieza por el final, la B por la mitad y la C elige el orden que más enganche. Termina con un cierre de {p.duracion ? `${segundosDeCierre(p.duracion * 60)} s` : 'la cuarta parte del vídeo (15-30 s)'}.
@@ -706,9 +711,9 @@ export default function CrearIA (p: CrearIAProps) {
         <div>
           <label className="block text-[11px] text-slate-500 mb-1.5">Formato</label>
           <div className={`grid grid-cols-3 gap-1 ${caja} rounded-lg p-1`}>
-            {FORMATOS.map(f => <button key={f.id} onClick={() => p.onFormato(f.id)} disabled={detectiveActivo && f.id !== 'horizontal'}
-              title={detectiveActivo && f.id !== 'horizontal' ? 'El estilo Detective sale en horizontal' : undefined}
-              className={`${chip(detectiveActivo ? f.id === 'horizontal' : p.formato === f.id, 'violet')} disabled:opacity-30 disabled:cursor-not-allowed`}>{f.etiqueta}</button>)}
+            {FORMATOS.map(f => <button key={f.id} onClick={() => p.onFormato(f.id)} disabled={detectiveActivo && f.id === 'square'}
+              title={detectiveActivo && f.id === 'square' ? 'El estilo Detective sale en vertical u horizontal' : undefined}
+              className={`${chip(detectiveActivo && p.formato === 'square' ? f.id === 'vertical' : p.formato === f.id, 'violet')} disabled:opacity-30 disabled:cursor-not-allowed`}>{f.etiqueta}</button>)}
           </div>
         </div>
       </div>
@@ -799,10 +804,10 @@ export function AjustesCrear (p: {
                 {f.i === 4 && v > 0 && (
                   <div className="flex items-center gap-1.5 pl-4 mt-1.5">
                     <span className="text-[10px] text-slate-500 w-[52px]">Estilo</span>
-                    {([['auto', 'Automático', 'Mapa en las escenas que nombran sitios; objetos en el resto'],
+                    {([['auto', 'Automático', 'La mezcla: Detective en las escenas con foto, mapa en las que nombran sitios y objetos en el resto'],
                        ['mapa', 'Mapa', 'Todas las escenas de Motion sobre el mapamundi'],
                        ['objetos', 'Objetos', 'Motion de siempre, con piezas dibujadas'],
-                       ['detective', 'Detective', 'Corcho con fotos clavadas, hilo rojo y rótulos de papel. Solo las escenas con foto; las demás las cubre otra fuente']] as const).map(([id, nombre, ayuda]) => {
+                       ['detective', 'Detective', 'Todo Motion en estilo Detective: tablero de corcho y láminas de expediente, sin mezclarse con los otros (en horizontal, solo las escenas con foto)']] as const).map(([id, nombre, ayuda]) => {
                       // el mapa solo es vertical; Detective y Objetos valen en los dos formatos
                       const sinMapa = (id === 'mapa' || id === 'auto') && !p.vertical
                       const activo = (p.vertical || p.estiloMotion === 'detective' ? p.estiloMotion : 'objetos') === id

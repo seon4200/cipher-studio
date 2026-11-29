@@ -128,7 +128,7 @@ export interface IElectronAPI {
   onMainMessage: (callback: (message: string) => void) => () => void;
   startTranscription: (filePath: string) => void;
   onTranscriptionUpdate: (callback: (event: any, data: any) => void) => () => void;
-  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: import('../shared/estilos-tipos').Dosier; esIdea?: boolean; planLegal?: import('../shared/plan-legal-tipos').EstadoPlanLegal; versionLegal?: number; videosCortos?: { orden: import('../shared/videos-cortos').OrdenCortos; segundosOriginal?: number } }) => Promise<{ success: boolean; data?: string; error?: string; revisionLegal?: { fallos: string[]; fallosFinales: string[]; hechos: number; arreglos: number; avisos: string[] } }>;
+  rewriteTranscript: (payload: string | { text: string; minutos?: number; ganchoOriginal?: string; yaCorregida?: boolean; idEstilo?: string; dosier?: import('../shared/estilos-tipos').Dosier; esIdea?: boolean; planLegal?: import('../shared/plan-legal-tipos').EstadoPlanLegal; versionLegal?: number; vozClonada?: boolean; videosCortos?: { orden: import('../shared/videos-cortos').OrdenCortos; segundosOriginal?: number } }) => Promise<{ success: boolean; data?: string; error?: string; revisionLegal?: { fallos: string[]; fallosFinales: string[]; hechos: number; arreglos: number; avisos: string[] } }>;
   generateVoice: (params: { text: string; model: string; voiceId: string; speed: number; stability: number }) => Promise<{ success: boolean; filePath?: string; audioUrl?: string; durationSeconds?: number; newAudioSegments?: any[]; error?: string }>;
   generateMinimaxVideo: (params: { prompt: string }) => Promise<{ success: boolean; filePath?: string; durationSeconds?: number; thumbnailUrl?: string; name?: string; error?: string }>;
   loadBankClips: (params: { category: string }) => Promise<{ success: boolean; clips?: any[]; error?: string }>;
@@ -140,14 +140,22 @@ export interface IElectronAPI {
   resolveStockReview: (params: { projectPath: string; planId: string; revision: number; sceneId: string; candidateId: string; intervalId: string; cropId: string }) => Promise<{ success: boolean; summary?: BuildSummary; error?: string }>;
   reformulateStockSearch: (params: { projectPath: string; planId: string; revision: number; sceneId: string; queries: string[] }) => Promise<{ success: boolean; summary?: BuildSummary; error?: string }>;
   getDirectorState: () => Promise<{ success: boolean; state?: DirectorAuthState; deepseekConfigured?: boolean; error?: string }>;
+  /** Antigravity: ¿está el programa agy? Con `probar`, una pregunta de una palabra con el modelo elegido. */
+  antigravityComprobar: (params?: { probar?: boolean; modelo?: string }) => Promise<{ success: boolean; encontrado?: boolean;
+    binario?: string; version?: string; probado?: boolean; ok?: boolean; ms?: number; motivo?: string; error?: string }>;
+  /** NVIDIA NIM API: comprueba si está NVIDIA_API_KEY y, con `probar`, mide cuántos segundos tarda el modelo elegido. */
+  nvidiaComprobar: (params?: { probar?: boolean; modelo?: string }) => Promise<{ success: boolean; configurado?: boolean;
+    probado?: boolean; ok?: boolean; ms?: number; motivo?: string; error?: string }>;
   getVisualsReadiness: () => Promise<{ success: boolean; readiness?: VisualsReadiness; error?: string }>;
   pegatinasPreparar: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas }>;
   pegatinasLeer: (params: { projectPath: string }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas | null }>;
-  detectiveCrear: (params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string }) => Promise<{ success: boolean; error?: string; resultado?: import('../main/visuals/detective').ResultadoDetective }>;
+  detectiveCrear: (params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string; vertical?: boolean }) => Promise<{ success: boolean; error?: string; resultado?: import('../main/visuals/detective').ResultadoDetective }>;
   detectiveCancelar: () => Promise<{ success: boolean; error?: string }>;
   onDetectiveProgreso: (callback: (mensaje: string) => void) => () => void;
   pegatinasActivar: (params: { projectPath: string; activo: boolean }) => Promise<{ success: boolean; error?: string; manifiesto?: import('../main/visuals/pegatinas').ManifiestoPegatinas | null }>;
   onPegatinasProgreso: (callback: (mensaje: string) => void) => () => void;
+  stockDetectivePreparar: (params: { projectPath: string; actaDir?: string }) => Promise<{ success: boolean; error?: string; motivo?: string; capas?: import('../shared/stock-detective').CapaStockDetective[]; credito?: string }>;
+  onStockDetectiveProgreso: (callback: (mensaje: string) => void) => () => void;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
   crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;
@@ -192,9 +200,9 @@ export interface IElectronAPI {
   onSaveBeforeClose: (callback: () => void) => () => void;
   readyToClose: () => void;
   deleteBankClip: (params: { category: string; file: string }) => Promise<{ success: boolean; error?: string }>;
-  exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' }; subtitulos?: import('../shared/subtitulos-estilo').ConfigSubtitulos; segmentosVoz?: import('../shared/subtitulos-estilo').SegmentoTranscrito[]; segmentosOriginal?: import('../shared/subtitulos-estilo').SegmentoTranscrito[]; musica?: import('../shared/musica').PistaMusica | null; capas?: import('../shared/capas').Capa[] }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
+  exportVideo: (params: { projectPath?: string; clips: any[]; aspectRatio: string; resolution?: string; format?: string; quality?: string; assignedTransitions?: Record<string, string>; transitionDuration?: number; ajustesVideo?: { crop?: { left: number; top: number; right: number; bottom: number } | null; zoom?: number; panXFrac?: number; panYFrac?: number; isMirrored?: boolean; background?: 'blur' | 'black' }; subtitulos?: import('../shared/subtitulos-estilo').ConfigSubtitulos; segmentosVoz?: import('../shared/subtitulos-estilo').SegmentoTranscrito[]; segmentosOriginal?: import('../shared/subtitulos-estilo').SegmentoTranscrito[]; musica?: import('../shared/musica').PistaMusica | null; capas?: import('../shared/capas').Capa[]; sonidos?: boolean }) => Promise<{ success: boolean; filePath?: string; error?: string }>;
   pulirGuion: (params: { guion: string }) => Promise<{ success: boolean; data?: string; error?: string; resumen?: { parrafosAntes: number; parrafosDespues: number; comasAntes: number; comasDespues: number; caracteresAntes: number; caracteresDespues: number } }>;
-  avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null }) => Promise<{ success: boolean; hayAlgoGrave: boolean; avisos: Array<{ clave: string; texto: string; nivel: 'grave' | 'aviso' }> }>;
+  avisosDelGuion: (params: { guion: string; transcripcion?: string; minutos?: number | null; vozClonada?: boolean }) => Promise<{ success: boolean; hayAlgoGrave: boolean; avisos: Array<{ clave: string; texto: string; nivel: 'grave' | 'aviso' }> }>;
   corregirTranscripcion: (params: { segmentos: Array<{ start?: number; end?: number; text?: string }> }) => Promise<{ success: boolean; error?: string; aplicada?: boolean; motivo?: string; texto?: string; segmentos?: Array<{ start?: number; end?: number; text?: string }>; cambios?: number }>;
   descargarVideo: (params: { url: string; carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; filePath?: string; carpeta?: string; error?: string }>;
   listarDescargas: (params: { carpeta: 'ideas' | 'intros' }) => Promise<{ success: boolean; error?: string; items: Array<{ nombre: string; ruta: string; dia: string; bytes: number }> }>;
@@ -214,7 +222,7 @@ export interface IElectronAPI {
   estilosLoteBorrar: (params: { id: string }) => Promise<{ success: boolean }>;
   estilosCrearDesdeLote: (params: { id: string; nombre: string }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; estilo?: import('../shared/estilos-tipos').Estilo }>;
   onEstilosProgreso: (cb: (p: import('../shared/estilos-tipos').Progreso) => void) => () => void;
-  investigarTema: (params: { tema: string; pais?: string; idEstilo?: string; projectPath?: string }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; dosier?: import('../shared/estilos-tipos').Dosier }>;
+  investigarTema: (params: { tema: string; pais?: string; idEstilo?: string; projectPath?: string; minutos?: number | null; breve?: boolean }) => Promise<{ success: boolean; error?: string; cancelado?: boolean; dosier?: import('../shared/estilos-tipos').Dosier }>;
   investigarCancelar: () => Promise<{ success: boolean }>;
   elegirDatos: (params: { tema: string; dosier: import('../shared/estilos-tipos').Dosier; minutos: number | null }) => Promise<{ success: boolean; error?: string; eleccion?: import('../shared/estilos-tipos').EleccionDatos }>;
   onInvestigarProgreso: (cb: (p: import('../shared/estilos-tipos').ProgresoInvestigacion) => void) => () => void;

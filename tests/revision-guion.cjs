@@ -173,3 +173,25 @@ test('la instrucción dice que la transcripción sirve para datos, no para copia
   assert.match(R.INSTRUCCION_REVISION, /LA TRANSCRIPCIÓN ES AUTOMÁTICA/);
   assert.match(R.INSTRUCCION_REVISION, /Nunca cambies el guion\s+para que se parezca a la transcripción/);
 });
+
+// ── LO REAL (20-11-2026) ─────────────────────────────────────────────────────────────────
+test('lo real: la instrucción lleva las cinco reglas y las muletillas, y pide arreglos comprobables', () => {
+  const t = R.instruccionReal();
+  for (const n of ['1. Afirma un hecho', '2. Cuenta como de hoy', '3. Une dos hechos como causa', '4. Usa una de estas frases', '5. Riñe al espectador']) assert.ok(t.includes(n), 'falta: ' + n);
+  assert.ok(t.includes('«y aquí es donde»') && t.includes('«la próxima vez que»') && !t.includes('[TICS]'));
+  assert.ok(t.includes('{"arreglos":[{"fragmento"'));
+  assert.ok(R.instruccionReal(["solo esta"]).includes('«solo esta»'));
+});
+
+test('lo real: no se aplica un arreglo que solo añade «según…» o una dirección web; uno de verdad, sí', () => {
+  const g = 'Libia quedó destruida. ¿Por qué esta vez fue distinto? Chevron firmó un contrato.';
+  const r = R.aplicarArreglos(g, [
+    { fragmento: 'Libia quedó destruida.', correccion: 'Libia quedó destruida, según la BBC.', motivo: 'regla 1' },
+    { fragmento: 'Chevron firmó un contrato.', correccion: 'Chevron firmó un contrato, según efe.com.', motivo: 'regla 1' },
+    { fragmento: '¿Por qué esta vez fue distinto?', correccion: 'Porque esta vez fue distinto.', motivo: 'falsa pregunta' },
+  ]);
+  assert.deepStrictEqual(r.descartados.map(d => d.por), ['solo añade «según…»', 'mete una dirección web, que la voz leería tal cual']);
+  assert.strictEqual(r.aplicados.length, 1, 'la falsa pregunta se arregla igual');
+  const w = R.aplicarArreglos('Chevron firmó.', [{ fragmento: 'Chevron firmó.', correccion: 'Chevron firmó un convenio, como cuenta efe.com.', motivo: 'regla 1' }]);
+  assert.strictEqual(w.descartados[0].por, 'mete una dirección web, que la voz leería tal cual');
+});

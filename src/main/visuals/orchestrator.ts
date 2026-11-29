@@ -299,11 +299,18 @@ export async function directVisualsFromProject(options: {
     // verificar con otro es lo que evita que una cuenta sin saldo tumbe el trabajo entero.
     const conClaude = options.providerId === 'anthropic';
     const conGemini = options.providerId === 'gemini';
+    // ANTIGRAVITY: la suscripcion de John por el programa oficial `agy` (ver `director/agy.ts`). No
+    // entra por clave ni por la sesion de CIPHER: basta con que `agy` este instalado y John haya
+    // entrado una vez con su cuenta. Solo dirige; las imagenes las siguen mirando DeepSeek o Jev.
+    const conAntigravity = options.providerId === 'antigravity';
+    const conNvidia = options.providerId === 'nvidia';
+    /** Quien dirige, tal como lo anotan el acta y el resultado. */
+    const quienDirige = conClaude ? 'anthropic' : conGemini ? 'gemini' : conAntigravity ? 'antigravity' : conNvidia ? 'nvidia' : 'chatgpt';
     // Por clave de API los dos, frente al inicio de sesion de ChatGPT. Gemini es ademas el unico
     // camino sin coste: su nivel gratuito cubre los modelos Flash y su clave no pide tarjeta.
     const porClave = conClaude || conGemini;
-    if (options.providerId !== 'chatgpt' && !porClave)
-      throw Object.assign(new Error('Visuales requiere ChatGPT, Claude o Gemini como director. El proveedor seleccionado no se sustituirá ni se usará como fallback.'), { code: 'CHATGPT_REQUIRED' });
+    if (options.providerId !== 'chatgpt' && !porClave && !conAntigravity && !conNvidia)
+      throw Object.assign(new Error('Visuales requiere NVIDIA, ChatGPT, Claude, Gemini o Antigravity como director. El proveedor seleccionado no se sustituirá ni se usará como fallback.'), { code: 'CHATGPT_REQUIRED' });
     if (!options.sourceProjectPath) throw Object.assign(new Error('Abre el proyecto de prueba con transcripción y segmentos temporizados.'), { code: 'PROJECT_REQUIRED' });
     const statePath = path.join(options.sourceProjectPath, 'project-state.json');
     const state = await readJson(statePath);
@@ -319,10 +326,30 @@ export async function directVisualsFromProject(options: {
     let modelId = '';
     if (porClave) {
       const clave = conClaude ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY';
-      if (!process.env[clave]) throw Object.assign(new Error('Falta ' + clave + ' en el archivo .env para dirigir con ' + (conClaude ? 'Claude' : 'Gemini') + '.'), { code: 'CLAUDE_KEY_REQUIRED' });
+      // Con CIPHER_CLAUDE_TRANSPORTE=cli Claude va por el comando `claude` de la PC: no hay clave que pedir.
+      const claudePorCli = conClaude && process.env.CIPHER_CLAUDE_TRANSPORTE === 'cli';
+      if (!claudePorCli && !process.env[clave]) throw Object.assign(new Error('Falta ' + clave + ' en el archivo .env para dirigir con ' + (conClaude ? 'Claude' : 'Gemini') + '.'), { code: 'CLAUDE_KEY_REQUIRED' });
       const { MODELO_DIRECTOR_POR_DEFECTO } = conClaude ? await import('../director/anthropic') : await import('../director/gemini');
       modelId = options.modelId.trim() || process.env[conClaude ? 'CIPHER_CLAUDE_MODELO_DIRECTOR' : 'CIPHER_GEMINI_MODELO_DIRECTOR'] || MODELO_DIRECTOR_POR_DEFECTO;
       options.onProgress?.({ stage: 'director', message: (conClaude ? 'Claude' : 'Gemini') + ' dirige con ' + modelId + '.' });
+    } else if (conAntigravity) {
+      const { buscarAgy, INSTALAR_AGY } = await import('../director/agy');
+      if (!buscarAgy()) throw Object.assign(new Error('No encuentro agy, el programa de Antigravity. Instálalo en PowerShell con: '
+        + INSTALAR_AGY + ' y después escribe agy una vez para entrar con tu cuenta.'), { code: 'AGY_REQUIRED' });
+      const { esModeloAntigravity, DEFAULT_ANTIGRAVITY_MODEL } = await import('../../shared/director-provider');
+      // Solo Carbon e Hydrogen (decision de John). Otro modelo no se respeta: se dice y se usa Carbon.
+      const pedido = options.modelId.trim();
+      modelId = esModeloAntigravity(pedido) ? pedido : DEFAULT_ANTIGRAVITY_MODEL;
+      if (pedido && pedido !== modelId)
+        options.onProgress?.({ stage: 'director', message: '«' + pedido + '» no es Carbon ni Hydrogen; se dirige con ' + modelId + '.' });
+      options.onProgress?.({ stage: 'director', message: 'Antigravity dirige con ' + modelId + ' (tu suscripción, por el programa agy).' });
+    } else if (conNvidia) {
+      if (!process.env.NVIDIA_API_KEY)
+        throw Object.assign(new Error('Falta NVIDIA_API_KEY en el archivo .env para dirigir con NVIDIA.'), { code: 'NVIDIA_KEY_REQUIRED' });
+      const { esModeloNvidia, DEFAULT_NVIDIA_MODEL } = await import('../../shared/director-provider');
+      const pedido = options.modelId.trim();
+      modelId = esModeloNvidia(pedido) ? pedido : DEFAULT_NVIDIA_MODEL;
+      options.onProgress?.({ stage: 'director', message: 'NVIDIA dirige con ' + modelId + '.' });
     } else {
       options.onProgress?.({ stage: 'director', message: 'Comprobando cuenta y catálogo de modelos ChatGPT.' });
       const authState = await options.siwc.getState();
@@ -351,6 +378,11 @@ export async function directVisualsFromProject(options: {
     const delDirector = async () => conClaude
       ? (await import('./verificador-claude')).crearVerificadorClaude()
       : conGemini ? (await import('./verificador-gemini')).crearVerificadorGemini()
+      // Antigravity solo DIRIGE: no tiene verificador propio. Si ni DeepSeek ni Jev pueden mirar,
+      // esto lo dice en vez de caer en silencio a ChatGPT.
+      : (conAntigravity || conNvidia) ? async (_entrada: VerificacionImagenesInput): Promise<VerificacionImagenesResult> => {
+          throw Object.assign(new Error('Con ' + (conNvidia ? 'NVIDIA' : 'Antigravity') + ' dirigiendo, las imágenes las miran DeepSeek o Jev, y ninguno está disponible: revisa DEEPSEEK_API_KEY o la clave de Jev.'), { code: 'VERIFICADOR_REQUIRED' });
+        }
       : (entrada: VerificacionImagenesInput) => options.siwc.verifyImages(profileId, modelId, entrada, new AbortController().signal);
     // ── LA MISMA POLITICA QUE EL STOCK (eleccion de John, 22-10-2026) ─────────────────────────
     //
@@ -397,7 +429,7 @@ export async function directVisualsFromProject(options: {
             decide: principal, sombra, nombreDecide: sombra ? 'deepseek' : titular.nombre.toLowerCase(),
             nombreSombra: 'jev', carpeta: options.sourceProjectPath ?? undefined, avisar: avisa });
           const nombreReserva = conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT';
-          const reserva = await delDirector().catch(() => undefined);
+          const reserva = (conAntigravity || conNvidia) ? undefined : await delDirector().catch(() => undefined);
           avisa('Las imágenes las verifica ' + titular.nombre + (reserva ? ' (reserva: ' + nombreReserva + ')' : '') + '.');
           return (await import('./verificador-con-reserva')).verificadorConReserva({
             principal, reserva, avisar: avisa, nombrePrincipal: titular.nombre, nombreReserva });
@@ -466,10 +498,17 @@ export async function directVisualsFromProject(options: {
     };
     const metadata: { actualModelId?: string; providerRequestId?: string; providerResponseId?: string } = {};
     const modelStarted = performance.now();
-    options.onProgress?.({ stage: 'director', message: `${conClaude ? 'Claude' : conGemini ? 'Gemini' : 'ChatGPT'} dirige ${segments.length} clips sin cambiar su segmentación.` });
+    options.onProgress?.({ stage: 'director', message: `${conClaude ? 'Claude' : conGemini ? 'Gemini' : conAntigravity ? 'Antigravity' : conNvidia ? 'NVIDIA' : 'ChatGPT'} dirige ${segments.length} clips sin cambiar su segmentación.` });
     const director = conClaude ? (await import('../director/anthropic')).anthropicDirector({ modelo: modelId })
       : conGemini ? (await import('../director/gemini')).geminiDirector({ modelo: modelId,
           // Los reintentos y el cambio de modelo se VEN: si se dirigio con otro, hay que saberlo.
+          alProgreso: mensaje => options.onProgress?.({ stage: 'director', message: mensaje }) })
+      : conAntigravity ? (await import('../director/antigravity')).antigravityDirector({ modelo: modelId,
+          // Cada parte se anota (tiempo, cupo, fallo) en el proyecto: asi se comparan Carbon e Hydrogen.
+          registro: options.sourceProjectPath ? path.join(options.sourceProjectPath, 'antigravity-llamadas.jsonl') : undefined,
+          alProgreso: mensaje => options.onProgress?.({ stage: 'director', message: mensaje }) })
+      : conNvidia ? (await import('../director/nvidia')).nvidiaDirector({ modelo: modelId,
+          registro: options.sourceProjectPath ? path.join(options.sourceProjectPath, 'nvidia-llamadas.jsonl') : undefined,
           alProgreso: mensaje => options.onProgress?.({ stage: 'director', message: mensaje }) })
       : chatGPTDirector(options.siwc, profileId, modelId);
     // ── UN TECHO PARA CUALQUIER PROVEEDOR ──────────────────────────────────────────────────
@@ -532,7 +571,7 @@ export async function directVisualsFromProject(options: {
         searchQueries: [...(d?.searchQueries || [])] };
     };
     record.metrics.modelInferenceMs = Math.round(performance.now() - modelStarted);
-    record.modelRequest = { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId || null,
+    record.modelRequest = { provider: quienDirige, requestedModel: modelId, actualModel: metadata.actualModelId || null,
       requestId: metadata.providerRequestId || null, responseId: metadata.providerResponseId || null,
       durationMs: record.metrics.modelInferenceMs };
     record.decisions = decisions;
@@ -603,7 +642,7 @@ export async function directVisualsFromProject(options: {
       options.onProgress?.({ stage: 'director', message: 'Consultas listas: el stock ya puede buscar (no se renderizan visuales).' });
       return { success: true, simulated: false, projectPath, directedClips: decisions.length,
         visualsRendered: 0, visualsTotal: 0, persistedTo: statePath,
-        modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId,
+        modelRequest: { provider: quienDirige, requestedModel: modelId,
           actualModel: metadata.actualModelId, durationMs: record.metrics.modelInferenceMs,
           requestId: metadata.providerRequestId, responseId: metadata.providerResponseId },
         code: 'VISUALS_QUERIES_ONLY', error: null } as any;
@@ -1367,13 +1406,13 @@ export async function directVisualsFromProject(options: {
     if (completas) {
       return { success: true, simulated: false, projectPath, directedClips: decisions.length,
         visualsRendered: completas, visualsTotal: total, persistedTo: statePath,
-        modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
+        modelRequest: { provider: quienDirige, requestedModel: modelId, actualModel: metadata.actualModelId,
           durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId,
           responseId: metadata.providerResponseId },
         code: completas === total ? 'VISUALS_READY' : 'VISUALS_PARTIAL', error: record.blocker } as any;
     }
     return { success: false, simulated: false, projectPath, directedClips: decisions.length,
-      modelRequest: { provider: conClaude ? 'anthropic' : conGemini ? 'gemini' : 'chatgpt', requestedModel: modelId, actualModel: metadata.actualModelId,
+      modelRequest: { provider: quienDirige, requestedModel: modelId, actualModel: metadata.actualModelId,
         durationMs: record.metrics.modelInferenceMs, requestId: metadata.providerRequestId, responseId: metadata.providerResponseId },
       code: 'VISUALS_RENDER_PENDING', error: record.blocker };
   } catch (error: any) {

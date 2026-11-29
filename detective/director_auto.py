@@ -12,6 +12,7 @@ PROY = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--proyecto=')
 NOMBRE = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--nombre=')), 'AUTO')
 sys.path.insert(0, CODIGO)
 from reglas_transicion import asignar_transiciones
+import recetas2 as R2      # los 40 planos sacados de los dos videos de referencia (19-11-2026); de momento solo en vertical
 
 # FORMATO (18-11-2026): horizontal 1920x1080 (el de siempre) o vertical 1080x1920 para TikTok/Reels/Shorts.
 FORMATO = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--formato=')), 'horizontal')
@@ -34,11 +35,27 @@ _HOR = dict(rec_x1d=1560, rec_x1i=360, rec_x2d=380, rec_x2i=1560, rec_y=1090, re
             tiras_y=440, tiras_paso=130,
             tablero={2: [(640, 440), (1300, 470)], 3: [(470, 420), (960, 560), (1450, 410)],
                      4: [(420, 360), (860, 580), (1300, 380), (1580, 680)]}, tab_ty=990, tab_cu=58,
-            ret=(520, 520, 500, 620), ret_tx=1250, ret_ty=540, ret_cu=72)
+            ret=(520, 520, 500, 620), ret_tx=1250, ret_ty=540, ret_cu=72,
+            # --- planos nuevos (18-11-2026, planos.py) ---
+            fam_c=(560, 470, 400, 400), fam_s=[(1150, 300), (1500, 300), (1150, 660), (1500, 660)], fam_l=240, fam_ty=990,
+            fic=(560, 500, 460, 580), fic_cargo=(440, 150), fic_tx=1320, fic_ty=540, fic_cu=72,
+            con_doc=(600, 520, 560, 700), con_sello=(690, 720, 400), con_tx=1340, con_ty=520,
+            men=(960, 480, 1200), men_cu=64,
+            esc=(420, 800, 1080, 500), esc_ty=960,
+            cal=(880, 450, 900), cal_ty=930, cal_foto=(1640, 330, 250, 250),
+            car=(620, 540, 640), car_tx=1340, car_ty=540,
+            cie_area=[200, 120, 1720, 800], cie_ty=960,
+            hoja_t=(170, 250), hoja_cu=170, hoja_foto=(1320, 600, 720, 520),
+            reg=(640, 560, 780), reg_foto=(1420, 380, 320, 320), reg_tx=1400, reg_ty=800, reg_cu=60,
+            cas=(640, 560, 780), cas_tx=1400, cas_ty=540,
+            sel_foto=(640, 520, 780, 560), sel=(640, 640, 600), sel_tx=1420, sel_ty=540,
+            tele=(960, 440, 1100, 620), tele_ty=930,
+            cita=(760, 540, 1040), cita_foto=(1520, 380, 300, 300), cita_cu=68,
+            mon=(500, 960, 560, 700), mon_cont=(1380, 400, 150), mon_tx=1380, mon_ty=640)
 _VER = dict(rec_x1d=740, rec_x1i=260, rec_x2d=250, rec_x2i=740, rec_y=1560, rec_a1=440, rec_a2=320,
             tarjeta_y=860, rot_x=85, rot_y=1300, rot_cu=72, frase_y=880,
             cif_y=700, cif_cu=210, cif_ty=1000, cif_tcu=60,
-            anio_cu=400, anio_y=640, anio_ty=760, anio_an=640, anio_al=640, anio_txy=1240, anio_txcu=70,
+            anio_cu=400, anio_y=350, anio_ty=760, anio_an=640, anio_al=640, anio_txy=1240, anio_txcu=70,
             lin_x0=170, lin_x1=830, lin_y=820, lin_cu=72, lin_ty=1100, lin_tcu=64,
             tach_ty=600, tach_y=880, tach_cu=86, tach_max=820,
             tres=[(CX - 70, 420), (CX + 70, 760), (CX - 70, 1100)], tres_an=420, tres_al=250, tres_ty=1400, tres_tcu=56,
@@ -48,11 +65,32 @@ _VER = dict(rec_x1d=740, rec_x1i=260, rec_x2d=250, rec_x2i=740, rec_y=1560, rec_
             # la ultima nota queda en y <= 1255 para no pisar el rotulo de abajo (1400, hasta 4 lineas)
             tablero={2: [(330, 560), (670, 920)], 3: [(320, 420), (680, 700), (330, 990)],
                      4: [(300, 360), (690, 530), (310, 820), (690, 990)]}, tab_ty=1400, tab_cu=54,
-            ret=(CX, 720, 560, 700), ret_tx=CX, ret_ty=1260, ret_cu=66)
+            ret=(CX, 720, 560, 700), ret_tx=CX, ret_ty=1260, ret_cu=66,
+            # --- planos nuevos (18-11-2026, planos.py): todo entre y 170 y 1500, centrado en 497 ---
+            fam_c=(CX, 480, 380, 380), fam_s=[(250, 900), (744, 900), (250, 1190), (744, 1190)], fam_l=230, fam_ty=1420,
+            fic=(CX, 700, 520, 640), fic_cargo=(CX - 130, 348), fic_tx=CX, fic_ty=1270, fic_cu=64,
+            con_doc=(CX, 740, 620, 780), con_sello=(CX + 110, 980, 420), con_tx=CX, con_ty=1330,
+            men=(CX, 760, 850), men_cu=58,
+            esc=(150, 1160, 700, 560), esc_ty=1310,
+            cal=(CX, 780, 800), cal_ty=1300, cal_foto=(770, 400, 230, 230),
+            car=(CX, 780, 660), car_tx=CX, car_ty=1310,
+            cie_area=[90, 230, 905, 1250], cie_ty=1380,
+            hoja_t=(110, 330), hoja_cu=150, hoja_foto=(CX, 900, 660, 540),
+            reg=(CX, 820, 760), reg_foto=(770, 400, 230, 230), reg_tx=CX, reg_ty=1330, reg_cu=58,
+            cas=(CX, 800, 760), cas_tx=CX, cas_ty=1330,
+            sel_foto=(CX, 740, 700, 760), sel=(CX, 920, 620), sel_tx=CX, sel_ty=1330,
+            tele=(CX, 720, 860, 540), tele_ty=1190,
+            cita=(CX, 880, 830), cita_foto=(770, 400, 230, 230), cita_cu=70,
+            mon=(CX, 1400, 520, 700), mon_cont=(CX, 380, 170), mon_tx=CX, mon_ty=560)
 P = _VER if VERTICAL else _HOR
 BLANCO, GRIS, ROJO, ROJO_P, AMAR = [255, 255, 255], [225, 225, 225], [226, 24, 36], [235, 80, 80], [255, 214, 40]
 CREMA_R, CREMA_T = [190, 50, 50], [60, 50, 50]
 RECETAS_MEDIA = ('rotulo', 'frase', 'cifra', 'tachado', 'pregunta', 'pincel')
+# Los planos nuevos (18-11-2026). Los de RECETAS_FOTO necesitan una imagen propia: sin ella no se hacen.
+RECETAS_NUEVAS = ('familia', 'ficha', 'contrato', 'mensaje', 'escalera', 'calendario', 'carpeta', 'cierre', 'hoja',
+                  'registro', 'casillas', 'sello', 'tele', 'cita', 'monton')
+RECETAS_FOTO = ('sello', 'tele')
+PIELES = ('cine', 'pizarra', 'crema', 'drama', 'corcho', 'expediente', 'expediente-azul', 'expediente-carton', 'expediente-mostaza')
 DURO = re.compile(r'pedofil|trafic|abus|masacre|violac|guerra|asesin', re.I)
 SENSIBLE = re.compile(r'pedofil|trafic|abus|masacre|violac|delito|crimen|guerra|asesin', re.I)
 
@@ -159,15 +197,33 @@ CATALOGO = """RECETAS (elige UNA por escena):
 - rejilla: algo que se multiplica o se repite muchas veces. Una foto copiada en rejilla. Obligatorio "tarjetas" (1).
 - tiras: dos afirmaciones cortas y tajantes. Tiras de papel.
 - retrato: aparece una persona con nombre propio. Obligatorio "tarjetas" (1, la persona).
-- tablero: conectar personas, empresas, documentos o pistas. 2 a 4 fotos clavadas en un corcho, unidas por hilo rojo, con notas a mano. Obligatorio "tarjetas" (2 a 4, cada una con "etiqueta")."""
+- tablero: conectar personas, empresas, documentos o pistas. 2 a 4 fotos clavadas en un corcho, unidas por hilo rojo, con notas a mano. Obligatorio "tarjetas" (2 a 4, cada una con "etiqueta").
+- familia: una persona y los que la rodean (familiares, socios, cargos de confianza). Su foto grande en el centro y las demas alrededor, unidas por hilo. Obligatorio "tarjetas" (3 a 5; la PRIMERA es la persona central; cada una con "etiqueta": apellido o parentesco).
+- ficha: presentar a UNA persona con nombre propio. Foto clavada con su apellido en banda roja y su cargo. Obligatorio "tarjetas" (1, con "etiqueta" = apellido) y "cargo" (2 a 4 palabras de la voz).
+- contrato: un contrato, un documento firmado, una ley o un papel oficial. Una hoja con un sello encima. Obligatorio "sello" (1 a 3 palabras de la voz).
+- carpeta: un caso, una investigacion, una acusacion o un delito. Carpeta de expediente con el asunto, rodeado con un circulo rojo. Obligatorio "sello" (1 a 3 palabras de la voz: el asunto).
+- sello: un veredicto tajante sobre algo (aprobado, falso, cerrado, culpable). Un sello de tinta cae sobre la imagen. Obligatorio "sello" (1 a 3 palabras de la voz) y "fondo".
+- mensaje: alguien escribio o publico algo (un tuit, un mensaje, un comunicado). Tarjeta oscura con la frase. "lineas" es lo que escribio; "autor" su nombre si la voz lo dice.
+- cita: una frase textual que alguien dijo. Papel con comillas. "lineas" es la cita; "autor" su nombre si la voz lo dice; "tarjetas" (1, la persona) solo si la voz la nombra.
+- tele: lo dijo o se vio en television, en una entrevista o en un video. La imagen dentro de una pantalla. Obligatorio "fondo".
+- escalera: un ascenso, una subida de cargo o de precio paso a paso. Obligatorio "marcas" (2 textos cortos: de donde sale y adonde llega).
+- calendario: pasan dias o semanas (un plazo, una espera, una cuenta atras). Dias que se tachan. Obligatorio "cifra" con "valor" = numero de dias (de 2 a 31).
+- registro: datos concretos de algo (un nombre, una fecha, una cantidad, un lugar). Ficha de registro con sus lineas. Obligatorio "campos" (2 a 4 textos cortos con palabras de la voz).
+- casillas: cosas que se exigen, se cumplen o se enumeran. Casillas que se van marcando. Obligatorio "campos" (2 a 4 textos cortos con palabras de la voz).
+- monton: una cantidad de DINERO. Un monton de billetes que crece mientras sube la cifra. Obligatorio "cifra".
+- hoja: abre un bloque nuevo con el titulo del tema en grande. "lineas" es el titulo (1 a 3 palabras).
+- cierre: SOLO en la ultima escena. El tablero entero visto de lejos, con las fotos del video y una ficha con un signo de interrogacion."""
 if VERTICAL:
     CATALOGO = CATALOGO.replace('abajo a la izquierda', 'abajo').replace('Tres tarjetas con foto', 'Tres tarjetas con foto, una debajo de otra')
+    CATALOGO += chr(10) + R2.lineas_catalogo()
+RECETAS_2 = tuple(R2.RECETAS) if VERTICAL else ()
 
 REGLAS = """REGLAS:
 1. "lineas": 1 a 3 lineas, maximo 6 palabras cada una (en vertical, maximo 3), con palabras EXACTAS de la voz de esa escena y en su orden. Mayusculas.
 2. "clave": 1 o 2 palabras de las lineas, las mas fuertes.
-3. Nunca la misma receta en dos escenas seguidas. Usa al menos 9 recetas distintas en el video.
-4. "capitulos": 3 a 5 bloques por tema; pieles: cine (cinematico, rojo), pizarra (gris, explicativo), crema (papel, datos y prensa), drama (oscuro, final o reflexion), corcho (tablero de detective con pistas).
+3. Nunca la misma receta en dos escenas seguidas. Usa al menos 12 recetas distintas en el video: cuanta mas variedad, mejor.
+4. "capitulos": 3 a 5 bloques por tema; pieles: cine (cinematico, rojo), pizarra (gris, explicativo), crema (papel, datos y prensa), drama (oscuro, final o reflexion), corcho (tablero de detective con pistas), expediente (hoja cuadriculada sobre una mesa: dinero, contratos, registros y datos; tambien expediente-azul, expediente-carton y expediente-mostaza para cambiar de hoja).
+13. "sello", "cargo", "campos", "marcas" y "autor" llevan SOLO palabras de la voz de esa escena.
 5. "fondo": para rotulo, frase, cifra, tachado, pregunta y pincel, un VIDEO de stock concreto (en ingles, 2-5 palabras) que muestre lo que se dice.
 6. "recortes": 1 o 2 objetos o personas CONCRETOS que se puedan fotografiar sobre fondo blanco (en ingles, 1-3 palabras: "brain model", "notebook", "running shoe"). Nada abstracto.
 7. "tarjetas": fotos de stock concretas (en ingles) con "etiqueta" corta en español (palabras de la voz).
@@ -178,9 +234,18 @@ REGLAS = """REGLAS:
 12. ACUSACIONES: en escenas que hablan de delitos, pedofilia, trafico, abusos, masacres o guerras, NUNCA pongas la cara de una persona concreta si la voz no la acusa por su nombre. Usa documentos tachados, carpetas de archivo, siluetas, edificios o mapas."""
 
 
+if VERTICAL:
+    REGLAS += """
+14. "etiquetas": de 1 a 4 textos MUY cortos (1 a 3 palabras) con palabras EXACTAS de la voz de esa escena: nombres, cargos, lugares o datos. Los usan las bandas, las placas, las pildoras y las casillas. Como el resto de rotulos: solo palabras de la voz.
+15. "iconos": 1 o 2 nombres de icono en ingles, como en la libreria lucide (building, landmark, lock, users, file-text, banknote, shield, gavel, plane, cpu, globe, scale, handshake, briefcase...), que aludan a lo que se dice. El icono ACOMPAÑA en una tarjeta pequeña: nunca sustituye a la foto.
+16. Los planos del tablero y del expediente (promesa, cargo, senalado, vinculo, vecinas, lamina, declaracion, archivo, pareja, entidad...) llevan FOTOS en "tarjetas", no video de fondo.
+17. REPARTO: hay DOS familias de recetas, las de siempre (de "tarjeta" a "cierre") y las del tablero y el expediente (de "promesa" en adelante). En este video, AL MENOS LA MITAD de las escenas llevan una receta del tablero o del expediente. Antes de poner frase, tachado, tiras, tarjeta, rotulo, pincel, pregunta, cifra o tablero, mira si la escena encaja en una de ellas y, si encaja, usa esa: sin imagen -> bandas, golpe, nudo, partes, portada, apunte, duda, incognita, veredicto, pasos, norma; con una foto -> promesa, cargo, senalado, sede, prueba, archivo, cartel, declaracion, hemeroteca; con dos o tres -> vinculo, careo, pareja, lamina, pista, recuento; una cifra -> cuenta, pagos, papeles, plazo. Ninguna receta mas de 2 veces en todo el video."""
 ESTILO = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--estilo=')), '')
 IDENTIDAD = {'detective': """IDENTIDAD DEL VIDEO: estilo DETECTIVE, como una investigacion. Al menos la mitad de las escenas van en capitulos de piel corcho.
-Usa la receta tablero a menudo (nunca dos seguidas) para conectar personas, empresas, documentos y pistas. Alterna con tachado, pregunta, cifra y frase."""}
+Usa la receta tablero a menudo (nunca dos seguidas) para conectar personas, empresas, documentos y pistas. Alterna con tachado, pregunta, cifra y frase.
+Y usa los planos de investigacion cuando la frase lo pida: familia y ficha para las personas; carpeta, contrato, sello y registro para los papeles; calendario y escalera para el tiempo y los ascensos; mensaje, cita y tele para lo que alguien dijo; casillas para lo que se enumera; monton para el dinero. Un bloque de dinero, contratos o datos va en piel expediente. La ultima escena puede ser cierre.""" + ("""
+En el TABLERO (piel corcho) alterna tambien: promesa para abrir un tema con su foto; cargo, senalado y sede para presentar a alguien o algo; vinculo, vecinas, careo y recuento cuando hay dos o tres; firmante, firma y papeles para contratos; hemeroteca para un año; plazo para unos dias; ascenso para un nombramiento; pista y prueba para datos sobre una foto; incognita para una pregunta; bandas, nudo y golpe cuando no hay imagen.
+En el EXPEDIENTE (piel expediente y sus hojas de color) usa: portada para abrir el bloque; lamina, archivo y pareja para las fotos; declaracion para lo que alguien dijo; norma, partes y apunte para lo que se explica; cuenta y pagos para las cifras; entidad para una empresa o institucion; cartel para lo que falta; duda para la pregunta que queda. La ultima escena puede ser remate.""" if VERTICAL else '')}
 
 
 def contexto():
@@ -222,7 +287,8 @@ Responde SOLO con JSON (sin explicaciones), con esta forma:
   "escenas": [{{"id": "S01", "receta": "...", "lineas": ["..."], "clave": ["..."],
                "fondo": {{"en": "...", "que": "..."}}, "recortes": [{{"en": "...", "que": "..."}}],
                "tarjetas": [{{"en": "...", "que": "...", "etiqueta": "..."}}],
-               "cifra": {{"valor": 0, "sufijo": "", "palabra": ""}}, "anio": "", "marcas": ["", ""], "tachar": [""], "enfasis": ""}}]}}
+               "cifra": {{"valor": 0, "sufijo": "", "palabra": ""}}, "anio": "", "marcas": ["", ""], "tachar": [""], "enfasis": "",
+               "etiquetas": ["", ""], "iconos": [""], "sello": "", "cuenta": {{"n": 2, "que": ""}}, "periodo": ""}}]}}
 Incluye solo los campos que use cada receta (fondo y recortes casi siempre)."""
     # A veces devuelve un JSON mal cerrado (le falta una llave): se vuelve a pedir, con menos temperatura.
     ultimo_error = None
@@ -246,19 +312,55 @@ Incluye solo los campos que use cada receta (fondo y recortes casi siempre)."""
 # ------------------------------------------------------------------ 3. validar
 def partir_para_vertical(lineas, maximo=16, tope=4):
     """REGLA VERTICAL: en 1080 de ancho una linea de mas de ~16 letras no cabe a buen tamaño. Se parte por
-    palabras (sin cambiar ni el orden ni las palabras) y se queda en 4 lineas como mucho."""
-    out = []
-    for l in lineas:
-        actual = ''
-        for w in l.split():
-            if actual and len(actual) + 1 + len(w) > maximo:
+    palabras (sin cambiar ni el orden ni las palabras) y se queda en 4 lineas como mucho.
+
+    NO SE TIRA NINGUNA PALABRA (20-11-2026). Lo que no cabia en las 4 lineas se cortaba: «PENSAMIENTO CRITICO PARA
+    USAR INTELIGENCIA» perdia «ARTIFICIAL» (67 de 4.853 titulares reales). Si no cabe, se junta todo y las lineas
+    se ensanchan hasta que cabe; el motor ya encoge la letra de un rotulo que no entra a lo ancho."""
+    def partir(ls, ancho):
+        out = []
+        for l in ls:
+            actual = ''
+            for w in l.split():
+                if actual and len(actual) + 1 + len(w) > ancho:
+                    out.append(actual)
+                    actual = w
+                else:
+                    actual = (actual + ' ' + w).strip()
+            if actual:
                 out.append(actual)
-                actual = w
-            else:
-                actual = (actual + ' ' + w).strip()
-        if actual:
-            out.append(actual)
+        return out
+    out = partir(lineas, maximo)
+    todo, ancho = [' '.join(' '.join(lineas).split())], maximo
+    while len(out) > tope and ancho < 80:
+        ancho += 1
+        out = partir(todo, ancho)
     return out[:tope]
+
+
+# REGLA (20-11-2026, primer video vertical de Crear IA): UN ROTULO NO ACABA COLGANDO DE UNA PALABRA DE ENLACE.
+# El recorte a siete palabras por linea (y el titular de reserva: las seis primeras de la voz) dejaba finales como
+# «COMPARTELA Y» o «¿UN DELITO? A». Se quitan del final las de enlace, nunca una con «?», «!» o tilde («QUE» si,
+# «QUÉ» no), y siempre quedan al menos dos palabras.
+COLA_ROTULO = {'de', 'del', 'la', 'el', 'los', 'las', 'un', 'una', 'unos', 'unas', 'y', 'e', 'o', 'u', 'a', 'al', 'en', 'con', 'por',
+               'para', 'su', 'sus', 'tu', 'tus', 'mi', 'mis', 'que'}
+
+
+def sin_cola(lineas, cola=COLA_ROTULO):
+    out = [l.split() for l in lineas]
+    while out and sum(len(x) for x in out) > 2:
+        if not out[-1]:
+            out.pop()
+            continue
+        w = out[-1][-1]
+        if norm(w) in cola and not re.search('[?!áéíóúÁÉÍÓÚ]', w):
+            out[-1].pop()
+        else:
+            break
+    out = [' '.join(x) for x in out if x]
+    if out:
+        out[-1] = out[-1].rstrip(',;:')
+    return out or lineas
 
 
 def validar(dec, escenas):
@@ -270,19 +372,28 @@ def validar(dec, escenas):
         voz = [norm(w) for w, _ in e['palabras']]
         r = d.get('receta', 'frase')
         if r not in ('tarjeta', 'rotulo', 'frase', 'cifra', 'anio', 'linea', 'tachado', 'tres', 'pregunta', 'pincel',
-                     'cadena', 'rejilla', 'tiras', 'retrato', 'tablero'):
+                     'cadena', 'rejilla', 'tiras', 'retrato', 'tablero') + RECETAS_NUEVAS + RECETAS_2:
             avisos.append(f"{e['id']}: receta desconocida «{r}» -> frase")
             r = 'frase'
         lineas = [l for l in d.get('lineas', []) if l.strip()][:3]
-        buenas = []
+        # REGLA (20-11-2026): SI SE CAE UNA LINEA DE EN MEDIO, lo que queda a los dos lados ya no es una frase
+        # («SER INFIEL, ¿UN DELITO?» + «A LA EMPRESA», sin «EL ESCANDALO SALPICA»): se queda el tramo seguido mas largo.
+        tramos, tramo = [], []
         for l in lineas:
             ws = [norm(x) for x in l.split()]
             if ws and all(x in voz for x in ws if x):
-                buenas.append(' '.join(l.split()[:7]).upper())
+                tramo.append(' '.join(l.split()[:7]).upper())
             else:
                 avisos.append(f"{e['id']}: la linea «{l}» no son palabras de la voz -> fuera")
+                if tramo:
+                    tramos.append(tramo)
+                tramo = []
+        if tramo:
+            tramos.append(tramo)
+        buenas = max(tramos, key=lambda t: sum(len(x.split()) for x in t)) if tramos else []
         if not buenas:
             buenas = [' '.join(w for w, _ in e['palabras'][:6]).upper()]
+        buenas = sin_cola(buenas)
         if VERTICAL:
             buenas = partir_para_vertical(buenas)
         d['lineas'] = buenas
@@ -320,13 +431,85 @@ def validar(dec, escenas):
                     x['que'] = 'silueta a contraluz, sin cara reconocible'
         if r in ('rejilla', 'retrato') and not d.get('tarjetas'):
             avisos.append(f"{e['id']}: {r} sin foto -> frase"); r = 'frase'
+        # ---- los planos nuevos (18-11): lo que les falte los devuelve a una receta que si se puede hacer ----
+        def de_la_voz(txt, tope=4):
+            """Solo las palabras que la voz dice en esta escena (la IA no inventa rotulos)."""
+            if isinstance(txt, (list, tuple)):      # la IA manda a veces una lista: «['escándalo']» salía con corchetes
+                txt = ' '.join(str(x) for x in txt)
+            ws = [re.sub(r'[^\w%áéíóúüñÁÉÍÓÚÜÑ]+', '', w) for w in str(txt or '').replace('\n', ' ').split()]
+            ws = [w for w in ws if norm(w) and norm(w) in voz]
+            return ' '.join(ws[:tope]).upper()
+        if r in ('contrato', 'carpeta', 'sello') or (r in RECETAS_2 and d.get('sello')):
+            # EL SELLO, ENTERO O NADA. La IA pidio «SIN EFECTO» y la voz solo decia «sin»: salia un sello «SIN».
+            # Si alguna de sus palabras no esta en la voz, el sello es la palabra clave de la escena (que si lo
+            # esta), y si no hay clave, la palabra mas larga del rotulo.
+            pedido = d.get('sello')
+            pedido = ' '.join(str(x) for x in pedido) if isinstance(pedido, (list, tuple)) else str(pedido or '')
+            n_pedido = len([w for w in pedido.split() if norm(w)])
+            limpio = de_la_voz(pedido)
+            if not limpio or len(limpio.split()) < min(n_pedido, 4):
+                largas = sorted((w for l in buenas for w in l.split() if len(norm(w)) > 4), key=lambda w: -len(norm(w)))
+                nuevo = ' '.join(d['clave'][:2]) or (largas[0] if largas else buenas[0].split()[0])
+                avisos.append(f"{e['id']}: el sello «{pedido}» no son palabras de la voz -> «{nuevo}»")
+                limpio = nuevo
+            d['sello'] = limpio
+        if r == 'ficha':
+            d['cargo'] = de_la_voz(d.get('cargo'), 6)
+        if r in ('mensaje', 'cita'):
+            d['autor'] = de_la_voz(d.get('autor'), 3)
+        if r in ('registro', 'casillas'):
+            d['campos'] = [c for c in (de_la_voz(x, 5) for x in (d.get('campos') or [])[:5]) if c][:4]
+            if len(d['campos']) < 2:
+                avisos.append(f"{e['id']}: {r} con menos de 2 campos de la voz -> frase"); r = 'frase'
+        if r in ('escalera', 'ascenso'):
+            d['marcas'] = [m for m in (de_la_voz(x, 3) for x in (d.get('marcas') or [])[:2]) if m]
+            if len(d['marcas']) < 2:
+                avisos.append(f"{e['id']}: {r} sin sus dos marcas -> frase"); r = 'frase'
+        # ---- los planos de los videos de referencia (19-11): las etiquetas, solo palabras de la voz; y si a la
+        # escena le falta algo que el plano necesita (una foto, una cifra...), vuelve a una receta que si se puede hacer
+        if r in RECETAS_2:
+            if d.get('etiquetas'):
+                d['etiquetas'] = [x for x in (de_la_voz(v, 4) for v in d['etiquetas'][:5]) if x][:4]
+            if isinstance(d.get('cuenta'), dict):
+                d['cuenta']['que'] = de_la_voz(d['cuenta'].get('que'), 2)
+            if d.get('autor'):
+                d['autor'] = de_la_voz(d.get('autor'), 3)
+            if not d.get('tarjetas') and (d.get('fondo') or {}).get('en') and R2.RECETAS[r]['fotos'][0] == 1:
+                d['tarjetas'] = [dict(d['fondo'], etiqueta='')]       # pidio la imagen como fondo: vale como su foto
+            motivo = R2.falta(r, d, len(d.get('tarjetas', [])))
+            if not motivo and r == 'remate' and e is not escenas[-1]:
+                motivo = 'no es la ultima escena'
+            if motivo.startswith('necesita') and r == 'remate' and e is escenas[-1]:
+                # REGLA (20-11-2026): EL REMATE SE LLENA CON LAS FOTOS DEL VIDEO. Su ficha dice «con las fotos del video» y el
+                # director, con razon, no le pone tarjetas propias: el video acababa en un rotulo suelto. Las toma expandir().
+                avisos.append(f"{e['id']}: remate sin fotos propias -> las del video"); motivo = ''
+            if motivo:
+                avisos.append(f"{e['id']}: {r} {motivo} -> frase"); r = 'frase'
+        if r in ('calendario', 'monton') and not (isinstance(d.get('cifra'), dict) and isinstance(d['cifra'].get('valor'), (int, float))):
+            avisos.append(f"{e['id']}: {r} sin cifra -> frase"); r = 'frase'
+        if r == 'calendario' and not 2 <= float(d['cifra']['valor']) <= 31:
+            avisos.append(f"{e['id']}: calendario de {d['cifra']['valor']} dias no cabe -> cifra"); r = 'cifra'
+        if r == 'familia' and len(d.get('tarjetas', [])) < 3:
+            nuevo = 'tablero' if len(d.get('tarjetas', [])) == 2 else 'frase'
+            avisos.append(f"{e['id']}: familia con menos de 3 fotos -> {nuevo}"); r = nuevo
+        if r == 'ficha' and not d.get('tarjetas'):
+            avisos.append(f"{e['id']}: ficha sin foto -> frase"); r = 'frase'
+        if r in RECETAS_FOTO and not (d.get('fondo') or {}).get('en'):
+            avisos.append(f"{e['id']}: {r} sin imagen -> frase"); r = 'frase'
+        if r == 'hoja' and not d.get('tarjetas'):
+            if (d.get('fondo') or {}).get('en'):
+                d['tarjetas'] = [dict(d['fondo'], etiqueta='')]
+            else:
+                avisos.append(f"{e['id']}: hoja sin foto -> tarjeta"); r = 'tarjeta'
+        if r == 'cierre' and e is not escenas[-1]:
+            avisos.append(f"{e['id']}: cierre antes de la ultima escena -> frase"); r = 'frase'
         if r == 'tachado' and not d.get('tachar'):
             avisos.append(f"{e['id']}: tachado sin nada que tachar -> frase"); r = 'frase'
         if r == previa:
             nuevo = 'rotulo' if r != 'rotulo' else 'frase'
             avisos.append(f"{e['id']}: {r} repetida seguida -> {nuevo}")
             r = nuevo
-        if r in RECETAS_MEDIA and not (d.get('fondo') or {}).get('en'):
+        if r in RECETAS_MEDIA + ('monton',) and not (d.get('fondo') or {}).get('en'):
             d['fondo'] = {'en': 'abstract dark light rays', 'que': 'fondo oscuro abstracto'}
             avisos.append(f"{e['id']}: sin video de fondo -> fondo abstracto")
         d['recortes'] = [x for x in d.get('recortes', []) if x.get('en')][:2]
@@ -395,8 +578,10 @@ def expandir(e, d, piel, mat):
         return out
 
     def tarjeta_mat(i, x):
+        if x.get('material') in mat:               # una foto que el video ya trae (el remate las toma prestadas)
+            return x['material']
         k = f'{eid}_t{i + 1}'
-        persona = r == 'retrato' or bool(x.get('persona'))
+        persona = r in ('retrato', 'ficha', 'cita') or bool(x.get('persona'))
         mat[k] = {'fuente': 'serper' if persona else 'pexels-foto', 'consulta': x['en'], 'que': x.get('que', x['en']), 'persona': persona}
         return k
 
@@ -408,7 +593,39 @@ def expandir(e, d, piel, mat):
         estilo_txt = dict(color=CREMA_R, color_clave=[120, 18, 18], fuente='semi', sombra=False)
     if piel == 'pizarra':
         estilo_txt = dict(color=BLANCO, color_clave=ROJO_P)
+    # el expediente es una hoja clara sobre la mesa: se escribe con tinta (salvo la hoja azul)
+    if piel.startswith('expediente'):
+        estilo_txt = dict(color=BLANCO, color_clave=AMAR) if piel == 'expediente-azul' else dict(color=[30, 28, 30], color_clave=[190, 24, 30], sombra=False)
+        borde_foto = 'polaroid'
+    claro = piel in ('crema', 'expediente', 'expediente-carton', 'expediente-mostaza')
+    # el rotulo de apoyo de los planos nuevos: en tira de papel sobre lo oscuro, con tinta sobre lo claro
+    def apoyo(x, y, cuerpo=60, **kw):
+        if claro:
+            return texto(lineas, clave=clave, cuerpo=cuerpo, x=x, y=y, **dict(estilo_txt, **kw))
+        return texto(lineas, clave=clave, caja='blanca', cuerpo=cuerpo, x=x, y=y, **kw)
+    t0e = e['inicio']
 
+    def como_se_dijo():
+        """El rótulo en minúsculas y con sus mayúsculas de verdad: cada palabra, como viene en el guion."""
+        original = {}
+        for w, _ in e['palabras']:
+            original.setdefault(norm(w), w.strip('.,;:«»"“”()¿?¡!'))
+        ws = [original.get(norm(x), x.lower()) for l in lineas for x in l.split()]
+        frase = ' '.join(w for w in ws if w)
+        return frase[:1].upper() + frase[1:]
+
+    if r == 'remate' and len(d.get('tarjetas') or []) < 3:
+        propias = list(d.get('tarjetas') or [])
+        vistas, del_video = set(x.get('en') for x in propias), []
+        for m in mat:
+            if re.search(r'_t[0-9]+$', m) and not m.startswith(eid + '_') and mat[m].get('consulta') not in vistas:
+                vistas.add(mat[m].get('consulta')); del_video.append(m)
+        hueco, n = 9 - len(propias), len(del_video)
+        if n > hueco:                               # de principio a fin del video, no solo las primeras
+            del_video = [del_video[round(i * (n - 1) / (hueco - 1))] for i in range(hueco)]
+        d['tarjetas'] = propias + [dict(material=m, en=mat[m].get('consulta', ''), etiqueta='') for m in del_video]
+        if len(d['tarjetas']) < 3:
+            r = d['receta'] = 'bandas'              # un video sin fotos: el mismo corcho, solo con la frase final
     if r == 'tarjeta':
         capas += [dict(tipo='fondo-piel', piel=piel_fondo)]
         capas += [dict(c, oscuro=0.5, desenfoque=2) for c in recortes()[:1]]
@@ -492,7 +709,7 @@ def expandir(e, d, piel, mat):
     elif r == 'tiras':
         capas += [dict(tipo='fondo-piel', piel=piel_fondo)] + recortes()[:1]
         for i, l in enumerate(lineas[:3]):
-            capas += [texto([l], clave=clave, caja='blanca', fuente='semi', cuerpo=66, x=CX, y=P['tiras_y'] + i * P['tiras_paso'], rot=(-1.5, 2, -1)[i],
+            capas += [texto([l], clave=clave, caja='negra' if claro else 'blanca', fuente='semi', cuerpo=66, x=CX, y=P['tiras_y'] + i * P['tiras_paso'], rot=(-1.5, 2, -1)[i],
                             color_clave=[120, 18, 18], t_palabras=tpal([l], e))]
     elif r == 'tablero':
         fotos = d['tarjetas'][:4]
@@ -521,12 +738,185 @@ def expandir(e, d, piel, mat):
                   dict(tipo='tarjeta', material=k, x=P['ret'][0], y=P['ret'][1], ancho=P['ret'][2], alto=P['ret'][3], bn=True, borde='pincel', t=e['inicio'] + 0.3, rot=-2,
                        etiqueta=d['tarjetas'][0].get('etiqueta', '').upper(), fuente_etiqueta='bebas', cuerpo_etiqueta=56)]
         capas += [texto(lineas, clave=clave, cuerpo=P['ret_cu'], x=P['ret_tx'], y=P['ret_ty'], **estilo_txt)]
-    receta_cod = {'tarjeta': 'R17 tarjeta', 'rotulo': 'R16 rótulo', 'frase': 'R07 frase', 'cifra': 'R47 contador', 'anio': 'R37 año',
+    # ================================================================ PLANOS NUEVOS (18-11-2026) ====
+    elif r == 'familia':
+        fotos = d['tarjetas'][:5]
+        cx, cy, cw, ch = P['fam_c']
+        capas += [dict(tipo='fondo-piel', piel='corcho')]
+        k0 = tarjeta_mat(0, fotos[0])
+        capas.append(dict(tipo='tarjeta', material=k0, x=cx, y=cy, ancho=cw, alto=ch, borde='polaroid', chincheta=True, rot=-2, t=round(t0e + 0.25, 2),
+                          etiqueta=fotos[0].get('etiqueta', '').upper(), fuente_etiqueta='bebas', cuerpo_etiqueta=64, caja_etiqueta='roja'))
+        ts = []
+        for i, x in enumerate(fotos[1:]):
+            tw = tpal([x.get('etiqueta', '') or 'x'], e)
+            ts.append(max(t0e + 0.6 + 0.45 * i, min(tw[0] if tw else 9e9, e['fin'] - 0.7)))
+        ts = sorted(ts)
+        for i, x in enumerate(fotos[1:]):
+            sx, sy = P['fam_s'][i]
+            k = tarjeta_mat(i + 1, x)
+            capas.append(dict(tipo='hilo', de=(cx, cy - ch / 2 - 20), a=(sx, sy - P['fam_l'] / 2 - 20), t=round(ts[i] - 0.15, 2), dura=0.35))
+            capas.append(dict(tipo='tarjeta', material=k, x=sx, y=sy, ancho=P['fam_l'], alto=P['fam_l'], borde='polaroid', chincheta=True, rot=[4, -3, -4, 3][i],
+                              t=round(ts[i], 2), etiqueta=x.get('etiqueta', '').upper(), fuente_etiqueta='bebas', cuerpo_etiqueta=44, caja_etiqueta='roja'))
+        capas += [texto(lineas, clave=clave, caja='blanca', cuerpo=P['tab_cu'], x=CX, y=P['fam_ty'])]
+    elif r == 'ficha':
+        x0 = d['tarjetas'][0]
+        k = tarjeta_mat(0, x0)
+        fx, fy, fw, fh = P['fic']
+        capas += [dict(tipo='fondo-piel', piel='corcho' if not piel.startswith('expediente') else piel),
+                  dict(tipo='tarjeta', material=k, x=fx, y=fy, ancho=fw, alto=fh, borde='blanca', chincheta=True, rot=-1.5, t=round(t0e + 0.25, 2),
+                       etiqueta=x0.get('etiqueta', '').upper(), fuente_etiqueta='bebas', cuerpo_etiqueta=110, caja_etiqueta='roja')]
+        if d.get('cargo'):
+            capas.append(texto([d['cargo']], caja='blanca', fuente='maquina', cuerpo=40, x=P['fic_cargo'][0], y=P['fic_cargo'][1], rot=-3,
+                               acompana=True, t_palabras=[round(t0e + 0.6, 2)] * len(d['cargo'].split())))
+        capas += [apoyo(P['fic_tx'], P['fic_ty'], P['fic_cu'])]
+    elif r == 'contrato':
+        dx, dy, dw, dh = P['con_doc']
+        sx, sy, sw = P['con_sello']
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='documento', titulo=(clave[0] if clave else 'DOCUMENTO').upper(), x=dx, y=dy, ancho=dw, alto=dh, t=round(t0e + 0.2, 2), rot=-2, linea_resaltada=4),
+                  dict(tipo='sello', texto=d['sello'], x=sx, y=sy, ancho=sw, rot=-12, t=round(max(t0e + 0.9, min(tpal([d['sello']], e)[0], e['fin'] - 0.6)), 2))]
+        capas += [apoyo(P['con_tx'], P['con_ty'])]
+    elif r == 'mensaje':
+        mx, my, mw = P['men']
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='mensaje', lineas=[como_se_dijo()], clave=clave, autor=d.get('autor', ''), x=mx, y=my, ancho=mw, cuerpo=P['men_cu'], t=round(t0e + 0.2, 2))]
+    elif r == 'escalera':
+        ex, ey, ew, eh = P['esc']
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='escalera', x0=ex, y0=ey, ancho=ew, alto=eh, n=5, marcas=d['marcas'][:2], t0=round(t0e + 0.25, 2), t1=round(max(t0e + 1.2, e['fin'] - 0.9), 2))]
+        capas += [apoyo(CX, P['esc_ty'])]
+    elif r == 'calendario':
+        n = int(float(d['cifra']['valor']))
+        kx, ky, kw = P['cal']
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='calendario', x=kx, y=ky, ancho=kw if n > 7 else int(kw * 0.9), dias=n, tachados=n, cabecera=f"{n} {(d['cifra'].get('sufijo') or 'DÍAS').strip()}",
+                       t0=round(t0e + 0.2, 2), t1=round(max(t0e + 1.2, e['fin'] - 0.6), 2))]
+        if d.get('tarjetas'):      # si la escena trae foto, va clavada al lado (regla: siempre una imagen)
+            fx, fy, fw, fh = P['cal_foto']
+            capas.append(dict(tipo='tarjeta', material=tarjeta_mat(0, d['tarjetas'][0]), x=fx, y=fy, ancho=fw, alto=fh, borde='polaroid', rot=4, t=round(t0e + 0.5, 2)))
+        capas += [apoyo(CX, P['cal_ty'])]
+    elif r == 'carpeta':
+        kx, ky, kw = P['car']
+        st = d['sello'].split()
+        st = ' '.join(st) if len(st) <= 2 else ' '.join(st[:len(st) // 2 + len(st) % 2]) + chr(10) + ' '.join(st[len(st) // 2 + len(st) % 2:])
+        ts = min(tpal([d['sello']], e)[0], e['fin'] - 0.8)
+        capas += [dict(tipo='fondo-piel', piel='corcho' if not piel.startswith('expediente') else piel),
+                  dict(tipo='carpeta', x=kx, y=ky, ancho=kw, texto=st, cabecera='expediente', t=round(t0e + 0.2, 2)),
+                  dict(tipo='circulo', x=kx, y=ky + kw * 0.06, ancho=kw * 0.92, alto=kw * 0.46, t=round(max(t0e + 0.8, ts + 0.2), 2))]
+        capas += [apoyo(P['car_tx'], P['car_ty'])]
+    elif r == 'cierre':
+        import re as _re
+        usadas = [k for k in mat if _re.search(r'_t\d+$', k)]
+        paso = max(1, len(usadas) // 9)
+        capas += [dict(tipo='fondo-piel', piel='corcho'),
+                  dict(tipo='collage', materiales=usadas[::paso][:9], area=P['cie_area'], t0=round(t0e + 0.15, 2), t1=round(max(t0e + 1.2, e['fin'] - 1.4), 2))]
+        capas += [texto(lineas, clave=clave, caja='blanca', cuerpo=P['tab_cu'] + 6, x=CX, y=P['cie_ty'])]
+    elif r == 'hoja':
+        hx, hy = P['hoja_t']
+        hoja_piel = piel if piel.startswith('expediente') else 'expediente'
+        tinta = dict(color=BLANCO, color_clave=AMAR) if hoja_piel == 'expediente-azul' else dict(color=[30, 28, 30], color_clave=[190, 24, 30], sombra=False)
+        # REGLA (19-11, revision con videos reales): LA FOTO NO TAPA EL TITULO. Con tres lineas o mas el titulo bajaba
+        # hasta la foto y esta le tapaba las ultimas (88 de 157 hojas reales). En vertical la foto va SIEMPRE debajo
+        # de donde acaba el titulo (y si el titulo es largo, letra y foto encogen para caber antes de los
+        # subtitulos); en horizontal el titulo no pasa de la columna que le deja la foto.
+        n_l, cu_h, extra_h = len(lineas), P['hoja_cu'], {}
+        fx, fy, fw, fh = P['hoja_foto']
+        if VERTICAL:
+            if n_l >= 4:
+                cu_h = max(84, int(620 / (n_l * 1.12)))
+            arriba = hy - P['hoja_cu'] * 0.56
+            abajo = arriba + n_l * cu_h * 1.12
+            y_h = arriba + n_l * cu_h * 0.56
+            if d.get('tarjetas'):
+                alto = min(fh, 1470 - abajo - 40 - 84)
+                fw, fh = int(fw * alto / fh), int(alto)
+                fy = int(abajo + 40 + (fh + 84) / 2)
+        else:
+            if d.get('tarjetas'):
+                lineas = R2.partir(' '.join(lineas), 13, 5)      # lineas cortas: la columna es estrecha
+                n_l = len(lineas)
+                cu_h = min(cu_h, int(640 / (n_l * 1.12)))
+                extra_h['max_ancho'] = int(fx - fw / 2 - 30 - hx - 50)
+            y_h = hy + (n_l - 1) * cu_h * 0.56
+        capas += [dict(tipo='fondo-piel', piel=hoja_piel),
+                  texto(lineas, clave=clave, cuerpo=cu_h, x=hx, y=y_h, alinear='izq', **extra_h, **tinta)]
+        if d.get('tarjetas'):
+            capas.append(dict(tipo='tarjeta', material=tarjeta_mat(0, d['tarjetas'][0]), x=fx, y=fy, ancho=fw, alto=fh, borde='polaroid', rot=2, t=round(t0e + 0.5, 2), entra='abajo'))
+    elif r in ('registro', 'casillas'):
+        campos = d['campos'][:4]
+        tc = []
+        for c0 in campos:
+            tw = tpal([c0], e)
+            tc.append(round(max(t0e + 0.35 + 0.3 * len(tc), min(tw[0], e['fin'] - 0.5)), 2))
+        tc = sorted(tc)
+        if r == 'registro':
+            rx, ry, rw = P['reg']
+            capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                      dict(tipo='registro', x=rx, y=ry, ancho=rw, titulo='registro', campos=campos, t_campos=tc, resaltar=0, rojo=len(campos) - 1 if len(campos) > 2 else -1, t=round(t0e + 0.15, 2))]
+            if d.get('tarjetas'):
+                fx, fy, fw, fh = P['reg_foto']
+                capas.append(dict(tipo='tarjeta', material=tarjeta_mat(0, d['tarjetas'][0]), x=fx, y=fy, ancho=fw, alto=fh, borde='polaroid', rot=4, t=round(t0e + 0.5, 2), bn=bool(d['tarjetas'][0].get('persona'))))
+            capas += [apoyo(P['reg_tx'], P['reg_ty'], P['reg_cu'])]
+        else:
+            kx, ky, kw = P['cas']
+            capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                      dict(tipo='casillas', x=kx, y=ky, ancho=kw, items=campos, t_items=tc, t=round(t0e + 0.15, 2))]
+            capas += [apoyo(P['cas_tx'], P['cas_ty'])]
+    elif r == 'sello':
+        fx, fy, fw, fh = P['sel_foto']
+        sx, sy, sw = P['sel']
+        k = f'{eid}_fondo'
+        mat[k] = {'fuente': d['fondo'].get('fuente', 'pexels-foto'), 'consulta': d['fondo']['en'], 'que': d['fondo'].get('que', d['fondo']['en']), 'persona': bool(d['fondo'].get('persona'))}
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='tarjeta', material=k, x=fx, y=fy, ancho=fw, alto=fh, borde='blanca', rot=-1.5, t=round(t0e + 0.2, 2)),
+                  dict(tipo='sello', texto=d['sello'], x=sx, y=sy, ancho=sw, rot=-10, papel=True, t=round(max(t0e + 0.8, min(tpal([d['sello']], e)[0], e['fin'] - 0.6)), 2))]
+        capas += [apoyo(P['sel_tx'], P['sel_ty'])]
+    elif r == 'tele':
+        tx, ty, tw_, th = P['tele']
+        k = f'{eid}_fondo'
+        mat[k] = {'fuente': d['fondo'].get('fuente', 'pexels-video'), 'consulta': d['fondo']['en'], 'que': d['fondo'].get('que', d['fondo']['en']), 'persona': bool(d['fondo'].get('persona'))}
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='tele', material=k, x=tx, y=ty, ancho=tw_, alto=th, rotulo=(clave[0] if clave else ''), t=round(t0e + 0.2, 2))]
+        capas += [apoyo(CX, P['tele_ty'], 72)]
+    elif r == 'cita':
+        qx, qy, qw = P['cita']
+        capas += [dict(tipo='fondo-piel', piel=piel_fondo),
+                  dict(tipo='cita', lineas=[como_se_dijo()], autor=d.get('autor', ''), x=qx, y=qy, ancho=qw, cuerpo=P['cita_cu'], t=round(t0e + 0.2, 2))]
+        if d.get('tarjetas'):
+            fx, fy, fw, fh = P['cita_foto']
+            capas.append(dict(tipo='tarjeta', material=tarjeta_mat(0, d['tarjetas'][0]), x=fx, y=fy, ancho=fw, alto=fh, borde='polaroid', rot=5, bn=True, t=round(t0e + 0.55, 2)))
+    elif r == 'monton':
+        c = d['cifra']
+        t0, _ = tiempos_linea(c.get('palabra') or lineas[0].split()[0], e)
+        mx, my, mw, mh = P['mon']
+        nx, ny, ncu = P['mon_cont']
+        capas += [fondo_media(oscuro=0.6, desenfoque=3),
+                  dict(tipo='monton', x=mx, y=my, ancho=mw, alto=mh, t0=round(t0[0] - 0.1, 2), t1=round(t0[0] + 1.3, 2)),
+                  dict(tipo='contador', desde=0, hasta=float(c['valor']), t0=t0[0], t1=t0[0] + 1.2, sufijo=c.get('sufijo', ''), x=nx, y=ny, cuerpo=ncu, color=AMAR, brillo=True)]
+        capas += [texto(lineas, clave=clave, cuerpo=60, x=P['mon_tx'], y=P['mon_ty'])]
+    elif r in R2.RECETAS:
+        d.setdefault('sensible', bool(SENSIBLE.search(e['texto'])))
+        d.setdefault('vecinos', [m for m in mat if re.search(r'_t[0-9]+$', m) and not m.startswith(eid + '_')][-2:])
+        ctx = R2.Contexto(e=e, d=d, eid=eid, piel=piel, lineas=lineas, clave=clave, texto=texto, tarjeta_mat=tarjeta_mat, tpal=lambda ls: tpal(ls, e),
+                          dicho=como_se_dijo, norm=norm, W=W, H=H, CX=CX, VERTICAL=VERTICAL)
+        capas, extra2 = R2.RECETAS[r]['fn'](ctx)
+        if R2.RECETAS[r]['fotos'][0] >= 1:
+            # RESPALDO: si la foto que este plano NECESITA no llega, el motor dibuja en su lugar el plano sin foto
+            # de su mismo mundo (bandas en el corcho, portada en el expediente). Nunca una escena coja.
+            otro = 'bandas' if R2.RECETAS[r]['grupo'] == 'corcho' else 'portada'
+            extra2['respaldo'], ex = R2.RECETAS[otro]['fn'](ctx)
+            extra2['piel_respaldo'] = extra2.get('piel') if otro == 'portada' else ex.get('piel', 'corcho')
+    receta_cod = {'familia': 'P01 familia', 'ficha': 'P02 ficha', 'contrato': 'P03 contrato', 'mensaje': 'P04 mensaje', 'escalera': 'P05 escalera',
+                  'calendario': 'P06 calendario', 'carpeta': 'P07 carpeta', 'cierre': 'P08 cierre', 'hoja': 'P09 hoja', 'registro': 'P10 registro',
+                  'casillas': 'P11 casillas', 'sello': 'P12 sello', 'tele': 'P13 tele', 'cita': 'P14 cita', 'monton': 'P15 montón',
+                  'tarjeta': 'R17 tarjeta', 'rotulo': 'R16 rótulo', 'frase': 'R07 frase', 'cifra': 'R47 contador', 'anio': 'R37 año',
                   'linea': 'R14 línea', 'tachado': 'R20 tachado', 'tres': 'R42 tres tarjetas', 'pregunta': 'R49 pregunta',
                   'pincel': 'R08 pincelada', 'cadena': 'R43 cadena', 'rejilla': 'rejilla', 'tiras': 'R19 tiras', 'retrato': 'R50 retrato',
-                  'tablero': 'R09 tablero'}[r]
+                  'tablero': 'R09 tablero'}.get(r) or R2.RECETAS[r]['cod']
     esc = dict(id=eid, receta=receta_cod, piel=piel if r != 'tarjeta' or piel != 'cine' else 'drama', inicio=e['inicio'], fin=e['fin'],
                entrada='corte', salida='corte', capas=capas, texto=e['texto'])
+    if r in R2.RECETAS:
+        esc.update(extra2)        # su piel (corcho o la hoja que le toca) y el empuje lento de camara
     if r == 'tarjeta' and d.get('enfasis') and norm(d['enfasis']) in [norm(x) for l in lineas for x in l.split()]:
         esc['enfasis'] = d['enfasis'].upper()
     return esc
@@ -597,7 +987,7 @@ def main():
     ids_cap = {c['desde']: c.get('piel', 'cine') for c in caps}
     for e in escenas:
         if e['id'] in ids_cap:
-            actual = ids_cap[e['id']] if ids_cap[e['id']] in ('cine', 'pizarra', 'crema', 'drama', 'corcho') else 'cine'
+            actual = ids_cap[e['id']] if ids_cap[e['id']] in PIELES else 'cine'
             inicios.add(e['id'])
         piel_de[e['id']] = actual
     mat, E = {}, []

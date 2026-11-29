@@ -21,16 +21,17 @@ for e in doc['escenas']:
     capa = Image.new('RGBA', im.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(capa)
     rojo = (255, 0, 0, 70)
-    d.rectangle([0, 0, W, 170], fill=rojo)
-    d.rectangle([0, H - 420, W, H], fill=rojo)
-    d.rectangle([W - 150, int(H * 0.39), W, H - 420], fill=rojo)
-    d.rectangle([0, 170, 65, H - 420], fill=rojo)
+    if H > W:      # las bandas de la app solo existen en vertical
+        d.rectangle([0, 0, W, 170], fill=rojo)
+        d.rectangle([0, H - 420, W, H], fill=rojo)
+        d.rectangle([W - 150, int(H * 0.39), W, H - 420], fill=rojo)
+        d.rectangle([0, 170, 65, H - 420], fill=rojo)
     im = Image.alpha_composite(im, capa).convert('RGB')
     dd = ImageDraw.Draw(im)
     dd.rectangle([0, 0, 520, 90], fill=(0, 0, 0))
     dd.text((14, 10), f"{e['id']} {e['receta']}", fill=(255, 230, 0), font=ImageFont.truetype('C:/Windows/Fonts/arialbd.ttf', 52))
     out.append(im.resize((W // 4, H // 4)))
-cols = 7
+cols = 7 if H > W else 4
 filas = (len(out) + cols - 1) // cols
 hoja = Image.new('RGB', (cols * (W // 4), filas * (H // 4)), (20, 20, 20))
 for i, im in enumerate(out):

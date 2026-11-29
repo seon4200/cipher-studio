@@ -28,7 +28,7 @@ export const CARACTERES_POR_MINUTO = 850
 
 export type AvisoGuion = {
   clave: 'es-transcripcion' | 'encabezado' | 'cortado' | 'corto' | 'largo' | 'vacio'
-    | 'cifras' | 'frase-larga' | 'se-oye-otra-cosa'
+    | 'cifras' | 'frase-larga' | 'se-oye-otra-cosa' | 'siglas'
   texto: string
   /** `grave` lo para todo hasta que el usuario decida; `aviso` solo se enseña. */
   nivel: 'grave' | 'aviso'
@@ -41,7 +41,9 @@ export type AvisoGuion = {
 export function avisosDelGuion (
   guion: string,
   transcripcion?: string,
-  minutos?: number | null
+  minutos?: number | null,
+  /** La voz elegida es una clonada de OmniVoice: se le avisa de lo que ESA voz lee mal. */
+  vozClonada = false
 ): AvisoGuion[] {
   const avisos: AvisoGuion[] = []
   const g = (guion || '').trim()
@@ -142,6 +144,13 @@ export function avisosDelGuion (
   const CONFUSIONES: { busca: RegExp; suena: string; arreglo: string }[] = [
     { busca: /\bla\s+tensi[óo]n\b/gi, suena: 'la atención', arreglo: '«las tensiones» o «hay tensión»' }
   ]
+  // Con la voz clonada, dos mas. MEDIDO el 18-11-2026 en un noticiero de 110 s.
+  if (vozClonada) {
+    CONFUSIONES.push(
+      { busca: /\bno\s+est[áa]\s+probad[oa]\b/gi, suena: 'no está aprobado', arreglo: '«no hay pruebas»' },
+      { busca: /\balto\s+el\s+fuego\b/gi, suena: 'alto del fuego', arreglo: '«la tregua»' }
+    )
+  }
   for (const c of CONFUSIONES) {
     const n = (g.match(c.busca) || []).length
     if (n) {
@@ -149,6 +158,24 @@ export function avisosDelGuion (
         clave: 'se-oye-otra-cosa', nivel: 'aviso',
         texto: `«${(g.match(c.busca) || [])[0]}» se oye como «${c.suena}». Comprobado con esta voz. ` +
           `Escribe ${c.arreglo}.`
+      })
+    }
+  }
+
+  // 4 · SIGLAS, SOLO CON LA VOZ CLONADA. MEDIDO el 18-11-2026: «NBC» se oyo «de MBC» y «CNN»
+  // deformo la palabra siguiente; con el nombre de las letras («ene be ce») salen limpias.
+  // Se dejan fuera «EFE», que se lee bien, y las palabras cortas que se escriben en mayusculas
+  // para dar enfasis: un aviso que salta sin motivo se ignora a la semana.
+  if (vozClonada) {
+    const NO_SON_SIGLAS = new Set(['EFE', 'NO', 'SÍ', 'SI', 'YA', 'TÚ', 'TU', 'YO', 'NI', 'ES', 'EL', 'LA', 'LO',
+      'UN', 'UNA', 'MUY', 'MÁS', 'TODO', 'NADA', 'HOY', 'AQUÍ', 'ESTO', 'ESO', 'NUNCA', 'SOLO', 'TODOS'])
+    const siglas = [...new Set((g.match(/(?<![\p{L}\p{N}])[A-ZÁÉÍÓÚÑ]{2,5}(?![\p{L}\p{N}])/gu) || []))]
+      .filter(s => !NO_SON_SIGLAS.has(s))
+    if (siglas.length) {
+      avisos.push({
+        clave: 'siglas', nivel: 'aviso',
+        texto: `Hay siglas (${siglas.slice(0, 6).join(', ')}${siglas.length > 6 ? '…' : ''}) y la voz clonada ` +
+          'las deforma. Escribe el nombre completo, o el nombre de las letras: «ene be ce», «ge te a seis».'
       })
     }
   }
@@ -290,4 +317,58 @@ export function resumenDelPulido (antes: string, despues: string): {
     comasAntes: comas(antes), comasDespues: comas(despues),
     caracteresAntes: antes.trim().length, caracteresDespues: despues.trim().length
   }
+}
+
+// ── LA VOZ CLONADA SE ESCRIBE DISTINTO ───────────────────────────────────────────────
+//
+// La parte 4 del prompt maestro esta medida contra la voz de ElevenLabs. La voz clonada de
+// OmniVoice (la que llega por el puente, `omnivoice:`) falla en otros sitios. MEDIDO el 18 y
+// el 19-11-2026 con «Voz Noticias» y comprobado oyendo el audio con Whisper:
+//
+//   «NBC» se oyo «de MBC» · «CNN» deformo la palabra siguiente · «Jensen Huang» detras de
+//   «Shenzhen» salio «Shenzhen Huang» · «no menciona a Ucrania» perdio la «a» · y un punto
+//   deja 0,12-0,16 s de silencio, ponga lo que ponga la puntuacion.
+//
+// Por eso, cuando la voz elegida es clonada, la parte 4 se CAMBIA ENTERA por este bloque. El
+// fichero `prompt-maestro.txt` no se toca: con una voz de ElevenLabs el prompt sale letra por
+// letra igual que antes (lo clava tests/guion-para-voz.cjs).
+
+/** Como empieza la linea que abre la parte 4. `prompt-estilo.ts` busca esta misma linea. */
+const ABRE_PARTE_4 = '4. CÓMO SE ESCRIBE'
+const ABRE_TRANSCRIPCION = 'Transcripción a reescribir:'
+
+export const BLOQUE_VOZ_CLONADA = [
+  '4. CÓMO SE ESCRIBE PARA QUE LA VOZ LO LEA BIEN',
+  '   (Este guion lo va a leer mi VOZ CLONADA. Todo esto está medido contra ella. No es ortografía: es que suene.)',
+  '- LOS NÚMEROS, EN PALABRAS, también los años y los días: "cuatrocientos treinta y cinco", "mil novecientos cuarenta y cinco", "diecisiete de noviembre". Nunca una cifra.',
+  '- NADA DE SÍMBOLOS: "ochenta por ciento", no "80%".',
+  '- NINGUNA SIGLA EN MAYÚSCULAS EN TODO EL GUION: ni "ONU", ni "OTAN", ni "FBI", ni "IA". Si tienen nombre completo, se escribe el nombre: "Naciones Unidas", "inteligencia artificial", "Corte Penal Internacional". Si algo solo se conoce por sus siglas, ESCRIBE EL NOMBRE DE LAS LETRAS: "la cadena ene be ce", "la cadena ce ene ene", "ge te a seis". MEDIDO: "NBC" se oyó "de MBC", y "CNN" deformó la palabra siguiente. Única excepción: "EFE", que se lee bien tal cual.',
+  '  · UNA SIGLA NO SE BORRA: SE TRADUCE. Si el texto de origen nombra algo por sus siglas y eso importa en la historia, sigue en el guion con su nombre o con el nombre de sus letras ("GTA 6" es "ge te a seis"). No lo quites para ahorrarte el problema.',
+  '- NOMBRES EXTRANJEROS. Se escriben como son ("Shenzhen", "Xi Jinping", "Nvidia"): escritos "como suenan" salen peor. Pero NUNCA DOS NOMBRES EXTRANJEROS DIFÍCILES EN LA MISMA FRASE: el primero contamina al segundo. MEDIDO: "Jensen Huang" salió "Shenzhen Huang". Si hay tres personas, una frase corta para cada una.',
+  '- PAREJAS DE PALABRAS QUE SE FUNDEN. Una palabra acabada en vocal se pega a la siguiente y se oye otra cosa. MEDIDO: "la tensión" se oye "la atención"; "no está probado", "no está aprobado"; "alto el fuego", "alto del fuego". Escribe "las tensiones", "no hay pruebas", "la tregua".',
+  '- UNA "A" SUELTA ENTRE DOS VOCALES SE PIERDE. MEDIDO: "no menciona a Ucrania" se oyó "no menciona Ucrania". Dale la vuelta a la frase: "en la declaración no aparece Ucrania".',
+  '- LAS PAUSAS NO SALEN DE LA PUNTUACIÓN. MEDIDO: esta voz deja poco más de una décima de segundo en un punto y casi nada en una coma, se escriba como se escriba. No intentes crear pausas con puntos suspensivos, rayas ni dos puntos, y NO escribas etiquetas como <break>. Lo que sí sirve: frases cortas que acaban en punto, y un punto y aparte cada vez que cambia el bloque narrativo.',
+  ''
+].join('\n')
+
+/**
+ * La plantilla del prompt con la parte 4 de la voz clonada en lugar de la de ElevenLabs.
+ * Si el prompt maestro cambio y la parte 4 ya no se encuentra, el bloque se añade igualmente
+ * justo antes de la transcripcion y dice que manda el: un guion sin estas reglas se oye mal.
+ */
+export function plantillaParaVozClonada (plantilla: string): { plantilla: string; sustituida: boolean } {
+  const lineas = String(plantilla || '').split('\n')
+  const i4 = lineas.findIndex(l => l.trimStart().startsWith(ABRE_PARTE_4))
+  let iT = -1
+  for (let k = lineas.length - 1; k >= 0; k--) {
+    if (lineas[k].trimStart().startsWith(ABRE_TRANSCRIPCION)) { iT = k; break }
+  }
+  if (i4 !== -1 && iT > i4) {
+    return { sustituida: true,
+      plantilla: [...lineas.slice(0, i4), BLOQUE_VOZ_CLONADA, ...lineas.slice(iT)].join('\n') }
+  }
+  const aviso = 'ATENCIÓN: las reglas de voz que siguen MANDAN sobre cualquier otra regla de voz escrita más arriba.\n'
+  const corte = iT === -1 ? lineas.length : iT
+  return { sustituida: false,
+    plantilla: [...lineas.slice(0, corte), aviso + BLOQUE_VOZ_CLONADA, ...lineas.slice(corte)].join('\n') }
 }

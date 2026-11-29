@@ -4,7 +4,7 @@ Motion pasa a tener tres estilos:
 
 - **Objetos**: el de hoy.
 - **Mapa**.
-- **Automático**: mapa en las escenas que nombran un sitio y objetos en el resto.
+- **Automático**: mapa en las escenas que nombran un sitio y objetos en el resto. Desde el 19-11-2026, además, Detective en las escenas que tienen foto, y ahí gana al mapa (ver `docs/ESTILO-DETECTIVE.md`, «Detective separado y Automático con preferencia»).
 
 El mapa vive dentro del porcentaje de Motion: Original, Stock y Visuales no cambian, y las cuatro fuentes siguen sumando 100.
 
@@ -207,3 +207,15 @@ El lienzo, la zona segura, el centro del globo y los márgenes en 16:9. Se reuti
 3. **Los arreglos F6 y F7 aún no se commitean.**
    - Consecuencia: la fase 1 toca `main.tsx` y quizá `preparar-stock.ts`, donde ya hay cambios sin commitear.
    - Al commitear la fase 1 habrá que separar lo de cada uno por trozos, o commitear antes F6 y F7. Se preguntará entonces.
+
+## 6. El estilo «prensa» (19-11-2026)
+
+El mapa de Motion sale con otro acabado, sacado como reglas de un vídeo de referencia que le gustó a John (`docs/DETECTIVE-REGLAS-PLANOS.md`, apartado C): mapa oscuro, el país pintado en plano o con su bandera, fila de banderas, titular en tarjeta con las palabras clave en rojo y la cifra grande. Todo el cambio vive en el mapamundi (`MAPA_DIR`); en CIPHER no se tocó código. Está explicado en el `CLAUDE.md` del mapamundi, sección «El estilo "prensa"».
+
+- `MAPA_ESTILO=clasico` en el `.env` vuelve al acabado anterior. Un guion de los de antes sale idéntico (0 píxeles distintos).
+- El director del mapa pregunta por tandas de 14 escenas (`MAPA_LOTE`): con 47 escenas la respuesta de DeepSeek llegaba cortada.
+- **Crédito obligatorio** en los vídeos que enseñen banderas: «Banderas: OpenMoji, CC BY-SA 4.0».
+- Reglas que salieron al probarlo por el camino de la app: un país pintado en plano no se mira desde dentro; una foto o un icono no tapan nunca un titular, una cifra ni la fila de banderas; y un país se encuadra por su parte principal (Estados Unidos sin Alaska, Francia sin la Guayana).
+- Rusia y Canadá no caben en plano: salen en el globo, más pequeños.
+- Medido por el camino de la app (`prepararMotionConEstilo`, estilo Mapa) con el vídeo «fff»: 47 clips, todos de mapa y ninguno roto, en 329 s; el director puso sitios en 12 de las 47 escenas.
+- Falta un vídeo real dentro de la app.

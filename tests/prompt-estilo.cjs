@@ -79,7 +79,9 @@ test('estilo: se queda la base de John y la parte 4 entera; se va su forma de na
   assert.ok(r.ok, r.motivo);
   const p = r.plantilla;
   // La base: rol, cámara, México, 22 palabras, no repetir, el gancho probado, el cierre sin pedir nada.
-  for (const queda of ['Rol: Eres mi guionista experto', 'Presentaré el video en cámara', 'El público objetivo principal radica en México',
+  for (const queda of ['Rol: Eres mi guionista', 'el guion lo narra mi voz sobre imágenes', 'Audiencia: México y Latinoamérica',
+    // Desde el 20-11-2026 lo real también es base: vale para cualquier estilo.
+    'TODO LO QUE CUENTO PASÓ', 'LA VERSIÓN OFICIAL, PRIMERO Y COMPLETA',
     'NINGUNA FRASE PASA DE 22 PALABRAS', 'NO TE REPITAS', 'PROHIBIDO el clickbait genérico', 'la primera frase debe poder leerse sola',
     'NO pidas comentarios, ni que te sigan, ni que compartan']) {
     assert.ok(p.includes(queda), 'falta: ' + queda);
@@ -220,7 +222,7 @@ test('dosier: cada dato en una línea, sin repetidos ni corchetes, y el de una s
   const d = PE.datosDelDosier(DOSIER);
   assert.strictEqual(d.n, 3);
   assert.ok(d.escritor.includes('1. En México cualquier persona puede detener'));
-  assert.ok(d.escritor.includes('2. La usurpación de funciones se castiga con prisión de uno a seis años. (una sola fuente: dilo con prudencia)'));
+  assert.ok(d.escritor.includes('2. La usurpación de funciones se castiga con prisión de uno a seis años. (solo lo cuenta un sitio: dilo con prudencia, sin escribir «según una fuente»)'));
   assert.ok(d.escritor.includes('3. Un dato con dentro y un salto de línea.'));
   assert.ok(!/[[\]]/.test(d.escritor.replace(/^\d+\. /gm, '')));
   assert.ok(d.escritor.includes('no inventes cifras'));
@@ -230,16 +232,17 @@ test('dosier: cada dato en una línea, sin repetidos ni corchetes, y el de una s
 test('dosier: va el último, después del gancho, y antes de la línea de la transcripción', () => {
   const d = PE.datosDelDosier(DOSIER);
   const final = D.construirPrompt(MAESTRO, TEXTO, 3, GANCHO, d.escritor);
-  const iGancho = final.indexOf('EMPIEZA EL GUION CON ESAS PALABRAS'), iDatos = final.indexOf('DATOS INVESTIGADOS'), iTexto = final.lastIndexOf('Transcripción a reescribir:');
+  const iGancho = final.indexOf('EMPIEZA EL GUION CON ESAS PALABRAS'), iDatos = final.indexOf('DATOS INVESTIGADOS QUE PUEDES USAR'), iTexto = final.lastIndexOf('Transcripción a reescribir:');
   assert.ok(iGancho > 0 && iGancho < iDatos && iDatos < iTexto, `${iGancho} ${iDatos} ${iTexto}`);
   // Y el resto del prompt es el de siempre: quitando el bloque, sale el de «Mi estilo».
   assert.strictEqual(final.replace(d.escritor + '\n', ''), HOY.construirPrompt(MAESTRO, TEXTO, 3, GANCHO));
 });
 
-test('dosier: no pasa de 25 datos ni de 400 caracteres cada uno', () => {
-  const muchos = { datos: Array.from({ length: 40 }, (_, i) => ({ dato: `Dato número ${i} con bastante texto ` + 'x'.repeat(600) })) };
+test('dosier: no pasa de 40 datos ni de 400 caracteres cada uno', () => {
+  // 40 desde el 20-11-2026: con 25 el revisor no veía los paralelos, que van al final.
+  const muchos = { datos: Array.from({ length: 50 }, (_, i) => ({ dato: `Dato número ${i} con bastante texto ` + 'x'.repeat(600) })) };
   const d = PE.datosDelDosier(muchos);
-  assert.strictEqual(d.n, 25);
+  assert.strictEqual(d.n, 40);
   for (const l of d.escritor.split('\n').filter(l => /^\d+\. /.test(l))) assert.ok(l.length <= 410, String(l.length));
 });
 
@@ -275,7 +278,7 @@ test('elegidos: el guionista recibe solo los elegidos, en su orden y con su enca
   const d = PE.datosDelDosier(conEleccion, { idea: true });
   assert.strictEqual(d.n, 2);
   assert.ok(d.escritor.startsWith('EL TEXTO DE ORIGEN ES SOLO LA IDEA'));
-  assert.ok(d.escritor.includes('1. La usurpación de funciones se castiga con prisión de uno a seis años. (SOLO POR ANALOGÍA: habla de algo parecido, no de esto) (una sola fuente: dilo con prudencia)'));
+  assert.ok(d.escritor.includes('1. La usurpación de funciones se castiga con prisión de uno a seis años. (SOLO POR ANALOGÍA: habla de algo parecido, no de esto) (solo lo cuenta un sitio: dilo con prudencia, sin escribir «según una fuente»)'));
   assert.ok(d.escritor.includes('2. En México cualquier persona puede detener a otra en flagrancia y debe entregarla sin demora. (se aplica directamente)'));
   assert.ok(!d.escritor.includes('Un dato con'), 'el no elegido no llega');
   assert.ok(d.escritor.includes('nunca como si se aplicara') && d.escritor.includes('el final no puede dar por hecha esa pena'));
@@ -307,7 +310,7 @@ test('adaptación: va en el prompt del estilo, antes de los datos y de la transc
   const r = PE.aplicarEstilo(MAESTRO, FICHA);
   const d = PE.datosDelDosier(DOSIER);
   const p = PE.promptConEstilo(r.plantilla, TEXTO, 15, d.escritor, 97);
-  const iA = p.indexOf('EL ESTILO SE ADAPTA'), iD = p.indexOf('DATOS INVESTIGADOS'), iT = p.lastIndexOf('Transcripción a reescribir:');
+  const iA = p.indexOf('EL ESTILO SE ADAPTA'), iD = p.indexOf('DATOS INVESTIGADOS QUE PUEDES USAR'), iT = p.lastIndexOf('Transcripción a reescribir:');
   assert.ok(iA > 0 && iA < iD && iD < iT, `${iA} ${iD} ${iT}`);
   assert.ok(p.includes(HOY.reglasDeDuracion(15)));
   assert.ok(!D.construirPrompt(MAESTRO, TEXTO, 15, GANCHO).includes('EL ESTILO SE ADAPTA'));

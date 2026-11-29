@@ -96,7 +96,7 @@ def huella(ruta):
 def foto_repetida(ruta, indice, clave, spec=None):
     """REGLA (CEO): la misma foto bajada de dos sitios distintos sigue siendo la misma (huella de 64 bits)."""
     h = huella(ruta)
-    for k, v in indice.items():
+    for k, v in list(indice.items()):   # copia: otras piezas escriben el indice a la vez
         otra = os.path.join(MAT, v.get('archivo', ''))
         if k == clave or not otra.endswith('.png') or not os.path.exists(otra) or (spec and (k not in spec or v.get('consulta') != spec[k]['consulta'])):
             continue
@@ -127,6 +127,8 @@ def recortar_y_validar(clave):
 
 
 VERIFICAR = '--verificar' in sys.argv
+SOLO_VIDEOS = '--solo-videos' in sys.argv
+HILOS = int(next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--hilos=')), '6'))
 _registro = []
 
 
@@ -159,14 +161,26 @@ def main():
     indice_ruta = os.path.join(MAT, 'indice.json')
     indice = json.load(open(indice_ruta, encoding='utf-8')) if os.path.exists(indice_ruta) else {}
     solo = set(x for x in sys.argv[2:] if not x.startswith('--'))   # las opciones no son claves
+    # EN PARALELO (18-11-2026). Antes iba una pieza tras otra: MEDIDO, 41 piezas = 11 min (16 s cada una), casi todo
+    # esperando a internet y al verificador. Ahora van HILOS piezas a la vez; el indice y rembg se tocan con cerrojo.
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    cerrojo, cerrojo_rembg = threading.Lock(), threading.Lock()
+    pendientes = []
     for clave, s in spec.items():
         if solo and clave not in solo:
+            continue
+        # --solo-videos: las fotos ya las busco CIPHER con su buscador (ver detective.ts); aqui solo los videos de fondo
+        if SOLO_VIDEOS and s['fuente'] != 'pexels-video':
             continue
         # se reutiliza solo si la busqueda es la MISMA: la clave (S04_t1) se repite entre versiones del director
         if clave in indice and not solo and indice[clave].get('consulta') == s['consulta']:
             continue
-        if True:
-            indice.pop(clave, None)   # lo viejo de esta clave era de otra busqueda: si ahora no se encuentra nada, que falte
+        indice.pop(clave, None)   # lo viejo de esta clave era de otra busqueda: si ahora no se encuentra nada, que falte
+        pendientes.append((clave, s))
+
+    def procesar(par):
+        clave, s = par
         gen = {'pexels-video': pexels_video, 'pexels-foto': pexels_foto, 'serper': serper}[s['fuente']]
         hecho = False
         reserva = (0.0, None)   # la mejor candidata que no llego a 7: si ninguna llega, se usa esta (nota 4-6)
@@ -182,8 +196,8 @@ def main():
                 except Exception as _e:
                     print(clave, 'red caída, reintento en', espera or 5, 's:', type(_e).__name__)
             # REGLA (CEO): la misma foto no se repite en dos sitios del video (la sede salia tres veces igual)
-            vigentes = {k2 for k2, v in indice.items() if k2 != clave and k2 in spec and v.get('consulta') == spec[k2]['consulta']}
-            usadas = {indice[k2].get('url') for k2 in vigentes}
+            vigentes = {k2 for k2, v in list(indice.items()) if k2 != clave and k2 in spec and v.get('consulta') == spec[k2]['consulta']}
+            usadas = {indice.get(k2, {}).get('url') for k2 in vigentes}
             candidatos = [c for c in (candidatos or []) if c.get('url') not in usadas]
             for i, c in enumerate(candidatos):
                 if i < s.get('saltar', 0) or str(c['id']) in [str(x) for x in s.get('rechazar', [])]:
@@ -191,6 +205,18 @@ def main():
                 if i >= (8 if s.get('persona') else 5):   # una persona real tiene mas candidatas: el verificador es mas exigente
                     break
                 try:
+                    ya_visto = False
+                    if c['ext'] == 'mp4' and VERIFICAR and s.get('que'):
+                        # el video se juzga por su miniatura: se mira ANTES de bajar decenas de megas
+                        vale, d = verificar(Image.open(io.BytesIO(get(c['mini']))), s['que'])
+                        _registro.append({'clave': clave, 'candidato': str(c['id']), 'que': s['que'], 'vale': vale, **d})
+                        if not vale:
+                            print(clave, f"verificador: no ({d.get('nota')}) {d.get('motivo', '')[:50]} -> siguiente candidato")
+                            if float(d.get('nota', 0)) >= 4 and float(d.get('nota', 0)) > reserva[0]:
+                                reserva = (float(d.get('nota', 0)), c)
+                            continue
+                        print(clave, f"verificador: sí ({d.get('nota')})")
+                        ya_visto = True
                     b = get(c['url'], plazo=120)
                     if c['ext'] == 'mp4':
                         open(os.path.join(MAT, clave + '.mp4'), 'wb').write(b)
@@ -203,12 +229,13 @@ def main():
                             print(clave, f'es la misma foto que {gemela} -> siguiente candidato')
                             continue
                     if s.get('recorte') and c['ext'] != 'mp4':
-                        bueno, motivo = recortar_y_validar(clave)
+                        with cerrojo_rembg:
+                            bueno, motivo = recortar_y_validar(clave)
                         if not bueno:
                             print(clave, 'recorte rechazado:', motivo, '-> siguiente candidato')
                             continue
                         print(clave, 'recorte bueno:', motivo)
-                    if VERIFICAR and s.get('que'):
+                    if VERIFICAR and s.get('que') and not ya_visto:
                         if c['ext'] == 'mp4':
                             mirar = Image.open(io.BytesIO(get(c['mini'])))
                         elif s.get('recorte'):
@@ -225,7 +252,12 @@ def main():
                                 reserva = (float(d.get('nota', 0)), c)
                             continue
                         print(clave, f"verificador: sí ({d.get('nota')})")
-                    indice[clave] = {'archivo': archivo, 'origen': c['origen'], 'id': c['id'], 'url': c['url'], 'mini': c['mini'], 'consulta': s['consulta']}
+                    with cerrojo:
+                        # otra pieza pudo quedarse esta misma foto mientras esta se verificaba: no se repite
+                        if any(k2 != clave and v.get('url') == c['url'] for k2, v in indice.items()):
+                            print(clave, 'otra pieza ya se quedó esta foto -> siguiente candidato')
+                            continue
+                        indice[clave] = {'archivo': archivo, 'origen': c['origen'], 'id': c['id'], 'url': c['url'], 'mini': c['mini'], 'consulta': s['consulta']}
                     print(clave, 'ok', archivo, tam, c['origen'])
                     hecho = True
                     break
@@ -247,17 +279,23 @@ def main():
                     guardar_imagen(b, os.path.join(MAT, clave))
                     archivo = clave + '.png'
                     if s.get('recorte'):
-                        recortar_y_validar(clave)
-                indice[clave] = {'archivo': archivo, 'origen': c['origen'], 'id': c['id'], 'url': c['url'], 'mini': c['mini'], 'reserva': reserva[0], 'consulta': s['consulta']}
+                        with cerrojo_rembg:
+                            recortar_y_validar(clave)
+                with cerrojo:
+                    indice[clave] = {'archivo': archivo, 'origen': c['origen'], 'id': c['id'], 'url': c['url'], 'mini': c['mini'], 'reserva': reserva[0], 'consulta': s['consulta']}
                 print(clave, f'ok con reserva (nota {reserva[0]:.0f})')
                 hecho = True
             except Exception as e:
                 print(clave, 'reserva fallida', type(e).__name__)
         if not hecho:
             print(clave, 'SIN MATERIAL')
-        json.dump(indice, open(indice_ruta, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        if _registro:
-            json.dump(_registro, open(os.path.join(AQUI, 'revision', 'verificacion.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        with cerrojo:
+            json.dump(indice, open(indice_ruta, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+            if _registro:
+                json.dump(list(_registro), open(os.path.join(AQUI, 'revision', 'verificacion.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+
+    with ThreadPoolExecutor(max_workers=HILOS) as pool:
+        list(pool.map(procesar, pendientes))
     # recortes
     for clave, s in spec.items():
         if s.get('recorte') and clave in indice and not os.path.exists(os.path.join(MAT, clave + '_rec.png')):

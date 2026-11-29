@@ -29,6 +29,51 @@ def tiempos_texto(c, e):
     return pal, ts
 
 
+# LAS PIEZAS DE LOS VIDEOS DE REFERENCIA (planos2.py, 19-11): cada una con el sonido de la regla que mas se le parece.
+SONIDO_PIEZA = {'banda': 'texto-caja', 'placa': 'etiqueta', 'pildora': 'etiqueta', 'icono-tarjeta': 'nota', 'insignia': 'numero',
+                'pila-docs': 'imagen-papel', 'incognita': 'interrogacion', 'cartel': 'imagen-papel', 'pie': 'texto-fino', 'entidad': 'imagen-papel',
+                'foto-cinta': 'imagen-papel', 'subrayado': 'imagen-papel', 'numero-gigante': 'numero'}
+
+
+def piezas_nuevas(c, e, add):
+    t = c['tipo']
+    if t in SONIDO_PIEZA:
+        regla = SONIDO_PIEZA[t]
+        if t == 'banda' and c.get('estilo') == 'negra':
+            regla = 'tachado'                       # la banda negra cae como un golpe seco
+        add(regla, c.get('t', e['inicio']), f"{e['id']} entra {t}")
+        if t == 'subrayado' and c.get('t_marca'):
+            add('linea', c['t_marca'], f"{e['id']} rotulador")
+    elif t == 'cifra-roja':
+        add('contador', c['t0'], f"{e['id']} cifra", {'dura': c['t1'] - c['t0'], 't_fin': c['t1']})
+    elif t == 'calendario-tira':
+        add('imagen-papel', c['t0'], f"{e['id']} calendario")
+        n = max(1, min(14, int(c.get('n', 14)) - 1))
+        elegidos, ultimo = [], -9
+        for i in range(n):
+            tk = c['t0'] + 0.3 + (c['t1'] - c['t0'] - 0.3) * (i / max(1, n)) ** 1.15
+            if tk - ultimo >= 0.12:
+                elegidos.append(tk)
+                ultimo = tk
+        for k, tk in enumerate(elegidos[:R['reglas']['rejilla']['max']]):
+            add('rejilla', tk, f"{e['id']} dia {k + 1}", {'orden': k})
+    elif t == 'ascenso':
+        for k in range(int(c.get('n', 5))):
+            add('cadena', c['t0'] + 0.07 * k, f"{e['id']} peldaño {k + 1}", {'orden': k})
+        add('numero', c['t_salto'] + 0.45, f"{e['id']} llega arriba")
+    elif t == 'fichas-mes':
+        n = len(c.get('items', []))
+        for k in range(n):
+            add('cadena', c['t0'] + (c['t1'] - c['t0']) * k / max(1, n - 1), f"{e['id']} ficha {k + 1}", {'orden': k})
+    elif t == 'paneo':
+        for h in c.get('capas', []):                # las piezas de dentro suenan como siempre; el paso, como un barrido
+            if h['tipo'] == 'tarjeta':
+                add('imagen-papel', h.get('t', e['inicio']), f"{e['id']} entra imagen")
+            else:
+                piezas_nuevas(h, e, add)
+        add('trans-barrido', c['t'], f"{e['id']} la camara pasa a la ficha de al lado")
+
+
 def eventos(doc):
     ev = []
 
@@ -130,6 +175,45 @@ def eventos(doc):
                 add('interrogacion', c['t'], f"{e['id']} interrogación")
             elif t == 'fondo-media' and c.get('pixelar'):
                 add('pixelado', c['pixelar']['t0'], f"{e['id']} pixelado")
+            # ---- los planos nuevos (planos.py, 18-11): cada uno con el sonido de la regla que mas se le parece ----
+            elif t == 'sello':
+                add('tachado', c.get('t', e['inicio']), f"{e['id']} cae el sello")          # un golpe seco
+            elif t == 'circulo':
+                add('linea', c['t'], f"{e['id']} círculo de rotulador")
+            elif t in ('carpeta', 'cita', 'registro', 'casillas', 'calendario'):
+                add('imagen-papel', c.get('t', c.get('t0', e['inicio'])), f"{e['id']} entra {t}")
+                if t == 'casillas':
+                    for k, tk in enumerate(c.get('t_items', [])[:5]):
+                        add('marca', tk, f"{e['id']} casilla {k + 1}")
+                if t == 'registro':
+                    for k, tk in enumerate(c.get('t_campos', [])[:5]):
+                        add('texto-fino', tk, f"{e['id']} dato {k + 1}")
+                if t == 'calendario':
+                    n = max(1, min(31, int(c.get('tachados', c.get('dias', 14)))))
+                    elegidos, ultimo = [], -9
+                    for i in range(n):
+                        tk = c['t0'] + 0.25 + (c['t1'] - c['t0'] - 0.25) * (i / max(1, n)) ** 1.25
+                        if tk - ultimo >= 0.12:
+                            elegidos.append(tk)
+                            ultimo = tk
+                    for k, tk in enumerate(elegidos[:R['reglas']['rejilla']['max']]):
+                        add('rejilla', tk, f"{e['id']} día {k + 1}", {'orden': k})
+            elif t == 'mensaje':
+                add('texto-caja', c.get('t', e['inicio']), f"{e['id']} mensaje")
+            elif t == 'tele':
+                add('imagen-escala', c.get('t', e['inicio']), f"{e['id']} pantalla")
+            elif t == 'escalera':
+                n = int(c.get('n', 5))
+                for k in range(n):
+                    add('cadena', c['t0'] + (c['t1'] - c['t0']) * k / n, f"{e['id']} peldaño {k + 1}", {'orden': k})
+            elif t == 'collage':
+                n = min(6, len(c.get('materiales', [])))
+                for k in range(n):
+                    add('imagen-papel', c['t0'] + (c['t1'] - c['t0']) * 0.7 * k / max(1, n), f"{e['id']} foto {k + 1} del tablero")
+                if c.get('pregunta', True):
+                    add('interrogacion', c['t1'], f"{e['id']} la ficha que falta")
+            else:
+                piezas_nuevas(c, e, add)
     return sorted(ev, key=lambda x: x['t'])
 
 

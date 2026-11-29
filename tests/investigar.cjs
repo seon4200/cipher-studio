@@ -278,3 +278,134 @@ test('elegir: con la IA falsa sale la elección; con menos de 2 datos ni se le p
   const vacio = await I.elegirDatos({ tema: 'x', minutos: 1, dosier: { datos: [{ dato: 'Solo uno.' }] }, pedirIA: ia({}) });
   assert.ok(!vacio.success && pedidos.length === n, 'sin datos suficientes no se llama a la IA');
 });
+
+// ── EL PARALELO (20-11-2026, estilo «Noticia crítica») ─────────────────────────────────────
+// MEDIDO con una noticia real: sin la regla, las seis búsquedas eran sobre la noticia y el guion
+// salía sin vínculo o se lo inventaba de memoria. Lo que se defiende: que sin `vinculo` nada cambie,
+// y que con él el paralelo se BUSQUE, se saque marcado y tenga sitio en la elección.
+test('paralelo: sin vínculo, las búsquedas y los datos se piden como siempre', () => {
+  const b = I.promptBusquedas({ tema: 'Tres presidentes firman una declaración', pais: 'México' });
+  assert.ok(!/PARALELO/.test(b) && /de 4 a 6 búsquedas/.test(b));
+  assert.strictEqual(b, I.promptBusquedas({ tema: 'Tres presidentes firman una declaración', pais: 'México', vinculo: false }));
+  const d = I.promptDatos({ tema: 't', pais: 'México', paginas: [{ n: 1, url: 'u', dominio: 'd.com', titulo: 'T', texto: 'X', deFragmentos: false }] });
+  assert.ok(!/PARALELO/.test(d));
+});
+
+test('paralelo: con vínculo, dos búsquedas son para el paralelo y sus datos salen marcados', () => {
+  const b = I.promptBusquedas({ tema: 'Tres presidentes firman una declaración', pais: 'México', vinculo: true });
+  assert.ok(/BUSCA SU PARALELO/.test(b) && /HISTORIA/.test(b) && /PSICOLOGÍA/.test(b));
+  assert.ok(/Escribe 6 búsquedas/.test(b), 'pide las seis: cuatro del tema y dos del paralelo');
+  const d = I.promptDatos({ tema: 't', pais: 'México', vinculo: true, paginas: [{ n: 1, url: 'u', dominio: 'd.com', titulo: 'T', texto: 'X', deFragmentos: false }] });
+  assert.ok(/empieza cada uno por «PARALELO:»/.test(d));
+  assert.ok(/CITA copiada LETRA POR LETRA/.test(d), 'el paralelo se comprueba igual que cualquier dato');
+});
+
+test('paralelo: la elección le deja sitio solo cuando hay datos de paralelo', () => {
+  const sin = [{ dato: 'La reunión duró una hora y media.' }, { dato: 'Firmaron cuatro puntos.' }];
+  const con = [...sin, { dato: 'PARALELO: En febrero de 1945 tres líderes se reunieron en Yalta.' }];
+  assert.ok(!I.hayParalelos(sin) && I.hayParalelos(con));
+  assert.ok(/COMO MUCHO 5:/.test(I.promptElegir({ tema: 'x', minutos: 1, datos: sin })));
+  const p = I.promptElegir({ tema: 'x', minutos: 1, datos: con });
+  assert.ok(/COMO MUCHO 5 datos del tema y, ADEMÁS, hasta 3 de paralelos/.test(p) && /SIEMPRE "analogia"/.test(p));
+  assert.strictEqual(I.sitioDeParalelos(1, sin), 0);
+  assert.strictEqual(I.sitioDeParalelos(1, con), 3);
+  assert.strictEqual(I.sitioDeParalelos(8, con), 9);
+  assert.ok(/COMO MUCHO 15 datos del tema y, ADEMÁS, hasta 9 de paralelos/.test(I.promptElegir({ tema: 'x', minutos: 8, datos: con })));
+  assert.ok(!/«PARALELO:» hablan/.test(I.promptElegir({ tema: 'x', minutos: 1, datos: sin })));
+});
+
+// ── VÍDEOS LARGOS (20-11-2026): con vínculo y 5 minutos o más, se investiga más ────────────
+test('largo: la escala solo crece con vínculo y 5 minutos o más', () => {
+  const base = { busquedas: 6, paralelos: 2, paginas: 12, datos: 25 };
+  assert.deepStrictEqual(I.escalaDe(8, false), base);
+  assert.deepStrictEqual(I.escalaDe(3, true), base);
+  assert.deepStrictEqual(I.escalaDe(null, true), base);
+  assert.deepStrictEqual(I.escalaDe(5, true), { busquedas: 10, paralelos: 3, paginas: 20, datos: 35 });
+  assert.deepStrictEqual(I.escalaDe(8, true), { busquedas: 12, paralelos: 4, paginas: 24, datos: 40 });
+});
+
+test('largo: pide más búsquedas, del tema por partes y un paralelo de cada clase', () => {
+  const corto = I.promptBusquedas({ tema: 'Tres presidentes firman', pais: 'México', vinculo: true, minutos: 1 });
+  assert.strictEqual(corto, I.promptBusquedas({ tema: 'Tres presidentes firman', pais: 'México', vinculo: true }));
+  const p = I.promptBusquedas({ tema: 'Tres presidentes firman', pais: 'México', vinculo: true, minutos: 8 });
+  assert.ok(/Escribe 12 búsquedas/.test(p) && /EL VÍDEO ES LARGO \(8 minutos\)/.test(p) && /Las 4 últimas búsquedas/.test(p));
+  assert.strictEqual(I.leerBusquedas(JSON.stringify({ busquedas: Array.from({ length: 14 }, (_, i) => 'busqueda numero ' + i + ' distinta') }), 12).length, 12);
+  assert.strictEqual(I.leerBusquedas(JSON.stringify({ busquedas: Array.from({ length: 14 }, (_, i) => 'busqueda numero ' + i + ' distinta') })).length, 6);
+});
+
+test('largo: con paralelos se elige el doble de datos; sin ellos, los de siempre', () => {
+  const sin = [{ dato: 'Uno de la noticia.' }], con = [...sin, { dato: 'PARALELO: Yalta, 1945.' }];
+  assert.strictEqual(I.cuantosElegir(8, sin), 12);
+  assert.strictEqual(I.cuantosElegir(8, con), 24);
+  assert.strictEqual(I.cuantosElegir(5, con), 20);
+  assert.strictEqual(I.cuantosElegir(1, con), 8);
+});
+
+test('largo: las páginas del tema se leen de doce en doce y las de los paralelos, aparte', async () => {
+  const pag = () => 'Esta página dice que el dato del que se habla es cierto y está comprobado por esta fuente. ' + 'relleno '.repeat(60); // el número de página lo pone la investigación al leer
+  const listas = Array.from({ length: 12 }, (_, b) => [0, 1].map(k => ({ url: 'https://sitio' + (b * 2 + k) + '.com/a', titulo: 'T' + (b * 2 + k), descripcion: 'd', extras: [] })));
+  let b = 0; const pedidas = [];
+  const r = await I.investigar({ tema: 'Tres presidentes firman una declaración conjunta', vinculo: true, minutos: 8,
+    buscar: async () => listas[b++ % 12],
+    leer: async () => ({ texto: pag(), titulo: 'T' }),
+    pedirIA: async (_s, p) => {
+      if (/Devuelve exactamente: \{"busquedas"/.test(p)) return { texto: JSON.stringify({ busquedas: Array.from({ length: 12 }, (_, i) => 'busqueda numero ' + i + ' distinta') }), proveedor: 'falsa' };
+      const ns = [...p.matchAll(/=== \[(\d+)\]/g)].map(m => Number(m[1])); pedidas.push(ns.length);
+      return { proveedor: 'falsa', texto: JSON.stringify({ datos: ns.map(n => ({ dato: 'Dato de la fuente ' + String.fromCharCode(96 + n) + ' comprobado.', apoyos: [{ fuente: n, cita: 'el dato del que se habla es cierto y está comprobado por esta fuente' }] })) }) };
+    } });
+  assert.ok(r.success, r.error);
+  // 12 búsquedas × 2 páginas: las 4 últimas búsquedas son de paralelos (8 páginas) y las otras 16 son del tema.
+  assert.deepStrictEqual(pedidas.sort((a, b) => a - b), [4, 8, 12], 'el tema en dos tandas (12 y 4) y los paralelos en la suya (8)');
+  assert.strictEqual(r.dosier.datos.filter(d => d.dato.startsWith('PARALELO: ')).length, 8, 'los de los paralelos salen marcados aunque la IA no los marque');
+  assert.ok(r.dosier.datos.slice(-8).every(d => d.dato.startsWith('PARALELO: ')), 'y van al final, detrás de los del tema');
+  assert.strictEqual(r.dosier.datos.length, 24);
+  assert.strictEqual(r.dosier.coste.busquedas, 12);
+});
+
+test('paralelo: en un vídeo corto también van aparte, y sin vínculo todo es UNA petición como siempre', async () => {
+  const pag = () => 'Esta página dice que el dato del que se habla es cierto y está comprobado por esta fuente. ' + 'relleno '.repeat(60);
+  const corre = async (vinculo) => { let b = 0; const pedidas = [];
+    const r = await I.investigar({ tema: 'Tres presidentes firman una declaración conjunta', vinculo, minutos: 1,
+      buscar: async () => { const k = b++; return [0, 1].map(i => ({ url: 'https://s' + (k * 2 + i) + '.com/a', titulo: 'T', descripcion: 'd', extras: [] })); },
+      leer: async () => ({ texto: pag(), titulo: 'T' }),
+      pedirIA: async (_s, p) => {
+        if (/Devuelve exactamente: \{"busquedas"/.test(p)) return { texto: JSON.stringify({ busquedas: Array.from({ length: 6 }, (_, i) => 'busqueda numero ' + i + ' distinta') }), proveedor: 'falsa' };
+        const ns = [...p.matchAll(/=== \[(\d+)\]/g)].map(m => Number(m[1])); pedidas.push({ n: ns.length, paralelos: /hablan de PARALELOS/.test(p) });
+        return { proveedor: 'falsa', texto: JSON.stringify({ datos: ns.map(n => ({ dato: 'Dato de la fuente ' + String.fromCharCode(96 + n) + ' comprobado.', apoyos: [{ fuente: n, cita: 'el dato del que se habla es cierto y está comprobado por esta fuente' }] })) }) };
+      } });
+    return { r, pedidas }; };
+  const sin = await corre(false);
+  assert.deepStrictEqual(sin.pedidas, [{ n: 12, paralelos: false }]);
+  assert.ok(!sin.r.dosier.datos.some(d => /PARALELO/.test(d.dato)));
+  const con = await corre(true);
+  assert.deepStrictEqual(con.pedidas.sort((a, b) => b.n - a.n), [{ n: 8, paralelos: false }, { n: 4, paralelos: true }]);
+  assert.strictEqual(con.r.dosier.datos.filter(d => d.dato.startsWith('PARALELO: ')).length, 4);
+});
+
+test('paralelo: los datos del tema no les quitan el sitio a los de los paralelos', async () => {
+  // MEDIDO el 20-11-2026: con un solo tope de 24, la IA gastó 23 en la noticia y dejó 1 para el paralelo.
+  const datos = [...Array.from({ length: 30 }, (_, i) => ({ dato: 'Dato del tema número ' + String.fromCharCode(97 + i) + '.' })),
+    ...Array.from({ length: 10 }, (_, i) => ({ dato: 'PARALELO: En Yalta pasó la cosa ' + String.fromCharCode(97 + i) + '.' }))];
+  const todos = datos.map((_, i) => ({ n: i + 1, encaje: 'directo' }));
+  const r = await I.elegirDatos({ tema: 'Tres presidentes firman una declaración', minutos: 8, dosier: { datos }, pedirIA: async () => ({ texto: JSON.stringify({ elegidos: todos }), proveedor: 'falsa' }) });
+  assert.ok(r.success);
+  const e = r.eleccion.datos;
+  assert.strictEqual(e.length, 24);
+  assert.strictEqual(e.filter(x => x.n <= 30).length, 15, 'quince del tema');
+  assert.deepStrictEqual(e.slice(15).map(x => x.encaje), Array(9).fill('analogia'), 'nueve de paralelos, al final y siempre por analogía');
+});
+
+test('paralelo: con vínculo, las búsquedas saben qué día es hoy; sin él, el prompt no cambia', () => {
+  const con = I.promptBusquedas({ tema: 'Tres presidentes firman', pais: 'México', vinculo: true, hoy: '20 de noviembre de 2026' });
+  assert.ok(/HOY ES 20 de noviembre de 2026/.test(con));
+  assert.ok(!/HOY ES/.test(I.promptBusquedas({ tema: 'Tres presidentes firman', pais: 'México', hoy: '20 de noviembre de 2026' })));
+});
+
+// ── BREVE (20-11-2026): la investigación corta de «Reescribir» ────────────────────────────
+test('breve: cinco búsquedas, dos del tema y tres de paralelos; sin vínculo no cambia nada', () => {
+  assert.deepStrictEqual(I.escalaDe(8, true, true), { busquedas: 5, paralelos: 3, paginas: 10, datos: 22 });
+  assert.deepStrictEqual(I.escalaDe(8, false, true), { busquedas: 6, paralelos: 2, paginas: 12, datos: 25 });
+  const p = I.promptBusquedas({ tema: 'Tres presidentes firman', pais: 'México', vinculo: true, minutos: 8, breve: true });
+  assert.ok(/Escribe 5 búsquedas/.test(p) && /INVESTIGACIÓN BREVE/.test(p) && /Las 3 últimas búsquedas/.test(p) && /Las demás, de las clases que falten/.test(p));
+  assert.ok(!/EL VÍDEO ES LARGO/.test(p));
+});

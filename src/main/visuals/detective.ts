@@ -1,6 +1,8 @@
 /**
- * ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md, fase 1): un vídeo horizontal entero hecho por el motor de Python
- * de `detective/` -- director, búsqueda verificada, dibujo por capas con transiciones de cámara y sonidos --.
+ * ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md, fase 1): un vídeo entero hecho por el motor de Python de
+ * `detective/` -- director, búsqueda verificada, dibujo por capas con transiciones de cámara y sonidos --.
+ * Horizontal (el de siempre) o, desde el 20-11-2026, vertical (`vertical: true` -> `--formato=vertical`): es en
+ * vertical donde el director puede usar los 40 planos nuevos (`detective/recetas2.py`).
  *
  * CIPHER le da lo que ya tiene: la voz de ElevenLabs, SUS palabras con tiempo (la transcripción que se hizo al
  * generar la voz: Whisper no se repite) y el guion elegido. Python escribe `resultado.json` con un .mp4 por escena
@@ -25,7 +27,7 @@ let enMarcha: ChildProcess | null = null;
 let cancelado = false;
 
 /** Donde vive el motor: junto a la app (en desarrollo, la carpeta del repo). DETECTIVE_DIR lo cambia. */
-function carpetaCodigo(): string {
+export function carpetaCodigo(): string {
   // `app` solo existe dentro de Electron (las pruebas lo cargan desde Node): sin él, valen DETECTIVE_DIR y la carpeta actual
   const deLaApp = (() => { try { return path.join(app.getAppPath(), 'detective'); } catch { return ''; } })();
   const candidatas = [process.env.DETECTIVE_DIR || '', deLaApp, path.join(process.cwd(), 'detective')];
@@ -35,7 +37,7 @@ function carpetaCodigo(): string {
 }
 
 /** El mismo .env que carga CIPHER (`loadEnv`): las claves de DeepSeek, Serper y Pexels salen de ahí. */
-function rutaEnv(): string {
+export function rutaEnv(): string {
   const c = [path.join(process.cwd(), '.env'), path.join(process.cwd(), 'cipher-studio', '.env'), path.join(app.getAppPath(), '.env')]
     .find(x => fs.existsSync(x));
   if (!c) throw new Error('No encuentro el archivo .env con las claves.');
@@ -52,8 +54,15 @@ function convertirVoz(origen: string, destino: string): Promise<void> {
   });
 }
 
+/** Lo que se le pasa a `crear.py`. Puro: lo prueba `tests/detective-formato.cjs`. Sin `vertical` sale como siempre. */
+export function argumentosDeCrear(codigo: string, dir: string, env: string, vertical?: boolean): string[] {
+  return ['-u', path.join(codigo, 'crear.py'), `--proyecto=${dir}`, `--env=${env}`, ...(vertical ? ['--formato=vertical'] : [])];
+}
+
 export async function crearDetective(o: {
-  projectPath: string; vozPath: string; segmentos: SegmentoVoz[]; guion: string; avisar: (m: string) => void
+  projectPath: string; vozPath: string; segmentos: SegmentoVoz[]; guion: string; avisar: (m: string) => void;
+  /** 1080×1920 en vez de 1920×1080. Sin él, horizontal: los vídeos guardados de antes no lo traen. */
+  vertical?: boolean;
 }): Promise<{ ok: boolean; motivo: string; resultado?: ResultadoDetective }> {
   if (enMarcha) return { ok: false, motivo: 'ya hay un vídeo Detective en marcha' };
   const palabras = o.segmentos.reduce((n, s) => n + (s.words?.length || 0), 0);
@@ -81,7 +90,7 @@ export async function crearDetective(o: {
   const python = process.env.DETECTIVE_PYTHON || 'python';
   const cola: string[] = [];
   const codigoSalida = await new Promise<number | null>((resolve) => {
-    const p = spawn(python, ['-u', path.join(codigo, 'crear.py'), `--proyecto=${dir}`, `--env=${env}`],
+    const p = spawn(python, argumentosDeCrear(codigo, dir, env, o.vertical),
       { cwd: codigo, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
     enMarcha = p;
     let pendiente = '';
@@ -124,7 +133,9 @@ export async function crearDetective(o: {
  */
 export const TOPE_MOTION_DETECTIVE_MS = 30 * 60 * 1000;
 export async function prepararMotionDetective(o: {
-  acta: string; estado: string; destino: string; vertical: boolean; alProgreso: (m: string) => void
+  acta: string; estado: string; destino: string; vertical: boolean; alProgreso: (m: string) => void;
+  /** Dibuja TODAS las escenas, también las que no tienen foto (estilo Detective, 19-11). Sin esto, solo las que tienen foto (Automático). */
+  todas?: boolean;
 }): Promise<{ ok: boolean; motivo: string }> {
   let codigo: string;
   try { codigo = carpetaCodigo(); } catch (e: any) { return { ok: false, motivo: String(e?.message || e) }; }
@@ -140,7 +151,7 @@ export async function prepararMotionDetective(o: {
     let p: ChildProcess;
     try {
       p = spawn(python, ['-u', path.join(codigo, 'motion_detective.py'), `--acta=${o.acta}`, `--estado=${o.estado}`,
-        `--destino=${o.destino}`, `--formato=${o.vertical ? 'vertical' : 'horizontal'}`],
+        `--destino=${o.destino}`, `--formato=${o.vertical ? 'vertical' : 'horizontal'}`, ...(o.todas ? ['--todas'] : [])],
       { cwd: codigo, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, windowsHide: true });
     } catch (e: any) { resolve('no arranca: ' + String(e?.message || e)); return; }
     const plazo = setTimeout(() => {

@@ -75,7 +75,7 @@ export interface VisualsAutomaticResult {
   readonly directedClips?: number;
   readonly modelRequest?: {
     /** Quien dirigió de verdad: el acta y el parte lo dicen, o dos pasadas distintas se leerían igual. */
-    readonly provider: 'chatgpt' | 'anthropic' | 'gemini';
+    readonly provider: 'chatgpt' | 'anthropic' | 'gemini' | 'antigravity' | 'nvidia';
     readonly requestedModel: string;
     readonly actualModel?: string;
     readonly durationMs: number;

@@ -11,7 +11,7 @@ import TrendsPanel from './TrendsPanel'
 import { ORDENES_CORTOS, MEZCLA_CUERPO, cierreDelGuion, type OrdenCortos } from '../../shared/videos-cortos'
 import type { ManifiestoPegatinas } from '../../main/visuals/pegatinas'
 import FondoDifuminado from './FondoDifuminado'
-import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, conVideoDeOrigen, valeDetective, type ArchivoCrear, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
+import CrearIA, { AjustesCrear, MI_ESTILO, estiloValeEn, seReescribe, conPlanLegal, bloqueoPlanLegal, conVideoDeOrigen, valeDetective, detectiveEnVertical, type ArchivoCrear, type EstiloElegido, type FuenteCrear, type NoticiaElegida, type PasoCrear, type EstadoCrear, type Propuesta, type FormatoCrear } from './CrearIA'
 import { AnimatedGraphic } from './AnimatedGraphic'
 import type { BuildSummary } from '../../shared/build-plan'
 import { previewAllocation, validateInput } from '../../shared/build-plan'
@@ -36,7 +36,8 @@ import { repartirPesos, sanearPesos } from '../../shared/repartir-pesos'
 import { partirClip } from './partir-clip'
 import { encajarClip, type ClipDeTimeline } from './encajar-clip'
 import { musicaValida, VOLUMEN_MUSICA_POR_DEFECTO, type PistaMusica } from '../../shared/musica'
-import { capasValidas, cortesDelMontaje, capaSoltada, colocarCapa, recortarCapa, partirCapa, encuadreDeCapa, capaEn, segundoDeArchivo, tramosDeCapas, restarTramos, pistaLibre, aFotograma, type Capa } from '../../shared/capas'
+import { capasValidas, cortesDelMontaje, capaSoltada, colocarCapa, recortarCapa, partirCapa, encuadreDeCapa, capaEn, segundoDeArchivo, pistaLibre, aFotograma, type Capa } from '../../shared/capas'
+import { capasConStockDetective, quitarStockDetective, tramosSinSubtitulosConCapas, ORIGEN_STOCK_DETECTIVE } from '../../shared/stock-detective'
 import VoiceStudio from './components/VoiceStudio'
 
 /* ------------------------------------------------------------------
@@ -890,6 +891,10 @@ const GRAFICOS_VISIBLES = false;
   // Una por proyecto; null = sin musica. Ver `shared/musica.ts`. Se declara AQUI, antes de su
   // efecto: un `const` de estado declarado mas abajo romperia el componente al pintar.
   const [musica, setMusica] = useState<PistaMusica | null>(null)
+  // SONIDOS AL EXPORTAR (18-11-2026): efectos en los cambios de clip y una cama, como en el estilo Detective.
+  // Encendidos por defecto, igual que los subtítulos; es una preferencia de John, no del proyecto: se recuerda aquí.
+  const [sonidosExport, setSonidosExport] = useState<boolean>(() => { try { return localStorage.getItem('cipher:sonidos-export') !== '0' } catch { return true } })
+  useEffect(() => { try { localStorage.setItem('cipher:sonidos-export', sonidosExport ? '1' : '0') } catch { /* sin almacenamiento */ } }, [sonidosExport])
   const [musicaBajoArrastre, setMusicaBajoArrastre] = useState(false)
   const musicaRef = React.useRef<HTMLAudioElement | null>(null)
   const ponerMusica = async (f: File) => {
@@ -968,6 +973,31 @@ const GRAFICOS_VISIBLES = false;
     if (!activeProjectPath || !pegatinas) return
     const r = await window.electronAPI.pegatinasActivar({ projectPath: activeProjectPath, activo: !pegatinas.activo }).catch(() => null)
     if (r && r.success && r.manifiesto) setPegatinas(r.manifiesto)
+  }
+  // DETECTIVE CON STOCK (20-11-2026, src/shared/stock-detective.ts): un plano del Detective encima de cada clip de stock,
+  // como capas. El montaje de abajo no se toca; Ctrl+Z las quita y el botón las rehace.
+  const [stockDetOcupado, setStockDetOcupado] = useState('')
+  const hayClipsDeStock = useMemo(() => timelineVideoClips.some((c: any) => c.category === 'stock' && c.path), [timelineVideoClips])
+  const capasDelDetective = useMemo(() => capas.filter(c => c.origen === ORIGEN_STOCK_DETECTIVE).length, [capas])
+  const prepararStockDetective = async () => {
+    const proyecto = activeProjectPath
+    if (!proyecto || stockDetOcupado || !window.electronAPI?.stockDetectivePreparar) return
+    setStockDetOcupado('Preparando el Detective…')
+    const quitar = window.electronAPI.onStockDetectiveProgreso?.(m => setStockDetOcupado(m))
+    try {
+      // Lee el montaje del disco: se guarda antes para que vea el de ahora.
+      try { await handleSaveProjectDirectly() } catch (e) { /* usa lo último guardado */ }
+      const r = await window.electronAPI.stockDetectivePreparar({ projectPath: proyecto }).catch((e: any) => ({ success: false, error: e?.message } as any))
+      if (activeProjectPathRef.current !== proyecto) return
+      if (r && r.success && Array.isArray(r.capas) && r.capas.length) {
+        ponerCapas(capasConStockDetective(capasRef.current, r.capas, idDeCapa), 'Detective con stock')
+        alert(`Detective con stock: ${r.motivo}.` + (r.credito ? `\n\nEste vídeo enseña banderas: pon en la descripción «${r.credito}».` : ''))
+      } else alert(`No se pudo poner el Detective con stock: ${(r && (r.error || r.motivo)) || 'sin respuesta'}`)
+    } finally { quitar?.(); setStockDetOcupado('') }
+  }
+  const quitarStockDetectiveDelMontaje = () => {
+    if (!capasDelDetective) return
+    ponerCapas(quitarStockDetective(capasRef.current), 'Quitar Detective con stock')
   }
   // La misma animación que el export (`animar` en pegatinas-py.ts): entra con rebote, flota y sale con fundido.
   const pegatinasVisibles = useMemo(() => {
@@ -2049,7 +2079,7 @@ const GRAFICOS_VISIBLES = false;
   // mismos clips, para que lo que se ve aqui sea lo que sale en el MP4.
   // Sobre un vídeo de encima SÍ salen: se resta lo que tapan las capas.
   const tramosSinSubs = useMemo(
-    () => (subsSoloSobreVideo ? restarTramos(tramosSinSubtitulo(timelineVideoClips), tramosDeCapas(capas)) : []),
+    () => (subsSoloSobreVideo ? tramosSinSubtitulosConCapas(tramosSinSubtitulo(timelineVideoClips), capas) : []),
     [timelineVideoClips, subsSoloSobreVideo, capas])
   // `subtitulos.auto` entra en las dependencias a proposito: sin el, pulsar «volver a
   // automatico» encendia la bandera pero la altura se quedaba donde John la habia dejado,
@@ -2060,6 +2090,8 @@ const GRAFICOS_VISIBLES = false;
   }, [decisionSubtitulos, subtitulos.auto])
   const [aiScript, setAiScript] = useState<string>('')
   const [isRewriting, setIsRewriting] = useState(false)
+  // Lo que está haciendo «Reescribir», para el botón: investigar, elegir o escribir.
+  const [rewriteFase, setRewriteFase] = useState('')
   const [rewriteError, setRewriteError] = useState<string>('')
   // Lo que se corrigio por el camino. Se ENSEÑA: un arreglo que pasa en silencio no se puede
   // comprobar, y el usuario tiene que poder ver que no se le ha cambiado el guion de mas.
@@ -2829,7 +2861,8 @@ const GRAFICOS_VISIBLES = false;
         setTranscriptSegments(loadedData.transcriptSegments || []);
         setNewAudioSegments(loadedData.newAudioSegments || []);
         setAiScript(loadedData.aiScript || '');
-        const directorPrefs = normalizeDirectorPreference(loadedData.directorProviderId, loadedData.directorModelId);
+        const rawProvider = loadedData.directorProviderId === 'deepseek' ? DEFAULT_DIRECTOR_PROVIDER : loadedData.directorProviderId;
+        const directorPrefs = normalizeDirectorPreference(rawProvider, loadedData.directorProviderId === 'deepseek' ? '' : loadedData.directorModelId);
         setDirectorProviderId(directorPrefs.providerId); setDirectorModelId(directorPrefs.modelId);
         // Un proyecto de antes del interruptor no trae el campo: se queda con DeepSeek, que es lo
         // que venia haciendo, asi que reabrirlo no cambia nada de lo suyo.
@@ -2869,7 +2902,7 @@ const GRAFICOS_VISIBLES = false;
         // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
-        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' || loadedData.motionEstilo === 'detective' ? loadedData.motionEstilo : 'objetos');
+        setMotionEstilo(loadedData.motionEstilo === 'mapa' ? 'mapa' : 'objetos');
         // Sin el campo (proyecto anterior al selector), plantillas: los visuales salen como siempre.
         setVisualsEstilo(loadedData.visualsEstilo === 'tablero' ? 'tablero' : 'plantillas');
         setMusica(musicaValida(loadedData.musica));
@@ -3180,7 +3213,8 @@ const GRAFICOS_VISIBLES = false;
         setTranscriptSegments(loadedData.transcriptSegments || []);
         setNewAudioSegments(loadedData.newAudioSegments || []);
         setAiScript(loadedData.aiScript || '');
-        const directorPrefs = normalizeDirectorPreference(loadedData.directorProviderId, loadedData.directorModelId);
+        const rawProvider = loadedData.directorProviderId === 'deepseek' ? DEFAULT_DIRECTOR_PROVIDER : loadedData.directorProviderId;
+        const directorPrefs = normalizeDirectorPreference(rawProvider, loadedData.directorProviderId === 'deepseek' ? '' : loadedData.directorModelId);
         setDirectorProviderId(directorPrefs.providerId); setDirectorModelId(directorPrefs.modelId);
         // Un proyecto de antes del interruptor no trae el campo: se queda con DeepSeek, que es lo
         // que venia haciendo, asi que reabrirlo no cambia nada de lo suyo.
@@ -3220,7 +3254,7 @@ const GRAFICOS_VISIBLES = false;
         // Un proyecto anterior a este campo llega sin el: se queda con las 38 de siempre.
         if (Array.isArray(loadedData.selectedTransitions)) setSelectedTransitions(loadedData.selectedTransitions);
         // Sin el campo (proyecto anterior al selector), objetos: se monta como siempre.
-        setMotionEstilo(loadedData.motionEstilo === 'mapa' || loadedData.motionEstilo === 'auto' || loadedData.motionEstilo === 'detective' ? loadedData.motionEstilo : 'objetos');
+        setMotionEstilo(loadedData.motionEstilo === 'mapa' ? 'mapa' : 'objetos');
         // Sin el campo (proyecto anterior al selector), plantillas: los visuales salen como siempre.
         setVisualsEstilo(loadedData.visualsEstilo === 'tablero' ? 'tablero' : 'plantillas');
         setMusica(musicaValida(loadedData.musica));
@@ -3286,10 +3320,27 @@ const GRAFICOS_VISIBLES = false;
       // sustituyen a los crudos. Así que el gancho sale ya bueno de aquí, y por eso se le dice
       // al backend que no vuelva a pagar la corrección.
       const ganchoOriginal = ganchoDeSegmentos(transcriptSegments, 15)
+      // INVESTIGACIÓN BREVE (John, 20-11-2026): unos 30-40 s para que los paralelos, las fechas y quién gana
+      // salgan de datos comprobados. MEDIDO sin ella: el guionista inventó «febrero de dos mil veintidós» para algo
+      // de 2026 y un cargo que Cheney no tenía. Si falla, el guion se escribe como antes, solo con la transcripción.
+      let dosier: any = undefined
+      setRewriteFase('Investigando…')
+      const ri = await window.electronAPI.investigarTema({ tema: originalTranscriptText, projectPath: activeProjectPath || undefined,
+        minutos: minutosGuion ?? null, breve: true }).catch((e: any) => ({ success: false, error: e?.message } as any))
+      if (ri && ri.success && ri.dosier && ri.dosier.datos.length) {
+        dosier = ri.dosier
+        setRewriteFase('Eligiendo…')
+        const re = await window.electronAPI.elegirDatos({ tema: originalTranscriptText, dosier, minutos: minutosGuion ?? null }).catch(() => null)
+        if (re && re.success && re.eleccion) dosier = { ...dosier, eleccion: re.eleccion }
+      } else console.warn('[reescribir] sin investigación:', ri && ri.error)
+      setRewriteFase('Escribiendo…')
       const res = await window.electronAPI.rewriteTranscript({
+        dosier,
         text: originalTranscriptText,
         minutos: minutosGuion ?? undefined,
         ganchoOriginal,
+        // Con una voz clonada, el guion se escribe con las reglas medidas contra ESA voz.
+        vozClonada: selectedVoiceId.startsWith('omnivoice:'),
         // Solo si el cuadro y los segmentos dicen lo mismo: un texto pegado o cambiado
         // despues no esta corregido, y entonces la reescritura lo corrige por su cuenta.
         yaCorregida: correccionTranscripcion?.aplicada === true &&
@@ -3309,6 +3360,7 @@ const GRAFICOS_VISIBLES = false;
       setRewriteError(err.message || 'Error inesperado al solicitar reescritura.')
     } finally {
       setIsRewriting(false)
+      setRewriteFase('')
     }
   }
 
@@ -3448,6 +3500,8 @@ const GRAFICOS_VISIBLES = false;
         segmentosOriginal: transcriptSegments,
         // La pista de musica (a2). null = sin musica, y el export sale como siempre.
         musica,
+        // Efectos y cama (interruptor «Sonidos» de la pista a2). Apagado = el export sale como siempre.
+        sonidos: sonidosExport,
         // Los videos de encima (pistas v2, v3...). Vacio = el export sale como siempre.
         capas
       });
@@ -3498,7 +3552,8 @@ const GRAFICOS_VISIBLES = false;
         // tiene su propio modelo. Con DeepSeek se sigue forzando ChatGPT, que es la regla de arriba.
         // Claude y Gemini SÍ se respetan cuando están elegidos: son los otros directores admitidos
         // por Visuales y cada uno trae su modelo. Con DeepSeek se sigue forzando ChatGPT.
-        const porClave = directorProviderId === 'anthropic' || directorProviderId === 'gemini';
+        // Antigravity también se respeta: dirige con la suscripción de John, por el programa agy.
+        const porClave = directorProviderId === 'anthropic' || directorProviderId === 'gemini' || directorProviderId === 'antigravity' || directorProviderId === 'nvidia';
         const modeloVisuales = porClave || directorProviderId === 'chatgpt' ? directorModelId : '';
         // ── EL STOCK ARRANCA A LA VEZ, NO DESPUÉS ──────────────────────────────────────────
         //
@@ -4285,7 +4340,8 @@ const GRAFICOS_VISIBLES = false;
     // Mirar esto no cuesta nada; repetir una locucion si.
     try {
       const chequeo = await window.electronAPI.avisosDelGuion({
-        guion: aiScript, transcripcion: originalTranscriptText, minutos: minutosGuion ?? null
+        guion: aiScript, transcripcion: originalTranscriptText, minutos: minutosGuion ?? null,
+        vozClonada: selectedVoiceId.startsWith('omnivoice:')
       });
       if (chequeo && chequeo.hayAlgoGrave) {
         const lista = chequeo.avisos.map(a => '· ' + a.texto).join('\n\n');
@@ -4537,7 +4593,9 @@ const GRAFICOS_VISIBLES = false;
       investigar: !conPlanLegal(estiloUsado) && (crearFuente === 'idea' || crearConCortos || (seReescribe(crearFuente, crearMinutos) && crearInvestigar)),
       pais: crearPais.trim() || 'México', dosier: null, planLegal: null,
       cortos: crearConCortos,
-      detective: crearConDetective
+      detective: crearConDetective,
+      // El Detective sale en el formato elegido aquí (vertical u horizontal); la pasada lo lleva apuntado.
+      detectiveVertical: crearConDetective && detectiveEnVertical(crearFormato)
     });
   };
 
@@ -4594,7 +4652,7 @@ const GRAFICOS_VISIBLES = false;
           if (!await handleCreateProject(nombre)) { crearFallar('No se pudo crear el proyecto nuevo.'); return; }
           // `handleCreateProject` deja los ajustes por defecto; se ponen los de esta pantalla.
           setDirectorProviderId(directorElegido.providerId); setDirectorModelId(directorElegido.modelId);
-          setAspectRatio(run.detective ? 'horizontal' : crearFormato); setFormatSelectionConfirmed(true);
+          setAspectRatio(run.detective ? (run.detectiveVertical ? 'vertical' : 'horizontal') : crearFormato); setFormatSelectionConfirmed(true);
           // El estilo de Visuales elegido en esta pantalla pasa al proyecto, que es de donde lo lee el orquestador.
           setVisualsEstilo(crearFormato === 'vertical' ? crearEstiloVisuales : 'plantillas');
           // Y el de Motion igual: un proyecto nuevo nace en Automático, y aquí manda lo elegido en esta pantalla.
@@ -4705,7 +4763,7 @@ const GRAFICOS_VISIBLES = false;
           if (run.investigar && !dosier) {
             crearDetalle('Investigando el tema en la web (alrededor de 1 minuto)…');
             const ri = await window.electronAPI.investigarTema({ tema: texto, pais: run.pais,
-              idEstilo: run.estilo.id || undefined, projectPath: proyecto || undefined }).catch((e: any) => ({ success: false, error: e?.message } as any));
+              idEstilo: run.estilo.id || undefined, projectPath: proyecto || undefined, minutos: run.minutos ?? null }).catch((e: any) => ({ success: false, error: e?.message } as any));
             if (!sigueAqui()) return;
             if (crearRunRef.current?.cancelado) { crearSiSigue('elegir'); return; }
             if (ri && ri.success && ri.dosier && ri.dosier.datos.length) dosier = ri.dosier;
@@ -4742,7 +4800,7 @@ const GRAFICOS_VISIBLES = false;
             ? correccionTranscripcion?.aplicada === true && texto.replace(/\s+/g, ' ').trim() === textoDeSegmentos(transcriptSegments)
             : true;
           const pedir = (version: number, orden?: OrdenCortos): Promise<Propuesta> => window.electronAPI.rewriteTranscript({
-            text: texto, minutos: run.minutos ?? undefined, ganchoOriginal, yaCorregida,
+            text: texto, minutos: run.minutos ?? undefined, ganchoOriginal, yaCorregida, vozClonada: selectedVoiceId.startsWith('omnivoice:'),
             idEstilo: run.estilo.id || undefined, dosier: dosier || undefined, esIdea: run.fuente === 'idea' || undefined,
             planLegal: planLegal || undefined, versionLegal: planLegal ? version : undefined,
             videosCortos: orden ? { orden, segundosOriginal } : undefined })
@@ -4814,7 +4872,8 @@ const GRAFICOS_VISIBLES = false;
           crearDetalle('🕵️ Detective: preparando…');
           try { await handleSaveProjectDirectly(); } catch (e) { /* lo que importa va en la llamada */ }
           const quitar = window.electronAPI.onDetectiveProgreso?.(m => crearDetalle(m));
-          const rd = await window.electronAPI.detectiveCrear({ projectPath: proyecto || '', vozPath: voz.filePath, segmentos: newAudioSegments, guion: run.texto })
+          const rd = await window.electronAPI.detectiveCrear({ projectPath: proyecto || '', vozPath: voz.filePath, segmentos: newAudioSegments, guion: run.texto,
+            vertical: run.detectiveVertical === true })
             .catch((e: any) => ({ success: false, error: e?.message } as any));
           quitar?.();
           if (!sigueAqui()) return;
@@ -6032,11 +6091,10 @@ const GRAFICOS_VISIBLES = false;
               {(timelineWeights[MOTION] ?? 0) > 0 && (() => {
                 const vertical = aspectRatio === 'vertical';
                 const opciones: { id: 'auto' | 'mapa' | 'objetos' | 'detective'; nombre: string; ayuda: string }[] = [
-                  { id: 'auto', nombre: 'Automático', ayuda: 'Mapa en las escenas que nombran sitios; objetos en el resto' },
+                  // MOTION = OBJETOS Y MAPA (28-11-2026, John): Detective sale de Motion (pasa a ser elementos encima) y
+                  // Automatico tambien se quita porque metia Detective en las escenas con foto.
                   { id: 'mapa', nombre: 'Mapa', ayuda: 'Todas las escenas de Motion sobre el mapamundi' },
                   { id: 'objetos', nombre: 'Objetos', ayuda: 'Motion de siempre, con piezas dibujadas' },
-                  // ESTILO DETECTIVE en Motion (docs/ESTILO-DETECTIVE.md): vale en vertical y en horizontal.
-                  { id: 'detective', nombre: 'Detective', ayuda: 'Corcho con fotos clavadas, hilo rojo y rótulos de papel. Solo las escenas con foto; las demás las cubre otra fuente' },
                 ];
                 return (
                   <div className="flex items-center space-x-2.5 pl-[18px]">
@@ -7962,7 +8020,7 @@ const GRAFICOS_VISIBLES = false;
                                   title={minutosGuion ? `Reescribir para ${nombreDeDuracion(minutosGuion)}` : 'Reescribir con DeepSeek'}
                                 >
                                   <Sparkles className="h-3 w-3" />
-                                  <span>{isRewriting ? 'Procesando...' : 'Reescribir'}</span>
+                                  <span>{isRewriting ? (rewriteFase || 'Procesando...') : 'Reescribir'}</span>
                                 </button>
                                 <button
                                   onClick={() => {
@@ -8700,6 +8758,29 @@ const GRAFICOS_VISIBLES = false;
             {pegatinas && pegatinas.pegatinas.length > 0 && !pegatinasOcupado && (
               <button onClick={() => { void prepararImagenes(); }} className="text-slate-400 hover:text-emerald-400 transition-all active:scale-95"
                 title="Volver a buscar las imágenes de este vídeo (sustituye a las de ahora)">↻</button>
+            )}
+
+            {/* Detective con stock (20-11-2026): un plano del Detective encima de cada clip de stock, como capas. */}
+            <button
+              disabled={!hayClipsDeStock || !!stockDetOcupado || aspectRatio !== 'vertical'}
+              onClick={() => { void prepararStockDetective(); }}
+              className={`flex items-center space-x-1 transition-all active:scale-95 ${
+                !hayClipsDeStock || aspectRatio !== 'vertical' ? 'text-slate-600 cursor-not-allowed'
+                  : stockDetOcupado ? 'text-amber-300 cursor-wait'
+                    : capasDelDetective ? 'text-amber-400 hover:text-amber-300 font-bold'
+                      : 'text-slate-300 hover:text-amber-400 cursor-pointer'}`}
+              title={aspectRatio !== 'vertical' ? 'El Detective con stock, por ahora, solo en vertical'
+                : !hayClipsDeStock ? 'Hace falta un montaje con clips de stock'
+                  : stockDetOcupado ? stockDetOcupado
+                    : capasDelDetective ? `${capasDelDetective} planos del Detective encima del stock. Pulsa para rehacerlos (Ctrl+Z o ✕ para quitarlos).`
+                      : 'Poner el Detective encima de cada clip de stock: el vídeo detrás de los planos de poco texto, el tablero cuando hay varias fotos, y nombres, banderas, cifras e iconos en su palabra (1-3 minutos)'}
+            >
+              <span>🕵️</span>
+              <span>{stockDetOcupado ? 'Detective…' : capasDelDetective ? `Detective ${capasDelDetective}` : 'Detective'}</span>
+            </button>
+            {capasDelDetective > 0 && !stockDetOcupado && (
+              <button onClick={quitarStockDetectiveDelMontaje} className="text-slate-400 hover:text-red-400 transition-all active:scale-95"
+                title="Quitar los planos del Detective de encima del stock">✕</button>
             )}
 
             <div className="w-[1px] h-4 bg-[#3a3a3c] mx-1" />
@@ -9452,6 +9533,12 @@ const GRAFICOS_VISIBLES = false;
                       </button>
                     )}
                   </div>
+                  <label className="flex items-center gap-1 text-[8px] font-medium text-slate-400 cursor-pointer"
+                    title="Al exportar: un efecto en cada cambio de clip y una cama de fondo que baja cuando hablas. Si pones música, la cama no entra.">
+                    <input type="checkbox" className="accent-amber-500 h-2.5 w-2.5"
+                      checked={sonidosExport} onChange={(e) => setSonidosExport(e.target.checked)} />
+                    Sonidos al exportar
+                  </label>
                   {musica && (
                     <>
                       <div className="flex items-center space-x-1.5">

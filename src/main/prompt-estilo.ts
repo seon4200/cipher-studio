@@ -48,7 +48,7 @@ const REGLA_DEL_GANCHO = 'PROHIBIDO el clickbait'
 /** Pasa en `construirPrompt` por `.replace`: dentro de un texto insertado se comeria la transcripcion. */
 const MARCADOR = /\[\s*TRANSCRIPCI[OÓ]N\s*\]/gi
 const MAX_TICS = 15
-const MAX_DATOS = 25
+const MAX_DATOS = 40 // 20-11-2026: con 25 el revisor no veia los paralelos, que van al final de un dosier de 40
 const MAX_DATO = 400
 
 /**
@@ -186,15 +186,24 @@ export function promptConEstilo (plantillaEstilo: string, texto: string, minutos
  * LOS DATOS DEL DOSIER, LIMPIOS. Llegan del renderer por IPC, asi que no se da nada por bueno:
  * cada dato es una linea, sin corchetes (ver `MARCADOR`) y con un tope de largo.
  */
-export function datosLimpios (dosier: unknown): Array<{ dato: string; unaFuente: boolean }> {
+/** Quién cuenta un dato: los sitios de sus apoyos, sin «www.» ni el traductor de Google (es un intermediario). */
+function mediosDe (dosier: unknown, x: unknown): string {
+  const fuentes: any[] = dosier && typeof dosier === 'object' && Array.isArray((dosier as any).fuentes) ? (dosier as any).fuentes : []
+  const apoyos: any[] = x && typeof x === 'object' && Array.isArray((x as any).apoyos) ? (x as any).apoyos : []
+  const sitios = apoyos.map(a => String(fuentes.find(f => f && f.n === a?.fuente)?.dominio || '').replace(/^www\./, ''))
+    .filter(s => s && !/translate\.google/.test(s))
+  return [...new Set(sitios)].slice(0, 2).map(enUnaLinea).join(', ')
+}
+
+export function datosLimpios (dosier: unknown): Array<{ dato: string; unaFuente: boolean; medios?: string }> {
   const lista = dosier && typeof dosier === 'object' && Array.isArray((dosier as any).datos) ? (dosier as any).datos : []
   const vistos = new Set<string>()
-  const out: Array<{ dato: string; unaFuente: boolean }> = []
+  const out: Array<{ dato: string; unaFuente: boolean; medios?: string }> = []
   for (const x of lista) {
     const dato = enUnaLinea(x && typeof x === 'object' ? (x as any).dato : '').slice(0, MAX_DATO)
     if (dato.split(/\s+/).length < 3 || vistos.has(dato)) continue
     vistos.add(dato)
-    out.push({ dato, unaFuente: !!(x as any).unaFuente })
+    out.push({ dato, unaFuente: !!(x as any).unaFuente, medios: mediosDe(dosier, x) })
     if (out.length >= MAX_DATOS) break
   }
   return out
@@ -223,12 +232,12 @@ export const BLOQUE_IDEA = [
  * LOS ELEGIDOS, si la eleccion vale: numeros que existen en `datos`, sin repetir, con su encaje, y al
  * menos 2. Si no vale, null y el guionista recibe la lista entera, como antes.
  */
-export function datosElegidos (dosier: unknown): Array<{ dato: string; unaFuente: boolean; encaje: 'directo' | 'analogia' }> | null {
+export function datosElegidos (dosier: unknown): Array<{ dato: string; unaFuente: boolean; encaje: 'directo' | 'analogia'; medios?: string }> | null {
   const crudo = dosier && typeof dosier === 'object' && Array.isArray((dosier as any).datos) ? (dosier as any).datos : []
   const eleccion = dosier && typeof dosier === 'object' ? (dosier as any).eleccion : null
   if (!eleccion || !Array.isArray(eleccion.datos)) return null
   const vistos = new Set<number>()
-  const salida: Array<{ dato: string; unaFuente: boolean; encaje: 'directo' | 'analogia' }> = []
+  const salida: Array<{ dato: string; unaFuente: boolean; encaje: 'directo' | 'analogia'; medios?: string }> = []
   for (const e of eleccion.datos) {
     const n = Number(e?.n)
     const encaje = e?.encaje === 'directo' || e?.encaje === 'analogia' ? e.encaje : null
@@ -236,7 +245,7 @@ export function datosElegidos (dosier: unknown): Array<{ dato: string; unaFuente
     const dato = enUnaLinea(crudo[n - 1]?.dato).slice(0, MAX_DATO)
     if (dato.split(/\s+/).length < 3) continue
     vistos.add(n)
-    salida.push({ dato, unaFuente: !!crudo[n - 1]?.unaFuente, encaje })
+    salida.push({ dato, unaFuente: !!crudo[n - 1]?.unaFuente, encaje, medios: mediosDe(dosier, crudo[n - 1]) })
     if (salida.length >= MAX_DATOS) break
   }
   return salida.length >= 2 ? salida : null
@@ -250,7 +259,10 @@ export function datosElegidos (dosier: unknown): Array<{ dato: string; unaFuente
 export function datosDelDosier (dosier: unknown, o: { idea?: boolean } = {}): { escritor: string; revisor: string; n: number } {
   const datos = datosLimpios(dosier)
   if (!datos.length) return { escritor: '', revisor: '', n: 0 }
-  const lista = datos.map((d, i) => `${i + 1}. ${d.dato}${d.unaFuente ? ' (una sola fuente: dilo con prudencia)' : ''}`)
+  const quien = (d: { medios?: string }) => d.medios ? ` (lo cuenta: ${d.medios})` : ''
+  const lista = datos.map((d, i) => `${i + 1}. ${d.dato}${quien(d)}${d.unaFuente ? ' (solo lo cuenta un sitio: dilo con prudencia, sin escribir «según una fuente»)' : ''}`)
+  // A QUIÉN SE NOMBRA (20-11-2026): sin el nombre del sitio, el guion y el revisor escribían «según una fuente» en cada frase.
+  const DUENO = '- Cada dato dice qué sitio lo cuenta («lo cuenta: …»). Nómbralo solo en las cifras, las acusaciones y lo que se discute, cuatro o cinco veces en todo el guion, y como lo diría un locutor: «según la BBC», «según la agencia EFE», «según Naciones Unidas»; nunca con «.com», y un sitio que nadie conoce no se nombra. Nunca escribas «según una fuente».'
   // Con la ELECCION de la fase 4, el guionista solo ve los elegidos y su encaje. El revisor ve todos:
   // un dato bueno que el guion use no puede tomarse por error.
   const elegidos = datosElegidos(dosier)
@@ -260,10 +272,11 @@ export function datosDelDosier (dosier: unknown, o: { idea?: boolean } = {}): { 
       escritor: (o.idea ? BLOQUE_IDEA + '\n' : '') + [
         'DATOS INVESTIGADOS QUE PUEDES USAR:',
         'Salen de páginas web leídas para este vídeo, cada uno se comprobó contra su página, y se eligieron para este guion. Cuéntalos en este orden; no hay otros.',
+        DUENO,
         '- Fuera de la transcripción y de esta lista no hay ningún dato: no inventes cifras, fechas, leyes, penas ni nombres.',
         '- Si un dato de esta lista y la transcripción no coinciden, usa el de esta lista: está comprobado.',
         '- Los marcados «SOLO POR ANALOGÍA» hablan de algo parecido, no de lo que pasa en el guion: dilo así («lo más parecido es…», «la ley no previó esto, pero…»), nunca como si se aplicara. Y el final no puede dar por hecha esa pena.',
-        ...elegidos.map((d, i) => `${i + 1}. ${d.dato}${d.encaje === 'analogia' ? ' (SOLO POR ANALOGÍA: habla de algo parecido, no de esto)' : ' (se aplica directamente)'}${d.unaFuente ? ' (una sola fuente: dilo con prudencia)' : ''}`),
+        ...elegidos.map((d, i) => `${i + 1}. ${d.dato}${d.encaje === 'analogia' ? ' (SOLO POR ANALOGÍA: habla de algo parecido, no de esto)' : ' (se aplica directamente)'}${quien(d)}${d.unaFuente ? ' (solo lo cuenta un sitio: dilo con prudencia, sin escribir «según una fuente»)' : ''}`),
         ''
       ].join('\n'),
       revisor: [
@@ -277,6 +290,7 @@ export function datosDelDosier (dosier: unknown, o: { idea?: boolean } = {}): { 
     escritor: (o.idea ? BLOQUE_IDEA + '\n' : '') + [
       'DATOS INVESTIGADOS QUE PUEDES USAR:',
       'Salen de páginas web leídas para este vídeo, y cada uno se comprobó contra su página. Úsalos donde sirvan al guion: no hace falta meterlos todos.',
+      DUENO,
       '- Fuera de la transcripción y de esta lista no hay ningún dato: no inventes cifras, fechas, leyes, penas ni nombres.',
       '- Si un dato de esta lista y la transcripción no coinciden, usa el de esta lista: está comprobado.',
       ...lista,
