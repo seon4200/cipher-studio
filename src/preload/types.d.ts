@@ -161,6 +161,11 @@ export interface IElectronAPI {
   detectiveGraficosRedibujar: (params: { projectPath: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos; soloIds?: string[] }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos }>;
   detectiveGraficosInstruir: (params: { projectPath: string; instrucciones: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos }) => Promise<{ success: boolean; error?: string; motivo?: string; manifiesto?: import('../main/visuals/detective-graficos').ManifiestoDetectiveGraficos }>;
   onDetectiveGraficosProgreso: (callback: (mensaje: string) => void) => () => void;
+  editorIaEjecutar: (params: import('../main/editor-ia').SolicitudEditorIA) => Promise<import('../main/editor-ia').ResultadoEditorIA>;
+  editorIaElegirArchivos: (params?: { projectPath?: string; vertical?: boolean }) => Promise<{ success: boolean; archivos: import('../main/editor-ia').AdjuntoEditorIA[]; error?: string }>;
+  editorIaInspeccionarArchivos: (params: { rutas: string[]; projectPath?: string; vertical?: boolean }) => Promise<{ success: boolean; archivos: import('../main/editor-ia').AdjuntoEditorIA[]; error?: string }>;
+  imagenesIaPreparar: (params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean }) => Promise<{ success: boolean; motivo?: string; generadas: import('../main/visuals/imagenes-ia').ImagenIaGenerada[]; error?: string }>;
+  onImagenesIaProgreso: (callback: (mensaje: string) => void) => () => void;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
   crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;

@@ -27,6 +27,8 @@ import { estiloEfectivo, subtitulosSoloSobreVideo } from '../../shared/subtitulo
 import { COLORES_DE_FUENTE, colorDeClip } from './utils/colores-fuente'
 import { VisualsStudioPanel } from './components/VisualsStudioPanel'
 import { PublicarPanel } from './components/PublicarPanel'
+import { EditorIAPanel, type ResultadoAplicacionAcciones } from './components/EditorIAPanel'
+import type { AccionEditorIA, AdjuntoEditorIA, SolicitudEditorIA } from '../../main/editor-ia'
 // LocalMixPanel YA NO SE PINTA: duplicaba los porcentajes del panel canonico y, al activarse,
 // lo ocultaba entero. Su codigo sigue en el repositorio y en el historial.
 import { emptyLocalMix, type LocalMixState } from './components/LocalMixPanel'
@@ -270,6 +272,85 @@ const GRAFICOS_VISIBLES = true;
   const [descargas, setDescargas] = useState<Array<{ nombre: string; ruta: string; dia: string; bytes: number; durationSeconds?: number; thumbnailUrl?: string | null; url?: string }>>([]);
   const [showTrendsPanel, setShowTrendsPanel] = useState<boolean>(false);
   const [showPublicarPanel, setShowPublicarPanel] = useState<boolean>(false);
+  const [showEditorIAPanel, setShowEditorIAPanel] = useState<boolean>(false);
+  const [iaImagesPercent, setIaImagesPercent] = useState<number>(0);
+  const iaImagesPercentRef = React.useRef(iaImagesPercent);
+  iaImagesPercentRef.current = iaImagesPercent;
+  const generarImagenesIaAhora = async (clipsBase?: TimelineClip[]) => {
+    const proyecto = activeProjectPathRef.current;
+    const pct = iaImagesPercentRef.current;
+    if (!proyecto || pct <= 0) return;
+    setIsGeneratingAssets(true);
+    setGenerationError('');
+    const quitar = window.electronAPI.onImagenesIaProgreso?.((m) => {
+      setVisualsProgress({ stage: 'rendering', message: '🎨 ' + m });
+    });
+    try {
+      const r = await window.electronAPI.imagenesIaPreparar({
+        projectPath: proyecto,
+        pct,
+        clips: clipsBase ?? timelineClipsRef.current,
+        vertical: aspectRatio === 'vertical',
+      });
+      if (activeProjectPathRef.current !== proyecto) return;
+      if (!r?.success) {
+        setGenerationError('Imágenes IA: ' + (r?.error || r?.motivo || 'No se pudieron generar las imágenes IA.'));
+        return;
+      }
+      const sinViejas = capasRef.current.filter((c) => c.origen !== 'imagenes-ia');
+      const nuevas: Capa[] = [...sinViejas];
+      for (const gen of r.generadas || []) {
+        const inicio = aFotograma(gen.inicio);
+        const duracion = aFotograma(gen.duracion);
+        const pista = pistaLibre(nuevas, { desde: inicio, hasta: aFotograma(inicio + duracion) });
+        nuevas.push({
+          id: idDeCapa(),
+          ruta: gen.rutaVideo,
+          nombre: `IA: ${gen.descripcion}`,
+          pista,
+          inicio,
+          duracion,
+          desde: 0,
+          duracionArchivo: duracion,
+          origen: 'imagenes-ia',
+        });
+      }
+      setCapas(nuevas);
+      pushMilestone(`Imágenes IA (${r.generadas.length})`, { capas: nuevas });
+      setIsDirty(true);
+    } catch (e: any) {
+      setGenerationError('Imágenes IA: ' + (e?.message || String(e)));
+    } finally {
+      quitar?.();
+      setIsGeneratingAssets(false);
+    }
+  };
+  const [introInstrucciones, setIntroInstrucciones] = useState<string>('');
+  const [introAdjuntos, setIntroAdjuntos] = useState<AdjuntoEditorIA[]>([]);
+  const introInstruccionesRef = React.useRef(introInstrucciones);
+  introInstruccionesRef.current = introInstrucciones;
+  const introAdjuntosRef = React.useRef(introAdjuntos);
+  introAdjuntosRef.current = introAdjuntos;
+  const elegirAdjuntosIntro = async () => {
+    const esVert = appMode === 'crear' ? crearFormato === 'vertical' : aspectRatio === 'vertical';
+    const res = await window.electronAPI.editorIaElegirArchivos({
+      projectPath: activeProjectPathRef.current || undefined,
+      vertical: esVert,
+    });
+    if (res?.success && Array.isArray(res.archivos) && res.archivos.length > 0) {
+      setIntroAdjuntos((prev) => {
+        const vistos = new Set(prev.map((x) => x.ruta.toLowerCase()));
+        const copia = [...prev];
+        for (const a of res.archivos) {
+          if (!vistos.has(a.ruta.toLowerCase())) {
+            vistos.add(a.ruta.toLowerCase());
+            copia.push(a);
+          }
+        }
+        return copia;
+      });
+    }
+  };
   const [importedClips, setImportedClips] = useState<any[]>([]);
   const [transitionDuration, setTransitionDuration] = useState<number>(0.5);
   const [isTransitionActive, setIsTransitionActive] = useState<boolean>(false);
@@ -3735,7 +3816,62 @@ const GRAFICOS_VISIBLES = true;
         // EL MONTAJE ES UN PASO DE DESHACER (incluyendo los elementos Detective si se generaron).
         pushMilestone('Montaje construido', { timelineVideoClips: nextTimeline });
       }
-      setGenerationError([directionError, result.error, detectiveError].filter(Boolean).join(' '));
+      // IMÁGENES IA REALISTAS AUTOMÁTICAS (NVIDIA FLUX.1-schnell) si el deslizador IA % > 0
+      if (result.success && result.clips && iaImagesPercentRef.current > 0) {
+        timelineClipsRef.current = nextTimeline;
+        await generarImagenesIaAhora(nextTimeline);
+      }
+      // INTRO PERSONALIZADO AUTOMÁTICO (si John dejó instrucciones o clips/imágenes antes de crear/montar)
+      let introError = '';
+      const instIntro = introInstruccionesRef.current.trim();
+      const adjIntro = introAdjuntosRef.current;
+      if (result.success && result.clips && (instIntro || adjIntro.length > 0)) {
+        try {
+          setVisualsProgress({ stage: 'rendering', message: '✦ Editor IA construyendo tu intro personalizado…' });
+          const ordenIntro = instIntro
+            ? `${instIntro}\n(Aplica esto SOLO al intro / tramo pedido sin alterar el resto del vídeo ni mover la voz.)`
+            : 'Analiza los clips/imágenes adjuntos y úsalos de la mejor forma posible para crear un intro impactante en los primeros 6 segundos, respetando el tiempo exacto sin mover la voz.';
+          const clipsFrescos = nextTimeline
+            .filter((c) => c.type !== 'audio' && c.type !== 'graphic' && Number(c.durationSeconds) > 0)
+            .sort((a, b) => a.startSeconds - b.startSeconds);
+          const durFresca = clipsFrescos.reduce((m, c) => Math.max(m, c.startSeconds + c.durationSeconds), 0);
+          const resIntro = await window.electronAPI.editorIaEjecutar({
+            projectPath: project,
+            instruccion: ordenIntro,
+            adjuntos: adjIntro,
+            providerId: directorProviderId,
+            modelId: directorModelId,
+            estadoVivo: {
+              duracionTotal: durFresca,
+              aspectRatio: aspectRatio === 'vertical' ? '9:16' : '16:9',
+              clips: clipsFrescos.map((c) => ({
+                id: c.id, name: c.name, startSeconds: c.startSeconds, durationSeconds: c.durationSeconds,
+                category: c.category, text: c.text,
+              })),
+              capas: capasRef.current.map((ca) => ({
+                id: ca.id, nombre: ca.nombre, pista: ca.pista, inicio: ca.inicio, duracion: ca.duracion,
+              })),
+              weights: [...timelineWeights],
+              motionEstilo,
+              graphicsPercent,
+              transitionsPercent,
+              subtitulos: {
+                activo: subtitulos.activo, estiloId: subtitulos.estiloId, tamano: subtitulos.tamano, y: subtitulos.y,
+              },
+            },
+          });
+          if (activeProjectPathRef.current !== project) return;
+          if (resIntro?.success && Array.isArray(resIntro.acciones) && resIntro.acciones.length > 0) {
+            timelineClipsRef.current = nextTimeline;
+            await ejecutarAccionesEditorIA(resIntro.acciones);
+          } else if (resIntro && !resIntro.success && resIntro.error) {
+            introError = 'Intro IA: ' + resIntro.error;
+          }
+        } catch (errIntro: any) {
+          introError = 'Intro IA: ' + (errIntro?.message || String(errIntro));
+        }
+      }
+      setGenerationError([directionError, result.error, detectiveError, introError].filter(Boolean).join(' '));
     } catch (error: any) { setGenerationError(error.message); }
     finally { setIsGeneratingAssets(false); }
   };
@@ -4432,10 +4568,11 @@ const GRAFICOS_VISIBLES = true;
     }
   };
 
-  const aplicarInstruccionConClaude = async () => {
+  const aplicarInstruccionConClaude = async (instruccionForzada?: string) => {
     const proyecto = activeProjectPathRef.current;
-    const inst = detectiveInstrucciones.trim();
+    const inst = (instruccionForzada ?? detectiveInstrucciones).trim();
     if (!proyecto || !inst) return;
+    if (instruccionForzada) setDetectiveInstrucciones(inst);
     const hayElementos = timelineClipsRef.current.some(c => c.type === 'graphic');
     if (!hayElementos) {
       await handleRegenerateGraphics(inst);
@@ -4474,6 +4611,303 @@ const GRAFICOS_VISIBLES = true;
       setDetectiveGraficosOcupado('');
       setIsGeneratingAssets(false);
     }
+  };
+
+  // ─── EDITOR IA POR INSTRUCCIONES (Módulo A) ───
+  const obtenerEstadoVivoEditorIA = (): NonNullable<SolicitudEditorIA['estadoVivo']> => {
+    const clipsActuales = timelineClipsRef.current
+      .filter((c) => c.type !== 'audio' && c.type !== 'graphic' && Number(c.durationSeconds) > 0)
+      .sort((a, b) => a.startSeconds - b.startSeconds);
+    const durTotal = clipsActuales.reduce((m, c) => Math.max(m, c.startSeconds + c.durationSeconds), 0);
+    return {
+      duracionTotal: durTotal,
+      aspectRatio: aspectRatio === 'vertical' ? '9:16' : '16:9',
+      clips: clipsActuales.map((c) => ({
+        id: c.id,
+        name: c.name,
+        startSeconds: c.startSeconds,
+        durationSeconds: c.durationSeconds,
+        category: c.category,
+        text: c.text,
+      })),
+      capas: capasRef.current.map((ca) => ({
+        id: ca.id,
+        nombre: ca.nombre,
+        pista: ca.pista,
+        inicio: ca.inicio,
+        duracion: ca.duracion,
+      })),
+      weights: [...timelineWeights],
+      motionEstilo,
+      graphicsPercent,
+      transitionsPercent,
+      subtitulos: {
+        activo: subtitulos.activo,
+        estiloId: subtitulos.estiloId,
+        tamano: subtitulos.tamano,
+        y: subtitulos.y,
+      },
+    };
+  };
+
+  const ejecutarAccionesEditorIA = async (acciones: AccionEditorIA[]): Promise<ResultadoAplicacionAcciones> => {
+    const aplicadas: string[] = [];
+    const avisos: string[] = [];
+    let nextTimeline = [...timelineClipsRef.current];
+    let nextCapas = [...capasRef.current];
+    let cambioTimeline = false;
+    let cambioCapas = false;
+    const pasosPendientes: Array<'montaje' | 'detective' | 'transiciones'> = [];
+    const instruccionesDetective: string[] = [];
+
+    // Recorta limpiamente cualquier capa que pise [inicio, fin] SIN borrar la parte que queda fuera del hueco.
+    const recortarHuecoEnCapas = (lista: Capa[], inicio: number, fin: number): Capa[] => {
+      const out: Capa[] = [];
+      for (const c of lista) {
+        const cIni = c.inicio;
+        const cFin = aFotograma(c.inicio + c.duracion);
+        if (cFin <= inicio + 0.02 || cIni >= fin - 0.02) {
+          out.push(c);
+          continue;
+        }
+        // Parte que queda ANTES del hueco
+        if (cIni < inicio - 0.15) {
+          const dIzq = aFotograma(inicio - cIni);
+          out.push({ ...c, duracion: dIzq });
+        }
+        // Parte que queda DESPUÉS del hueco
+        if (cFin > fin + 0.15) {
+          const salto = aFotograma(fin - cIni);
+          const dDer = aFotograma(cFin - fin);
+          out.push({
+            ...c,
+            id: idDeCapa(),
+            inicio: fin,
+            duracion: dDer,
+            desde: Math.max(0, (Number(c.desde) || 0) + salto),
+          });
+        }
+      }
+      return out;
+    };
+
+    for (const acc of acciones) {
+      if (acc.tipo === 'reemplazar_clip') {
+        const candidatos = nextTimeline.filter((c) => c.type !== 'audio' && c.type !== 'graphic');
+        const objetivo =
+          (acc.clipId ? candidatos.find((c) => c.id === acc.clipId) : undefined) ??
+          (acc.segundo !== undefined
+            ? candidatos.find((c) => acc.segundo! >= c.startSeconds && acc.segundo! < c.startSeconds + c.durationSeconds)
+            : undefined);
+        if (!objetivo) {
+          avisos.push(`No encontré el clip indicado para reemplazar (${acc.clipId || `${acc.segundo}s`}).`);
+          continue;
+        }
+        const nuevoId = `eia-clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const durArch = Number(acc.duracionArchivo) || objetivo.durationSeconds;
+        const r = encajarClip(
+          objetivo as ClipDeTimeline,
+          { ruta: acc.rutaArchivo, url: rutaAUrl(acc.rutaArchivo), nombre: acc.nombre || 'Clip IA', duracion: durArch },
+          nuevoId,
+        );
+        if (!r.ok) {
+          avisos.push(r.motivo);
+          continue;
+        }
+        nextTimeline = nextTimeline.map((c) => (c.id === objetivo.id ? (r.clip as TimelineClip) : c));
+        cambioTimeline = true;
+        aplicadas.push(`Reemplazado "${objetivo.name}" (${objetivo.startSeconds.toFixed(1)}s) por "${r.clip.name}"`);
+        if (r.aviso) avisos.push(r.aviso);
+      } else if (acc.tipo === 'agregar_capa') {
+        const inicio = aFotograma(Math.max(0, acc.inicio));
+        const duracion = aFotograma(Math.max(0.2, acc.duracion));
+        const fin = aFotograma(inicio + duracion);
+        if (acc.reemplazarHueco) {
+          nextCapas = recortarHuecoEnCapas(nextCapas, inicio, fin);
+        }
+        const durArch = Math.max(duracion, Number(acc.duracionArchivo) || duracion);
+        const pista = pistaLibre(nextCapas, { desde: inicio, hasta: fin });
+        const nuevaCapa: Capa = {
+          id: idDeCapa(),
+          ruta: acc.rutaArchivo,
+          nombre: acc.nombre || 'Capa IA',
+          pista,
+          inicio,
+          duracion,
+          desde: 0,
+          duracionArchivo: durArch,
+          ...(acc.zoom && acc.zoom > 1.01 ? { zoom: acc.zoom, panX: 0, panY: 0 } : {}),
+        };
+        nextCapas = [...nextCapas, nuevaCapa];
+        cambioCapas = true;
+        aplicadas.push(`Añadida capa "${nuevaCapa.nombre}" en v${pista} (${inicio.toFixed(2)}s–${fin.toFixed(2)}s)`);
+      } else if (acc.tipo === 'crear_escena_libre') {
+        if (!acc.rutaGenerada || !(Number(acc.duracionExacta) > 0)) {
+          avisos.push(`No se pudo renderizar la escena ${acc.modo} (${acc.inicio}s–${acc.fin}s).`);
+          continue;
+        }
+        const inicio = aFotograma(Math.max(0, acc.inicio));
+        const duracion = aFotograma(Number(acc.duracionExacta));
+        const fin = aFotograma(inicio + duracion);
+        // Regla de oro: recorta cualquier capa previa dentro del hueco [inicio, fin] sin borrar lo de fuera
+        nextCapas = recortarHuecoEnCapas(nextCapas, inicio, fin);
+        const pista = pistaLibre(nextCapas, { desde: inicio, hasta: fin });
+        const nuevaCapa: Capa = {
+          id: idDeCapa(),
+          ruta: acc.rutaGenerada,
+          nombre: acc.descripcion || `Escena ${acc.modo} (${inicio.toFixed(1)}s–${fin.toFixed(1)}s)`,
+          pista,
+          inicio,
+          duracion,
+          desde: 0,
+          duracionArchivo: duracion,
+        };
+        nextCapas = [...nextCapas, nuevaCapa];
+        cambioCapas = true;
+        const nImg = acc.imagenesUsadas?.length ?? 0;
+        const nFrames = acc.frames ?? Math.round(duracion * 30);
+        aplicadas.push(
+          `Escena ${acc.modo} (${inicio.toFixed(2)}s–${fin.toFixed(2)}s · ${nFrames} fotogramas · ${nImg} imágenes) colocada en v${pista}`,
+        );
+      } else if (acc.tipo === 'generar_imagen_ia') {
+        if (!acc.rutaGenerada || !(Number(acc.duracionExacta) > 0)) {
+          avisos.push(`No se pudo generar la imagen IA (${acc.inicio}s–${acc.fin}s).`);
+          continue;
+        }
+        const inicio = aFotograma(Math.max(0, acc.inicio));
+        const duracion = aFotograma(Number(acc.duracionExacta));
+        const fin = aFotograma(inicio + duracion);
+        nextCapas = recortarHuecoEnCapas(nextCapas, inicio, fin);
+        const pista = pistaLibre(nextCapas, { desde: inicio, hasta: fin });
+        const nuevaCapa: Capa = {
+          id: idDeCapa(),
+          ruta: acc.rutaGenerada,
+          nombre: `IA: ${acc.descripcion || 'Imagen realista'}`,
+          pista,
+          inicio,
+          duracion,
+          desde: 0,
+          duracionArchivo: duracion,
+          origen: 'imagenes-ia',
+        };
+        nextCapas = [...nextCapas, nuevaCapa];
+        cambioCapas = true;
+        const nFrames = acc.frames ?? Math.round(duracion * 30);
+        aplicadas.push(`Imagen IA realista "${acc.descripcion || 'escena'}" (${inicio.toFixed(2)}s–${fin.toFixed(2)}s · ${nFrames} fotogramas) colocada en v${pista}`);
+      } else if (acc.tipo === 'quitar_capa') {
+        const objetivo =
+          (acc.capaId ? nextCapas.find((c) => c.id === acc.capaId) : undefined) ??
+          (acc.segundo !== undefined
+            ? nextCapas.find((c) => acc.segundo! >= c.inicio && acc.segundo! < c.inicio + c.duracion)
+            : undefined);
+        if (!objetivo) {
+          avisos.push(`No encontré capa encima para quitar (${acc.capaId || `${acc.segundo}s`}).`);
+          continue;
+        }
+        nextCapas = nextCapas.filter((c) => c.id !== objetivo.id);
+        cambioCapas = true;
+        aplicadas.push(`Quitada capa "${objetivo.nombre}" (${objetivo.inicio.toFixed(1)}s)`);
+      } else if (acc.tipo === 'cortar_clip') {
+        const t = aFotograma(acc.segundo);
+        const objetivo = nextTimeline.find(
+          (c) => c.type !== 'audio' && c.type !== 'graphic' && t > c.startSeconds + 0.15 && t < c.startSeconds + c.durationSeconds - 0.15,
+        );
+        if (!objetivo) {
+          avisos.push(`No se puede cortar en ${t.toFixed(1)}s (muy cerca de un borde o sin clip).`);
+          continue;
+        }
+        const corteRel = aFotograma(t - objetivo.startSeconds);
+        const nuevoId = `eia-split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const { primera, segunda } = partirClip(objetivo, corteRel, nuevoId);
+        const idx = nextTimeline.findIndex((c) => c.id === objetivo.id);
+        nextTimeline = [...nextTimeline.slice(0, idx), primera, segunda as TimelineClip, ...nextTimeline.slice(idx + 1)];
+        cambioTimeline = true;
+        aplicadas.push(`Cortado "${objetivo.name}" en ${t.toFixed(1)}s`);
+      } else if (acc.tipo === 'configurar_mezcla') {
+        if (
+          acc.original !== undefined ||
+          acc.stock !== undefined ||
+          acc.visuals !== undefined ||
+          acc.motion !== undefined
+        ) {
+          const w = [...timelineWeights];
+          while (w.length < 5) w.push(0);
+          if (acc.original !== undefined) w[ORIGINAL] = acc.original;
+          if (acc.stock !== undefined) w[STOCK] = acc.stock;
+          if (acc.visuals !== undefined) w[VISUALES] = acc.visuals;
+          if (acc.motion !== undefined) w[MOTION] = acc.motion;
+          w[IA] = 0;
+          const suma = w[ORIGINAL] + w[STOCK] + w[VISUALES] + w[MOTION];
+          if (suma !== 100 && suma > 0) {
+            const escala = 100 / suma;
+            w[ORIGINAL] = Math.round(w[ORIGINAL] * escala);
+            w[STOCK] = Math.round(w[STOCK] * escala);
+            w[VISUALES] = Math.round(w[VISUALES] * escala);
+            w[MOTION] = Math.max(0, 100 - w[ORIGINAL] - w[STOCK] - w[VISUALES]);
+          }
+          setTimelineWeights(w);
+          aplicadas.push(`Mezcla: Orig ${w[ORIGINAL]}% · Stock ${w[STOCK]}% · Vis ${w[VISUALES]}% · Motion ${w[MOTION]}%`);
+        }
+        if (acc.motionEstilo) {
+          setMotionEstilo(acc.motionEstilo);
+          aplicadas.push(`Estilo Motion cambiado a "${acc.motionEstilo}"`);
+        }
+        if (acc.detectivePct !== undefined) {
+          setGraphicsPercent(acc.detectivePct);
+          aplicadas.push(`Detective gráficos ajustado al ${acc.detectivePct}%`);
+        }
+        setIsDirty(true);
+      } else if (acc.tipo === 'ajustar_subtitulos') {
+        setSubtitulos((prev) => ({
+          ...prev,
+          auto: false,
+          ...(acc.activo !== undefined ? { activo: acc.activo, apagadoAMano: !acc.activo } : {}),
+          ...(acc.estiloId ? { estiloId: acc.estiloId } : {}),
+          ...(acc.tamano !== undefined ? { tamano: acc.tamano } : {}),
+          ...(acc.y !== undefined ? { y: acc.y } : {}),
+        }));
+        setIsDirty(true);
+        aplicadas.push('Subtítulos actualizados');
+      } else if (acc.tipo === 'ajustar_transiciones') {
+        setTransitionsPercent(acc.porcentaje);
+        setIsDirty(true);
+        aplicadas.push(`Transiciones ajustadas al ${acc.porcentaje}%`);
+      } else if (acc.tipo === 'instruir_detective') {
+        instruccionesDetective.push(acc.instruccion);
+      } else if (acc.tipo === 'ejecutar_paso') {
+        pasosPendientes.push(acc.paso);
+      }
+    }
+
+    if (cambioTimeline || cambioCapas) {
+      if (cambioTimeline) setTimelineVideoClips(nextTimeline);
+      if (cambioCapas) setCapas(nextCapas);
+      pushMilestone('Editor IA', {
+        ...(cambioTimeline ? { timelineVideoClips: nextTimeline } : {}),
+        ...(cambioCapas ? { capas: nextCapas } : {}),
+      });
+      setIsDirty(true);
+    }
+
+    for (const inst of instruccionesDetective) {
+      await aplicarInstruccionConClaude(inst);
+      aplicadas.push(`Instrucción enviada a Detective gráficos`);
+    }
+
+    for (const paso of pasosPendientes) {
+      if (paso === 'montaje') {
+        aplicadas.push('Lanzando construcción del montaje…');
+        window.setTimeout(() => void handleLocalMixBuildRef.current(), 80);
+      } else if (paso === 'detective') {
+        aplicadas.push('Generando Detective gráficos…');
+        window.setTimeout(() => void handleRegenerateGraphics(), 80);
+      } else if (paso === 'transiciones') {
+        aplicadas.push('Aplicando transiciones…');
+        window.setTimeout(() => handleBuildTransitions(), 80);
+      }
+    }
+
+    return { aplicadas, avisos };
   };
 
   const handleRegenerateGraphics = async (instruccionesExtra?: string) => {
@@ -6162,6 +6596,17 @@ const GRAFICOS_VISIBLES = true;
                 </svg>
                 <span>Publicar</span>
               </button>
+              <button
+                onClick={() => setShowEditorIAPanel((v) => !v)}
+                className={`py-2.5 text-[11px] font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 col-span-2 ${
+                  showEditorIAPanel
+                    ? 'bg-emerald-500/25 border border-emerald-400 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)] ring-1 ring-emerald-400/50'
+                    : 'bg-[#242426] border border-emerald-500/35 text-emerald-200 hover:border-emerald-400 hover:bg-emerald-600/15'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Editor IA</span>
+              </button>
             </div>
           </div>
           {appMode === 'crear' ? (
@@ -6176,7 +6621,11 @@ const GRAFICOS_VISIBLES = true;
               modelo={voiceModel} onModelo={setVoiceModel}
               transiciones={crearTransiciones} onTransiciones={setCrearTransiciones}
               estiloVisuales={crearEstiloVisuales} onEstiloVisuales={setCrearEstiloVisuales} vertical={crearFormato === 'vertical'}
-              congelado={crearConDetective} />
+              congelado={crearConDetective}
+              introInstrucciones={introInstrucciones} onIntroInstrucciones={setIntroInstrucciones}
+              introAdjuntos={introAdjuntos} onElegirAdjuntosIntro={() => void elegirAdjuntosIntro()}
+              onQuitarAdjuntoIntro={(ruta) => setIntroAdjuntos((prev) => prev.filter((x) => x.ruta !== ruta))}
+              iaImagesPercent={iaImagesPercent} onIaImagesPercent={setIaImagesPercent} />
           ) : (
             <>
           {/* Library Tabs */}
@@ -6259,22 +6708,34 @@ const GRAFICOS_VISIBLES = true;
                 <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.stock.texto} font-bold w-8 text-right select-none`}>{timelineWeights[1]}%</span>
               </div>
 
-              {/* Slider 3: IA */}
-              <div className="flex items-center space-x-2.5">
+              {/* Slider 3: IA (Imágenes realistas NVIDIA FLUX.1-schnell para momentos clave) */}
+              <div className="flex items-center space-x-2" title="Genera imágenes fotorrealistas con NVIDIA FLUX.1-schnell y zoom suave para los momentos clave del guion">
                 <span className={`w-2 h-2 rounded-full ${COLORES_DE_FUENTE.ia.punto} flex-shrink-0`} />
-                <span className="text-[10px] font-semibold text-slate-400 w-16 select-none">IA</span>
+                <span className="text-[10px] font-semibold text-amber-200 w-16 select-none">IA Fotos</span>
                 <input
                   type="range"
                   min="0"
                   max="100"
-                  value={timelineWeights[2]} disabled={isGeneratingAssets}
-                  onChange={(e) => handleWeightChange(2, parseInt(e.target.value))}
+                  step="5"
+                  value={iaImagesPercent} disabled={isGeneratingAssets}
+                  onChange={(e) => setIaImagesPercent(parseInt(e.target.value))}
                   className={`flex-1 h-1 bg-[#2c2c2e] rounded-lg appearance-none cursor-pointer ${COLORES_DE_FUENTE.ia.acento} transition-all outline-none`}
                   style={{
-                    background: `linear-gradient(to right, rgb(245, 158, 11) ${timelineWeights[2]}%, rgb(30, 41, 59) 0%)`
+                    background: `linear-gradient(to right, rgb(245, 158, 11) ${iaImagesPercent}%, rgb(30, 41, 59) 0%)`
                   }}
                 />
-                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.ia.texto} font-bold w-8 text-right select-none`}>{timelineWeights[2]}%</span>
+                <span className={`font-mono text-[10px] ${COLORES_DE_FUENTE.ia.texto} font-bold w-8 text-right select-none`}>{iaImagesPercent}%</span>
+                {iaImagesPercent > 0 && activeProjectPath && (
+                  <button
+                    type="button"
+                    disabled={isGeneratingAssets}
+                    onClick={() => void generarImagenesIaAhora()}
+                    title="Generar ahora las imágenes IA realistas sobre el montaje actual"
+                    className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-[9px] font-bold text-amber-200 disabled:opacity-40"
+                  >
+                    Generar
+                  </button>
+                )}
               </div>
 
               {/* Slider 4: Visuales. Va DESPUES de IA y no en su sitio: la ranura de IA
@@ -6477,6 +6938,85 @@ const GRAFICOS_VISIBLES = true;
                   * funcionando: esto cambia a donde apunta el boton visible y se revierte en
                   * una linea. Transiciones, graficos y sequencer no se tocan, porque van por la
                   * exportacion y por la pista g1, no por aqui. */}
+                <div className="mt-3 p-2.5 rounded-xl bg-[#141416] border border-emerald-500/35 space-y-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-wider">✦ Editor IA (intro o cualquier tramo)</span>
+                    <button
+                      type="button"
+                      onClick={() => void elegirAdjuntosIntro()}
+                      disabled={isGeneratingAssets}
+                      className="px-2 py-0.5 rounded bg-[#242426] hover:bg-[#2c2c2e] border border-emerald-500/35 text-[10px] text-emerald-200 disabled:opacity-40"
+                    >
+                      + Clip / Imagen
+                    </button>
+                  </div>
+                  <textarea
+                    value={introInstrucciones}
+                    onChange={(e) => setIntroInstrucciones(e.target.value)}
+                    disabled={isGeneratingAssets}
+                    rows={2}
+                    placeholder="Ej: Cambia del 0:05 al 0:08 por un collage rápido del tema, o del 0:00 al 0:03 antes de montar…"
+                    className="w-full resize-none rounded-lg bg-[#0D0D0F] border border-[#3a3a3c] focus:border-emerald-500/60 focus:outline-none px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-500 disabled:opacity-50"
+                  />
+                  {introAdjuntos.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {introAdjuntos.map((a) => (
+                        <span key={a.ruta} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#242426] border border-[#3a3a3c] text-[10px] text-slate-200 max-w-full">
+                          <span className="truncate max-w-[130px]" title={a.ruta}>{a.tipo === 'imagen' ? '🖼️' : '🎬'} {a.nombre}</span>
+                          <button type="button" onClick={() => setIntroAdjuntos((prev) => prev.filter((x) => x.ruta !== a.ruta))} disabled={isGeneratingAssets} className="text-slate-400 hover:text-rose-300">×</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isGeneratingAssets || !activeProjectPath || (!introInstrucciones.trim() && introAdjuntos.length === 0)}
+                      onClick={async () => {
+                        const proyecto = activeProjectPathRef.current;
+                        if (!proyecto) return;
+                        setIsGeneratingAssets(true);
+                        setGenerationError('');
+                        setVisualsProgress({ stage: 'rendering', message: '✦ Editor IA aplicando tu instrucción…' });
+                        try {
+                          const orden = introInstrucciones.trim() || 'Usa los clips/imágenes adjuntos de la mejor forma posible en el vídeo sin mover la voz.';
+                          const res = await window.electronAPI.editorIaEjecutar({
+                            projectPath: proyecto,
+                            instruccion: orden,
+                            adjuntos: introAdjuntos,
+                            providerId: directorProviderId,
+                            modelId: directorModelId,
+                            estadoVivo: obtenerEstadoVivoEditorIA(),
+                          });
+                          if (activeProjectPathRef.current !== proyecto) return;
+                          if (!res?.success) {
+                            setGenerationError('Editor IA: ' + (res?.error || 'No se pudo aplicar la instrucción.'));
+                            return;
+                          }
+                          if (Array.isArray(res.acciones) && res.acciones.length > 0) {
+                            await ejecutarAccionesEditorIA(res.acciones);
+                          } else if (res.respuesta) {
+                            setGenerationError('Editor IA: ' + res.respuesta);
+                          }
+                        } catch (e: any) {
+                          setGenerationError('Editor IA: ' + (e?.message || String(e)));
+                        } finally {
+                          setIsGeneratingAssets(false);
+                        }
+                      }}
+                      className="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-[#242426] disabled:text-slate-500 text-white text-[10px] font-bold transition-colors"
+                    >
+                      Aplicar ahora
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowEditorIAPanel(true)}
+                      className="py-1.5 px-2.5 rounded-lg bg-[#242426] hover:bg-[#2c2c2e] border border-emerald-500/35 text-emerald-200 text-[10px] font-semibold"
+                    >
+                      Abrir chat ✦
+                    </button>
+                  </div>
+                </div>
                 <button
                   onClick={() => void handleLocalMixBuild()}
                   disabled={!activeProjectPath || isGeneratingAssets ||
@@ -6621,7 +7161,7 @@ const GRAFICOS_VISIBLES = true;
                       <div className="pt-1.5 border-t border-[#3a3a3c]/60 space-y-1.5">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-semibold text-slate-300 select-none">
-                            Instrucciones para Claude
+                            Solo elementos Detective
                           </span>
                           <div className="flex items-center gap-1">
                             <button
@@ -10349,6 +10889,19 @@ const GRAFICOS_VISIBLES = true;
 
       <TrendsPanel isOpen={showTrendsPanel} onClose={() => setShowTrendsPanel(false)} onCrearVideo={abrirCrearConNoticia} />
       {showPublicarPanel && <PublicarPanel onClose={() => setShowPublicarPanel(false)} />}
+      {showEditorIAPanel && (
+        <EditorIAPanel
+          projectPath={activeProjectPath}
+          providerId={directorProviderId}
+          modelId={directorModelId}
+          vertical={aspectRatio === 'vertical'}
+          obtenerEstadoVivo={obtenerEstadoVivoEditorIA}
+          onAplicarAcciones={ejecutarAccionesEditorIA}
+          onUndo={handleUndo}
+          canUndo={milestoneIndex > 0}
+          onClose={() => setShowEditorIAPanel(false)}
+        />
+      )}
       {showVisualsStatus && (
         <VisualsStatusPanel
           readiness={visualsReadiness}

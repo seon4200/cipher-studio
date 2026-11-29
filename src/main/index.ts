@@ -4516,6 +4516,71 @@ ipcMain.handle('detective-graficos-instruir', async (event, params: { projectPat
     return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto };
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });
+// ─── EDITOR IA POR INSTRUCCIONES (Módulo A): src/main/editor-ia.ts ───
+ipcMain.handle('editor-ia-ejecutar', async (event, params: import('./editor-ia').SolicitudEditorIA) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    const EIA = await import('./editor-ia');
+    const r = await EIA.ejecutarEditorIA(params);
+    await writeDebugLog(`[EDITOR-IA] ${r.motorUsado}: ${r.success ? `${r.acciones.length} acciones` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, respuesta: '', acciones: [], motorUsado: '', error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('editor-ia-elegir-archivos', async (event, params?: { projectPath?: string; vertical?: boolean }) => {
+  try {
+    requireCipherWindow(event);
+    const win = BrowserWindow.fromWebContents(event.sender) ?? undefined;
+    const res = await dialog.showOpenDialog(win as any, {
+      title: 'Adjuntar clips o imágenes para el Editor IA',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Vídeos e imágenes', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'png', 'jpg', 'jpeg', 'webp'] },
+        { name: 'Vídeos', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] },
+        { name: 'Imágenes', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
+      ],
+    });
+    if (res.canceled || !res.filePaths.length) return { success: true, archivos: [] };
+    const EIA = await import('./editor-ia');
+    const archivos = await EIA.inspeccionarAdjuntosEditorIA(res.filePaths, params?.projectPath, Boolean(params?.vertical));
+    return { success: true, archivos };
+  } catch (error: any) {
+    return { success: false, archivos: [], error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('editor-ia-inspeccionar-archivos', async (event, params: { rutas: string[]; projectPath?: string; vertical?: boolean }) => {
+  try {
+    requireCipherWindow(event);
+    const EIA = await import('./editor-ia');
+    const archivos = await EIA.inspeccionarAdjuntosEditorIA(params?.rutas || [], params?.projectPath, Boolean(params?.vertical));
+    return { success: true, archivos };
+  } catch (error: any) {
+    return { success: false, archivos: [], error: String(error?.message || error) };
+  }
+});
+// ─── IMÁGENES IA REALISTAS (NVIDIA FLUX.1-schnell): src/main/visuals/imagenes-ia.ts ───
+ipcMain.handle('imagenes-ia-preparar', async (event, params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    loadEnv();
+    const IA = await import('./visuals/imagenes-ia');
+    const r = await IA.prepararImagenesIaParaProyecto({
+      projectPath: params.projectPath,
+      pct: params.pct,
+      clips: params.clips,
+      vertical: params.vertical,
+      avisar: (m) => {
+        void writeDebugLog('[IMAGENES-IA] ' + m);
+        try { event.sender.send('imagenes-ia-progreso', m); } catch { /* ventana cerrada */ }
+      },
+    });
+    await writeDebugLog('[IMAGENES-IA] ' + (r.ok ? 'hecho: ' : 'AVISO: ') + r.motivo);
+    return { success: r.ok, motivo: r.motivo, generadas: r.generadas, error: r.ok ? undefined : r.motivo };
+  } catch (error: any) {
+    return { success: false, generadas: [], error: String(error?.message || error) };
+  }
+});
 // ─── ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): el vídeo entero lo hace el motor de Python de `detective/` ───
 // Solo el proyecto abierto en esta ventana, como el montaje. Va DESPUÉS de la voz: usa sus palabras con tiempo.
 ipcMain.handle('detective-crear', async (event, params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string; vertical?: boolean }) => {

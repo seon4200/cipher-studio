@@ -256,10 +256,41 @@ Formato: {{"elementos":[{{"frase":0,"palabra":"...","pieza":"...","textos":["...
     return json.loads(m.group(0)).get('elementos') or []
 
 
-def pedir_a_claude(F, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_path=None):
+def unidades_por_clip(F, tramos):
+    """
+    Construye 1 unidad candidata por CADA clip permitido (original, stock, motion:mapa),
+    sacando las palabras exactas de la voz que suenan dentro de ese clip (y contexto ±2s).
+    Así nunca se pierden clips de Stock/Motion por quedar entre dos frases largas.
+    """
+    todas_palabras = []
+    for f in F:
+        for w in f.get('palabras') or []:
+            todas_palabras.append(w)
+    todas_palabras.sort(key=lambda w: float(w.get('a', 0)))
+    unidades = []
+    for tr in tramos:
+        ta, tb = float(tr['a']), float(tr['b'])
+        if tb - ta < 0.75:
+            continue
+        pals = [w for w in todas_palabras if float(w['b']) > ta + 0.05 and float(w['a']) < tb - 0.05]
+        ctx_pals = [w for w in todas_palabras if float(w['b']) > ta - 2.0 and float(w['a']) < tb + 2.0]
+        if not pals:
+            pals = ctx_pals[:6]
+        if not pals:
+            continue
+        texto = ' '.join(w['w'] for w in pals).strip()
+        texto_ctx = ' '.join(w['w'] for w in ctx_pals).strip() or texto
+        unidades.append(dict(
+            a=ta, b=tb, texto=texto, texto_ctx=texto_ctx,
+            palabras=pals, tramo=tr,
+        ))
+    return unidades
+
+
+def pedir_a_claude(U, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_path=None):
     elegibles = []
-    for i, f in enumerate(F):
-        tr = (clip_en(tramos, (f['a'] + f['b']) / 2) or clip_en(tramos, f['a'] + 0.05)) if tramos else None
+    for i, f in enumerate(U):
+        tr = f.get('tramo') or ((clip_en(tramos, (f['a'] + f['b']) / 2) or clip_en(tramos, f['a'] + 0.05)) if tramos else None)
         if tramos and not tr:
             continue
         item = dict(i=i, desde=round(f['a'], 2), hasta=round(f['b'], 2), texto=f['texto'])
@@ -286,23 +317,27 @@ def pedir_a_claude(F, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_
     return todos
 
 
-def validar(e, F, tramos=None, estado_path=None):
+def validar(e, U, tramos=None, estado_path=None):
     """None si el elemento es válido; si no, el motivo. Corrige lo que se puede (recorta textos sobrantes)."""
     if e.get('pieza') not in PIEZAS_OK: return 'pieza fuera del catálogo'
-    try: f = F[int(e.get('frase'))]
+    try: f = U[int(e.get('frase'))]
     except Exception: return 'frase inexistente'
     p = K.INV[e['pieza']]; textos = [str(t) for t in (e.get('textos') or [])][:len(p['textos'])]
     if len(textos) < len(p['textos']): return 'faltan textos'
+    voz_check = f.get('texto_ctx') or f['texto']
     for t in textos:
         for num in re.findall(r'\d+', t):
-            if not cifra_en_voz(num, f['texto']): return f'cifra «{num}» que la voz no dice'
+            if not cifra_en_voz(num, voz_check): return f'cifra «{num}» que la voz no dice'
         if len(t.split()) > 6: return 'texto demasiado largo'
     e['textos'] = textos
     pal = norm(e.get('palabra') or '').strip('.,;:¿?¡!«»"')
     w = next((w for w in f['palabras'] if pal and norm(w['w']).strip('.,;:¿?¡!«»"').startswith(pal)), None)
-    e['a'] = (w or f['palabras'][0])['a']; e['fin_frase'] = f['b']; e['frase_texto'] = f['texto']
+    # Arranca al principio del clip o en la palabra (nunca tan tarde que no quepa el elemento)
+    a_pal = (w or f['palabras'][0])['a']
+    e['a'] = max(f['a'], min(a_pal, max(f['a'], f['b'] - 1.2)))
+    e['fin_frase'] = f['b']; e['frase_texto'] = f['texto']
     if tramos:
-        tr = clip_en(tramos, e['a'] + 0.05)
+        tr = f.get('tramo') or clip_en(tramos, e['a'] + 0.05)
         if tr and repite_texto_mapa(textos, textos_mapa_de_tramo(tr, estado_path)):
             return 'repite texto que el mapa de Motion ya muestra'
     return None
@@ -336,28 +371,27 @@ def cuadro_de(tramos, t):
 
 
 def colocar(elementos, tramos, total, pct):
-    """Tiempos dentro de un solo tramo permitido, respiros entre elementos y tope por porcentaje del vídeo."""
+    """Tiempos dentro de un solo tramo permitido, respiros entre elementos y tope por porcentaje."""
     dur_elegible = sum(max(0.0, t['b'] - t['a']) for t in tramos)
-    tope = max(total * pct / 100, dur_elegible * pct / 100)
-    respiro = 0.25 if pct >= 70 else (0.4 if pct >= 50 else RESPIRO)
-    max_ficha = max(MAX_POR_FICHA, round(len(elementos) / 15))
+    tope = dur_elegible * (pct / 100.0) if pct < 95 else dur_elegible + 5.0
+    respiro = 0.05 if pct >= 85 else (0.20 if pct >= 60 else RESPIRO)
+    dur_min_ef = 0.85 if pct >= 70 else DUR_MIN
+    max_ficha = max(4, round(len(elementos) / 8)) if pct >= 70 else max(MAX_POR_FICHA, round(len(elementos) / 12))
     usado = 0.0; out = []; por_ficha = {}
     for e in sorted(elementos, key=lambda x: x['a']):
         x = clip_en(tramos, e['a'] + 0.05)
         if not x: continue                                         # cae en Visuales o Motion objetos: no va
-        a = max(e['a'], x['a']); b = min(x['b'], max(e['fin_frase'], a + DUR_MIN), a + DUR_MAX)
-        # un tramo permitido seguido del mismo tipo puede continuar el elemento
-        # Con margen por el redondeo de decimales y tope de vueltas: sin eso, b = a + DUR_MIN daba b - a = 1.5999…
-        # y el bucle no terminaba nunca (se trabó así en el PC de John, 28-11-2026).
-        for _ in range(20):
-            if b - a >= DUR_MIN - 1e-6: break
-            y = clip_en(tramos, b + 0.02)
-            if not y: break
-            nb = min(y['b'], a + DUR_MIN)
-            if nb <= b + 1e-6: break
-            b = nb
-        if out and a < out[-1]['fin'] + respiro: continue
-        if b - a < DUR_MIN - 0.02 or usado + (b - a) > tope + 0.5: continue
+        a = max(e['a'], x['a'])
+        if out and a < out[-1]['fin'] + respiro:
+            a = round(out[-1]['fin'] + respiro, 2)
+        b = min(x['b'], max(e['fin_frase'], a + dur_min_ef), a + DUR_MAX)
+        if b - a < dur_min_ef - 0.02:
+            # Si el elemento empezó tarde dentro del clip, arrancarlo al inicio del clip para que quepa
+            a2 = max(x['a'], (out[-1]['fin'] + respiro) if out else x['a'])
+            b2 = min(x['b'], a2 + DUR_MAX)
+            if b2 - a2 >= dur_min_ef - 0.02:
+                a, b = a2, b2
+        if b - a < dur_min_ef - 0.02 or usado + (b - a) > tope + 1.0: continue
         fam = K.FICHAS.get(e['pieza'], {}).get('id', e['pieza'])
         if por_ficha.get(fam, 0) >= max_ficha: continue
         por_ficha[fam] = por_ficha.get(fam, 0) + 1
@@ -412,29 +446,30 @@ def crear():
     if not tramos: resultado(False, 'el montaje no tiene original, stock ni Motion mapa donde poner elementos')
     F = frases_del_estado(estado, destino)
     if not F: resultado(False, 'no hay palabras con tiempo de la voz')
+    U = unidades_por_clip(F, tramos) or F
     total = max(f['b'] for f in F)
     instrucciones = open(ARG['instrucciones'], encoding='utf-8').read() if ARG.get('instrucciones') and os.path.exists(ARG['instrucciones']) else ''
-    avisa(f'{len(F)} frases, {len(tramos)} clips donde pueden ir elementos, porcentaje {pct} %')
+    avisa(f'{len(U)} clips elegibles (de {len(tramos)} permitidos), porcentaje {pct} %')
 
     director = ARG.get('director', 'claude'); propuestos = []; quien = 'reglas'
     if director == 'claude':
         try:
             avisa('Claude elige los elementos…')
             # Se pide más de la cuenta: la validación y el tope del porcentaje recortan.
-            propuestos = pedir_a_claude(F, min(100, pct + 20), instrucciones, ARG.get('modelo', 'claude-haiku-5-5'), ARG.get('esfuerzo', 'medium'),
+            propuestos = pedir_a_claude(U, min(100, pct + 15), instrucciones, ARG.get('modelo', 'claude-haiku-5-5'), ARG.get('esfuerzo', 'medium'),
                                         tramos=tramos, estado_path=estado_p)
             quien = 'claude'
         except Exception as e:
             avisa(f'Claude no respondió ({str(e)[:160]}); uso las reglas')
-    if not propuestos: propuestos = por_reglas(F, min(100, pct + 20)); quien = 'reglas'
+    if not propuestos: propuestos = por_reglas(U, min(100, pct + 15)); quien = 'reglas'
     validos, rechazados = [], []
     for e in propuestos:
-        motivo = validar(e, F, tramos=tramos, estado_path=estado_p)
+        motivo = validar(e, U, tramos=tramos, estado_path=estado_p)
         (rechazados.append(dict(e, rechazo=motivo)) if motivo else validos.append(e))
-    if quien == 'claude' and len(validos) < max(1, len(propuestos) // 3):
-        avisa('demasiados elementos de Claude no pasaron la revisión; completo con las reglas')
-        extra = [e for e in por_reglas(F, pct) if validar(e, F, tramos=tramos, estado_path=estado_p) is None]
-        validos += [e for e in extra if all(abs(e['a'] - v['a']) > 1 for v in validos)]
+    if quien == 'claude' and len(validos) < max(1, round(len(U) * pct / 100 * 0.6)):
+        avisa('completando huecos restantes con reglas…')
+        extra = [e for e in por_reglas(U, pct) if validar(e, U, tramos=tramos, estado_path=estado_p) is None]
+        validos += [e for e in extra if all(abs(e['a'] - v['a']) > 1.0 for v in validos)]
     elementos, usado = colocar(validos, tramos, total, pct)
     elementos = [el for el in elementos if ubicar(el, tramos)]
     avisa(f'{len(elementos)} elementos ({usado:.1f} s de {total:.1f} s), {len(rechazados)} rechazados; dibujando…')
@@ -492,6 +527,8 @@ REGLAS:
 - Si John pide cambiar color o forma de un elemento, busca en el CATÁLOGO la variante del color/forma pedido (p. ej. «Nombre con rayita (roja)») y mantén sus textos.
 - Si John pide agregar un elemento nuevo en un minuto/segundo (p. ej. «0:12» = 12.0), ponle un id nuevo como «el-901», inicio=12.0, fin=14.2, dy=0, una «pieza» EXACTA del catálogo y «textos» con la misma cantidad de textos que el ejemplo de esa pieza.
 - Si John pide borrar uno, quítalo de la lista.
+- NUNCA solapes dos elementos en el mismo segundo: el «fin» de un elemento SIEMPRE debe ser menor o igual al «inicio» del siguiente.
+- NUNCA elijas piezas con objetos ajenos al tema real de la frase (por ejemplo, nada de aviones o coches si la frase habla de satélites).
 - Responde SOLO con JSON: {{"elementos":[{{"id":"el-001","pieza":"...","textos":["..."],"inicio":1.2,"fin":3.4,"dy":0,"frase":"..."}}]}}"""
     avisa('Claude aplica la instrucción sobre los elementos…')
     exe = shutil.which('claude') or 'claude'
@@ -538,6 +575,31 @@ REGLAS:
                 or not os.path.exists(os.path.join(destino, eid + '.webm'))):
             cambiados.append(el_nuevo)
         nuevos.append(el_nuevo)
+
+    # Garantizar que ningún elemento se solape con el siguiente (en la pista solo se ve uno a la vez)
+    nuevos.sort(key=lambda x: (float(x.get('inicio', 0)), float(x.get('fin', 0))))
+    cambiados_ids = {el['id'] for el in cambiados}
+    sin_solape = []
+    for el in nuevos:
+        if sin_solape:
+            ant = sin_solape[-1]
+            if float(el['inicio']) < float(ant['fin']) + 0.05:
+                nuevo_fin_ant = round(float(el['inicio']) - 0.05, 2)
+                if nuevo_fin_ant - float(ant['inicio']) >= 0.65:
+                    ant['fin'] = nuevo_fin_ant
+                    if ant['id'] not in cambiados_ids:
+                        cambiados.append(ant)
+                        cambiados_ids.add(ant['id'])
+                else:
+                    # No cabe antes sin romper duración mínima: desplazar este justo después del anterior
+                    dur_el = max(0.8, round(float(el['fin']) - float(el['inicio']), 2))
+                    el['inicio'] = round(float(ant['fin']) + 0.05, 2)
+                    el['fin'] = round(el['inicio'] + dur_el, 2)
+                    if el['id'] not in cambiados_ids:
+                        cambiados.append(el)
+                        cambiados_ids.add(el['id'])
+        sin_solape.append(el)
+    nuevos = sin_solape
 
     for i, el in enumerate(cambiados):
         avisa(f'redibujando {i + 1}/{len(cambiados)}: {el["pieza"]}')

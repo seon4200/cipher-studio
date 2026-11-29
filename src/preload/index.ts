@@ -66,6 +66,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('detective-graficos-progreso', listener)
     return () => { ipcRenderer.removeListener('detective-graficos-progreso', listener) }
   },
+  // Editor IA por instrucciones (Módulo A): ver src/main/editor-ia.ts
+  editorIaEjecutar: (params: any) => ipcRenderer.invoke('editor-ia-ejecutar', params),
+  editorIaElegirArchivos: (params?: any) => ipcRenderer.invoke('editor-ia-elegir-archivos', params),
+  editorIaInspeccionarArchivos: (params: any) => ipcRenderer.invoke('editor-ia-inspeccionar-archivos', params),
+  // Imágenes IA realistas (NVIDIA FLUX.1-schnell): ver src/main/visuals/imagenes-ia.ts
+  imagenesIaPreparar: (params: any) => ipcRenderer.invoke('imagenes-ia-preparar', params),
+  onImagenesIaProgreso: (callback: (mensaje: string) => void) => {
+    const listener = (_event: any, value: any) => callback(String(value))
+    ipcRenderer.on('imagenes-ia-progreso', listener)
+    return () => { ipcRenderer.removeListener('imagenes-ia-progreso', listener) }
+  },
   // Estilo Detective de «Crear IA»: ver src/main/visuals/detective.ts
   detectiveCrear: (params: any) => ipcRenderer.invoke('detective-crear', params),
   detectiveCancelar: () => ipcRenderer.invoke('detective-cancelar'),

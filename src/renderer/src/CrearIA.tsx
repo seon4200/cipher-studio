@@ -747,6 +747,15 @@ export function AjustesCrear (p: {
   estiloVisuales: 'plantillas' | 'tablero'; onEstiloVisuales: (e: 'plantillas' | 'tablero') => void; vertical: boolean
   /** Estilo Detective: la mezcla, el estilo de Visuales y las transiciones no cuentan; la voz sí. */
   congelado?: boolean
+  /** Intro personalizado (opcional): se aplica automáticamente al terminar de montar el vídeo. */
+  introInstrucciones?: string
+  onIntroInstrucciones?: (v: string) => void
+  introAdjuntos?: Array<{ ruta: string; nombre: string; tipo: 'video' | 'imagen'; duracion: number }>
+  onElegirAdjuntosIntro?: () => void
+  onQuitarAdjuntoIntro?: (ruta: string) => void
+  /** Imágenes IA realistas (NVIDIA FLUX.1-schnell) para momentos clave, 0–100%. */
+  iaImagesPercent?: number
+  onIaImagesPercent?: (v: number) => void
 }) {
   const quieto = p.bloqueado || !!p.congelado
   // Los indices son los del editor: [Original, Stock, IA, Visuales, Motion]. IA no se ofrece.
@@ -911,11 +920,66 @@ export function AjustesCrear (p: {
             {[0, 25, 50, 100].map(n => <option key={n} value={n}>{n === 0 ? 'ninguna' : n + ' % de los cortes'}</option>)}
           </select>
         </div>
+        {p.onIaImagesPercent && (
+          <div className="flex items-center gap-2 mb-2" title="Genera fotografías fotorrealistas con NVIDIA FLUX.1-schnell para los momentos clave del guion">
+            <span className="w-2 h-2 rounded-full bg-amber-400 flex-shrink-0" />
+            <span className="text-[10px] font-semibold text-amber-200 w-20 select-none">IA Imágenes</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={p.iaImagesPercent ?? 0}
+              disabled={quieto}
+              onChange={e => p.onIaImagesPercent?.(parseInt(e.target.value))}
+              className="flex-1 h-1 rounded-lg appearance-none cursor-pointer bg-slate-800 accent-amber-400 disabled:cursor-not-allowed"
+            />
+            <span className="font-mono text-[10px] text-amber-300 font-bold w-8 text-right">{p.iaImagesPercent ?? 0}%</span>
+          </div>
+        )}
         <div className="flex items-center justify-between opacity-50" title="CIPHER todavía no tiene sistema de música">
           <span className="text-[11px] text-slate-300">Música de fondo</span>
           <span className="text-[9px] text-slate-500">próximamente</span>
         </div>
       </div>
+
+      {p.onIntroInstrucciones && (
+        <div className="border-t border-[#3a3a3c] pt-3 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-emerald-300 uppercase tracking-wider">✦ Intro personalizado (opcional)</span>
+            {p.onElegirAdjuntosIntro && (
+              <button
+                type="button"
+                onClick={p.onElegirAdjuntosIntro}
+                disabled={p.bloqueado}
+                className="px-2 py-0.5 rounded bg-[#242426] hover:bg-[#2c2c2e] border border-emerald-500/35 text-[10px] text-emerald-200 disabled:opacity-40"
+              >
+                + Clip / Imagen
+              </button>
+            )}
+          </div>
+          <textarea
+            value={p.introInstrucciones || ''}
+            onChange={e => p.onIntroInstrucciones?.(e.target.value)}
+            disabled={p.bloqueado}
+            rows={2}
+            placeholder="Ej: Los primeros 3s muy rápidos estilo collage con imágenes del tema, y del 3 al 6 usa el clip adjunto…"
+            className="w-full resize-none rounded-lg bg-[#0D0D0F] border border-[#3a3a3c] focus:border-emerald-500/60 focus:outline-none px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-500 disabled:opacity-50"
+          />
+          {p.introAdjuntos && p.introAdjuntos.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {p.introAdjuntos.map(a => (
+                <span key={a.ruta} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#242426] border border-[#3a3a3c] text-[10px] text-slate-200 max-w-full">
+                  <span className="truncate max-w-[130px]" title={a.ruta}>{a.tipo === 'imagen' ? '🖼️' : '🎬'} {a.nombre}</span>
+                  {p.onQuitarAdjuntoIntro && (
+                    <button type="button" onClick={() => p.onQuitarAdjuntoIntro?.(a.ruta)} disabled={p.bloqueado} className="text-slate-400 hover:text-rose-300">×</button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
