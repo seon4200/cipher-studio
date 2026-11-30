@@ -200,35 +200,42 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
     let texto = '';
     /** Respuestas en blanco seguidas (ver REINTENTOS_VACIA); se cuentan aparte de los 429. */
     let enBlanco = 0;
+    /** Si se agotan los 8000 tokens razonando (`finish_reason: "length"`), se reintenta una vez sin razonamiento largo. */
+    let sinRazonamiento = false;
     // El contrato ya declaraba estos campos y nadie los rellenaba. Sin ellos no se puede comparar
     // lo que cuesta un verificador con lo que cuesta otro, que es lo que mide la posicion "los
     // dos" del interruptor (ver `verificador-los-dos.ts`).
     let uso: { prompt_tokens?: unknown; completion_tokens?: unknown } | undefined;
     for (let intento = 0; ; intento++) {
+      const cuerpoPeticion: Record<string, unknown> = {
+        model: modelo,
+        max_tokens: TOPE_SALIDA,
+        // ── NADA DE `response_format`, Y ESA ES LA DIFERENCIA ──────────────────────────
+        //
+        // Aqui iba `response_format: { type: 'json_object' }` con la nota "lo cumple tambien
+        // sin esto, pero mejor atado". Resulta que atarlo es lo que lo rompe: con el modo JSON,
+        // `deepseek-flash` a veces termina de razonar y NO emite nada -- `finish_reason: "stop"`
+        // y el contenido vacio --, que es el fallo que tiraba el pase entero.
+        //
+        // MEDIDO el 23-10-2026, mismas imagenes y mismo prompt:
+        //
+        //     8 imagenes CON json_object    5 de 6
+        //     8 imagenes SIN json_object    6 de 6
+        //     4 imagenes CON json_object    4 de 6
+        //     4 imagenes SIN json_object    6 de 6
+        //
+        // Doce de doce sin el modo JSON, nueve de doce con el. Y la nota original tenia razon
+        // en lo suyo: el contrato se cumple igual, porque quien lo exige de verdad es
+        // `leerVeredictos`, que valida escena, ids, puntuaciones y descripciones.
+        //
+        // El reintento de REINTENTOS_VACIA se queda como red por si vuelve a aparecer.
+        messages: [{ role: 'user', content: contenido }],
+      };
+      if (sinRazonamiento) cuerpoPeticion.thinking = { type: 'disabled' };
       const r = await conPlazo(fetcher(URL_DEEPSEEK, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
-        body: JSON.stringify({ model: modelo, max_tokens: TOPE_SALIDA,
-          // ── NADA DE `response_format`, Y ESA ES LA DIFERENCIA ──────────────────────────
-          //
-          // Aqui iba `response_format: { type: 'json_object' }` con la nota "lo cumple tambien
-          // sin esto, pero mejor atado". Resulta que atarlo es lo que lo rompe: con el modo JSON,
-          // `deepseek-flash` a veces termina de razonar y NO emite nada -- `finish_reason: "stop"`
-          // y el contenido vacio --, que es el fallo que tiraba el pase entero.
-          //
-          // MEDIDO el 23-10-2026, mismas imagenes y mismo prompt:
-          //
-          //     8 imagenes CON json_object    5 de 6
-          //     8 imagenes SIN json_object    6 de 6
-          //     4 imagenes CON json_object    4 de 6
-          //     4 imagenes SIN json_object    6 de 6
-          //
-          // Doce de doce sin el modo JSON, nueve de doce con el. Y la nota original tenia razon
-          // en lo suyo: el contrato se cumple igual, porque quien lo exige de verdad es
-          // `leerVeredictos`, que valida escena, ids, puntuaciones y descripciones.
-          //
-          // El reintento de REINTENTOS_VACIA se queda como red por si vuelve a aparecer.
-          messages: [{ role: 'user', content: contenido }] }),
+        body: JSON.stringify(cuerpoPeticion),
       }), plazoMs, necesidad.escenaId);
       const cuerpo = await r.text();
       if (r.ok) {
@@ -240,15 +247,22 @@ export function crearVerificadorDeepseek(o: OpcionesVerificadorDeepseek = {}) {
           texto = String(elegida?.message?.content ?? '');
         }
         catch { throw Object.assign(new Error('DeepSeek no devolvió una respuesta legible al verificar imágenes.'), { code: 'RESPONSE_INVALID' }); }
-        // ── UNA RESPUESTA CORTADA SE LLAMA POR SU NOMBRE ────────────────────────────────
+        // ── UNA RESPUESTA CORTADA: SE REINTENTA UNA VEZ SIN RAZONAMIENTO LARGO ─────────
         //
-        // `finish_reason: "length"` con el contenido vacio no es que el modelo no sepa: es que se
-        // quedo sin presupuesto razonando (ver TOPE_SALIDA). Decir "no devolvió un JSON legible"
-        // mandaba a buscar el fallo donde no estaba -- se culpo al tamaño de las miniaturas y al
-        // saldo antes de dar con esto --, asi que el motivo lleva el dato y el numero.
-        if (!texto.trim() && elegida?.finish_reason === 'length')
+        // `finish_reason: "length"` con el contenido vacio significa que el modelo agoto los
+        // `TOPE_SALIDA` tokens razonando antes de escribir el JSON. En vez de tumbar el montaje
+        // entero, se reintenta una sola vez con `thinking: { type: 'disabled' }`. Si aun asi se
+        // corta, se declara con el dato y el numero exacto.
+        if (!texto.trim() && elegida?.finish_reason === 'length') {
+          if (!sinRazonamiento) {
+            sinRazonamiento = true;
+            o.avisar?.('DeepSeek agotó los ' + TOPE_SALIDA
+              + ' tokens razonando: se reintenta esta escena sin razonamiento largo.');
+            continue;
+          }
           throw Object.assign(new Error('DeepSeek se quedó sin espacio para responder: agotó los '
             + TOPE_SALIDA + ' tokens razonando y no llegó a escribir el resultado.'), { code: 'RESPONSE_INVALID' });
+        }
         // ── EN BLANCO: SE VUELVE A PREGUNTAR (ver REINTENTOS_VACIA) ──────────────────────
         //
         // Termino de razonar y no escribio nada. No es un corte, no es la clave y no es el

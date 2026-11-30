@@ -75,7 +75,9 @@ def clip_en(tramos, t):
 
 
 def frases_del_estado(estado, destino):
-    segs = [s for s in (estado.get('newAudioSegments') or []) if s.get('words')] or (estado.get('newAudioSegments') or []) or (estado.get('transcriptSegments') or [])
+    # Usar TODOS los segmentos (no filtrar solo los que traen `words`, porque en vídeos mixtos
+    # con fragmento de YouTube solo el gancho/cierre traen `words` de Whisper y se perdería el resto).
+    segs = (estado.get('newAudioSegments') or []) or (estado.get('transcriptSegments') or [])
     con_palabras = []
     for s in segs:
         if s.get('words'):
@@ -219,6 +221,91 @@ def catalogo_texto():
     return '\n'.join(filas)
 
 
+def _buscar_agy():
+    cands = []
+    if os.environ.get('CIPHER_AGY'):
+        cands.append(os.environ['CIPHER_AGY'])
+    local = os.environ.get('LOCALAPPDATA') or (os.path.join(os.environ.get('USERPROFILE', ''), 'AppData', 'Local') if os.environ.get('USERPROFILE') else '')
+    if local:
+        for n in ('agy.exe', 'agy.cmd', 'agy.bat'):
+            cands.append(os.path.join(local, 'agy', 'bin', n))
+    w = shutil.which('agy')
+    if w:
+        cands.append(w)
+    for c in cands:
+        if c and os.path.isfile(c):
+            return c
+    return None
+
+
+def _llamar_agy(sistema, pedido, modelo_agy='claude-sonnet-5-5-medium', timeout_s=300):
+    binario = _buscar_agy()
+    if not binario:
+        raise RuntimeError('No se encontró agy.exe (Antigravity)')
+    tmp_dir = tempfile.mkdtemp(prefix='det-agy-')
+    try:
+        mins = max(1, (timeout_s + 59) // 60)
+        args = [
+            binario,
+            '--input-format', 'stream-json',
+            '--output-format', 'stream-json',
+            '--model', modelo_agy,
+            '--mode', 'accept-edits',
+            '--sandbox',
+            '--disable-slash-commands',
+            '--print-timeout', f'{mins}m',
+        ]
+        entrada = json.dumps({'event': 'user', 'message': {'content': sistema + '\n\n' + pedido}}, ensure_ascii=False) + '\n'
+        r = subprocess.run(args, input=entrada, capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', timeout=timeout_s, cwd=tmp_dir)
+        texto = ''
+        for linea in (r.stdout or '').splitlines():
+            t = linea.strip()
+            if not t:
+                continue
+            try:
+                ev = json.loads(t)
+            except Exception:
+                continue
+            if isinstance(ev, dict):
+                if ev.get('event') == 'result' and isinstance(ev.get('result'), dict):
+                    res = ev['result']
+                    if res.get('status') == 'SUCCESS' and res.get('response'):
+                        texto = str(res['response'])
+                elif 'status' in ev and ev.get('status') == 'SUCCESS' and ev.get('response'):
+                    texto = str(ev['response'])
+        if not texto.strip():
+            raise RuntimeError(f'Antigravity no devolvió respuesta ({(r.stderr or r.stdout)[:160]})')
+        return texto
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _llamar_ia_detective(sistema, pedido, modelo, esfuerzo, timeout_s=300):
+    # Si se pidió Antigravity o si Claude falla (p. ej. sin créditos), usa agy.exe automáticamente
+    director_arg = str(ARG.get('director', 'claude')).lower()
+    if director_arg == 'antigravity':
+        modelo_agy = modelo if ('-' in str(modelo) and not str(modelo).startswith('claude-haiku')) else 'claude-sonnet-5-5-medium'
+        return _llamar_agy(sistema, pedido, modelo_agy=modelo_agy, timeout_s=timeout_s)
+    exe = shutil.which('claude') or 'claude'
+    env = dict(os.environ)
+    env['CLAUDE_CODE_SAFE_MODE'] = '1'
+    args = [exe, '-p', '--model', modelo, '--effort', esfuerzo, '--output-format', 'json',
+            '--disable-slash-commands', '--strict-mcp-config', '--tools=']
+    try:
+        r = subprocess.run(args, input=sistema + '\n\n' + pedido, capture_output=True, text=True, encoding='utf-8',
+                           errors='replace', timeout=timeout_s, cwd=tempfile.gettempdir(), env=env)
+        datos = json.loads(r.stdout)
+        if datos.get('is_error'):
+            raise RuntimeError(str(datos.get('result'))[:200])
+        return datos.get('result') or ''
+    except Exception as err_claude:
+        if _buscar_agy():
+            avisa('Claude no disponible; usando Antigravity (agy) para Detective…')
+            return _llamar_agy(sistema, pedido, modelo_agy='claude-sonnet-5-5-medium', timeout_s=timeout_s)
+        raise err_claude
+
+
 def _llamar_claude_bloque(bloque_frases, n_bloque, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt):
     sistema = ("Eres el director de los elementos gráficos «Detective» de un vídeo vertical en español. Los elementos van ENCIMA del "
                "vídeo (nombres, lugares, cifras, fechas, conceptos, fuentes, listas, preguntas), sin fondos. Respondes SOLO un JSON.")
@@ -242,17 +329,9 @@ REGLAS:
 
 Formato: {{"elementos":[{{"frase":0,"palabra":"...","pieza":"...","textos":["..."],"por":"motivo corto"}}]}}"""
     sys.path.insert(0, AQ)
-    # Sin herramientas (--tools ""): solo tiene que contestar. Con herramientas, `claude` es un agente y se pone a leer
-    # archivos o buscar, y un pedido de un minuto se vuelve de diez.
-    exe = shutil.which('claude') or 'claude'
-    args = [exe, '-p', '--model', modelo, '--effort', esfuerzo, '--output-format', 'json', '--tools', '']
-    r = subprocess.run(args, input=sistema + '\n\n' + pedido, capture_output=True, text=True, encoding='utf-8',
-                       errors='replace', timeout=420, cwd=tempfile.gettempdir())
-    datos = json.loads(r.stdout)
-    if datos.get('is_error'): raise RuntimeError(str(datos.get('result'))[:200])
-    texto = datos.get('result') or ''
+    texto = _llamar_ia_detective(sistema, pedido, modelo, esfuerzo, timeout_s=420)
     m = re.search(r'\{[\s\S]*\}', texto)
-    if not m: raise RuntimeError('Claude no devolvió JSON')
+    if not m: raise RuntimeError('El motor no devolvió JSON')
     return json.loads(m.group(0)).get('elementos') or []
 
 
@@ -452,21 +531,21 @@ def crear():
     avisa(f'{len(U)} clips elegibles (de {len(tramos)} permitidos), porcentaje {pct} %')
 
     director = ARG.get('director', 'claude'); propuestos = []; quien = 'reglas'
-    if director == 'claude':
+    if director in ('claude', 'antigravity'):
         try:
-            avisa('Claude elige los elementos…')
+            avisa('Antigravity elige los elementos…' if director == 'antigravity' else 'Claude elige los elementos…')
             # Se pide más de la cuenta: la validación y el tope del porcentaje recortan.
             propuestos = pedir_a_claude(U, min(100, pct + 15), instrucciones, ARG.get('modelo', 'claude-haiku-5-5'), ARG.get('esfuerzo', 'medium'),
                                         tramos=tramos, estado_path=estado_p)
-            quien = 'claude'
+            quien = director
         except Exception as e:
-            avisa(f'Claude no respondió ({str(e)[:160]}); uso las reglas')
+            avisa(f'{director} no respondió ({str(e)[:160]}); uso las reglas')
     if not propuestos: propuestos = por_reglas(U, min(100, pct + 15)); quien = 'reglas'
     validos, rechazados = [], []
     for e in propuestos:
         motivo = validar(e, U, tramos=tramos, estado_path=estado_p)
         (rechazados.append(dict(e, rechazo=motivo)) if motivo else validos.append(e))
-    if quien == 'claude' and len(validos) < max(1, round(len(U) * pct / 100 * 0.6)):
+    if quien in ('claude', 'antigravity') and len(validos) < max(1, round(len(U) * pct / 100 * 0.6)):
         avisa('completando huecos restantes con reglas…')
         extra = [e for e in por_reglas(U, pct) if validar(e, U, tramos=tramos, estado_path=estado_p) is None]
         validos += [e for e in extra if all(abs(e['a'] - v['a']) > 1.0 for v in validos)]
@@ -530,23 +609,17 @@ REGLAS:
 - NUNCA solapes dos elementos en el mismo segundo: el «fin» de un elemento SIEMPRE debe ser menor o igual al «inicio» del siguiente.
 - NUNCA elijas piezas con objetos ajenos al tema real de la frase (por ejemplo, nada de aviones o coches si la frase habla de satélites).
 - Responde SOLO con JSON: {{"elementos":[{{"id":"el-001","pieza":"...","textos":["..."],"inicio":1.2,"fin":3.4,"dy":0,"frase":"..."}}]}}"""
-    avisa('Claude aplica la instrucción sobre los elementos…')
-    exe = shutil.which('claude') or 'claude'
+    avisa('Aplicando la instrucción sobre los elementos de Detective…')
     modelo = ARG.get('modelo', 'claude-haiku-5-5')
     esfuerzo = ARG.get('esfuerzo', 'medium')
-    args = [exe, '-p', '--model', modelo, '--effort', esfuerzo, '--output-format', 'json', '--tools', '']
     try:
-        r = subprocess.run(args, input=sistema + '\n\n' + pedido, capture_output=True, text=True, encoding='utf-8',
-                           errors='replace', timeout=300, cwd=tempfile.gettempdir())
-        datos = json.loads(r.stdout)
-        if datos.get('is_error'): raise RuntimeError(str(datos.get('result'))[:200])
-        texto = datos.get('result') or ''
+        texto = _llamar_ia_detective(sistema, pedido, modelo, esfuerzo, timeout_s=300)
         m = re.search(r'\{[\s\S]*\}', texto)
-        if not m: raise RuntimeError('Claude no devolvió JSON')
+        if not m: raise RuntimeError('El motor no devolvió JSON')
         nuevos_raw = json.loads(m.group(0)).get('elementos')
         if not isinstance(nuevos_raw, list): raise RuntimeError('JSON sin lista de elementos')
     except Exception as e:
-        resultado(False, f'Claude no pudo aplicar la instrucción: {str(e)[:180]}')
+        resultado(False, f'No se pudo aplicar la instrucción: {str(e)[:180]}')
 
     viejos_por_id = {el['id']: el for el in man.get('elementos') or []}
     nuevos = []

@@ -4672,7 +4672,7 @@ ipcMain.handle('momentos-listar', async (event) => {
     return { success: false, items: [], error: String(error?.message || error) };
   }
 });
-ipcMain.handle('momentos-generar-guion-critico', async (event, params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; proveedor?: string; modelo?: string }) => {
+ipcMain.handle('momentos-generar-guion-critico', async (event, params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; investigar?: boolean; proveedor?: string; modelo?: string }) => {
   try {
     requireCipherWindow(event);
     loadEnv();
@@ -4682,10 +4682,12 @@ ipcMain.handle('momentos-generar-guion-critico', async (event, params: { titulo:
       transcripcion: String(params?.transcripcion || ''),
       duracionFragmento: Number(params?.duracionFragmento) || 60,
       instruccionUsuario: params?.instruccionUsuario,
+      investigar: params?.investigar !== false,
       proveedor: params?.proveedor,
       modelo: params?.modelo,
+      avisar: (m) => { try { event.sender.send('momentos-progreso', m); } catch { /* ventana cerrada */ } },
     });
-    await writeDebugLog(`[MOMENTOS] guion-critico ${r.success ? 'OK' : 'ERROR: ' + r.error}`);
+    await writeDebugLog(`[MOMENTOS] guion-critico ${r.success ? `OK (${r.datosInvestigados ?? 0} datos)` : 'ERROR: ' + r.error}`);
     return r;
   } catch (error: any) {
     return { success: false, error: String(error?.message || error) };

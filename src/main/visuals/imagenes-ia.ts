@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { command } from '../build/media';
 import { buscarAgy, falloDeAgy, preguntarAgy } from '../director/agy';
+import { buscarEnFuentes } from './fuentes-imagen';
 
 /**
  * IMÁGENES IA REALISTAS CON NVIDIA NIM (`black-forest-labs/flux.1-schnell`).
@@ -87,8 +88,9 @@ export async function generarImagenFluxNvidia(o: {
     }
 
     const buf = Buffer.from(b64, 'base64');
-    // Un JPEG de 768x1344 completamente negro (filtro de seguridad de FLUX) pesa ~5-12 KB.
-    if (buf.length < 18_000) {
+    // Un JPEG de 768x1344 completamente negro (filtro de seguridad de FLUX) pesa ~5-6.5 KB;
+    // las ilustraciones neón minimalistas sobre fondo negro pesan ~10-40 KB, así que el corte seguro es 8 KB.
+    if (buf.length < 8_000) {
       throw new Error('NVIDIA FLUX devolvió una imagen vacía/negra (filtrada por seguridad).');
     }
 
@@ -153,12 +155,61 @@ export async function imagenIaAMp4KenBurns(o: {
   return { rutaVideo: o.rutaSalida, frames, duracion: Math.round((frames / fps) * 10000) / 10000 };
 }
 
-/** Genera UNA imagen IA realista y su MP4 Ken Burns para un tramo exacto [inicio, fin]. */
+/**
+ * Busca primero una imagen real en internet (Brave / Wikimedia / Pexels) y la descarga.
+ * Devuelve `null` si no encuentra ninguna imagen limpia de buena calidad (para caer en IA FLUX).
+ */
+async function buscarYDescargarImagenWeb(
+  consulta: string,
+  dirSalida: string,
+  vertical: boolean,
+): Promise<{ rutaImagen: string; fuente: string } | null> {
+  const q = String(consulta || '').trim();
+  if (q.length < 3) return null;
+  try {
+    const cands = await buscarEnFuentes(q, ['web', 'wikimedia', 'pexels'], { vertical, limite: 6 });
+    const bloqueados = /(shutterstock|gettyimages|istockphoto|alamy|depositphotos|123rf|dreamstime|vecteezy|watermark)/i;
+    for (const c of cands) {
+      const urls = [c.url, ...(c.alternativas || [])].filter((u) => typeof u === 'string' && /^https?:\/\//i.test(u));
+      for (const u of urls) {
+        if (bloqueados.test(u)) continue;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 10_000);
+        try {
+          const res = await fetch(u, {
+            signal: ctrl.signal,
+            headers: { 'User-Agent': 'CIPHER-Studio/1.0 (+https://cipher.local)' },
+          });
+          if (!res.ok) continue;
+          const ct = String(res.headers.get('content-type') || '').toLowerCase();
+          if (!ct.includes('image/')) continue;
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length < 18_000 || buf.length > 15_000_000) continue;
+          const ext = ct.includes('png') ? '.png' : ct.includes('webp') ? '.webp' : '.jpg';
+          const hash = createHash('sha1').update(u).digest('hex').slice(0, 12);
+          const rutaImagen = path.join(dirSalida, `web-${hash}${ext}`);
+          await fsp.writeFile(rutaImagen, buf);
+          return { rutaImagen, fuente: c.fuente || 'web' };
+        } catch {
+          // probar siguiente candidata
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    }
+  } catch {
+    // sin conexión o sin clave de buscador: caerá limpiamente a IA FLUX
+  }
+  return null;
+}
+
+/** Genera UNA imagen (primero busca real en Brave/web; si no hay nada, la crea con NVIDIA FLUX neón) y su MP4 Ken Burns. */
 export async function generarClipImagenIaParaTramo(o: {
   projectPath: string;
   inicio: number;
   fin: number;
   prompt: string;
+  consultaWeb?: string;
   descripcion?: string;
   vertical: boolean;
   direccion?: 'in' | 'out';
@@ -173,11 +224,55 @@ export async function generarClipImagenIaParaTramo(o: {
   const dirSalida = path.join(o.projectPath, 'imagenes-ia');
   await fsp.mkdir(dirSalida, { recursive: true });
 
-  const { rutaImagen } = await generarImagenFluxNvidia({
-    prompt: o.prompt,
-    vertical: o.vertical,
-    dirSalida,
-  });
+  // 1) Intentar primero imagen real en internet (Brave / Wikimedia / Pexels)
+  let rutaImagen = '';
+  let origenEtiqueta = 'IA';
+  const consultaLimpia = String(o.consultaWeb || '').trim();
+  if (consultaLimpia) {
+    const webImg = await buscarYDescargarImagenWeb(consultaLimpia, dirSalida, o.vertical);
+    if (webImg) {
+      rutaImagen = webImg.rutaImagen;
+      origenEtiqueta = `Web (${webImg.fuente})`;
+    } else {
+      // Segundo intento simplificado (primeras 2 palabras) antes de depender de FLUX
+      const corta = consultaLimpia.split(/\s+/).slice(0, 2).join(' ');
+      if (corta && corta !== consultaLimpia) {
+        const webImg2 = await buscarYDescargarImagenWeb(corta, dirSalida, o.vertical);
+        if (webImg2) {
+          rutaImagen = webImg2.rutaImagen;
+          origenEtiqueta = `Web (${webImg2.fuente})`;
+        }
+      }
+    }
+  }
+
+  // 2) Si no se encontró en internet (o es concepto abstracto), generar con NVIDIA FLUX neón minimalista
+  if (!rutaImagen) {
+    try {
+      const resFlux = await generarImagenFluxNvidia({
+        prompt: o.prompt,
+        vertical: o.vertical,
+        dirSalida,
+      });
+      rutaImagen = resFlux.rutaImagen;
+      origenEtiqueta = 'IA neón';
+    } catch (errFlux) {
+      // Respaldo de emergencia si NVIDIA FLUX está caído o lento: buscar imagen editorial en web con palabras clave del prompt
+      const palabrasPrompt = String(o.descripcion || o.prompt || '')
+        .replace(/[^a-zA-ZáéíóúñÁÉÍÓÚÑ0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4)
+        .slice(0, 3)
+        .join(' ');
+      const webRespaldo = palabrasPrompt ? await buscarYDescargarImagenWeb(palabrasPrompt, dirSalida, o.vertical) : null;
+      if (webRespaldo) {
+        rutaImagen = webRespaldo.rutaImagen;
+        origenEtiqueta = `Web (${webRespaldo.fuente})`;
+      } else {
+        throw errFlux;
+      }
+    }
+  }
 
   const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   const rutaSalida = path.join(dirSalida, `ia-${stamp}.mp4`);
@@ -198,11 +293,11 @@ export async function generarClipImagenIaParaTramo(o: {
     rutaImagen,
     rutaVideo: mp4.rutaVideo,
     prompt: o.prompt,
-    descripcion: o.descripcion || 'Imagen IA realista',
+    descripcion: `${o.descripcion || 'Imagen'} [${origenEtiqueta}]`,
   };
 }
 
-/** Pide al motor elegido (Antigravity `agy` o Claude Code) elegir momentos clave y escribir prompts fotorrealistas. */
+/** Pide al motor elegido (Antigravity `agy` o Claude Code) elegir momentos clave, búsqueda Brave/web y prompt neón de respaldo. */
 async function elegirMomentosClaveConClaude(o: {
   guion: string;
   clipsElegibles: Array<{ i: number; inicio: number; fin: number; duracion: number; texto: string }>;
@@ -210,10 +305,10 @@ async function elegirMomentosClaveConClaude(o: {
   vertical: boolean;
   proveedor?: string;
   modelo?: string;
-}): Promise<Array<{ i: number; prompt: string; descripcion: string }>> {
+}): Promise<Array<{ i: number; consultaWeb: string; prompt: string; descripcion: string }>> {
   const formato = o.vertical ? 'vertical 9:16 portrait' : 'horizontal 16:9 widescreen';
   const sistema =
-    'Eres un director de fotografía documental. Eliges los momentos más impactantes de un guion donde una fotografía realista generada por IA supera al stock genérico, y escribes prompts en INGLÉS fotorrealistas para FLUX.1-schnell. Respondes SOLO JSON.';
+    'Eres un director de arte minimalista editorial. Eliges los momentos más impactantes de un guion donde una ilustración simbólica de líneas neón luminosas sobre fondo negro profundo supera al stock genérico, y escribes prompts en INGLÉS para FLUX.1-schnell. Respondes SOLO JSON.';
 
   const prompt = `GUION / TEMA DEL VÍDEO:
 ${o.guion.slice(0, 3500)}
@@ -222,15 +317,18 @@ CLIPS ELEGIBLES (usa el índice "i" exacto):
 ${JSON.stringify(o.clipsElegibles, null, 0)}
 
 TAREA:
-- Elige EXACTAMENTE ${o.cantidad} clips distintos de la lista (repartidos a lo largo del vídeo, priorizando momentos clave, históricos, emocionales o visuales difíciles de encontrar en stock).
-- Para cada clip elegido, escribe un "prompt" en INGLÉS muy visual y fotorrealista para FLUX.1-schnell:
-  * Estilo: fotografía documental cinematográfica realista, iluminación natural o dramática, lente 35mm, grano sutil, encuadre ${formato}.
-  * SIN texto inventado ni marcas de agua ("no text, no watermark, photorealistic documentary photography").
+- Elige EXACTAMENTE ${o.cantidad} clips distintos de la lista (repartidos a lo largo del vídeo, priorizando momentos clave, conceptos psicológicos, contrastes, metáforas o paralelismos).
+- Para cada clip elegido, devuelve:
+  1) "consultaWeb": OBLIGATORIO — 2 a 4 palabras claras en INGLÉS para buscar una imagen real limpia en internet (Brave/Wikimedia/Pexels) sobre la persona, estudio, objeto o concepto de ese tramo (ej. "red wine glass dark", "polygraph lie detector", "human eye close up dark", "coin flip dark"). NUNCA lo dejes vacío.
+  2) "prompt": prompt en INGLÉS de respaldo (para FLUX si internet no encuentra buena foto) siguiendo EXACTAMENTE este estilo visual editorial minimalista (NUNCA fotos realistas de caras ni manos):
+  * Estilo obligatorio: "Minimalist glowing neon line-art illustration on a deep matte dark black-navy background, subtle dark perspective grid floor fading into darkness, delicate luminous gradient outlines in soft cyan, rose pink, and warm amber gold, tiny floating glowing dust particles, centered symbolic composition, clean vector-like editorial aesthetic, ${formato}, no text, no letters, no watermark".
+  * Usa SIEMPRE metáforas visuales icónicas y objetos simbólicos limpios (cerebro, balanza, reloj de arena, brújula, puertas, siluetas humanas minimalistas sin rasgos faciales, huellas/pisadas luminosas, instrumentos de cabina, etc.).
+  * NUNCA pidas rostros realistas, primer plano de manos ni fotografía realista (para evitar deformidades). Si aparecen personas, SIEMPRE como "minimalist anonymous glowing line silhouette from behind or wide shot".
   * Coherente 100% con lo que dice la voz en ese clip y el tema general del vídeo.
-- Añade "descripcion" corta en español (máx. 6 palabras) para mostrar en el timeline.
+  3) "descripcion": corta en español (máx. 6 palabras) para mostrar en el timeline.
 
 Responde SOLO con JSON válido:
-{"momentos":[{"i":0,"prompt":"Photorealistic documentary photograph...","descripcion":"Escritorio con monitor CRT años 90"}]}`;
+{"momentos":[{"i":0,"consultaWeb":"vintage balance scale dark","prompt":"Minimalist glowing neon line-art illustration on a deep matte dark black-navy background...","descripcion":"Balanza entre emoción y razón"}]}`;
 
   const llamarAgy = async (): Promise<string> => {
     const binario = buscarAgy();
@@ -301,8 +399,9 @@ Responde SOLO con JSON válido:
     .filter((x: any) => Number.isInteger(Number(x?.i)) && typeof x?.prompt === 'string' && x.prompt.trim().length > 10)
     .map((x: any) => ({
       i: Number(x.i),
+      consultaWeb: typeof x.consultaWeb === 'string' ? x.consultaWeb.trim().slice(0, 80) : '',
       prompt: String(x.prompt).trim(),
-      descripcion: typeof x.descripcion === 'string' && x.descripcion.trim() ? x.descripcion.trim().slice(0, 60) : 'Imagen IA realista',
+      descripcion: typeof x.descripcion === 'string' && x.descripcion.trim() ? x.descripcion.trim().slice(0, 60) : 'Imagen',
     }));
 }
 
@@ -372,7 +471,7 @@ export async function prepararImagenesIaParaProyecto(o: {
     segmentos.map((s) => String(s.text || '').trim()).join(' ').trim() ||
     clipsElegibles.map((c) => c.texto).join(' ');
 
-  const cantidad = Math.max(1, Math.min(12, Math.round((clipsElegibles.length * pct) / 100)));
+  const cantidad = Math.max(1, Math.min(24, Math.round((clipsElegibles.length * pct) / 100)));
   const motorNom = String(o.proveedor || '').toLowerCase() === 'antigravity' ? 'Antigravity' : 'Claude';
   avisar(`IA Imágenes: ${motorNom} eligiendo ${cantidad} momentos clave…`);
 
@@ -406,6 +505,7 @@ export async function prepararImagenesIaParaProyecto(o: {
         projectPath: o.projectPath,
         inicio: clip.inicio,
         fin: clip.fin,
+        consultaWeb: m.consultaWeb,
         prompt: m.prompt,
         descripcion: m.descripcion,
         vertical,

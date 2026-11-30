@@ -300,26 +300,74 @@ const GRAFICOS_VISIBLES = true;
         setGenerationError('Imágenes IA: ' + (r?.error || r?.motivo || 'No se pudieron generar las imágenes IA.'));
         return;
       }
-      const sinViejas = capasRef.current.filter((c) => c.origen !== 'imagenes-ia');
-      const nuevas: Capa[] = [...sinViejas];
+      // Colocar las imágenes (Web/Brave o IA) directamente en el plano normal (Video v1), no encima (v2)
+      const baseTimeline = [...(clipsBase ?? timelineClipsRef.current)];
+      const indicesUsados = new Set<number>();
+      let colocadasV1 = 0;
       for (const gen of r.generadas || []) {
         const inicio = aFotograma(gen.inicio);
         const duracion = aFotograma(gen.duracion);
-        const pista = pistaLibre(nuevas, { desde: inicio, hasta: aFotograma(inicio + duracion) });
-        nuevas.push({
-          id: idDeCapa(),
-          ruta: gen.rutaVideo,
-          nombre: `IA: ${gen.descripcion}`,
-          pista,
-          inicio,
-          duracion,
-          desde: 0,
-          duracionArchivo: duracion,
-          origen: 'imagenes-ia',
-        });
+        const fin = aFotograma(inicio + duracion);
+        const urlGen = rutaAUrl(gen.rutaVideo);
+        const nombreGen = `IA: ${gen.descripcion}`;
+
+        // Buscar el clip de vídeo en v1 con mayor solape con [inicio, fin]
+        let mejorIdx = -1;
+        let mejorSolape = 0;
+        for (let i = 0; i < baseTimeline.length; i++) {
+          if (indicesUsados.has(i)) continue;
+          const c = baseTimeline[i];
+          if (c.type !== 'video' || c.category === 'v2_overlay') continue;
+          const cIni = c.startSeconds;
+          const cFin = c.startSeconds + c.durationSeconds;
+          const solape = Math.min(fin, cFin) - Math.max(inicio, cIni);
+          if (solape > mejorSolape) {
+            mejorSolape = solape;
+            mejorIdx = i;
+          }
+        }
+
+        if (mejorIdx >= 0) {
+          const orig = baseTimeline[mejorIdx];
+          baseTimeline[mejorIdx] = {
+            ...orig,
+            name: nombreGen,
+            category: 'ai',
+            path: gen.rutaVideo,
+            url: urlGen,
+            segmentStartOffset: 0,
+          };
+          indicesUsados.add(mejorIdx);
+          colocadasV1++;
+        } else {
+          baseTimeline.push({
+            id: `ia-v1-${Date.now()}-${colocadasV1}`,
+            name: nombreGen,
+            startSeconds: inicio,
+            durationSeconds: duracion,
+            type: 'video',
+            category: 'ai',
+            path: gen.rutaVideo,
+            url: urlGen,
+            segmentStartOffset: 0,
+          });
+          colocadasV1++;
+        }
       }
-      setCapas(nuevas);
-      pushMilestone(`Imágenes IA (${r.generadas.length})`, { capas: nuevas });
+      baseTimeline.sort((a, b) => a.startSeconds - b.startSeconds);
+
+      // Limpiar restos antiguos de imagenes-ia en v2 (Encima) si había
+      const sinViejasV2 = capasRef.current.filter((c) => c.origen !== 'imagenes-ia');
+      if (sinViejasV2.length !== capasRef.current.length) setCapas(sinViejasV2);
+
+      setTimelineVideoClips(baseTimeline);
+      setTimelineVersions((prev) =>
+        prev.map((v) => (v.id === activeVersionId ? { ...v, timelineVideoClips: baseTimeline } : v)),
+      );
+      pushMilestone(`Imágenes Web/IA en v1 (${colocadasV1})`, {
+        timelineVideoClips: baseTimeline,
+        capas: sinViejasV2,
+      });
       setIsDirty(true);
     } catch (e: any) {
       setGenerationError('Imágenes IA: ' + (e?.message || String(e)));
@@ -2071,8 +2119,9 @@ const GRAFICOS_VISIBLES = true;
         video.load();
       }
       const masterTime = audioRef.current ? audioRef.current.currentTime : currentTimeRef.current;
-      const offsetInClip = masterTime - clip.startSeconds;
-      video.currentTime = Math.max(0, offsetInClip);
+      const offsetInClip = Math.max(0, masterTime - clip.startSeconds);
+      const targetVideoTime = Math.max(0, (Number(clip.segmentStartOffset) || 0) + offsetInClip);
+      try { video.currentTime = targetVideoTime; } catch { /* se re-sincroniza en canplay */ }
       if (autoPlay) {
         video.play().catch(e => console.error("loadClip play error:", e));
       }
@@ -2083,8 +2132,19 @@ const GRAFICOS_VISIBLES = true;
   }, [sortedVideoClips]);
 
   const handleVideoCanPlay = () => {
-    if (videoRef.current && isPlaying) {
-      videoRef.current.play().catch(e => console.error("canplay play error:", e));
+    const video = videoRef.current;
+    if (video) {
+      const clip = sortedVideoClips[currentClipIndex];
+      if (clip && (Number(clip.segmentStartOffset) || 0) > 0) {
+        const masterTime = audioRef.current ? audioRef.current.currentTime : currentTimeRef.current;
+        const expected = Math.max(0, (Number(clip.segmentStartOffset) || 0) + Math.max(0, masterTime - clip.startSeconds));
+        if (Math.abs(video.currentTime - expected) > 0.15) {
+          try { video.currentTime = expected; } catch { /* ignore */ }
+        }
+      }
+      if (isPlaying) {
+        video.play().catch(e => console.error("canplay play error:", e));
+      }
     }
   };
 
@@ -2126,7 +2186,9 @@ const GRAFICOS_VISIBLES = true;
     if (video && isPlaying) {
       const clip = sortedVideoClips[currentClipIndex];
       const audio = audioRef.current;
-      const cursor = (audio && !audio.paused) ? audio.currentTime : (clip ? clip.startSeconds + video.currentTime : video.currentTime);
+      const cursor = (audio && !audio.paused)
+        ? audio.currentTime
+        : (clip ? clip.startSeconds + Math.max(0, video.currentTime - (Number(clip.segmentStartOffset) || 0)) : video.currentTime);
       updateCurrentTime(cursor);
 
       if (clip) {
@@ -2155,7 +2217,7 @@ const GRAFICOS_VISIBLES = true;
               isTransitioningRef.current = true;
               
               if (videoRef2.current) {
-                videoRef2.current.currentTime = 0;
+                videoRef2.current.currentTime = Math.max(0, Number(nextClip.segmentStartOffset) || 0);
                 videoRef2.current.play().catch(e => console.error("videoRef2 play error during transition:", e));
               }
 
@@ -2193,6 +2255,13 @@ const GRAFICOS_VISIBLES = true;
                 requestAnimationFrame(checkReady);
               }, dur);
             }
+          } else if (cursor >= clipEnd && !isTransitioningRef.current) {
+            // Sin transición: cambiar inmediatamente al clip que toca en `cursor`
+            // (necesario cuando el archivo fuente dura más que el tramo, ej. vídeo original de YouTube)
+            const idxExacto = sortedVideoClips.findIndex(
+              (c) => cursor >= c.startSeconds && cursor < c.startSeconds + c.durationSeconds,
+            );
+            loadClip(idxExacto >= 0 ? idxExacto : nextIdx, true);
           }
         }
       }
@@ -3808,18 +3877,117 @@ const GRAFICOS_VISIBLES = true;
       if (activeProjectPathRef.current !== project) return;
       const next = { ...localMixState, plan: result.plan, manifestPath: result.manifestPath };
       setLocalMixState(next);
+
+      // ── RESCATE AUTOMÁTICO SI SOLO FALTARON UNAS POCAS ESCENAS ──
+      // Si `buildLocalMix` canceló por pocos segundos pendientes (ej. 5 de 63 escenas donde DeepSeek
+      // rechazó el stock), NO tiramos a la basura los 50+ clips verificados que `prepareStock` ya guardó:
+      // armamos el timeline completo intercalando el clip original (con offset exacto al milisegundo)
+      // y el stock verificado, para que enseguida corran IA Fotos (en v1), Detective y Transiciones.
+      let clipsMontaje: TimelineClip[] | null = result.success && result.clips ? result.clips : null;
+      let exitoMontaje = Boolean(clipsMontaje && clipsMontaje.length > 0);
+      if (!exitoMontaje && newAudioSegments.length > 0) {
+        try {
+          const estadoDisco = await window.electronAPI.loadProjectState();
+          const clipsDisco: any[] = Array.isArray(estadoDisco?.data?.timelineVideoClips)
+            ? estadoDisco.data.timelineVideoClips
+            : [];
+          const stockDisco: TimelineClip[] = clipsDisco.filter(
+            (c: any) => c && c.category === 'stock' && c.path && Number(c.durationSeconds) > 0,
+          );
+          const origV1 =
+            timelineVideoClips.find((c) => c.type === 'video' && c.category === 'original' && c.path) ||
+            clipsDisco.find((c: any) => c && c.type === 'video' && c.category === 'original' && c.path);
+
+          if (stockDisco.length >= 3) {
+            const origIni = origV1 ? Number(origV1.startSeconds) || 0 : -1;
+            const origFin = origV1 ? origIni + (Number(origV1.durationSeconds) || 0) : -1;
+            const segsEnOrig: number[] = [];
+            if (origV1 && origFin > origIni) {
+              newAudioSegments.forEach((seg, idx) => {
+                const centro = (Number(seg.start) + Number(seg.end)) / 2;
+                if (centro >= origIni && centro <= origFin) segsEnOrig.push(idx);
+              });
+            }
+            const pctOrig = Math.max(0, Math.min(80, Number(mezclaDeFuentes.original) || 0));
+            const cantOrig = Math.round((segsEnOrig.length * pctOrig) / 100);
+            const elegidosOrig = new Set<number>();
+            if (cantOrig > 0 && segsEnOrig.length > 0) {
+              for (let k = 0; k < cantOrig; k++) {
+                const pos = Math.min(segsEnOrig.length - 1, Math.floor((k * segsEnOrig.length) / cantOrig));
+                elegidosOrig.add(segsEnOrig[pos]);
+              }
+            }
+
+            let cursorPool = 0;
+            let ultimaRuta = '';
+            const rescatados: TimelineClip[] = [];
+            for (let i = 0; i < newAudioSegments.length; i++) {
+              const seg = newAudioSegments[i];
+              const ini = Math.round(Number(seg.start) * 1000) / 1000;
+              const dur = Math.max(0.2, Math.round((Number(seg.end) - Number(seg.start)) * 1000) / 1000);
+              if (origV1 && elegidosOrig.has(i)) {
+                const offsetExacto = Math.max(0, Math.round((ini - origIni) * 1000) / 1000);
+                rescatados.push({
+                  id: `rescate-orig-${i}-${Date.now()}`,
+                  name: origV1.name || 'Original',
+                  startSeconds: ini,
+                  durationSeconds: dur,
+                  type: 'video',
+                  category: 'original',
+                  path: origV1.path,
+                  url: origV1.url || rutaAUrl(origV1.path),
+                  segmentStartOffset: offsetExacto,
+                  text: String(seg.text || ''),
+                });
+                ultimaRuta = String(origV1.path).toLowerCase();
+                continue;
+              }
+              const exacto = stockDisco.find((c) => Math.abs(Number(c.startSeconds) - ini) < 0.35);
+              let elegido = exacto && String(exacto.path).toLowerCase() !== ultimaRuta ? exacto : undefined;
+              if (!elegido) {
+                for (let t = 0; t < stockDisco.length; t++) {
+                  const cand = stockDisco[(cursorPool + t) % stockDisco.length];
+                  if (String(cand.path).toLowerCase() !== ultimaRuta) {
+                    elegido = cand;
+                    cursorPool = (cursorPool + t + 1) % stockDisco.length;
+                    break;
+                  }
+                }
+              }
+              if (!elegido) elegido = stockDisco[cursorPool++ % stockDisco.length];
+              rescatados.push({
+                ...elegido,
+                id: `rescate-stock-${i}-${Date.now()}`,
+                startSeconds: ini,
+                durationSeconds: dur,
+                type: 'video',
+                category: 'stock',
+                url: elegido.url || rutaAUrl(elegido.path || ''),
+                segmentStartOffset: 0,
+                text: String(seg.text || ''),
+              });
+              ultimaRuta = String(elegido.path || '').toLowerCase();
+            }
+            if (rescatados.length > 0) {
+              clipsMontaje = rescatados;
+              exitoMontaje = true;
+            }
+          }
+        } catch { /* si falla la lectura, se respeta el error original */ }
+      }
+
       // Si ya había elementos Detective corregidos por John en la pista y la barra sigue > 0, se conservan
       // para que volver a construir no borre sus ediciones. Si no había, y Detective % > 0, se generan ahora.
       const graficosPrevios = graphicsPercent > 0
         ? timelineVideoClips.filter(c => c.type === 'graphic' && (c.graphicData as any)?.editadoPorJohn)
         : [];
-      let nextTimeline = result.success && result.clips
-        ? [...result.clips, ...timelineVideoClips.filter(c => c.type === 'audio'), ...graficosPrevios]
+      let nextTimeline = exitoMontaje && clipsMontaje
+        ? [...clipsMontaje, ...timelineVideoClips.filter(c => c.type === 'audio'), ...graficosPrevios]
         : timelineVideoClips;
       let versions = timelineVersions;
       let versionId = activeVersionId;
-      if (result.success && result.clips) {
-        versionId = 'local-mix-' + result.plan.id;
+      if (exitoMontaje && clipsMontaje) {
+        versionId = 'local-mix-' + (result.plan?.id || Date.now());
         versions = [...timelineVersions, { id: versionId, name: 'Mezcla local', timestamp: Date.now(), timelineVideoClips: nextTimeline }];
         setTimelineVersions(versions);
         setActiveVersionId(versionId);
@@ -3830,10 +3998,10 @@ const GRAFICOS_VISIBLES = true;
       // 100 % elegido, el video salia sin ninguna, y las que hubiera quedaban huerfanas porque
       // el montaje crea clips nuevos. Ahora se reparten sobre los clips recien construidos; y
       // con 0 % se vacian, para no arrastrar parejas que ya no existen.
-      const transicionesNuevas = result.success && result.clips
+      const transicionesNuevas = exitoMontaje && clipsMontaje
         ? repartirTransiciones(nextTimeline, transitionsPercent, selectedTransitions)
         : assignedTransitions;
-      if (result.success && result.clips) setAssignedTransitions(transicionesNuevas);
+      if (exitoMontaje && clipsMontaje) setAssignedTransitions(transicionesNuevas);
       const saved = await window.electronAPI.saveProjectState({ ...construirEstadoAGuardar(),
         localMixState: next, timelineVideoClips: nextTimeline, timelineVersions: versions, activeVersionId: versionId,
         assignedTransitions: transicionesNuevas });
@@ -3843,7 +4011,7 @@ const GRAFICOS_VISIBLES = true;
       // Cuando la barra Detective % > 0, se generan y colocan automáticamente encima del montaje recién guardado,
       // salvo que ya tengamos la lista editada por John (que se conserva arriba).
       let detectiveError = '';
-      if (result.success && result.clips && graphicsPercent > 0 && graficosPrevios.length === 0) {
+      if (exitoMontaje && clipsMontaje && graphicsPercent > 0 && graficosPrevios.length === 0) {
         setDetectiveGraficosOcupado('Detective: eligiendo y dibujando elementos…');
         const quitarDet = window.electronAPI.onDetectiveGraficosProgreso?.(m => {
           setDetectiveGraficosOcupado(m);
@@ -3882,24 +4050,24 @@ const GRAFICOS_VISIBLES = true;
           setDetectiveGraficosOcupado('');
         }
       }
-      if (result.success && result.clips) {
+      if (exitoMontaje && clipsMontaje) {
         // EL MONTAJE ES UN PASO DE DESHACER (incluyendo los elementos Detective si se generaron).
         pushMilestone('Montaje construido', { timelineVideoClips: nextTimeline });
       }
-      // IMÁGENES IA REALISTAS AUTOMÁTICAS (NVIDIA FLUX.1-schnell) si el deslizador IA % > 0
-      if (result.success && result.clips && iaImagesPercentRef.current > 0) {
+      // IMÁGENES IA REALISTAS AUTOMÁTICAS (Web/Brave -> NVIDIA FLUX.1-schnell) si el deslizador IA % > 0
+      if (exitoMontaje && clipsMontaje && iaImagesPercentRef.current > 0) {
         timelineClipsRef.current = nextTimeline;
         await generarImagenesIaAhora(nextTimeline);
       }
       // SONIDOS EN PREVIEW: regenerar pista de efectos sincronizada al terminar el montaje
-      if (result.success && result.clips && sonidosExport) {
+      if (exitoMontaje && clipsMontaje && sonidosExport) {
         void refrescarPreviewSonidos(nextTimeline, transicionesNuevas);
       }
       // INTRO PERSONALIZADO AUTOMÁTICO (si John dejó instrucciones o clips/imágenes antes de crear/montar)
       let introError = '';
       const instIntro = introInstruccionesRef.current.trim();
       const adjIntro = introAdjuntosRef.current;
-      if (result.success && result.clips && (instIntro || adjIntro.length > 0)) {
+      if (exitoMontaje && clipsMontaje && (instIntro || adjIntro.length > 0)) {
         try {
           setVisualsProgress({ stage: 'rendering', message: '✦ Editor IA construyendo tu intro personalizado…' });
           const ordenIntro = instIntro
@@ -3945,7 +4113,7 @@ const GRAFICOS_VISIBLES = true;
           introError = 'Intro IA: ' + (errIntro?.message || String(errIntro));
         }
       }
-      setGenerationError([directionError, result.error, detectiveError, introError].filter(Boolean).join(' '));
+      setGenerationError([directionError, exitoMontaje ? '' : result.error, detectiveError, introError].filter(Boolean).join(' '));
     } catch (error: any) { setGenerationError(error.message); }
     finally { setIsGeneratingAssets(false); }
   };
@@ -4748,6 +4916,7 @@ const GRAFICOS_VISIBLES = true;
     const sonidosTramosCama: Array<{ desde: number; hasta: number; cama: import('../../main/sonidos-export').NombreCamaSonido | 'silencio' }> = [];
     let sonidoCama: import('../../main/sonidos-export').NombreCamaSonido | 'ninguna' | undefined;
     const parchesVoz: Array<{ desde: number; hasta: number; textoNuevo: string; voz?: string }> = [];
+    const videosCriticos: Array<Extract<AccionEditorIA, { tipo: 'crear_video_critico' }>> = [];
 
     // Recorta limpiamente cualquier capa que pise [inicio, fin] SIN borrar la parte que queda fuera del hueco.
     const recortarHuecoEnCapas = (lista: Capa[], inicio: number, fin: number): Capa[] => {
@@ -4896,23 +5065,46 @@ const GRAFICOS_VISIBLES = true;
         const inicio = aFotograma(Math.max(0, acc.inicio));
         const duracion = aFotograma(Number(acc.duracionExacta));
         const fin = aFotograma(inicio + duracion);
-        nextCapas = recortarHuecoEnCapas(nextCapas, inicio, fin);
-        const pista = pistaLibre(nextCapas, { desde: inicio, hasta: fin });
-        const nuevaCapa: Capa = {
-          id: idDeCapa(),
-          ruta: acc.rutaGenerada,
-          nombre: `IA: ${acc.descripcion || 'Imagen realista'}`,
-          pista,
-          inicio,
-          duracion,
-          desde: 0,
-          duracionArchivo: duracion,
-          origen: 'imagenes-ia',
-        };
-        nextCapas = [...nextCapas, nuevaCapa];
-        cambioCapas = true;
+        const urlGen = rutaAUrl(acc.rutaGenerada);
+        const nombreGen = `IA: ${acc.descripcion || 'Imagen'}`;
+
+        // Colocar en el plano normal (Video v1) reemplazando el clip de ese tramo (o insertando si no hay)
+        let mejorIdx = -1;
+        let mejorSolape = 0;
+        for (let i = 0; i < nextTimeline.length; i++) {
+          const c = nextTimeline[i];
+          if (c.type !== 'video' || c.category === 'v2_overlay') continue;
+          const solape = Math.min(fin, c.startSeconds + c.durationSeconds) - Math.max(inicio, c.startSeconds);
+          if (solape > mejorSolape) {
+            mejorSolape = solape;
+            mejorIdx = i;
+          }
+        }
+        if (mejorIdx >= 0) {
+          nextTimeline = nextTimeline.map((c, idx) =>
+            idx === mejorIdx
+              ? { ...c, name: nombreGen, category: 'ai', path: acc.rutaGenerada, url: urlGen, segmentStartOffset: 0 }
+              : c,
+          );
+        } else {
+          nextTimeline = [
+            ...nextTimeline,
+            {
+              id: `eia-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              name: nombreGen,
+              startSeconds: inicio,
+              durationSeconds: duracion,
+              type: 'video' as const,
+              category: 'ai' as const,
+              path: acc.rutaGenerada,
+              url: urlGen,
+              segmentStartOffset: 0,
+            },
+          ].sort((a, b) => a.startSeconds - b.startSeconds);
+        }
+        cambioTimeline = true;
         const nFrames = acc.frames ?? Math.round(duracion * 30);
-        aplicadas.push(`Imagen IA realista "${acc.descripcion || 'escena'}" (${inicio.toFixed(2)}s–${fin.toFixed(2)}s · ${nFrames} fotogramas) colocada en v${pista}`);
+        aplicadas.push(`Imagen Web/IA "${acc.descripcion || 'escena'}" (${inicio.toFixed(2)}s–${fin.toFixed(2)}s · ${nFrames} fotogramas) colocada en Video v1`);
       } else if (acc.tipo === 'quitar_capa') {
         const objetivo =
           (acc.capaId ? nextCapas.find((c) => c.id === acc.capaId) : undefined) ??
@@ -4955,7 +5147,7 @@ const GRAFICOS_VISIBLES = true;
           if (acc.stock !== undefined) w[STOCK] = acc.stock;
           if (acc.visuals !== undefined) w[VISUALES] = acc.visuals;
           if (acc.motion !== undefined) w[MOTION] = acc.motion;
-          w[IA] = 0;
+          // Conservar el porcentaje de IA Fotos elegido por el usuario (no resetearlo a 0)
           const suma = w[ORIGINAL] + w[STOCK] + w[VISUALES] + w[MOTION];
           if (suma !== 100 && suma > 0) {
             const escala = 100 / suma;
@@ -5027,6 +5219,8 @@ const GRAFICOS_VISIBLES = true;
         );
         cambioTimeline = true;
         aplicadas.push('Voz original restaurada (sin tocar clips de vídeo ni capas)');
+      } else if (acc.tipo === 'crear_video_critico') {
+        videosCriticos.push(acc);
       } else if (acc.tipo === 'instruir_detective') {
         instruccionesDetective.push(acc.instruccion);
       } else if (acc.tipo === 'ejecutar_paso') {
@@ -5134,9 +5328,384 @@ const GRAFICOS_VISIBLES = true;
       if (sonidosExport) void refrescarPreviewSonidos(nextTimeline);
     }
 
-    for (const inst of instruccionesDetective) {
-      await aplicarInstruccionConClaude(inst);
-      aplicadas.push(`Instrucción enviada a Detective gráficos`);
+    for (const vc of videosCriticos) {
+      const proyecto = activeProjectPathRef.current;
+      if (!proyecto) {
+        avisos.push('Abre o crea un proyecto antes de crear el vídeo crítico.');
+        continue;
+      }
+      // 1) Resolver voz pedida por nombre o voz seleccionada actual
+      let voiceIdCritico = selectedVoiceId;
+      let nombreVozCritico = voiceSpeaker;
+      if (vc.voz) {
+        const pedida = buscarVozPorNombreOId(vc.voz);
+        if (!pedida?.voice_id) {
+          const disp = todasLasVoces.slice(0, 12).map((v: any) => v?.name).filter(Boolean).join(', ');
+          avisos.push(`No encontré la voz "${vc.voz}". Voces disponibles: ${disp || 'ninguna cargada'}.`);
+          continue;
+        }
+        voiceIdCritico = String(pedida.voice_id);
+        nombreVozCritico = String(pedida.name || vc.voz);
+      } else {
+        const enc = todasLasVoces.find((v: any) => v?.voice_id === voiceIdCritico);
+        if (enc?.name) nombreVozCritico = String(enc.name);
+      }
+      if (!voiceIdCritico) {
+        avisos.push('Selecciona una voz en la pestaña + Voz antes de crear el vídeo crítico.');
+        continue;
+      }
+
+      // 2) Generar Gancho + Cierre crítico con investigación real si el chat no los trajo redactados
+      setIsGeneratingAssets(true);
+      setGenerationError('');
+      let ganchoTxt = (vc.gancho || '').trim();
+      let cierreTxt = (vc.cierreCritico || '').trim();
+      let datosInv = 0;
+      try {
+      if (!ganchoTxt || !cierreTxt) {
+        setVisualsProgress({ stage: 'rendering', message: '🔍 Investigando datos y escribiendo Gancho + Cierre crítico…' });
+        const rGuion = await window.electronAPI.momentosGenerarGuionCritico({
+          titulo: vc.titulo || 'Fragmento de YouTube',
+          transcripcion: vc.transcripcion || vc.titulo || '',
+          duracionFragmento: 60,
+          instruccionUsuario: vc.enfoque,
+          investigar: vc.investigar !== false,
+          proveedor: directorProviderId,
+          modelo: directorModelId,
+        });
+        if (!rGuion?.success || !rGuion.guion) {
+          avisos.push('Guion crítico: ' + (rGuion?.error || 'No se pudo generar el guion.'));
+          continue;
+        }
+        ganchoTxt = ganchoTxt || rGuion.guion.gancho;
+        cierreTxt = cierreTxt || rGuion.guion.cierreCritico;
+        datosInv = Number(rGuion.datosInvestigados) || 0;
+      }
+
+      // 3) Pulido fonético automático antes de narrar (y quitar etiquetas <break> si es OmniVoice)
+      setVisualsProgress({ stage: 'rendering', message: '✍️ Puliendo fonética del guion…' });
+      const esOmni = voiceIdCritico.startsWith('omnivoice:');
+      const pulir = async (txt: string) => {
+        let out = txt.trim();
+        try {
+          const p = await window.electronAPI.pulirGuion({ guion: out });
+          if (p?.success && p.data?.trim()) out = p.data.trim();
+        } catch { /* seguir con original */ }
+        if (esOmni) {
+          out = out.replace(/<break\b[^>]*\/?>/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+        }
+        return out;
+      };
+      const ganchoLimpio = await pulir(ganchoTxt);
+      const cierreLimpio = await pulir(cierreTxt);
+
+      // 4) Narrar Gancho y Cierre con la voz elegida
+      setVisualsProgress({ stage: 'rendering', message: `🎙️ Generando voz del gancho (${nombreVozCritico})…` });
+      const rG = await window.electronAPI.generateVoice({
+        text: ganchoLimpio,
+        model: voiceModel,
+        voiceId: voiceIdCritico,
+        speed: voiceSpeed,
+        stability: voiceStability,
+      });
+      if (!rG?.success || !rG.filePath) {
+        avisos.push('Voz del gancho: ' + (rG?.error || 'fallo TTS'));
+        continue;
+      }
+      setVisualsProgress({ stage: 'rendering', message: `🎙️ Generando voz del cierre crítico (${nombreVozCritico})…` });
+      const rC = await window.electronAPI.generateVoice({
+        text: cierreLimpio,
+        model: voiceModel,
+        voiceId: voiceIdCritico,
+        speed: voiceSpeed,
+        stability: voiceStability,
+      });
+      if (!rC?.success || !rC.filePath) {
+        avisos.push('Voz del cierre crítico: ' + (rC?.error || 'fallo TTS'));
+        continue;
+      }
+
+      // 5) Ensamblar pista maestra: Gancho + Audio del fragmento + Cierre crítico
+      setVisualsProgress({ stage: 'rendering', message: '🎬 Ensamblando audio maestro (Gancho + Clip + Cierre)…' });
+      const ens = await window.electronAPI.momentosEnsamblarComentario({
+        projectPath: proyecto,
+        rutaGanchoAudio: rG.filePath,
+        rutaClipVideo: vc.clipRuta,
+        rutaCierreAudio: rC.filePath,
+      });
+      if (!ens?.success || !ens.rutaAudio) {
+        avisos.push('Ensamblado de audio: ' + (ens?.error || 'error FFmpeg'));
+        continue;
+      }
+
+      const durG = Number(ens.durGancho) || 0;
+      const durC = Number(ens.durClip) || 60;
+      const durTotal = Number(ens.durTotal) || (durG + durC + (Number(ens.durCierre) || 0));
+      const desplazar = (segs: any[], offset: number) =>
+        (Array.isArray(segs) ? segs : []).map((s: any) => ({
+          ...s,
+          start: Math.round(((Number(s.start) || 0) + offset) * 1000) / 1000,
+          end: Math.round(((Number(s.end) || 0) + offset) * 1000) / 1000,
+          ...(Array.isArray(s.words)
+            ? {
+                words: s.words.map((w: any) => ({
+                  ...w,
+                  start: Math.round(((Number(w.start) || 0) + offset) * 1000) / 1000,
+                  end: Math.round(((Number(w.end) || 0) + offset) * 1000) / 1000,
+                })),
+              }
+            : {}),
+        }));
+
+      const trocearSegs = (segs: any[], maxSeg = 4.5): any[] => {
+        const res: any[] = [];
+        for (const s of segs) {
+          const ini = Number(s.start) || 0;
+          const fin = Number(s.end) || ini;
+          const dur = fin - ini;
+          const txt = String(s.text || '').replace(/\s+/g, ' ').trim();
+          if (dur <= maxSeg || !txt) {
+            res.push(s);
+            continue;
+          }
+          const palabras = txt.split(' ').filter(Boolean);
+          const nB = Math.max(2, Math.round(dur / 3.5));
+          const porB = Math.max(1, Math.ceil(palabras.length / nB));
+          const paso = dur / nB;
+          for (let b = 0; b < nB; b++) {
+            const trozo = palabras.slice(b * porB, (b + 1) * porB).join(' ').trim();
+            if (!trozo) continue;
+            res.push({
+              start: Math.round((ini + b * paso) * 1000) / 1000,
+              end: Math.round((ini + Math.min(dur, (b + 1) * paso)) * 1000) / 1000,
+              text: trozo,
+            });
+          }
+        }
+        return res;
+      };
+
+      const segsGancho = trocearSegs(desplazar(rG.newAudioSegments || [{ start: 0, end: durG, text: ganchoLimpio }], 0));
+      const segsClip: any[] = (() => {
+        const txt = String(vc.transcripcion || '').replace(/\s+/g, ' ').trim();
+        if (!txt) return [{ start: durG, end: Math.round((durG + durC) * 1000) / 1000, text: vc.titulo || 'Fragmento' }];
+        const pals = txt.split(' ').filter(Boolean);
+        const nB = Math.max(1, Math.round(durC / 3.5));
+        const porB = Math.max(1, Math.ceil(pals.length / nB));
+        const paso = durC / nB;
+        const out: any[] = [];
+        for (let b = 0; b < nB; b++) {
+          const trozo = pals.slice(b * porB, (b + 1) * porB).join(' ').trim();
+          if (!trozo) continue;
+          out.push({
+            start: Math.round((durG + b * paso) * 1000) / 1000,
+            end: Math.round((durG + Math.min(durC, (b + 1) * paso)) * 1000) / 1000,
+            text: trozo,
+          });
+        }
+        return out;
+      })();
+      const segsCierre = trocearSegs(
+        desplazar(
+          rC.newAudioSegments || [{ start: 0, end: Number(ens.durCierre) || 30, text: cierreLimpio }],
+          durG + durC,
+        ),
+      );
+      const todosSegs = [...segsGancho, ...segsClip, ...segsCierre];
+      const guionCompleto = `${ganchoLimpio}\n\n[FRAGMENTO: ${vc.titulo || 'YouTube'}]\n\n${cierreLimpio}`;
+      const audioUrl = rutaAUrl(ens.rutaAudio);
+
+      const nuevaVoz: GeneratedVoiceVersion = {
+        id: `voice-critico-${Date.now()}`,
+        timestamp: Date.now(),
+        voiceId: voiceIdCritico,
+        speaker: nombreVozCritico,
+        model: voiceModel,
+        speed: voiceSpeed,
+        stability: voiceStability,
+        text: guionCompleto,
+        filePath: ens.rutaAudio,
+        audioUrl,
+        durationSeconds: durTotal,
+      };
+      const clipVideoParaV1 = ens.rutaClipMudo || vc.clipRuta;
+      nextTimeline = [
+        {
+          id: `yt-frag-${Date.now()}`,
+          name: vc.titulo || 'Fragmento YouTube',
+          startSeconds: durG,
+          durationSeconds: durC,
+          type: 'video',
+          category: 'original',
+          path: clipVideoParaV1,
+          url: rutaAUrl(clipVideoParaV1),
+          segmentStartOffset: 0,
+          text: vc.transcripcion || '',
+        },
+        {
+          id: `audio-critico-${Date.now()}`,
+          name: `Voz crítica (${nombreVozCritico}) + fragmento`,
+          startSeconds: 0,
+          durationSeconds: durTotal,
+          type: 'audio',
+          path: ens.rutaAudio,
+          url: audioUrl,
+        },
+      ];
+
+      // 6) Aplicar porcentajes pedidos para la respuesta (Stock, IA Fotos, Visuales, Motion, Detective)
+      const pr = vc.porcentajesRespuesta;
+      if (pr?.detective !== undefined) setGraphicsPercent(pr.detective);
+      if (pr?.ia !== undefined && pr.ia >= 0) {
+        iaImagesPercentRef.current = pr.ia;
+        setTimelineWeights((prev) => {
+          const next = [...prev];
+          next[2] = pr.ia!;
+          return next;
+        });
+      }
+
+      setAiScript(guionCompleto);
+      setNewAudioSegments(todosSegs as any);
+      const updatedVoices = [nuevaVoz, ...generatedVoices];
+      setGeneratedVoices(updatedVoices);
+      setTimelineVideoClips(nextTimeline);
+      pushMilestone(`Vídeo crítico (${nombreVozCritico})`, {
+        aiScript: guionCompleto,
+        newAudioSegments: todosSegs as any,
+        generatedVoices: updatedVoices,
+        timelineVideoClips: nextTimeline,
+      });
+      setIsDirty(true);
+
+      aplicadas.push(
+        `Vídeo crítico creado con voz "${nombreVozCritico}" (${datosInv > 0 ? `${datosInv} datos investigados · ` : ''}Gancho ${durG.toFixed(1)}s + Fragmento ${durC.toFixed(1)}s + Cierre ${(Number(ens.durCierre) || 0).toFixed(1)}s)`,
+      );
+
+      if (vc.montarAutomatico !== false) {
+        aplicadas.push('Lanzando montaje automático (YouTube intercalado + Intro/Cierre sin original + Detective)…');
+        const detectiveObjetivo = pr?.detective !== undefined ? pr.detective : graphicsPercent;
+        const origPctManual = Math.max(0, Math.min(100, Number(timelineWeights[0]) || 50));
+        window.setTimeout(async () => {
+          try {
+            await handleSaveProjectDirectly();
+            await handleLocalMixBuildRef.current();
+            const fragIni = durG;
+            const fragFin = Math.round((durG + durC) * 1000) / 1000;
+            const actuales = timelineClipsRef.current;
+
+            // Pool de clips NO-originales distintos (Stock / Visuales) para rotar sin repetir seguidos
+            const poolNoOrig: TimelineClip[] = [];
+            const rutasVistas = new Set<string>();
+            for (const c of actuales) {
+              if (c.type === 'video' && c.category !== 'original' && c.category !== 'v2_overlay' && c.path) {
+                const k = String(c.path).toLowerCase();
+                if (!rutasVistas.has(k)) {
+                  rutasVistas.add(k);
+                  poolNoOrig.push(c);
+                }
+              }
+            }
+
+            // 1) Identificar clips dentro del fragmento de YouTube para intercalar el vídeo original de forma pareja
+            const indicesEnFrag: number[] = [];
+            actuales.forEach((c, idx) => {
+              if (c.type !== 'video' || c.category === 'v2_overlay') return;
+              const centro = c.startSeconds + c.durationSeconds / 2;
+              if (centro >= fragIni && centro <= fragFin) indicesEnFrag.push(idx);
+            });
+            const objetivoOrigEnFrag = Math.round((indicesEnFrag.length * origPctManual) / 100);
+            const elegidosOrig = new Set<number>();
+            if (objetivoOrigEnFrag > 0 && indicesEnFrag.length > 0) {
+              // Distribución pareja (estilo Bresenham) a lo largo de TODO el fragmento [durG, durG + durC]
+              for (let k = 0; k < objetivoOrigEnFrag; k++) {
+                const pos = Math.min(indicesEnFrag.length - 1, Math.floor((k * indicesEnFrag.length) / objetivoOrigEnFrag));
+                elegidosOrig.add(indicesEnFrag[pos]);
+              }
+            }
+
+            let cursorPool = 0;
+            let ultimaRutaUsada = '';
+            const siguienteNoOrig = (): TimelineClip | null => {
+              if (poolNoOrig.length === 0) return null;
+              for (let intento = 0; intento < poolNoOrig.length; intento++) {
+                const cand = poolNoOrig[(cursorPool + intento) % poolNoOrig.length];
+                if (String(cand.path || '') !== ultimaRutaUsada || poolNoOrig.length === 1) {
+                  cursorPool = (cursorPool + intento + 1) % poolNoOrig.length;
+                  ultimaRutaUsada = String(cand.path || '');
+                  return cand;
+                }
+              }
+              return poolNoOrig[0];
+            };
+
+            const ajustados = actuales.map((c, idx) => {
+              if (c.type !== 'video' || c.category === 'v2_overlay') return c;
+              const centro = c.startSeconds + c.durationSeconds / 2;
+              const dentroDelFragmento = centro >= fragIni && centro <= fragFin;
+
+              if (dentroDelFragmento && elegidosOrig.has(idx)) {
+                const offRel = Math.max(0, Math.min(Math.max(0, durC - 0.5), c.startSeconds - fragIni));
+                ultimaRutaUsada = clipVideoParaV1;
+                return {
+                  ...c,
+                  category: 'original' as const,
+                  name: vc.titulo || 'Fragmento YouTube',
+                  path: clipVideoParaV1,
+                  url: rutaAUrl(clipVideoParaV1),
+                  segmentStartOffset: Math.round(offRel * 1000) / 1000,
+                };
+              }
+
+              // Fuera del fragmento (Gancho o Cierre) o hueco no-original dentro del fragmento: NUNCA original ni repetido seguido
+              if (c.category === 'original' || String(c.path || '') === ultimaRutaUsada) {
+                const rep = siguienteNoOrig();
+                if (rep) {
+                  return {
+                    ...c,
+                    category: rep.category,
+                    name: rep.name,
+                    path: rep.path,
+                    url: rep.url,
+                    segmentStartOffset: 0,
+                  };
+                }
+              }
+              ultimaRutaUsada = String(c.path || '');
+              return c;
+            });
+
+            setTimelineVideoClips(ajustados);
+            setTimelineVersions((prev) =>
+              prev.map((v) => (v.id === activeVersionId ? { ...v, timelineVideoClips: ajustados } : v)),
+            );
+            setSonidosExport(true);
+            pushMilestone('Montaje crítico finalizado (listo para seguir editando)', { timelineVideoClips: ajustados });
+            setIsDirty(true);
+            await handleSaveProjectDirectly();
+            void refrescarPreviewSonidos(ajustados);
+
+            // 2) Disparar Detective automáticamente si está > 0%
+            if (detectiveObjetivo > 0) {
+              window.setTimeout(() => void handleRegenerateGraphics(), 250);
+            }
+          } catch { /* error visible en barra de estado */ }
+        }, 350);
+      }
+      } finally {
+        setIsGeneratingAssets(false);
+      }
+    }
+
+    const diferirDetectivePorMontaje = pasosPendientes.includes('montaje') && instruccionesDetective.length > 0;
+    if (!diferirDetectivePorMontaje) {
+      for (const inst of instruccionesDetective) {
+        await aplicarInstruccionConClaude(inst);
+        aplicadas.push(`Instrucción enviada a Detective gráficos`);
+      }
+    } else {
+      if (!pasosPendientes.includes('detective')) pasosPendientes.push('detective');
+      aplicadas.push('Instrucciones de Detective guardadas para aplicarse al terminar el montaje');
     }
 
     if (sonidosAgregar.length > 0 || sonidosQuitar.length > 0 || sonidosRafagas.length > 0 || sonidosTramosCama.length > 0 || sonidoCama) {
@@ -5165,17 +5734,81 @@ const GRAFICOS_VISIBLES = true;
       }
     }
 
-    for (const paso of pasosPendientes) {
-      if (paso === 'montaje') {
-        aplicadas.push('Lanzando construcción del montaje…');
-        window.setTimeout(() => void handleLocalMixBuildRef.current(), 80);
-      } else if (paso === 'detective') {
-        aplicadas.push('Generando Detective gráficos…');
-        window.setTimeout(() => void handleRegenerateGraphics(), 80);
-      } else if (paso === 'transiciones') {
-        aplicadas.push('Aplicando transiciones…');
-        window.setTimeout(() => handleBuildTransitions(), 80);
+    if (pasosPendientes.length > 0) {
+      // Orden estricto y SECUENCIAL (nunca en paralelo): montaje -> detective -> transiciones
+      const ordenPaso: Record<'montaje' | 'detective' | 'transiciones', number> = {
+        montaje: 1,
+        detective: 2,
+        transiciones: 3,
+      };
+      const unicosOrdenados = Array.from(new Set(pasosPendientes)).sort((a, b) => ordenPaso[a] - ordenPaso[b]);
+      for (const p of unicosOrdenados) {
+        if (p === 'montaje') aplicadas.push('Paso 1: construyendo montaje…');
+        else if (p === 'detective') aplicadas.push('Paso 2: generando Detective gráficos al terminar el montaje…');
+        else if (p === 'transiciones') aplicadas.push('Paso 3: aplicando transiciones al final…');
       }
+      window.setTimeout(async () => {
+        const esperar = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+        const desagruparClips = (lista: TimelineClip[]): TimelineClip[] => {
+          const out = [...lista];
+          const idxVid = out
+            .map((c, i) => ({ c, i }))
+            .filter((x) => x.c.type === 'video' && x.c.category !== 'v2_overlay');
+          for (let k = 2; k < idxVid.length; k++) {
+            const c0 = out[idxVid[k - 2].i];
+            const c1 = out[idxVid[k - 1].i];
+            const c2 = out[idxVid[k].i];
+            if (c0.category && c0.category === c1.category && c1.category === c2.category) {
+              // Buscar un clip posterior de distinta categoría (sin romper 'original' si tiene offset propio)
+              const swap = idxVid.slice(k + 1).find((x) => {
+                const cand = out[x.i];
+                return cand.category !== c2.category && cand.category !== 'original' && c2.category !== 'original';
+              });
+              if (swap) {
+                const a = out[idxVid[k].i];
+                const b = out[swap.i];
+                out[idxVid[k].i] = { ...a, category: b.category, name: b.name, path: b.path, url: b.url, segmentStartOffset: b.segmentStartOffset };
+                out[swap.i] = { ...b, category: a.category, name: a.name, path: a.path, url: a.url, segmentStartOffset: a.segmentStartOffset };
+              }
+            }
+          }
+          return out;
+        };
+
+        for (const paso of unicosOrdenados) {
+          try {
+            if (paso === 'montaje') {
+              await handleSaveProjectDirectly();
+              await handleLocalMixBuildRef.current();
+              await esperar(400);
+              const balanceados = desagruparClips(timelineClipsRef.current);
+              setTimelineVideoClips(balanceados);
+              setTimelineVersions((prev) =>
+                prev.map((v) => (v.id === activeVersionId ? { ...v, timelineVideoClips: balanceados } : v)),
+              );
+              setSonidosExport(true);
+              await esperar(300);
+              await handleSaveProjectDirectly();
+            } else if (paso === 'detective') {
+              await esperar(450);
+              if (diferirDetectivePorMontaje && instruccionesDetective.length > 0) {
+                for (const inst of instruccionesDetective) {
+                  await aplicarInstruccionConClaude(inst);
+                }
+              } else {
+                await handleRegenerateGraphics();
+              }
+              await esperar(350);
+              await handleSaveProjectDirectly();
+            } else if (paso === 'transiciones') {
+              await esperar(450);
+              handleBuildTransitions();
+              await esperar(300);
+              await handleSaveProjectDirectly();
+            }
+          } catch { /* el error queda visible en la barra de estado */ }
+        }
+      }, 120);
     }
 
     return { aplicadas, avisos };
@@ -11233,12 +11866,17 @@ const GRAFICOS_VISIBLES = true;
             if (!proyecto) return { ok: false, error: 'Abre o crea un proyecto primero para montar el vídeo crítico.' };
             if (!selectedVoiceId) return { ok: false, error: 'Selecciona primero tu voz clonada en la pestaña de Voz.' };
             try {
+              const esOmni = selectedVoiceId.startsWith('omnivoice:');
               const pulir = async (txt: string) => {
+                let out = txt.trim();
                 try {
-                  const p = await window.electronAPI.pulirGuion({ guion: txt });
-                  if (p?.success && p.data?.trim()) return p.data.trim();
+                  const p = await window.electronAPI.pulirGuion({ guion: out });
+                  if (p?.success && p.data?.trim()) out = p.data.trim();
                 } catch { /* seguir con el texto original */ }
-                return txt.trim();
+                if (esOmni) {
+                  out = out.replace(/<break\b[^>]*\/?>/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+                }
+                return out;
               };
               const ganchoLimpio = await pulir(gancho);
               const cierreLimpio = await pulir(cierreCritico);

@@ -71,6 +71,7 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
   onCrearComentarioCritico,
 }) => {
   const [url, setUrl] = useState(urlInicial || '');
+  const [rangoDuracion, setRangoDuracion] = useState<'corto' | 'medio' | 'largo'>('largo');
   const [analizando, setAnalizando] = useState(false);
   const [descargando, setDescargando] = useState(false);
   const [progreso, setProgreso] = useState('');
@@ -239,11 +240,17 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
     setError('');
     setProgreso('Conectando con YouTube…');
     setAnalizando(true);
+    const limites =
+      rangoDuracion === 'corto'
+        ? { min: 45, max: 90 }
+        : rangoDuracion === 'medio'
+          ? { min: 90, max: 150 }
+          : { min: 120, max: 180 };
     try {
       const r = await window.electronAPI.momentosAnalizar({
         url: limpio,
-        minSegundos: 45,
-        maxSegundos: 90,
+        minSegundos: limites.min,
+        maxSegundos: limites.max,
         cantidad: 5,
         proveedor: providerId,
         modelo: modelId,
@@ -351,6 +358,30 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
         <p className="text-[10px] text-slate-400 leading-relaxed">
           Pega un vídeo largo de YouTube. Saco los subtítulos, propongo 3–5 momentos y bajas solo los clips que quieras escuchar o usar.
         </p>
+        <div className="flex items-center gap-1 text-[10px]">
+          <span className="text-slate-400 mr-1">Duración del clip:</span>
+          {(
+            [
+              { id: 'largo', label: '2–3 min' },
+              { id: 'medio', label: '1.5–2.5 min' },
+              { id: 'corto', label: '45–90 s' },
+            ] as const
+          ).map((op) => (
+            <button
+              key={op.id}
+              type="button"
+              onClick={() => setRangoDuracion(op.id)}
+              disabled={analizando || descargando}
+              className={`px-2 py-0.5 rounded border font-medium transition-colors ${
+                rangoDuracion === op.id
+                  ? 'bg-emerald-600/25 border-emerald-500/60 text-emerald-200'
+                  : 'bg-[#141416] border-[#3a3a3c] text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {op.label}
+            </button>
+          ))}
+        </div>
         <div className="flex gap-1.5">
           <input
             type="text"

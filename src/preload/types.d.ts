@@ -172,7 +172,7 @@ export interface IElectronAPI {
   momentosAnalizar: (params: { url: string; minSegundos?: number; maxSegundos?: number; cantidad?: number; proveedor?: string; modelo?: string }) => Promise<import('../main/momentos-clave').ResultadoAnalisisMomentos>;
   momentosDescargar: (params: { url: string; inicio: number; fin: number; titulo?: string; motivo?: string; transcripcion?: string; verificar?: string[] }) => Promise<import('../main/momentos-clave').ResultadoDescargaMomento>;
   momentosListar: () => Promise<{ success: boolean; items: import('../main/momentos-clave').MomentoDescargado[]; error?: string }>;
-  momentosGenerarGuionCritico: (params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; proveedor?: string; modelo?: string }) => Promise<import('../main/momentos-clave').ResultadoGuionCritico>;
+  momentosGenerarGuionCritico: (params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; investigar?: boolean; proveedor?: string; modelo?: string }) => Promise<import('../main/momentos-clave').ResultadoGuionCritico>;
   momentosEnsamblarComentario: (params: { projectPath: string; rutaGanchoAudio: string; rutaClipVideo: string; rutaCierreAudio: string }) => Promise<import('../main/momentos-clave').ResultadoEnsambladoComentario>;
   momentosEditarClip: (params: Omit<import('../main/momentos-clave').OpcionesEditarClipMomento, 'userData'>) => Promise<import('../main/momentos-clave').ResultadoDescargaMomento>;
   onMomentosProgreso: (callback: (mensaje: string) => void) => () => void;

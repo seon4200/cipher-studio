@@ -244,14 +244,35 @@ test('si viene en blanco tres veces seguidas, se declara con su motivo', async (
   assert.equal(llamadas, 4, 'el primero más tres reintentos');
 });
 
-test('un corte por longitud NO se reintenta: es otro problema y se dice', async () => {
-  // Reintentar un corte seria gastar por gusto: con el mismo prompt se vuelve a cortar.
-  let llamadas = 0;
-  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async () => {
-    llamadas++;
+test('un corte por longitud se reintenta una sola vez sin razonamiento largo', async () => {
+  // Si se agotan los 8000 tokens razonando, reintenta una vez con `thinking: { type: 'disabled' }`
+  // para no tumbar un montaje entero; si aún así se corta, se declara con su motivo.
+  const cuerpos = [];
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', fetcher: async (_url, init) => {
+    cuerpos.push(JSON.parse(init.body));
     return { ok: true, status: 200,
       text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }) };
   } });
   await assert.rejects(v(entrada(1)), e => /sin espacio para responder/.test(e.message));
-  assert.equal(llamadas, 1, 'una sola llamada');
+  assert.equal(cuerpos.length, 2, 'el primero más un reintento sin razonamiento');
+  assert.equal(cuerpos[0].thinking, undefined, 'el primer intento mantiene el razonamiento');
+  assert.deepEqual(cuerpos[1].thinking, { type: 'disabled' }, 'el reintento apaga el razonamiento');
+});
+
+test('si el reintento sin razonamiento tras corte por longitud contesta, se aprovecha', async () => {
+  let llamadas = 0;
+  const avisos = [];
+  const v = verif.crearVerificadorDeepseek({ apiKey: 'k', avisar: m => avisos.push(m),
+    fetcher: async (_url, init) => {
+      llamadas++;
+      const body = JSON.parse(init.body);
+      if (llamadas === 1) return { ok: true, status: 200,
+        text: async () => JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }) };
+      assert.deepEqual(body.thinking, { type: 'disabled' });
+      return respuesta([{ id: 'c1', encaja: 9, ve: 'un ordenador antiguo', problema: '' }]);
+    } });
+  const r = await v(entrada(1));
+  assert.equal(llamadas, 2);
+  assert.equal(r.veredictos[0].encaja, 9);
+  assert.ok(avisos.some(m => /sin razonamiento largo/.test(m)));
 });

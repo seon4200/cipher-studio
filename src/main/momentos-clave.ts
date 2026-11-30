@@ -453,12 +453,15 @@ function construirPromptMomentos(tramo: TramoSubtitulos, minSeg: number, maxSeg:
   usuario: string;
 } {
   const sistema = [
-    'Eres un editor editorial que identifica los momentos más potentes y autocontenidos de un vídeo largo de YouTube.',
+    'Eres un editor viral tipo OpusClip que selecciona los mejores fragmentos completos y de mayor retención de un vídeo largo de YouTube.',
     'Devuelve ÚNICAMENTE un arreglo JSON válido (sin texto antes ni después, sin comentarios).',
     'Formato exacto de cada elemento:',
-    '{"inicio": 120.5, "fin": 195.0, "titulo": "Título corto y claro", "motivo": "Por qué engancha o genera debate", "verificar": ["cifra, nombre, fecha o afirmación sin fuente que pueda venir mal por subtítulo automático"]}',
-    `Reglas estrictas: propone hasta ${cantidad} momentos que duren entre ${minSeg} y ${maxSeg} segundos, sin solaparse, usando solo tiempos existentes en los bloques proporcionados.`,
-    'En "verificar", lista cualquier cifra, nombre propio, fecha o afirmación sin fuente que convenga comprobar antes de publicar (o [] si no hay ninguna).',
+    '{"inicio": 120.5, "fin": 275.0, "titulo": "Título corto con gancho", "motivo": "Por qué retiene: qué gancho abre, qué idea desarrolla y cómo cierra", "verificar": ["cifra, nombre, fecha o afirmación sin fuente que pueda venir mal por subtítulo automático"]}',
+    `Reglas estrictas estilo OpusClip:`,
+    `- Propone hasta ${cantidad} momentos que duren EXACTAMENTE entre ${minSeg} y ${maxSeg} segundos (NO devuelvas clips más cortos que ${minSeg}s).`,
+    '- Cada clip DEBE ser una unidad completa y autocontenida: empieza en el inicio natural de una idea/pregunta/afirmación potente, desarrolla el argumento entero y termina en un remate o conclusión natural (NUNCA cortes a mitad de frase ni de historia).',
+    '- Sin solaparse entre sí, usando solo tiempos existentes en los bloques proporcionados.',
+    '- En "verificar", lista cualquier cifra, nombre propio, fecha o afirmación sin fuente que convenga comprobar antes de publicar (o [] si no hay ninguna).',
   ].join('\n');
 
   const lineas = tramo.bloques.map((b) => `[${b.inicio.toFixed(1)}-${b.fin.toFixed(1)}] ${b.texto}`);
@@ -1190,12 +1193,14 @@ export interface GuionCriticoMomento {
 export interface ResultadoGuionCritico {
   success: boolean;
   guion?: GuionCriticoMomento;
+  datosInvestigados?: number;
   error?: string;
 }
 
 export interface ResultadoEnsambladoComentario {
   success: boolean;
   rutaAudio?: string;
+  rutaClipMudo?: string;
   durGancho?: number;
   durClip?: number;
   durCierre?: number;
@@ -1231,10 +1236,12 @@ export async function generarGuionCriticoMomento(opciones: {
   transcripcion: string;
   duracionFragmento: number;
   instruccionUsuario?: string;
+  investigar?: boolean;
   proveedor?: string;
   apiKey?: string;
   modelo?: string;
   cliente?: ClienteClaudeMensajes;
+  avisar?: (msg: string) => void;
   signal?: AbortSignal;
 }): Promise<ResultadoGuionCritico> {
   try {
@@ -1249,26 +1256,72 @@ export async function generarGuionCriticoMomento(opciones: {
       modelo: opciones.modelo,
     });
 
+    // Investigación web real (hechos + paralelismos verificados) usando el motor elegido (Antigravity/Claude)
+    let bloqueDosier = '';
+    let datosInvestigados = 0;
+    if (opciones.investigar && !opciones.cliente) {
+      try {
+        opciones.avisar?.('Investigando datos reales y paralelismos sobre el tema…');
+        const I = await import('./investigar');
+        const { clavesSerper } = await import('./claves-serper');
+        const serper = clavesSerper();
+        const brave = process.env.BRAVE_API_KEY;
+        if (serper.length > 0 || brave) {
+          const pedirIA = async (sistemaInv: string, promptInv: string, maxTokens: number) => {
+            const flujoInv = mensajes.stream(
+              { model: modelo, max_tokens: maxTokens, system: sistemaInv, messages: [{ role: 'user', content: promptInv }] },
+              opciones.signal ? { signal: opciones.signal } : {},
+            );
+            const rInv: any = await flujoInv.finalMessage();
+            const cont: any[] = Array.isArray(rInv?.content) ? rInv.content : [];
+            const txt = cont.filter((b: any) => b?.type === 'text').map((b: any) => String(b.text || '')).join('');
+            return { texto: txt, proveedor: opciones.proveedor || 'claude' };
+          };
+          const temaInv = `${opciones.titulo || 'Tema del vídeo'}. ${transcripcion.slice(0, 500)}`;
+          const rInv = await I.investigar({
+            tema: temaInv,
+            tipoDeInformacion: I.TIPOS_MI_ESTILO,
+            vinculo: true,
+            breve: true,
+            buscar: I.buscadorWeb({ serper, brave }),
+            pedirIA,
+          });
+          if (rInv.success && rInv.dosier && rInv.dosier.datos.length > 0) {
+            datosInvestigados = rInv.dosier.datos.length;
+            const lineasDatos = rInv.dosier.datos
+              .slice(0, 12)
+              .map((d: any, i: number) => `${i + 1}. ${d.dato}${d.cita ? ` (cita: "${d.cita}")` : ''}`)
+              .join('\n');
+            bloqueDosier = `\n\nDOSIER DE DATOS REALES Y PARALELISMOS VERIFICADOS (úsalos para argumentar con rigor y aportar valor nuevo):\n${lineasDatos}`;
+            opciones.avisar?.(`Investigación lista: ${datosInvestigados} datos verificados encontrados.`);
+          }
+        }
+      } catch {
+        // Si falla la investigación web, continuamos redactando con la transcripción sin bloquear
+      }
+    }
+
+    opciones.avisar?.('Redactando gancho y cierre crítico con conclusiones y paralelismos…');
     const durFrag = Math.max(30, Math.min(180, Math.round(Number(opciones.duracionFragmento) || 60)));
     const palabrasObjetivo = Math.round(durFrag * 2.4);
 
     const sistema = [
-      'Eres un guionista experto en vídeos de análisis crítico y comentario transformador para YouTube y redes.',
-      'Tu misión es aportar VALOR REAL y análisis original sobre un fragmento de otro vídeo para que el resultado sea contenido transformador y crítico (nunca relleno ni resumen vacío).',
+      'Eres un guionista experto en retención viral y análisis crítico transformador para YouTube y redes.',
+      'Tu misión es abrir con un GANCHO irresistible y cerrar con un análisis original que aporte VALOR REAL (nunca relleno ni resumen vacío).',
       'Devuelve ÚNICAMENTE un objeto JSON válido (sin texto fuera del JSON) con este formato exacto:',
       '{',
-      '  "gancho": "Frase inicial hablada de 5 a 9 segundos (14 a 26 palabras) que enganche y dé contexto antes de mostrar el fragmento.",',
-      `  "cierreCritico": "Guion hablado de aproximadamente ${palabrasObjetivo} palabras (~${durFrag} segundos) en español natural y directo: saca conclusiones propias, hace 1 o 2 paralelismos concretos con otros casos o realidades, y da una explicación crítica que aporte valor real al espectador.",`,
+      '  "gancho": "UNA frase o dos muy cortas (4 a 7 segundos, 12 a 22 palabras) que abra un bucle de curiosidad, contraste fuerte o revelación incómoda para que nadie pase el vídeo. NUNCA saludes, NUNCA digas hoy vamos a ver, NUNCA hagas spoiler del remate.",',
+      `  "cierreCritico": "Guion hablado de aproximadamente ${palabrasObjetivo} palabras en español natural y directo: saca conclusiones propias, hace 1 o 2 paralelismos concretos con otros casos o realidades, y da una explicación crítica sustanciosa que aporte valor real al espectador.",`,
       '  "conclusiones": ["Conclusión clave 1", "Conclusión clave 2"],',
       '  "paralelismos": ["Paralelismo concreto 1"]',
       '}',
-      'Reglas para narración con voz clonada: escribe para ser LEÍDO EN VOZ ALTA, sin emojis, sin asteriscos, sin títulos internos ni listas con viñetas dentro de "gancho" ni "cierreCritico". Si aparecen marcas o términos en inglés difíciles de pronunciar en español, escríbelos de forma natural para que la voz los pronuncie bien.',
+      'Reglas para narración con voz clonada: escribe para ser LEÍDO EN VOZ ALTA, sin emojis, sin asteriscos, sin etiquetas HTML/SSML, sin títulos internos ni listas con viñetas dentro de "gancho" ni "cierreCritico". Si aparecen marcas o términos en inglés difíciles de pronunciar en español, escríbelos de forma natural para que la voz los pronuncie bien.',
     ].join('\n');
 
     const extra = opciones.instruccionUsuario?.trim()
       ? `\nEnfoque pedido por el creador: ${opciones.instruccionUsuario.trim()}`
       : '';
-    const usuario = `Título del fragmento: ${opciones.titulo || 'Fragmento de YouTube'}\nDuración del fragmento: ${durFrag} segundos${extra}\n\nTranscripción real del fragmento:\n${transcripcion}`;
+    const usuario = `Título del fragmento: ${opciones.titulo || 'Fragmento de YouTube'}\nDuración del fragmento: ${durFrag} segundos${extra}\n\nTranscripción real del fragmento:\n${transcripcion}${bloqueDosier}`;
 
     const flujo = mensajes.stream(
       {
@@ -1281,7 +1334,7 @@ export async function generarGuionCriticoMomento(opciones: {
     );
     const respuesta: any = await flujo.finalMessage();
     if (respuesta?.stop_reason === 'refusal') {
-      throw new BuildFailure('PLAN_RESPONSE', 'Claude declinó generar el análisis crítico.');
+      throw new BuildFailure('PLAN_RESPONSE', 'El motor declinó generar el análisis crítico.');
     }
     const contenido: any[] = Array.isArray(respuesta?.content) ? respuesta.content : [];
     const texto = contenido.filter((b: any) => b?.type === 'text').map((b: any) => String(b.text || '')).join('');
@@ -1290,10 +1343,10 @@ export async function generarGuionCriticoMomento(opciones: {
     try {
       parsed = leerJsonDelModelo(texto);
     } catch {
-      throw new BuildFailure('PLAN_RESPONSE', 'La respuesta de Claude para el guion crítico no es JSON válido.');
+      throw new BuildFailure('PLAN_RESPONSE', 'La respuesta para el guion crítico no es JSON válido.');
     }
     const guion = validarGuionCritico(parsed);
-    return { success: true, guion };
+    return { success: true, guion, ...(datosInvestigados > 0 ? { datosInvestigados } : {}) };
   } catch (err: any) {
     return { success: false, error: String(err?.message || err || 'No se pudo generar el guion crítico.') };
   }
@@ -1338,10 +1391,11 @@ export async function ensamblarAudioComentarioCritico(opciones: {
       medirDuracionMedia(rutaCierreAudio),
     ]);
 
+    const pausaSeg = 0.4;
     const filterComplex = [
-      '[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a0]',
-      '[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a1]',
-      '[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a2]',
+      `[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${pausaSeg}[a0]`,
+      `[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${pausaSeg}[a1]`,
+      '[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11[a2]',
       '[a0][a1][a2]concat=n=3:v=0:a=1[aout]',
     ].join(';');
 
@@ -1360,7 +1414,26 @@ export async function ensamblarAudioComentarioCritico(opciones: {
       return { success: false, error: `FFmpeg falló al ensamblar el audio: ${res.stderr.slice(0, 200)}` };
     }
     const durTotal = await medirDuracionMedia(salida);
-    return { success: true, rutaAudio: salida, durGancho, durClip, durCierre, durTotal };
+
+    // Crear copia muda (-an -c:v copy, ~0.2s) del fragmento para Video v1 y evitar doble audio/eco en Preview y Export
+    let rutaClipMudo: string | undefined;
+    try {
+      const dirOrig = path.join(projectPath, 'materiales', 'originales');
+      fs.mkdirSync(dirOrig, { recursive: true });
+      const mudo = path.join(dirOrig, `yt-mudo-${Date.now()}.mp4`);
+      const rMudo = await ejecutarProceso('ffmpeg', ['-y', '-v', 'error', '-i', rutaClipVideo, '-an', '-c:v', 'copy', mudo]);
+      if (rMudo.code === 0 && fs.existsSync(mudo)) rutaClipMudo = mudo;
+    } catch { /* si falla, se usa el clip original */ }
+
+    return {
+      success: true,
+      rutaAudio: salida,
+      ...(rutaClipMudo ? { rutaClipMudo } : {}),
+      durGancho: redondear(durGancho + pausaSeg),
+      durClip: redondear(durClip + pausaSeg),
+      durCierre,
+      durTotal,
+    };
   } catch (err: any) {
     return { success: false, error: String(err?.message || err || 'No se pudo ensamblar el audio.') };
   }

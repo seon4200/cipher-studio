@@ -151,6 +151,19 @@ export type AccionEditorIA =
       tipo: 'restaurar_voz_original';
     }
   | {
+      tipo: 'crear_video_critico';
+      clipRuta: string;
+      titulo?: string;
+      transcripcion?: string;
+      enfoque?: string;
+      investigar?: boolean;
+      voz?: string;
+      gancho?: string;
+      cierreCritico?: string;
+      porcentajesRespuesta?: { stock?: number; ia?: number; visuals?: number; motion?: number; detective?: number };
+      montarAutomatico?: boolean;
+    }
+  | {
       tipo: 'ejecutar_paso';
       paso: 'montaje' | 'detective' | 'transiciones';
     };
@@ -437,6 +450,37 @@ async function construirContextoProyecto(req: SolicitudEditorIA): Promise<{
     }
   }
 
+  // Leer transcripciones guardadas en .meta.json de clips descargados de YouTube (adjuntos, timeline o capas)
+  const rutasCandidatasMeta = new Set<string>();
+  for (const a of req.adjuntos || []) if (a?.ruta) rutasCandidatasMeta.add(a.ruta);
+  for (const c of clipsVideo) if (c?.path) rutasCandidatasMeta.add(c.path);
+  for (const ca of capasRaw) if (ca?.ruta) rutasCandidatasMeta.add(ca.ruta);
+  const metasLeidas: Array<{ ruta: string; titulo: string; duracion: number; motivo: string; transcripcion: string }> = [];
+  for (const r of rutasCandidatasMeta) {
+    try {
+      const mp = `${r}.meta.json`;
+      if (!fs.existsSync(mp)) continue;
+      const meta = JSON.parse(await fsp.readFile(mp, 'utf8'));
+      if (meta && typeof meta.transcripcion === 'string' && meta.transcripcion.trim()) {
+        metasLeidas.push({
+          ruta: r,
+          titulo: String(meta.titulo || path.basename(r)),
+          duracion: Number(meta.duracion) || 0,
+          motivo: String(meta.motivo || ''),
+          transcripcion: meta.transcripcion.trim(),
+        });
+      }
+    } catch { /* ignorar meta corrupta */ }
+  }
+  if (metasLeidas.length > 0) {
+    lineas.push(`\n=== CLIPS DE YOUTUBE CON TRANSCRIPCIÓN GUARDADA ===`);
+    for (const m of metasLeidas) {
+      lineas.push(`- Clip: "${m.titulo}" (${m.duracion.toFixed(1)}s) | ruta="${m.ruta}"`);
+      if (m.motivo) lineas.push(`  Motivo: ${m.motivo}`);
+      lineas.push(`  Transcripción real: "${m.transcripcion.slice(0, 2600)}"`);
+    }
+  }
+
   return { resumen: lineas.join('\n'), vertical, duracionTotal, clipsVideo };
 }
 
@@ -465,14 +509,15 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
    - "rafaga": ráfaga ultrarrápida de fotos a pantalla completa con micro-zoom (ritmo ~0.25–0.35s).
    - "orden": imágenes apareciendo en cuadrícula ordenada y limpia.
    - "sobre_video": tarjetas de imagen apareciendo encima del vídeo de fondo real de ese tramo.)
-- {"tipo": "generar_imagen_ia", "inicio": 12.0, "fin": 15.0, "prompt": "Photorealistic documentary photograph in English...", "descripcion": "Descripción corta en español"}
-  (Genera UNA fotografía fotorrealista con NVIDIA FLUX.1-schnell y la anima con zoom cinematográfico suave cubriendo exactamente inicio–fin sin mover la voz.)
+- {"tipo": "generar_imagen_ia", "inicio": 12.0, "fin": 15.0, "prompt": "Minimalist glowing neon line-art illustration on deep matte dark background, subtle perspective grid floor, cyan/rose/amber luminous outlines, symbolic object or clean human silhouette, no text, no watermark...", "descripcion": "Descripción corta en español"}
+  (Genera UNA ilustración minimalista de líneas neón luminosas / siluetas con NVIDIA FLUX.1-schnell y la anima con zoom suave cubriendo exactamente inicio–fin sin mover la voz. NUNCA pidas rostros ni manos fotorrealistas.)
 - {"tipo": "reemplazar_clip", "clipId": "id-del-clip-v1", "segundo": 2.5, "rutaArchivo": "ruta-exacta-adjunto", "nombre": "opcional"}
 - {"tipo": "agregar_capa", "rutaArchivo": "ruta-exacta-adjunto", "inicio": 18.0, "duracion": 3.0, "nombre": "opcional", "zoom": 1.0, "reemplazarHueco": true}
 - {"tipo": "quitar_capa", "capaId": "id-capa", "segundo": 18.0}
 - {"tipo": "cortar_clip", "segundo": 5.0}
 - {"tipo": "configurar_mezcla", "original": 0, "stock": 70, "visuals": 0, "motion": 30, "motionEstilo": "mapa", "detectivePct": 80}
-- {"tipo": "instruir_detective", "instruccion": "orden clara para Detective gráficos (sin solapar tiempos)"}
+- {"tipo": "instruir_detective", "instruccion": "orden clara SOLO sobre elementos gráficos de Detective (flechas, subrayados, cajas, etiquetas, sellos, listas, colores — sin solapar tiempos)"}
+  (IMPORTANTE: Detective gráficos son SOLO elementos gráficos encima del vídeo — flechas, subrayados, cajas, tarjetas, iconos, sellos — NO generan imágenes IA ni fondos neón. Las imágenes neón minimalistas las hace "IA Fotos" / "generar_imagen_ia", nunca las metas en instruir_detective.)
 - {"tipo": "ajustar_subtitulos", "activo": true, "estiloId": "acento", "tamano": 110, "y": 78}
 - {"tipo": "ajustar_transiciones", "porcentaje": 50}
 - {"tipo": "agregar_sonido", "segundo": 3.0, "efecto": "positivo" | "acierto" | "retro" | "oscuro" | "incomodo" | "negativo" | "latido" | "tictac" | "impacto-cine" | "epico" | "descubrimiento" | "whoosh" | "impacto" | "golpe" | "doble-golpe" | "subida" | "glitch" | "zoom" | "pop" | "camara" | "teclado" | "pagina" | "brillo" | "ding" | "contador" | "corte", "intensidad": "fuerte" | "medio" | "suave"}
@@ -487,6 +532,8 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
   (Re-narra ÚNICAMENTE el tramo [desde, hasta] usando automáticamente la misma voz del proyecto y lo empalma sin desfasar el vídeo. Omite "voz" salvo que John nombre explícitamente qué voz usar. IMPORTANTE: usa SIEMPRE los tiempos de "GUION / VOZ" que corresponden a la voz actual, NO toques tramos que John no pidió, y si corriges nombres en inglés que la voz pronuncia mal, escríbelos fonéticamente en español — ej. "Ópen Ei Ái", "Antrópic", "Clod", "Chat Ge Pe Te" — para que salgan bien pronunciados.)
 - {"tipo": "restaurar_voz_original"}
   (Revierte TODOS los parches de voz y restaura la narración original limpia del proyecto sin tocar ningún clip de vídeo, capa, gráfico ni sonido. Úsala siempre que John diga "deshaz los cambios de la voz", "vuelve al audio original" o "quita los parches de voz".)
+- {"tipo": "crear_video_critico", "clipRuta": "ruta del clip de YouTube", "enfoque": "ángulo, crítica o paralelismos pedidos por John", "investigar": true, "voz": "nombre exacto de la voz pedida (ej. de Voces disponibles)", "porcentajesRespuesta": {"stock": 40, "ia": 30, "visuals": 30, "motion": 0, "detective": 90}, "montarAutomatico": true}
+  (USA ESTA ACCIÓN cuando haya un clip de YouTube en "CLIPS DE YOUTUBE CON TRANSCRIPCIÓN GUARDADA" o adjunto y John pida crear un vídeo de respuesta/análisis con intro/gancho con su voz clonada + el fragmento + cierre crítico con conclusiones/paralelismos/investigación. El sistema investiga el tema con datos reales, escribe Gancho + Cierre, pule la fonética, narra con la voz pedida, aplica los sliders manuales al fragmento de YouTube y usa porcentajesRespuesta SIN vídeo original para Intro+Cierre, dejando el proyecto listo para seguir editando.)
 - {"tipo": "configurar_sonidos", "activo": true, "cama": "nostalgia" | "subida" | "impacto" | "synthwave" | "epica" | "descubrimiento" | "misterio" | "tension" | "calma" | "animo" | "triste" | "ninguna"}
   (Activa/desactiva sonidos o cambia la cama sonora base del vídeo.)
 - {"tipo": "ejecutar_paso", "paso": "montaje" | "detective" | "transiciones"}`;
@@ -1075,6 +1122,51 @@ async function validarYSanearAcciones(
       });
     } else if (tipo === 'restaurar_voz_original') {
       limpias.push({ tipo: 'restaurar_voz_original' });
+    } else if (tipo === 'crear_video_critico') {
+      const rutaBruta = typeof a.clipRuta === 'string' ? a.clipRuta.trim() : '';
+      let clipRuta = rutaBruta && fs.existsSync(rutaBruta) ? rutaBruta : '';
+      if (!clipRuta) {
+        const adj = rutaBruta ? buscarAdjunto(rutaBruta) : adjuntos.find((x) => x.tipo === 'video');
+        if (adj?.ruta && fs.existsSync(adj.ruta)) clipRuta = adj.ruta;
+      }
+      if (!clipRuta) {
+        const cVid = clipsVideo.find((c) => c.path && fs.existsSync(c.path));
+        if (cVid?.path) clipRuta = cVid.path;
+      }
+      if (!clipRuta) continue;
+      let titulo = typeof a.titulo === 'string' ? a.titulo.trim() : '';
+      let transcripcion = typeof a.transcripcion === 'string' ? a.transcripcion.trim() : '';
+      try {
+        const mp = `${clipRuta}.meta.json`;
+        if (fs.existsSync(mp)) {
+          const meta = JSON.parse(await fsp.readFile(mp, 'utf8'));
+          if (!titulo && meta?.titulo) titulo = String(meta.titulo);
+          if (!transcripcion && meta?.transcripcion) transcripcion = String(meta.transcripcion);
+        }
+      } catch { /* sin meta */ }
+      const prRaw = a.porcentajesRespuesta && typeof a.porcentajesRespuesta === 'object' ? (a.porcentajesRespuesta as any) : null;
+      const porcentajesRespuesta = prRaw
+        ? {
+            ...(Number.isFinite(Number(prRaw.stock)) ? { stock: Math.max(0, Math.min(100, Math.round(Number(prRaw.stock)))) } : {}),
+            ...(Number.isFinite(Number(prRaw.ia)) ? { ia: Math.max(0, Math.min(100, Math.round(Number(prRaw.ia)))) } : {}),
+            ...(Number.isFinite(Number(prRaw.visuals)) ? { visuals: Math.max(0, Math.min(100, Math.round(Number(prRaw.visuals)))) } : {}),
+            ...(Number.isFinite(Number(prRaw.motion)) ? { motion: Math.max(0, Math.min(100, Math.round(Number(prRaw.motion)))) } : {}),
+            ...(Number.isFinite(Number(prRaw.detective)) ? { detective: Math.max(0, Math.min(100, Math.round(Number(prRaw.detective)))) } : {}),
+          }
+        : undefined;
+      limpias.push({
+        tipo: 'crear_video_critico',
+        clipRuta,
+        ...(titulo ? { titulo } : {}),
+        ...(transcripcion ? { transcripcion } : {}),
+        ...(typeof a.enfoque === 'string' && a.enfoque.trim() ? { enfoque: a.enfoque.trim().slice(0, 600) } : {}),
+        investigar: a.investigar !== false,
+        ...(typeof a.voz === 'string' && a.voz.trim() ? { voz: a.voz.trim().slice(0, 80) } : {}),
+        ...(typeof a.gancho === 'string' && a.gancho.trim() ? { gancho: a.gancho.trim().slice(0, 500) } : {}),
+        ...(typeof a.cierreCritico === 'string' && a.cierreCritico.trim() ? { cierreCritico: a.cierreCritico.trim().slice(0, 3000) } : {}),
+        ...(porcentajesRespuesta && Object.keys(porcentajesRespuesta).length > 0 ? { porcentajesRespuesta } : {}),
+        montarAutomatico: a.montarAutomatico !== false,
+      });
     } else if (tipo === 'ejecutar_paso') {
       if (a.paso === 'montaje' || a.paso === 'detective' || a.paso === 'transiciones') {
         limpias.push({ tipo: 'ejecutar_paso', paso: a.paso });
