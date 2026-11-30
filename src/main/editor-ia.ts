@@ -141,6 +141,12 @@ export type AccionEditorIA =
       estilo?: 'collage' | 'rafaga';
     }
   | {
+      tipo: 'parchear_voz';
+      desde: number;
+      hasta: number;
+      textoNuevo: string;
+    }
+  | {
       tipo: 'ejecutar_paso';
       paso: 'montaje' | 'detective' | 'transiciones';
     };
@@ -345,8 +351,13 @@ async function construirContextoProyecto(req: SolicitudEditorIA): Promise<{
     // Sin manifiesto aún
   }
 
-  // Leer segmentos de transcripción (voz) para contexto
-  const segmentos: any[] = Array.isArray(estadoDisco.transcriptSegments) ? estadoDisco.transcriptSegments : [];
+  // Leer segmentos de la VOZ ACTUAL (newAudioSegments primero; transcriptSegments solo si no hay voz nueva)
+  const segmentos: any[] =
+    Array.isArray(estadoDisco.newAudioSegments) && estadoDisco.newAudioSegments.length > 0
+      ? estadoDisco.newAudioSegments
+      : Array.isArray(estadoDisco.transcriptSegments)
+        ? estadoDisco.transcriptSegments
+        : [];
 
   const lineas: string[] = [];
   lineas.push(`=== ESTADO DEL PROYECTO ===`);
@@ -461,6 +472,8 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
   (Cambia la atmósfera/música de fondo solo en ese tramo: nostalgia=cálido/cómodo, subida=aceleración/arranque, impacto=beat moderno/acción, synthwave=retro 80s enérgico, epica=taiko/conflicto, descubrimiento=marimba misteriosa, silencio=corte dramático 1–2s.)
 - {"tipo": "rafaga_sonido", "desde": 0.0, "hasta": 3.0, "paso": 0.28, "estilo": "collage" | "rafaga"}
   (Coloca sonidos rítmicos de disparo de cámara / tarjeta / swipe sincronizados con cada foto de un collage o ráfaga.)
+- {"tipo": "parchear_voz", "desde": 22.0, "hasta": 27.0, "textoNuevo": "Frase reescrita natural y de duración similar en español."}
+  (Re-narra ÚNICAMENTE el tramo [desde, hasta] usando automáticamente la misma voz del proyecto y lo empalma sin desfasar el vídeo. IMPORTANTE: usa SIEMPRE los tiempos de "GUION / VOZ" que corresponden a la voz actual, NO toques tramos que John no pidió, y si corriges nombres en inglés que la voz pronuncia mal, escríbelos fonéticamente en español — ej. "Ópen Ei Ái", "Antrópic", "Clod", "Chat Ge Pe Te" — para que salgan bien pronunciados.)
 - {"tipo": "configurar_sonidos", "activo": true, "cama": "nostalgia" | "subida" | "impacto" | "synthwave" | "epica" | "descubrimiento" | "misterio" | "tension" | "calma" | "animo" | "triste" | "ninguna"}
   (Activa/desactiva sonidos o cambia la cama sonora base del vídeo.)
 - {"tipo": "ejecutar_paso", "paso": "montaje" | "detective" | "transiciones"}`;
@@ -1032,6 +1045,17 @@ async function validarYSanearAcciones(
       const paso = Number.isFinite(Number(a.paso)) ? Math.max(0.18, Math.min(1.0, Number(a.paso))) : 0.28;
       const estilo = a.estilo === 'rafaga' ? 'rafaga' : 'collage';
       limpias.push({ tipo: 'rafaga_sonido', desde: Math.max(0, Math.round(desde * 100) / 100), hasta: Math.round(hasta * 100) / 100, paso, estilo });
+    } else if (tipo === 'parchear_voz') {
+      const desde = Number(a.desde);
+      const hasta = Number(a.hasta);
+      const textoNuevo = typeof a.textoNuevo === 'string' ? a.textoNuevo.trim() : '';
+      if (!Number.isFinite(desde) || !Number.isFinite(hasta) || hasta - desde < 0.35 || !textoNuevo) continue;
+      limpias.push({
+        tipo: 'parchear_voz',
+        desde: Math.max(0, Math.round(desde * 100) / 100),
+        hasta: Math.round(hasta * 100) / 100,
+        textoNuevo: textoNuevo.slice(0, 600),
+      });
     } else if (tipo === 'ejecutar_paso') {
       if (a.paso === 'montaje' || a.paso === 'detective' || a.paso === 'transiciones') {
         limpias.push({ tipo: 'ejecutar_paso', paso: a.paso });

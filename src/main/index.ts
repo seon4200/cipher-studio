@@ -4603,6 +4603,19 @@ ipcMain.handle('sonidos-aplicar-cambios', async (event, params: { projectPath: s
     return { success: false, error: String(error?.message || error) };
   }
 });
+// ─── MÓDULO D: PARCHE DE VOZ POR TRAMO: src/main/parche-voz.ts ───
+ipcMain.handle('voz-parchear-tramo', async (event, params: import('./parche-voz').SolicitudParcheVoz) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    loadEnv();
+    const PV = await import('./parche-voz');
+    const r = await PV.parchearTramoDeVoz(params);
+    await writeDebugLog(`[PARCHE-VOZ] ${r.success ? `OK ${r.tA}s–${r.tB}s` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
 // ─── ESTILO DETECTIVE (docs/ESTILO-DETECTIVE.md): el vídeo entero lo hace el motor de Python de `detective/` ───
 // Solo el proyecto abierto en esta ventana, como el montaje. Va DESPUÉS de la voz: usa sus palabras con tiempo.
 ipcMain.handle('detective-crear', async (event, params: { projectPath: string; vozPath: string; segmentos: any[]; guion: string; vertical?: boolean }) => {

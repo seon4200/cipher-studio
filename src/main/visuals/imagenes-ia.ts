@@ -85,7 +85,13 @@ export async function generarImagenFluxNvidia(o: {
       throw new Error('NVIDIA FLUX respondió sin imagen en artifacts[0].base64.');
     }
 
-    await fsp.writeFile(rutaImagen, Buffer.from(b64, 'base64'));
+    const buf = Buffer.from(b64, 'base64');
+    // Un JPEG de 768x1344 completamente negro (filtro de seguridad de FLUX) pesa ~5-12 KB.
+    if (buf.length < 18_000) {
+      throw new Error('NVIDIA FLUX devolvió una imagen vacía/negra (filtrada por seguridad).');
+    }
+
+    await fsp.writeFile(rutaImagen, buf);
     return { rutaImagen };
   } finally {
     clearTimeout(timer);

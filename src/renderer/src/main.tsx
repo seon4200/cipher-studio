@@ -4729,6 +4729,7 @@ const GRAFICOS_VISIBLES = true;
     const sonidosRafagas: Array<{ desde: number; hasta: number; paso?: number; tipo?: 'collage' | 'rafaga' }> = [];
     const sonidosTramosCama: Array<{ desde: number; hasta: number; cama: import('../../main/sonidos-export').NombreCamaSonido | 'silencio' }> = [];
     let sonidoCama: import('../../main/sonidos-export').NombreCamaSonido | 'ninguna' | undefined;
+    const parchesVoz: Array<{ desde: number; hasta: number; textoNuevo: string }> = [];
 
     // Recorta limpiamente cualquier capa que pise [inicio, fin] SIN borrar la parte que queda fuera del hueco.
     const recortarHuecoEnCapas = (lista: Capa[], inicio: number, fin: number): Capa[] => {
@@ -4972,6 +4973,8 @@ const GRAFICOS_VISIBLES = true;
       } else if (acc.tipo === 'rafaga_sonido') {
         sonidosRafagas.push({ desde: acc.desde, hasta: acc.hasta, paso: acc.paso, tipo: acc.estilo || 'collage' });
         aplicadas.push(`Ráfaga de sonidos (${acc.estilo || 'collage'}) de ${acc.desde.toFixed(1)}s a ${acc.hasta.toFixed(1)}s`);
+      } else if (acc.tipo === 'parchear_voz') {
+        parchesVoz.push({ desde: acc.desde, hasta: acc.hasta, textoNuevo: acc.textoNuevo });
       } else if (acc.tipo === 'instruir_detective') {
         instruccionesDetective.push(acc.instruccion);
       } else if (acc.tipo === 'ejecutar_paso') {
@@ -4987,6 +4990,57 @@ const GRAFICOS_VISIBLES = true;
         ...(cambioCapas ? { capas: nextCapas } : {}),
       });
       setIsDirty(true);
+    }
+
+    for (const pv of parchesVoz) {
+      const proyecto = activeProjectPathRef.current;
+      const audioClip = nextTimeline.find((c) => c.type === 'audio' && c.path);
+      if (!proyecto || !audioClip?.path || !window.electronAPI?.vozParchearTramo) {
+        avisos.push('No se encontró pista de voz activa para aplicar el parche.');
+        continue;
+      }
+      // Usar SIEMPRE la misma voz con la que se generó la narración original de este proyecto
+      const vozOriginalProy = generatedVoices[0];
+      const speakerOrig = String(vozOriginalProy?.speaker || '').trim().toLowerCase();
+      const vozMatch = speakerOrig
+        ? [...elevenLabsVoices, ...omniVoces].find((v: any) => String(v?.name || '').trim().toLowerCase() === speakerOrig)
+        : null;
+      const voiceIdEfectivo = String((vozMatch as any)?.voice_id || selectedVoiceId || '');
+      const segsBase = newAudioSegments.length > 0 ? newAudioSegments : transcriptSegments;
+      const rPv = await window.electronAPI.vozParchearTramo({
+        projectPath: proyecto,
+        audioPath: audioClip.path,
+        desde: pv.desde,
+        hasta: pv.hasta,
+        textoNuevo: pv.textoNuevo,
+        voiceId: voiceIdEfectivo,
+        voiceSpeed: vozOriginalProy?.speed ?? voiceSpeed,
+        voiceStability: vozOriginalProy?.stability ?? voiceStability,
+        voiceModel: vozOriginalProy?.model ?? voiceModel,
+        segmentos: segsBase as any,
+      });
+      if (!rPv?.success || !rPv.rutaAudio) {
+        avisos.push('Parche de voz: ' + (rPv?.error || 'No se pudo regenerar ese tramo.'));
+        continue;
+      }
+      const nuevaUrl = rutaAUrl(rPv.rutaAudio);
+      nextTimeline = nextTimeline.map((c) =>
+        c.id === audioClip.id ? { ...c, path: rPv.rutaAudio, url: nuevaUrl } : c,
+      );
+      setTimelineVideoClips(nextTimeline);
+      if (Array.isArray(rPv.segmentosActualizados) && rPv.segmentosActualizados.length > 0) {
+        setNewAudioSegments(rPv.segmentosActualizados as any);
+      }
+      pushMilestone(`Parche de voz (${(rPv.tA ?? pv.desde).toFixed(1)}s–${(rPv.tB ?? pv.hasta).toFixed(1)}s)`, {
+        timelineVideoClips: nextTimeline,
+        ...(Array.isArray(rPv.segmentosActualizados) ? { newAudioSegments: rPv.segmentosActualizados as any } : {}),
+      });
+      setIsDirty(true);
+      aplicadas.push(
+        `Voz parcheada (${(rPv.tA ?? pv.desde).toFixed(1)}s–${(rPv.tB ?? pv.hasta).toFixed(1)}s): "${pv.textoNuevo.slice(0, 60)}"`,
+      );
+      if (rPv.aviso) avisos.push(rPv.aviso);
+      if (sonidosExport) void refrescarPreviewSonidos(nextTimeline);
     }
 
     for (const inst of instruccionesDetective) {
@@ -5185,9 +5239,19 @@ const GRAFICOS_VISIBLES = true;
     setIsGeneratingVoice(true)
     setVoiceGenerationError('')
     try {
+      // Repaso automático de fonética, cifras y pausas antes de narrar (incluso si John editó/pegó un guion nuevo)
+      let textoParaVoz = aiScript
+      try {
+        const pulido = await window.electronAPI.pulirGuion({ guion: textoParaVoz })
+        if (pulido && pulido.success && pulido.data && pulido.data.trim()) {
+          textoParaVoz = pulido.data
+          if (textoParaVoz !== aiScript) setAiScript(textoParaVoz)
+        }
+      } catch { /* si falla el pulido automático, sigue con aiScript sin bloquear */ }
+
       console.log('Generando voz con ElevenLabs...')
       const res = await window.electronAPI.generateVoice({
-        text: aiScript,
+        text: textoParaVoz,
         model: voiceModel,
         voiceId: selectedVoiceId,
         speed: voiceSpeed,
@@ -5200,7 +5264,7 @@ const GRAFICOS_VISIBLES = true;
         // Use exact duration from backend if available, fallback to estimate
         const durationSecs = typeof res.durationSeconds === 'number' && res.durationSeconds > 0
           ? res.durationSeconds
-          : Math.max(2, Math.ceil(aiScript.split(/\s+/).filter(Boolean).length / 2.5));
+          : Math.max(2, Math.ceil(textoParaVoz.split(/\s+/).filter(Boolean).length / 2.5));
 
         const newVersion: GeneratedVoiceVersion = {
           id: `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
@@ -5209,7 +5273,7 @@ const GRAFICOS_VISIBLES = true;
           model: voiceModel,
           speed: voiceSpeed,
           stability: voiceStability,
-          text: aiScript,
+          text: textoParaVoz,
           filePath: res.filePath,
           audioUrl: res.audioUrl,
           durationSeconds: durationSecs
@@ -5846,11 +5910,20 @@ const GRAFICOS_VISIBLES = true;
       setCrearRun(x => x ? { ...x, puliendo: false, avisos: [...x.avisos, e?.message || 'No se pudo pulir el guion.'] } : x);
     }
   };
-  const crearSeguir = () => {
+  const crearSeguir = async () => {
     const run = crearRunRef.current;
     if (!run || !run.texto.trim()) return;
-    setAiScript(run.texto);
-    pushMilestone('Guión de Crear IA', { aiScript: run.texto });
+    let textoFinal = run.texto;
+    try {
+      setCrearRun(r => r ? { ...r, puliendo: true } : r);
+      const pulido = await window.electronAPI.pulirGuion({ guion: textoFinal });
+      if (pulido && pulido.success && pulido.data && pulido.data.trim()) {
+        textoFinal = pulido.data;
+      }
+    } catch { /* seguir con el texto actual si falla el pulido */ }
+    setCrearRun(r => r ? { ...r, puliendo: false, texto: textoFinal } : r);
+    setAiScript(textoFinal);
+    pushMilestone('Guión de Crear IA', { aiScript: textoFinal });
     crearIr('voz', { avisos: [] });
   };
   const crearCancelar = () => {

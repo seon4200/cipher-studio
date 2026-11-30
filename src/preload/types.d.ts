@@ -168,6 +168,7 @@ export interface IElectronAPI {
   onImagenesIaProgreso: (callback: (mensaje: string) => void) => () => void;
   sonidosPrepararPreview: (params: { projectPath: string; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => Promise<{ success: boolean; rutaPreview?: string; cantidad?: number; cama?: string; motivo?: string; error?: string }>;
   sonidosAplicarCambios: (params: { projectPath: string; cambios: import('../main/sonidos-export').CambioSonidoPersonalizado; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => Promise<{ success: boolean; rutaPreview?: string; cantidad?: number; cama?: string; motivo?: string; error?: string }>;
+  vozParchearTramo: (params: import('../main/parche-voz').SolicitudParcheVoz) => Promise<import('../main/parche-voz').ResultadoParcheVoz>;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
   crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;
