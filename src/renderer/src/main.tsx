@@ -274,6 +274,8 @@ const GRAFICOS_VISIBLES = true;
   const [showTrendsPanel, setShowTrendsPanel] = useState<boolean>(false);
   const [showPublicarPanel, setShowPublicarPanel] = useState<boolean>(false);
   const [showEditorIAPanel, setShowEditorIAPanel] = useState<boolean>(false);
+  const [editorIAYtUrl, setEditorIAYtUrl] = useState<string>('');
+  const [editorIAYtKey, setEditorIAYtKey] = useState<number>(0);
   const iaImagesPercentRef = React.useRef<number>(0);
   const generarImagenesIaAhora = async (clipsBase?: TimelineClip[]) => {
     const proyecto = activeProjectPathRef.current;
@@ -290,6 +292,8 @@ const GRAFICOS_VISIBLES = true;
         pct,
         clips: clipsBase ?? timelineClipsRef.current,
         vertical: aspectRatio === 'vertical',
+        proveedor: directorProviderId,
+        modelo: directorModelId,
       });
       if (activeProjectPathRef.current !== proyecto) return;
       if (!r?.success) {
@@ -4807,6 +4811,27 @@ const GRAFICOS_VISIBLES = true;
         const inicio = aFotograma(Math.max(0, acc.inicio));
         const duracion = aFotograma(Math.max(0.2, acc.duracion));
         const fin = aFotograma(inicio + duracion);
+        const hayVideoEnV1 = nextTimeline.some((c) => c.type === 'video' && c.category !== 'v2_overlay');
+        if (!hayVideoEnV1) {
+          // Si Video v1 está vacío, colocar el clip en v1 para que el reproductor lo muestre y reproduzca
+          nextTimeline = [
+            ...nextTimeline,
+            {
+              id: `eia-v1-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              name: acc.nombre || 'Clip IA',
+              startSeconds: inicio,
+              durationSeconds: duracion,
+              type: 'video',
+              category: 'original',
+              path: acc.rutaArchivo,
+              url: rutaAUrl(acc.rutaArchivo),
+              segmentStartOffset: 0,
+            },
+          ];
+          cambioTimeline = true;
+          aplicadas.push(`Añadido "${acc.nombre || 'Clip IA'}" en pista principal v1 (${inicio.toFixed(2)}s–${fin.toFixed(2)}s)`);
+          continue;
+        }
         if (acc.reemplazarHueco) {
           nextCapas = recortarHuecoEnCapas(nextCapas, inicio, fin);
         }
@@ -7239,13 +7264,22 @@ const GRAFICOS_VISIBLES = true;
                       type="button"
                       disabled={isGeneratingAssets || !activeProjectPath || (!introInstrucciones.trim() && introAdjuntos.length === 0)}
                       onClick={async () => {
+                        const orden = introInstrucciones.trim() || 'Usa los clips/imágenes adjuntos de la mejor forma posible en el vídeo sin mover la voz.';
+                        // Si la instrucción incluye un enlace de YouTube, abrir directamente Momentos YT y analizarlo
+                        const mYt = orden.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?[^\s]+|youtu\.be\/[^\s]+|youtube\.com\/shorts\/[^\s]+)/i);
+                        if (mYt && mYt[0]) {
+                          setGenerationError('');
+                          setEditorIAYtUrl(mYt[0].replace(/[),.;]+$/, ''));
+                          setEditorIAYtKey((k) => k + 1);
+                          setShowEditorIAPanel(true);
+                          return;
+                        }
                         const proyecto = activeProjectPathRef.current;
                         if (!proyecto) return;
                         setIsGeneratingAssets(true);
                         setGenerationError('');
                         setVisualsProgress({ stage: 'rendering', message: '✦ Editor IA aplicando tu instrucción…' });
                         try {
-                          const orden = introInstrucciones.trim() || 'Usa los clips/imágenes adjuntos de la mejor forma posible en el vídeo sin mover la voz.';
                           const res = await window.electronAPI.editorIaEjecutar({
                             projectPath: proyecto,
                             instruccion: orden,
@@ -11165,8 +11199,252 @@ const GRAFICOS_VISIBLES = true;
           providerId={directorProviderId}
           modelId={directorModelId}
           vertical={aspectRatio === 'vertical'}
+          ytUrlExterno={editorIAYtUrl}
+          ytAutoKeyExterno={editorIAYtKey}
           obtenerEstadoVivo={obtenerEstadoVivoEditorIA}
           onAplicarAcciones={ejecutarAccionesEditorIA}
+          resumenMezcla={`Original ${timelineWeights[0] ?? 0}% · Stock ${timelineWeights[1] ?? 0}% · IA Fotos ${timelineWeights[2] ?? 0}% · Visuales ${timelineWeights[3] ?? 0}% · Motion ${timelineWeights[4] ?? 0}% · Detective ${graphicsPercent}%`}
+          onImportarMomentos={(items) => {
+            if (!Array.isArray(items) || items.length === 0) return;
+            setClips((prev) => {
+              const vistos = new Set(prev.map((c) => String(c.path || '').toLowerCase()));
+              const nuevos: Clip[] = [];
+              for (const it of items) {
+                if (!it.ruta || vistos.has(it.ruta.toLowerCase())) continue;
+                vistos.add(it.ruta.toLowerCase());
+                const dur = Number(it.duracion) > 0 ? Number(it.duracion) : 60;
+                nuevos.push({
+                  id: `momento-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                  name: it.titulo || it.nombre,
+                  duration: formatTimeMinutesSeconds(dur),
+                  durationSeconds: dur,
+                  type: 'video',
+                  path: it.ruta,
+                  url: rutaAUrl(it.ruta),
+                  size: `${(it.bytes / (1024 * 1024)).toFixed(1)} MB`,
+                });
+              }
+              return nuevos.length > 0 ? [...nuevos, ...prev] : prev;
+            });
+            setIsDirty(true);
+          }}
+          onCrearComentarioCritico={async ({ clip, gancho, cierreCritico, porcentajesRespuestaTexto, montarAutomatico }) => {
+            const proyecto = activeProjectPathRef.current;
+            if (!proyecto) return { ok: false, error: 'Abre o crea un proyecto primero para montar el vídeo crítico.' };
+            if (!selectedVoiceId) return { ok: false, error: 'Selecciona primero tu voz clonada en la pestaña de Voz.' };
+            try {
+              const pulir = async (txt: string) => {
+                try {
+                  const p = await window.electronAPI.pulirGuion({ guion: txt });
+                  if (p?.success && p.data?.trim()) return p.data.trim();
+                } catch { /* seguir con el texto original */ }
+                return txt.trim();
+              };
+              const ganchoLimpio = await pulir(gancho);
+              const cierreLimpio = await pulir(cierreCritico);
+
+              const rGancho = await window.electronAPI.generateVoice({
+                text: ganchoLimpio,
+                model: voiceModel,
+                voiceId: selectedVoiceId,
+                speed: voiceSpeed,
+                stability: voiceStability,
+              });
+              if (!rGancho?.success || !rGancho.filePath) {
+                return { ok: false, error: 'Error generando la voz del gancho: ' + (rGancho?.error || 'fallo TTS') };
+              }
+
+              const rCierre = await window.electronAPI.generateVoice({
+                text: cierreLimpio,
+                model: voiceModel,
+                voiceId: selectedVoiceId,
+                speed: voiceSpeed,
+                stability: voiceStability,
+              });
+              if (!rCierre?.success || !rCierre.filePath) {
+                return { ok: false, error: 'Error generando la voz del cierre crítico: ' + (rCierre?.error || 'fallo TTS') };
+              }
+
+              const ens = await window.electronAPI.momentosEnsamblarComentario({
+                projectPath: proyecto,
+                rutaGanchoAudio: rGancho.filePath,
+                rutaClipVideo: clip.ruta,
+                rutaCierreAudio: rCierre.filePath,
+              });
+              if (!ens?.success || !ens.rutaAudio) {
+                return { ok: false, error: ens?.error || 'No se pudo ensamblar la pista maestra de audio.' };
+              }
+
+              const durG = Number(ens.durGancho) || 0;
+              const durC = Number(ens.durClip) || Number(clip.duracion) || 60;
+              const durTotal = Number(ens.durTotal) || (durG + durC + (Number(ens.durCierre) || 0));
+
+              const desplazarSegs = (segs: any[], offset: number) =>
+                (Array.isArray(segs) ? segs : []).map((s: any) => ({
+                  ...s,
+                  start: Math.round(((Number(s.start) || 0) + offset) * 1000) / 1000,
+                  end: Math.round(((Number(s.end) || 0) + offset) * 1000) / 1000,
+                  ...(Array.isArray(s.words)
+                    ? {
+                        words: s.words.map((w: any) => ({
+                          ...w,
+                          start: Math.round(((Number(w.start) || 0) + offset) * 1000) / 1000,
+                          end: Math.round(((Number(w.end) || 0) + offset) * 1000) / 1000,
+                        })),
+                      }
+                    : {}),
+                }));
+
+              const segsGancho = desplazarSegs(rGancho.newAudioSegments || [{ start: 0, end: durG, text: ganchoLimpio }], 0);
+              // Dividir la transcripción del fragmento en bloques de ~3.5s para que Visuales/Stock/Motion tengan escenas temporizadas reales
+              const segsClip: any[] = (() => {
+                const txt = String(clip.transcripcion || '').replace(/\s+/g, ' ').trim();
+                if (!txt) return [{ start: durG, end: Math.round((durG + durC) * 1000) / 1000, text: clip.titulo || clip.nombre }];
+                const palabras = txt.split(' ').filter(Boolean);
+                const nBloques = Math.max(1, Math.round(durC / 3.5));
+                const porBloque = Math.max(1, Math.ceil(palabras.length / nBloques));
+                const out: any[] = [];
+                const paso = durC / nBloques;
+                for (let b = 0; b < nBloques; b++) {
+                  const trozo = palabras.slice(b * porBloque, (b + 1) * porBloque).join(' ').trim();
+                  if (!trozo) continue;
+                  out.push({
+                    start: Math.round((durG + b * paso) * 1000) / 1000,
+                    end: Math.round((durG + Math.min(durC, (b + 1) * paso)) * 1000) / 1000,
+                    text: trozo,
+                  });
+                }
+                return out;
+              })();
+              const segsCierre = desplazarSegs(
+                rCierre.newAudioSegments || [{ start: 0, end: Number(ens.durCierre) || 30, text: cierreLimpio }],
+                durG + durC,
+              );
+              const todosSegs = [...segsGancho, ...segsClip, ...segsCierre];
+
+              const guionCompleto = `${ganchoLimpio}\n\n[FRAGMENTO: ${clip.titulo || clip.nombre}]\n\n${cierreLimpio}`;
+              const vozObj = [...elevenLabsVoices, ...omniVoces].find((v: any) => v?.voice_id === selectedVoiceId);
+              const nombreVoz = String(vozObj?.name || voiceSpeaker || 'Voz');
+              const audioUrl = rutaAUrl(ens.rutaAudio);
+
+              const nuevaVoz: GeneratedVoiceVersion = {
+                id: `voice-critico-${Date.now()}`,
+                timestamp: Date.now(),
+                voiceId: selectedVoiceId,
+                speaker: nombreVoz,
+                model: voiceModel,
+                speed: voiceSpeed,
+                stability: voiceStability,
+                text: guionCompleto,
+                filePath: ens.rutaAudio,
+                audioUrl,
+                durationSeconds: durTotal,
+              };
+
+              const nuevoTimeline: TimelineClip[] = [
+                {
+                  id: `yt-frag-${Date.now()}`,
+                  name: clip.titulo || clip.nombre,
+                  startSeconds: durG,
+                  durationSeconds: durC,
+                  type: 'video',
+                  category: 'original',
+                  path: clip.ruta,
+                  url: rutaAUrl(clip.ruta),
+                  segmentStartOffset: 0,
+                  text: clip.transcripcion || '',
+                },
+                {
+                  id: `audio-critico-${Date.now()}`,
+                  name: `Voz crítica + fragmento (${formatTimeMinutesSeconds(durTotal)})`,
+                  startSeconds: 0,
+                  durationSeconds: durTotal,
+                  type: 'audio',
+                  path: ens.rutaAudio,
+                  url: audioUrl,
+                },
+              ];
+
+              setAiScript(guionCompleto);
+              setNewAudioSegments(todosSegs as any);
+              const updatedVoices = [nuevaVoz, ...generatedVoices];
+              setGeneratedVoices(updatedVoices);
+              setTimelineVideoClips(nuevoTimeline);
+              pushMilestone('Vídeo crítico montado (Gancho + Clip + Cierre)', {
+                aiScript: guionCompleto,
+                newAudioSegments: todosSegs as any,
+                generatedVoices: updatedVoices,
+                timelineVideoClips: nuevoTimeline,
+              });
+              setIsDirty(true);
+              if (montarAutomatico) {
+                // 1) Fragmento de YouTube [durG, durG + durC]: se mezcla con los sliders manuales actuales del usuario
+                //    (Original = fragmento YouTube + Stock / IA / Visuales / Motion según sus sliders).
+                // 2) Gancho [0, durG] y Cierre crítico [durG + durC, durTotal] (voz clonada): 0% vídeo original,
+                //    respetando los porcentajes escritos por el usuario (o repartiendo sus otros sliders sin original).
+                const textoResp = String(porcentajesRespuestaTexto || '').toLowerCase();
+                const mDet = textoResp.match(/detective\s*(?:al|a|=|:)?\s*(\d{1,3})\s*%?/i) || textoResp.match(/(\d{1,3})\s*%?\s*(?:de\s+)?detective\b/i);
+                if (mDet) {
+                  const pctDet = Math.max(0, Math.min(100, Number(mDet[1])));
+                  setGraphicsPercent(pctDet);
+                }
+                window.setTimeout(async () => {
+                  try {
+                    await handleSaveProjectDirectly();
+                    await handleLocalMixBuildRef.current();
+                    const fragIni = durG;
+                    const fragFin = Math.round((durG + durC) * 1000) / 1000;
+                    const actuales = timelineClipsRef.current;
+                    // En el tramo de voz clonada (Gancho y Cierre), aseguramos que no se cuele vídeo original de YouTube:
+                    // si algún clip del Gancho/Cierre quedó como 'original', lo sustituimos por un clip de stock/visual ya presente.
+                    const respaldoNoOrig = actuales.find(
+                      (c) => c.type === 'video' && c.category !== 'original' && c.category !== 'v2_overlay' && c.path,
+                    );
+                    const ajustados = actuales.map((c) => {
+                      if (c.type !== 'video' || c.category !== 'original') return c;
+                      const centro = c.startSeconds + c.durationSeconds / 2;
+                      const dentroDelFragmento = centro >= fragIni && centro <= fragFin;
+                      if (dentroDelFragmento) {
+                        // Dentro del fragmento: usar el vídeo de YouTube recortado al offset relativo dentro del fragmento
+                        const offRel = Math.max(0, Math.min(Math.max(0, durC - 0.5), c.startSeconds - fragIni));
+                        return {
+                          ...c,
+                          path: clip.ruta,
+                          url: rutaAUrl(clip.ruta),
+                          segmentStartOffset: Math.round(offRel * 1000) / 1000,
+                        };
+                      }
+                      // Fuera del fragmento (Gancho o Cierre con voz clonada): 0% vídeo original
+                      if (respaldoNoOrig) {
+                        return {
+                          ...c,
+                          category: respaldoNoOrig.category,
+                          name: respaldoNoOrig.name,
+                          path: respaldoNoOrig.path,
+                          url: respaldoNoOrig.url,
+                          segmentStartOffset: 0,
+                        };
+                      }
+                      return c;
+                    });
+                    setTimelineVideoClips(ajustados);
+                    pushMilestone('Montaje crítico completado (YouTube con sliders + respuesta sin original)', {
+                      timelineVideoClips: ajustados,
+                    });
+                    setIsDirty(true);
+                  } catch { /* el usuario ve el error del montaje si ocurre */ }
+                }, 250);
+              }
+              return {
+                ok: true,
+                mensaje: montarAutomatico
+                  ? `Listo: Fragmento de YouTube (${durC.toFixed(1)}s) con tus sliders manuales + Gancho (${durG.toFixed(1)}s) y Cierre (${(Number(ens.durCierre) || 0).toFixed(1)}s) sin vídeo original. Montaje lanzado.`
+                  : `Listo: Gancho (${durG.toFixed(1)}s) + Fragmento (${durC.toFixed(1)}s) + Cierre crítico (${(Number(ens.durCierre) || 0).toFixed(1)}s) montados en el timeline.`,
+              };
+            } catch (e: any) {
+              return { ok: false, error: String(e?.message || e || 'Error montando el vídeo crítico.') };
+            }
+          }}
           onUndo={handleUndo}
           canUndo={milestoneIndex > 0}
           onClose={() => setShowEditorIAPanel(false)}

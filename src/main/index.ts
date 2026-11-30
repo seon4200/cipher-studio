@@ -4560,7 +4560,7 @@ ipcMain.handle('editor-ia-inspeccionar-archivos', async (event, params: { rutas:
   }
 });
 // ─── IMÁGENES IA REALISTAS (NVIDIA FLUX.1-schnell): src/main/visuals/imagenes-ia.ts ───
-ipcMain.handle('imagenes-ia-preparar', async (event, params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean }) => {
+ipcMain.handle('imagenes-ia-preparar', async (event, params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean; proveedor?: string; modelo?: string }) => {
   try {
     requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     loadEnv();
@@ -4570,6 +4570,8 @@ ipcMain.handle('imagenes-ia-preparar', async (event, params: { projectPath: stri
       pct: params.pct,
       clips: params.clips,
       vertical: params.vertical,
+      proveedor: params.proveedor,
+      modelo: params.modelo,
       avisar: (m) => {
         void writeDebugLog('[IMAGENES-IA] ' + m);
         try { event.sender.send('imagenes-ia-progreso', m); } catch { /* ventana cerrada */ }
@@ -4611,6 +4613,105 @@ ipcMain.handle('voz-parchear-tramo', async (event, params: import('./parche-voz'
     const PV = await import('./parche-voz');
     const r = await PV.parchearTramoDeVoz(params);
     await writeDebugLog(`[PARCHE-VOZ] ${r.success ? `OK ${r.tA}s–${r.tB}s` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+// ─── MOMENTOS CLAVE DE YOUTUBE (Fase 2): src/main/momentos-clave.ts ───
+ipcMain.handle('momentos-analizar', async (event, params: { url: string; minSegundos?: number; maxSegundos?: number; cantidad?: number; proveedor?: string; modelo?: string }) => {
+  try {
+    requireCipherWindow(event);
+    loadEnv();
+    const MC = await import('./momentos-clave');
+    const r = await MC.analizarMomentosYoutube({
+      url: String(params?.url || ''),
+      userData: app.getPath('userData'),
+      minSegundos: params?.minSegundos,
+      maxSegundos: params?.maxSegundos,
+      cantidad: params?.cantidad,
+      proveedor: params?.proveedor,
+      modelo: params?.modelo,
+      avisar: (m) => { try { event.sender.send('momentos-progreso', m); } catch { /* ventana cerrada */ } },
+    });
+    await writeDebugLog(`[MOMENTOS] analizar ${r.success ? `OK (${r.momentos?.length ?? 0} momentos)` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, url: String(params?.url || ''), error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-descargar', async (event, params: { url: string; inicio: number; fin: number; titulo?: string; motivo?: string; transcripcion?: string; verificar?: string[] }) => {
+  try {
+    requireCipherWindow(event);
+    loadEnv();
+    const MC = await import('./momentos-clave');
+    const r = await MC.descargarTramoMomento({
+      url: String(params?.url || ''),
+      inicio: Number(params?.inicio),
+      fin: Number(params?.fin),
+      titulo: params?.titulo,
+      motivo: params?.motivo,
+      transcripcion: params?.transcripcion,
+      verificar: params?.verificar,
+      userData: app.getPath('userData'),
+      avisar: (m) => { try { event.sender.send('momentos-progreso', m); } catch { /* ventana cerrada */ } },
+    });
+    await writeDebugLog(`[MOMENTOS] descargar ${r.success ? `OK ${r.item?.nombre}` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-listar', async (event) => {
+  try {
+    requireCipherWindow(event);
+    const MC = await import('./momentos-clave');
+    const items = MC.listarMomentosDescargados(app.getPath('userData'));
+    return { success: true, items };
+  } catch (error: any) {
+    return { success: false, items: [], error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-generar-guion-critico', async (event, params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; proveedor?: string; modelo?: string }) => {
+  try {
+    requireCipherWindow(event);
+    loadEnv();
+    const MC = await import('./momentos-clave');
+    const r = await MC.generarGuionCriticoMomento({
+      titulo: String(params?.titulo || ''),
+      transcripcion: String(params?.transcripcion || ''),
+      duracionFragmento: Number(params?.duracionFragmento) || 60,
+      instruccionUsuario: params?.instruccionUsuario,
+      proveedor: params?.proveedor,
+      modelo: params?.modelo,
+    });
+    await writeDebugLog(`[MOMENTOS] guion-critico ${r.success ? 'OK' : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-ensamblar-comentario', async (event, params: { projectPath: string; rutaGanchoAudio: string; rutaClipVideo: string; rutaCierreAudio: string }) => {
+  try {
+    requireCipherWindow(event);
+    requireBuildProject(event.sender, params.projectPath);
+    const MC = await import('./momentos-clave');
+    const r = await MC.ensamblarAudioComentarioCritico(params);
+    await writeDebugLog(`[MOMENTOS] ensamblar ${r.success ? `OK ${r.durTotal}s` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-editar-clip', async (event, params: Omit<import('./momentos-clave').OpcionesEditarClipMomento, 'userData'>) => {
+  try {
+    requireCipherWindow(event);
+    const MC = await import('./momentos-clave');
+    const r = await MC.editarClipMomento({
+      ...params,
+      userData: app.getPath('userData'),
+    });
+    await writeDebugLog(`[MOMENTOS] editar-clip ${r.success ? `OK ${r.item?.nombre}` : 'ERROR: ' + r.error}`);
     return r;
   } catch (error: any) {
     return { success: false, error: String(error?.message || error) };

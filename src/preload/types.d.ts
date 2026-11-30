@@ -164,11 +164,18 @@ export interface IElectronAPI {
   editorIaEjecutar: (params: import('../main/editor-ia').SolicitudEditorIA) => Promise<import('../main/editor-ia').ResultadoEditorIA>;
   editorIaElegirArchivos: (params?: { projectPath?: string; vertical?: boolean }) => Promise<{ success: boolean; archivos: import('../main/editor-ia').AdjuntoEditorIA[]; error?: string }>;
   editorIaInspeccionarArchivos: (params: { rutas: string[]; projectPath?: string; vertical?: boolean }) => Promise<{ success: boolean; archivos: import('../main/editor-ia').AdjuntoEditorIA[]; error?: string }>;
-  imagenesIaPreparar: (params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean }) => Promise<{ success: boolean; motivo?: string; generadas: import('../main/visuals/imagenes-ia').ImagenIaGenerada[]; error?: string }>;
+  imagenesIaPreparar: (params: { projectPath: string; pct: number; clips?: any[]; vertical?: boolean; proveedor?: string; modelo?: string }) => Promise<{ success: boolean; motivo?: string; generadas: import('../main/visuals/imagenes-ia').ImagenIaGenerada[]; error?: string }>;
   onImagenesIaProgreso: (callback: (mensaje: string) => void) => () => void;
   sonidosPrepararPreview: (params: { projectPath: string; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => Promise<{ success: boolean; rutaPreview?: string; cantidad?: number; cama?: string; motivo?: string; error?: string }>;
   sonidosAplicarCambios: (params: { projectPath: string; cambios: import('../main/sonidos-export').CambioSonidoPersonalizado; clips: any[]; assignedTransitions?: Record<string, string> | null; conMusica?: boolean }) => Promise<{ success: boolean; rutaPreview?: string; cantidad?: number; cama?: string; motivo?: string; error?: string }>;
   vozParchearTramo: (params: import('../main/parche-voz').SolicitudParcheVoz) => Promise<import('../main/parche-voz').ResultadoParcheVoz>;
+  momentosAnalizar: (params: { url: string; minSegundos?: number; maxSegundos?: number; cantidad?: number; proveedor?: string; modelo?: string }) => Promise<import('../main/momentos-clave').ResultadoAnalisisMomentos>;
+  momentosDescargar: (params: { url: string; inicio: number; fin: number; titulo?: string; motivo?: string; transcripcion?: string; verificar?: string[] }) => Promise<import('../main/momentos-clave').ResultadoDescargaMomento>;
+  momentosListar: () => Promise<{ success: boolean; items: import('../main/momentos-clave').MomentoDescargado[]; error?: string }>;
+  momentosGenerarGuionCritico: (params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; proveedor?: string; modelo?: string }) => Promise<import('../main/momentos-clave').ResultadoGuionCritico>;
+  momentosEnsamblarComentario: (params: { projectPath: string; rutaGanchoAudio: string; rutaClipVideo: string; rutaCierreAudio: string }) => Promise<import('../main/momentos-clave').ResultadoEnsambladoComentario>;
+  momentosEditarClip: (params: Omit<import('../main/momentos-clave').OpcionesEditarClipMomento, 'userData'>) => Promise<import('../main/momentos-clave').ResultadoDescargaMomento>;
+  onMomentosProgreso: (callback: (mensaje: string) => void) => () => void;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */
   crearIaGuardar: (params: { projectPath: string; estado: any }) => Promise<{ success: boolean; error?: string }>;

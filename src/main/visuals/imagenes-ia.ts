@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { command } from '../build/media';
+import { buscarAgy, falloDeAgy, preguntarAgy } from '../director/agy';
 
 /**
  * IMÁGENES IA REALISTAS CON NVIDIA NIM (`black-forest-labs/flux.1-schnell`).
@@ -201,12 +202,14 @@ export async function generarClipImagenIaParaTramo(o: {
   };
 }
 
-/** Pide a Claude Code (Sonnet) elegir los momentos clave del guion y escribir prompts fotorrealistas. */
+/** Pide al motor elegido (Antigravity `agy` o Claude Code) elegir momentos clave y escribir prompts fotorrealistas. */
 async function elegirMomentosClaveConClaude(o: {
   guion: string;
   clipsElegibles: Array<{ i: number; inicio: number; fin: number; duracion: number; texto: string }>;
   cantidad: number;
   vertical: boolean;
+  proveedor?: string;
+  modelo?: string;
 }): Promise<Array<{ i: number; prompt: string; descripcion: string }>> {
   const formato = o.vertical ? 'vertical 9:16 portrait' : 'horizontal 16:9 widescreen';
   const sistema =
@@ -229,36 +232,66 @@ TAREA:
 Responde SOLO con JSON válido:
 {"momentos":[{"i":0,"prompt":"Photorealistic documentary photograph...","descripcion":"Escritorio con monitor CRT años 90"}]}`;
 
-  const env = { ...process.env };
-  delete env.ANTHROPIC_API_KEY;
-  delete env.CLAUDECODE;
-
-  const stdout = await new Promise<string>((resolve, reject) => {
-    const child = spawn(
-      'claude',
-      ['-p', '--model', 'sonnet', '--effort', 'medium', '--output-format', 'json', '--tools', '', '--system-prompt', sistema],
-      { cwd: os.tmpdir(), env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] },
-    );
-    let out = '', err = '';
-    const timer = setTimeout(() => { try { child.kill(); } catch {} reject(new Error('Claude tardó demasiado eligiendo momentos IA.')); }, 120_000);
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (c: string) => { out += c; });
-    child.stderr.setEncoding('utf8');
-    child.stderr.on('data', (c: string) => { if (err.length < 2000) err += c; });
-    child.on('error', (e) => { clearTimeout(timer); reject(e); });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      if (code !== 0) { reject(new Error(`Claude devolvió ${code}: ${err.slice(0, 200)}`)); return; }
-      try {
-        const sobre = JSON.parse(out.trim());
-        resolve(String(sobre?.result ?? out));
-      } catch {
-        resolve(out);
-      }
+  const llamarAgy = async (): Promise<string> => {
+    const binario = buscarAgy();
+    if (!binario) throw new Error('No encuentro `agy` (Antigravity) instalado.');
+    const modeloAgy = o.modelo?.trim() || 'gemini-4-carbon-medium';
+    const r = await preguntarAgy({
+      binario,
+      modelo: modeloAgy,
+      prompt: `${sistema}\n\n${prompt}`,
+      plazoMs: 120_000,
     });
-    child.stdin.on('error', () => {});
-    child.stdin.end(prompt, 'utf8');
-  });
+    const fallo = falloDeAgy(r, modeloAgy);
+    if (fallo) throw new Error(fallo.mensaje);
+    return r.respuesta;
+  };
+
+  let stdout = '';
+  if (String(o.proveedor || '').toLowerCase() === 'antigravity') {
+    stdout = await llamarAgy();
+  } else {
+    const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_SAFE_MODE: '1' };
+    delete env.ANTHROPIC_API_KEY;
+    delete env.CLAUDECODE;
+
+    try {
+      stdout = await new Promise<string>((resolve, reject) => {
+        const child = spawn(
+          'claude',
+          ['-p', '--model', 'sonnet', '--effort', 'medium', '--output-format', 'json', '--disable-slash-commands', '--strict-mcp-config', '--tools=', '--system-prompt', sistema],
+          { cwd: os.tmpdir(), env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] },
+        );
+        let out = '', err = '';
+        const timer = setTimeout(() => { try { child.kill(); } catch {} reject(new Error('Claude tardó demasiado eligiendo momentos IA.')); }, 120_000);
+        child.stdout.setEncoding('utf8');
+        child.stdout.on('data', (c: string) => { out += c; });
+        child.stderr.setEncoding('utf8');
+        child.stderr.on('data', (c: string) => { if (err.length < 2000) err += c; });
+        child.on('error', (e) => { clearTimeout(timer); reject(e); });
+        child.on('close', (code) => {
+          clearTimeout(timer);
+          if (code !== 0) { reject(new Error(`Claude devolvió ${code}: ${err.slice(0, 200)}`)); return; }
+          try {
+            const sobre = JSON.parse(out.trim());
+            if (sobre?.is_error) { reject(new Error(String(sobre.result || 'Error en Claude Code.'))); return; }
+            resolve(String(sobre?.result ?? out));
+          } catch {
+            resolve(out);
+          }
+        });
+        child.stdin.on('error', () => {});
+        child.stdin.end(prompt, 'utf8');
+      });
+    } catch (errClaude) {
+      // Si Claude falla (ej. sin créditos), intentar automáticamente con Antigravity si está instalado
+      if (buscarAgy()) {
+        stdout = await llamarAgy();
+      } else {
+        throw errClaude;
+      }
+    }
+  }
 
   const m = stdout.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('Claude no devolvió JSON válido de momentos IA.');
@@ -282,6 +315,8 @@ export async function prepararImagenesIaParaProyecto(o: {
   pct: number;
   clips?: any[];
   vertical?: boolean;
+  proveedor?: string;
+  modelo?: string;
   avisar?: (m: string) => void;
 }): Promise<{ ok: boolean; motivo: string; generadas: ImagenIaGenerada[] }> {
   const avisar = o.avisar ?? (() => {});
@@ -338,13 +373,16 @@ export async function prepararImagenesIaParaProyecto(o: {
     clipsElegibles.map((c) => c.texto).join(' ');
 
   const cantidad = Math.max(1, Math.min(12, Math.round((clipsElegibles.length * pct) / 100)));
-  avisar(`IA Imágenes: Claude eligiendo ${cantidad} momentos clave…`);
+  const motorNom = String(o.proveedor || '').toLowerCase() === 'antigravity' ? 'Antigravity' : 'Claude';
+  avisar(`IA Imágenes: ${motorNom} eligiendo ${cantidad} momentos clave…`);
 
   const momentos = await elegirMomentosClaveConClaude({
     guion,
     clipsElegibles,
     cantidad,
     vertical,
+    proveedor: o.proveedor,
+    modelo: o.modelo,
   });
 
   const vistos = new Set<number>();

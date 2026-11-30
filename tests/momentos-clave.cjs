@@ -242,3 +242,171 @@ test('comandoDescargaTramo: rechaza URL no https o rango inválido', () => {
   assert.throws(() => M.comandoDescargaTramo('http://youtube.com/watch?v=1', 0, 60, 'x.mp4'), /https/);
   assert.throws(() => M.comandoDescargaTramo('https://www.youtube.com/watch?v=1', 90, 30, 'x.mp4'), /Rango inválido/);
 });
+
+// ── FASE 2: PISTA DE SUBTÍTULOS, CARPETA POR DÍA, LISTADO Y ANÁLISIS COMPLETO ───────
+test('elegirPistaSubtitulo: prefiere manual sobre automático e idioma original sobre traducido', () => {
+  const r1 = M.elegirPistaSubtitulo({
+    language: 'es-US',
+    subtitles: { en: [], 'es-US': [] },
+    automatic_captions: { 'es-orig': [], en: [] },
+  });
+  assert.deepStrictEqual(r1, { lang: 'es-US', tipo: 'manual' });
+
+  const r2 = M.elegirPistaSubtitulo({
+    language: 'en',
+    subtitles: {},
+    automatic_captions: { es: [], 'en-orig': [], en: [] },
+  });
+  assert.deepStrictEqual(r2, { lang: 'en-orig', tipo: 'automatico' });
+
+  assert.strictEqual(M.elegirPistaSubtitulo({ language: 'fr', subtitles: {}, automatic_captions: {} }), null);
+});
+
+test('carpetaMomentosPorDia y listarMomentosDescargados: guarda por día, ordena más nuevos primero y lee .meta.json', () => {
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-ud-'));
+  tmps.push(ud);
+  const d1 = M.carpetaMomentosPorDia(ud, new Date(2026, 10, 28, 10, 0, 0));
+  const d2 = M.carpetaMomentosPorDia(ud, new Date(2026, 10, 29, 12, 0, 0));
+  assert.ok(d1.endsWith(path.join('descargas', 'momentos', '2026-11-28')));
+  assert.ok(d2.endsWith(path.join('descargas', 'momentos', '2026-11-29')));
+
+  const f1 = path.join(d1, '20261128-100000-viejo-10s-70s.mp4');
+  const f2 = path.join(d2, '20261129-120000-nuevo-20s-85s.mp4');
+  fs.writeFileSync(f1, 'aaaa');
+  fs.writeFileSync(f2, 'bbbbbb');
+  fs.writeFileSync(`${f2}.meta.json`, JSON.stringify({
+    url: 'https://www.youtube.com/watch?v=abc',
+    titulo: 'Momento nuevo',
+    inicio: 20,
+    fin: 85,
+    duracion: 65,
+    transcripcion: 'Texto exacto del fragmento.',
+  }));
+  fs.writeFileSync(path.join(d2, 'resto.mp4.part'), 'parcial');
+
+  const lista = M.listarMomentosDescargados(ud);
+  assert.strictEqual(lista.length, 2);
+  assert.strictEqual(lista[0].dia, '2026-11-29');
+  assert.strictEqual(lista[0].titulo, 'Momento nuevo');
+  assert.strictEqual(lista[0].transcripcion, 'Texto exacto del fragmento.');
+  assert.strictEqual(lista[1].dia, '2026-11-28');
+});
+
+test('analizarMomentosYoutube: ejecuta flujo completo sin red y adjunta transcripción exacta por momento', async () => {
+  const bloques = [
+    { inicio: 0, fin: 20, texto: 'Intro general del programa.' },
+    { inicio: 20, fin: 40, texto: 'Aquí dice que el 80% abandona en el mes uno.' },
+    { inicio: 40, fin: 60, texto: 'Porque intentan aprender sin método práctico.' },
+    { inicio: 60, fin: 80, texto: 'La clave real es construir proyectos pequeños.' },
+    { inicio: 80, fin: 120, texto: 'Despedida final.' },
+  ];
+  const respuesta = JSON.stringify([
+    {
+      inicio: 21,
+      fin: 79,
+      titulo: 'Por qué el 80% abandona',
+      motivo: 'Dato fuerte y tesis clara para debate.',
+      verificar: ['80% abandona en el mes uno'],
+    },
+  ]);
+  const avisos = [];
+  const res = await M.analizarMomentosYoutube({
+    url: 'https://www.youtube.com/watch?v=demo',
+    userData: os.tmpdir(),
+    cliente: clienteFalso(respuesta),
+    extraerSubtitulos: async () => ({
+      url: 'https://www.youtube.com/watch?v=demo',
+      titulo: 'Demo',
+      duracion: 120,
+      idiomaOriginal: 'es',
+      idioma: 'es-orig',
+      tipo: 'automatico',
+      formato: 'json3',
+      miniatura: null,
+      bloques,
+    }),
+    avisar: (m) => avisos.push(m),
+  });
+  assert.strictEqual(res.success, true);
+  assert.strictEqual(res.momentos.length, 1);
+  assert.strictEqual(res.momentos[0].inicio, 20);
+  assert.strictEqual(res.momentos[0].fin, 80);
+  assert.match(res.momentos[0].transcripcion, /80% abandona/);
+  assert.ok(avisos.length >= 2);
+});
+
+test('descargarTramoMomento: rechaza URL inválida sin lanzar yt-dlp', async () => {
+  const r = await M.descargarTramoMomento({
+    url: 'http://inseguro.com/v',
+    inicio: 10,
+    fin: 60,
+    userData: os.tmpdir(),
+  });
+  assert.strictEqual(r.success, false);
+  assert.match(r.error, /https/);
+});
+
+// ── FASE 4: GUION CRÍTICO (GANCHO + CIERRE CON CONCLUSIONES Y PARALELISMOS) ─────────
+test('generarGuionCriticoMomento: valida JSON con gancho, cierreCritico, conclusiones y paralelismos', async () => {
+  const respuesta = '```json\n' + JSON.stringify({
+    gancho: 'Mira lo que dice este experto sobre el hábito que frena a casi todo el mundo.',
+    cierreCritico: 'El punto clave que nadie menciona es que la disciplina sin dirección solo desgasta. Pasa lo mismo que cuando entrenas sin plan.',
+    conclusiones: ['La disciplina necesita foco'],
+    paralelismos: ['Entrenar sin plan vs estudiar sin método'],
+  }) + '\n```';
+
+  const res = await M.generarGuionCriticoMomento({
+    titulo: 'Hábitos',
+    transcripcion: 'El miedo es oscuridad y no tiene existencia propia.',
+    duracionFragmento: 60,
+    cliente: clienteFalso(respuesta),
+  });
+  assert.strictEqual(res.success, true);
+  assert.match(res.guion.gancho, /experto/);
+  assert.match(res.guion.cierreCritico, /disciplina/);
+  assert.deepStrictEqual(res.guion.conclusiones, ['La disciplina necesita foco']);
+  assert.deepStrictEqual(res.guion.paralelismos, ['Entrenar sin plan vs estudiar sin método']);
+});
+
+test('generarGuionCriticoMomento: rechaza transcripción vacía o JSON inválido', async () => {
+  const vacio = await M.generarGuionCriticoMomento({
+    titulo: 'Sin texto',
+    transcripcion: '   ',
+    duracionFragmento: 60,
+    cliente: clienteFalso('{}'),
+  });
+  assert.strictEqual(vacio.success, false);
+  assert.match(vacio.error, /transcripción/);
+
+  const malo = await M.generarGuionCriticoMomento({
+    titulo: 'Demo',
+    transcripcion: 'Texto real del clip',
+    duracionFragmento: 60,
+    cliente: clienteFalso('No te devuelvo JSON'),
+  });
+  assert.strictEqual(malo.success, false);
+  assert.match(malo.error, /JSON válido/);
+});
+
+// ── BLOQUE 1: PORCENTAJES ESCRITOS + EDITOR DE CLIP ──────────────────────────────────
+test('parsearPorcentajesEscritos: interpreta instrucciones en español y normaliza a 100%', () => {
+  const r1 = M.parsearPorcentajesEscritos('40% stock, 30% IA fotos, 30% visuales, detective 70%');
+  assert.deepStrictEqual(r1, { stock: 40, ia: 30, visuals: 30, motion: 0, detective: 70 });
+
+  const r2 = M.parsearPorcentajesEscritos('stock 50, motion 50');
+  assert.deepStrictEqual(r2, { stock: 50, ia: 0, visuals: 0, motion: 50 });
+
+  assert.strictEqual(M.parsearPorcentajesEscritos('solo texto sin numeros'), null);
+});
+
+test('editarClipMomento: devuelve error limpio si el archivo origen no existe', async () => {
+  const r = await M.editarClipMomento({
+    rutaOrigen: path.join(os.tmpdir(), 'no-existe-jamas-12345.mp4'),
+    userData: os.tmpdir(),
+    zoom: 1.2,
+    espejo: true,
+    formato: '9:16',
+  });
+  assert.strictEqual(r.success, false);
+  assert.match(r.error, /No se encontró/);
+});

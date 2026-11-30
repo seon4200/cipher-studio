@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, Paperclip, Send, Undo, Trash2, X, Film, Image as ImageIcon, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { Sparkles, Paperclip, Send, Undo, Trash2, X, Film, Image as ImageIcon, CheckCircle2, AlertTriangle, Loader2, Youtube } from 'lucide-react';
 import type { AccionEditorIA, AdjuntoEditorIA, MensajeHistorialEditorIA, SolicitudEditorIA } from '../../../main/editor-ia';
+import type { MomentoDescargado } from '../../../main/momentos-clave';
+import { MomentosClavePanel, type SolicitudComentarioCriticoUI } from './MomentosClavePanel';
 
 export interface ResultadoAplicacionAcciones {
   aplicadas: string[];
@@ -30,8 +32,13 @@ export interface EditorIAPanelProps {
   providerId: string;
   modelId: string;
   vertical: boolean;
+  ytUrlExterno?: string;
+  ytAutoKeyExterno?: number;
   obtenerEstadoVivo: () => NonNullable<SolicitudEditorIA['estadoVivo']>;
   onAplicarAcciones: (acciones: AccionEditorIA[]) => Promise<ResultadoAplicacionAcciones>;
+  resumenMezcla?: string;
+  onImportarMomentos?: (items: MomentoDescargado[]) => void;
+  onCrearComentarioCritico?: (params: SolicitudComentarioCriticoUI) => Promise<{ ok: boolean; mensaje?: string; error?: string }>;
   onUndo: () => void;
   canUndo: boolean;
   onClose: () => void;
@@ -56,18 +63,34 @@ export const EditorIAPanel: React.FC<EditorIAPanelProps> = ({
   providerId,
   modelId,
   vertical,
+  ytUrlExterno,
+  ytAutoKeyExterno,
   obtenerEstadoVivo,
   onAplicarAcciones,
+  resumenMezcla,
+  onImportarMomentos,
+  onCrearComentarioCritico,
   onUndo,
   canUndo,
   onClose,
 }) => {
+  const [pestana, setPestana] = useState<'chat' | 'momentos'>(ytUrlExterno ? 'momentos' : 'chat');
+  const [ytUrlAuto, setYtUrlAuto] = useState<string>(ytUrlExterno || '');
+  const [ytAutoKey, setYtAutoKey] = useState<number>(ytAutoKeyExterno || 0);
   const [mensajes, setMensajes] = useState<MensajeUI[]>([]);
   const [texto, setTexto] = useState('');
   const [adjuntos, setAdjuntos] = useState<AdjuntoEditorIA[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
   const finRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (ytUrlExterno && ytAutoKeyExterno) {
+      setYtUrlAuto(ytUrlExterno);
+      setYtAutoKey(ytAutoKeyExterno);
+      setPestana('momentos');
+    }
+  }, [ytUrlExterno, ytAutoKeyExterno]);
 
   useEffect(() => {
     finRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -129,6 +152,16 @@ export const EditorIAPanel: React.FC<EditorIAPanelProps> = ({
   const enviar = async (instruccionForzada?: string) => {
     const orden = (instruccionForzada ?? texto).trim();
     if (!orden || enviando) return;
+    // Si John pega un enlace de YouTube directamente en Chat IA, abrir automáticamente Momentos YT y analizarlo
+    const mYt = orden.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?[^\s]+|youtu\.be\/[^\s]+|youtube\.com\/shorts\/[^\s]+)/i);
+    if (mYt && mYt[0]) {
+      const urlLimpia = mYt[0].replace(/[),.;]+$/, '');
+      setTexto('');
+      setYtUrlAuto(urlLimpia);
+      setYtAutoKey((k) => k + 1);
+      setPestana('momentos');
+      return;
+    }
     if (!projectPath) {
       setMensajes((prev) => [
         ...prev,
@@ -286,6 +319,62 @@ export const EditorIAPanel: React.FC<EditorIAPanelProps> = ({
         </div>
       </div>
 
+      {/* Pestañas: Chat IA | Momentos YouTube */}
+      <div className="px-3 py-1.5 border-b border-[#2c2c2e] bg-[#18181a] flex items-center gap-1.5 flex-shrink-0">
+        <button
+          onClick={() => setPestana('chat')}
+          className={`flex-1 py-1.5 px-2 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            pestana === 'chat'
+              ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/40'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-[#242426] border border-transparent'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span>Chat IA</span>
+        </button>
+        <button
+          onClick={() => setPestana('momentos')}
+          className={`flex-1 py-1.5 px-2 rounded-md text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+            pestana === 'momentos'
+              ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-[#242426] border border-transparent'
+          }`}
+        >
+          <Youtube className="h-3.5 w-3.5" />
+          <span>Momentos YT</span>
+        </button>
+      </div>
+
+      {pestana === 'momentos' ? (
+        <MomentosClavePanel
+          providerId={providerId}
+          modelId={modelId}
+          urlInicial={ytUrlAuto}
+          autoAnalizarKey={ytAutoKey}
+          resumenMezcla={resumenMezcla}
+          onCrearComentarioCritico={onCrearComentarioCritico}
+          onUsarClips={(items, abrirChat) => {
+            onImportarMomentos?.(items);
+            const nuevosAdj: AdjuntoEditorIA[] = items.map((it) => ({
+              ruta: it.ruta,
+              nombre: it.titulo ? `${it.titulo}.mp4` : it.nombre,
+              tipo: 'video',
+              duracion: Number(it.duracion) > 0 ? Number(it.duracion) : 60,
+            }));
+            agregarAdjuntosSinDuplicar(nuevosAdj);
+            if (abrirChat) {
+              const titulos = items.map((it) => `"${it.titulo || it.nombre}"`).join(', ');
+              setTexto((prev) =>
+                prev.trim()
+                  ? prev
+                  : `Usa ${items.length === 1 ? 'este clip' : 'estos clips'} de YouTube (${titulos}) en el vídeo: `,
+              );
+              setPestana('chat');
+            }
+          }}
+        />
+      ) : (
+      <>
       {/* Mensajes */}
       <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
         {mensajes.length === 0 ? (
@@ -456,6 +545,8 @@ export const EditorIAPanel: React.FC<EditorIAPanelProps> = ({
           </button>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

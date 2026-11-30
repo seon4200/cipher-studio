@@ -10,9 +10,14 @@
  *   6. `validarMomentos(momentos, bloques, duracionTotal, { min, max })` -> ajusta a bordes y avisa
  *   7. `comandoDescargaTramo(url, inicio, fin, salida)` -> argumentos de yt-dlp (sin ejecutar)
  */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
 import Anthropic from '@anthropic-ai/sdk';
 import { BuildFailure } from './build/media';
-import { enlaceValido } from './descargas';
+import { buscarAgy, falloDeAgy, preguntarAgy } from './director/agy';
+import { buscarYtDlp, diaDe, enlaceValido, explicarErrorDescarga, redDe } from './descargas';
 
 export interface BloqueSubtitulo {
   inicio: number;
@@ -47,6 +52,7 @@ export type ClienteClaudeMensajes = Pick<Anthropic['messages'], 'stream'>;
 
 export interface OpcionesPedirMomentos {
   apiKey?: string;
+  proveedor?: string;
   modelo?: string;
   cliente?: ClienteClaudeMensajes;
   signal?: AbortSignal;
@@ -461,9 +467,59 @@ function construirPromptMomentos(tramo: TramoSubtitulos, minSeg: number, maxSeg:
   return { sistema, usuario };
 }
 
+async function resolverClienteIA(o: {
+  cliente?: ClienteClaudeMensajes;
+  proveedor?: string;
+  apiKey?: string;
+  modelo?: string;
+}): Promise<{ mensajes: ClienteClaudeMensajes; modelo: string }> {
+  const proveedor = String(o.proveedor || '').trim().toLowerCase();
+  if (o.cliente) {
+    return { mensajes: o.cliente, modelo: o.modelo || MODELO_MOMENTOS_POR_DEFECTO };
+  }
+  if (proveedor === 'antigravity') {
+    const binario = buscarAgy();
+    if (!binario) {
+      throw new BuildFailure('CREDENTIALS', 'No encuentro el comando `agy` (Antigravity) instalado en esta PC.');
+    }
+    const modeloAgy = o.modelo?.trim() || 'gemini-4-carbon';
+    const mensajesAgy: ClienteClaudeMensajes = {
+      stream(params: any) {
+        const sistema = typeof params?.system === 'string' ? params.system : '';
+        const msgs = Array.isArray(params?.messages) ? params.messages : [];
+        const usuario = msgs.map((m: any) => (typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content))).join('\n');
+        const prompt = sistema ? `${sistema}\n\n${usuario}` : usuario;
+        const pendiente = preguntarAgy({ binario, modelo: modeloAgy, prompt, plazoMs: 180_000 });
+        return {
+          async finalMessage() {
+            const r = await pendiente;
+            const fallo = falloDeAgy(r, modeloAgy);
+            if (fallo) throw new BuildFailure('DIRECTOR_ERROR', fallo.mensaje);
+            return { id: undefined, model: modeloAgy, stop_reason: 'end_turn', content: [{ type: 'text', text: r.respuesta }] };
+          },
+        } as any;
+      },
+    };
+    return { mensajes: mensajesAgy, modelo: modeloAgy };
+  }
+
+  const apiKey = o.apiKey ?? process.env.ANTHROPIC_API_KEY;
+  const porCli = process.env.CIPHER_CLAUDE_TRANSPORTE === 'cli';
+  if (!porCli && !apiKey) {
+    throw new BuildFailure(
+      'CREDENTIALS',
+      'Falta ANTHROPIC_API_KEY o cambia el Motor IA a Antigravity (agy) para analizar sin créditos de Claude.',
+    );
+  }
+  const modelo = o.modelo || process.env.CIPHER_CLAUDE_MODELO_DIRECTOR || MODELO_MOMENTOS_POR_DEFECTO;
+  const mensajes: ClienteClaudeMensajes = porCli
+    ? ((await import('./visuals/claude-cli')).clienteClaudeCli() as unknown as ClienteClaudeMensajes)
+    : new Anthropic({ apiKey }).messages;
+  return { mensajes, modelo };
+}
+
 /**
- * Pide a Claude los momentos clave de un tramo usando el MISMO transporte que `anthropicDirector`
- * (SDK con `ANTHROPIC_API_KEY`, CLI si `CIPHER_CLAUDE_TRANSPORTE=cli`, o `opciones.cliente` en pruebas).
+ * Pide los momentos clave de un tramo usando el motor elegido (Antigravity `agy`, Claude CLI o SDK).
  */
 export async function pedirMomentos(
   tramo: TramoSubtitulos,
@@ -471,16 +527,12 @@ export async function pedirMomentos(
 ): Promise<MomentoCandidato[]> {
   if (!tramo || !Array.isArray(tramo.bloques) || tramo.bloques.length === 0) return [];
 
-  const apiKey = opciones.apiKey ?? process.env.ANTHROPIC_API_KEY;
-  const porCli = !opciones.cliente && process.env.CIPHER_CLAUDE_TRANSPORTE === 'cli';
-  if (!opciones.cliente && !porCli && !apiKey) {
-    throw new BuildFailure('CREDENTIALS', 'Falta ANTHROPIC_API_KEY para buscar momentos clave con Claude.');
-  }
-
-  const modelo = opciones.modelo || process.env.CIPHER_CLAUDE_MODELO_DIRECTOR || MODELO_MOMENTOS_POR_DEFECTO;
-  const mensajes: ClienteClaudeMensajes = opciones.cliente ?? (porCli
-    ? ((await import('./visuals/claude-cli')).clienteClaudeCli() as unknown as ClienteClaudeMensajes)
-    : new Anthropic({ apiKey }).messages);
+  const { mensajes, modelo } = await resolverClienteIA({
+    cliente: opciones.cliente,
+    proveedor: opciones.proveedor,
+    apiKey: opciones.apiKey,
+    modelo: opciones.modelo,
+  });
 
   const minSeg = Math.max(15, Number(opciones.minSegundos) || 45);
   const maxSeg = Math.max(minSeg, Number(opciones.maxSegundos) || 90);
@@ -606,3 +658,897 @@ export function comandoDescargaTramo(
     limpio,
   ];
 }
+
+// ── FASE 2: EXTRACCIÓN DE SUBTÍTULOS, ANÁLISIS COMPLETO Y DESCARGA POR DÍA ──────────
+
+export interface SubtitulosYoutube {
+  url: string;
+  titulo: string;
+  duracion: number;
+  idiomaOriginal: string;
+  idioma: string;
+  tipo: 'manual' | 'automatico';
+  formato: 'json3' | 'vtt';
+  miniatura: string | null;
+  bloques: BloqueSubtitulo[];
+}
+
+export interface MomentoAnalizado extends MomentoValidado {
+  transcripcion: string;
+}
+
+export interface ResultadoAnalisisMomentos {
+  success: boolean;
+  url: string;
+  titulo?: string;
+  duracion?: number;
+  miniatura?: string | null;
+  idioma?: string;
+  tipoSubtitulo?: 'manual' | 'automatico';
+  totalBloques?: number;
+  totalTramos?: number;
+  momentos?: MomentoAnalizado[];
+  sinSubtitulos?: boolean;
+  error?: string;
+}
+
+export interface MomentoDescargado {
+  id: string;
+  nombre: string;
+  ruta: string;
+  dia: string;
+  bytes: number;
+  url?: string;
+  titulo?: string;
+  inicio?: number;
+  fin?: number;
+  duracion?: number;
+  motivo?: string;
+  transcripcion?: string;
+  verificar?: string[];
+  creadoEn?: string;
+}
+
+export interface ResultadoDescargaMomento {
+  success: boolean;
+  item?: MomentoDescargado;
+  carpeta?: string;
+  error?: string;
+}
+
+function ejecutarProceso(
+  bin: string,
+  args: string[],
+  onLinea?: (linea: string) => void,
+  signal?: AbortSignal,
+): Promise<{ stdout: string; stderr: string; code: number | null }> {
+  return new Promise((resolve, reject) => {
+    const hijo = spawn(bin, args, { windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    const parar = () => {
+      try { hijo.kill(); } catch { /* noop */ }
+      reject(signal?.reason ?? new Error('Operación cancelada.'));
+    };
+    if (signal?.aborted) return parar();
+    signal?.addEventListener('abort', parar, { once: true });
+
+    const procesar = (chunk: Buffer | string, destino: 'out' | 'err') => {
+      const txt = String(chunk);
+      if (destino === 'out') stdout += txt;
+      else stderr += txt;
+      if (onLinea) {
+        for (const l of txt.split(/\r?\n/)) {
+          if (l.trim()) onLinea(l);
+        }
+      }
+    };
+    hijo.stdout.on('data', (d) => procesar(d, 'out'));
+    hijo.stderr.on('data', (d) => procesar(d, 'err'));
+    hijo.on('error', (err) => {
+      signal?.removeEventListener('abort', parar);
+      reject(err);
+    });
+    hijo.on('close', (code) => {
+      signal?.removeEventListener('abort', parar);
+      resolve({ stdout, stderr, code });
+    });
+  });
+}
+
+function extraerLineaErrorYtDlp(stderr: string, stdout: string): string {
+  const lineas = `${stderr || ''}\n${stdout || ''}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const errs = lineas.filter((l) => /^ERROR:/i.test(l));
+  return errs[errs.length - 1] || lineas[lineas.length - 1] || 'yt-dlp terminó con error sin detalle.';
+}
+
+function esIdiomaSubtituloPermitido(clave: string, idiomaOriginal: string): boolean {
+  const k = String(clave || '').toLowerCase();
+  const baseOrig = String(idiomaOriginal || '').toLowerCase().split('-')[0];
+  if (baseOrig && (k === baseOrig || k.startsWith(`${baseOrig}-`))) return true;
+  return k === 'es' || k.startsWith('es-') || k === 'en' || k.startsWith('en-');
+}
+
+export function elegirPistaSubtitulo(meta: {
+  language?: string;
+  subtitles?: Record<string, unknown>;
+  automatic_captions?: Record<string, unknown>;
+}): { lang: string; tipo: 'manual' | 'automatico' } | null {
+  const idiomaOrig = String(meta?.language || '').trim().toLowerCase();
+  const baseOrig = idiomaOrig.split('-')[0];
+  const manuales = meta?.subtitles && typeof meta.subtitles === 'object' ? Object.keys(meta.subtitles) : [];
+  const automaticos = meta?.automatic_captions && typeof meta.automatic_captions === 'object'
+    ? Object.keys(meta.automatic_captions)
+    : [];
+
+  const filtrar = (lista: string[]) => lista.filter((k) => k !== 'live_chat' && esIdiomaSubtituloPermitido(k, idiomaOrig));
+  const puntuar = (clave: string, esAuto: boolean): number => {
+    const k = clave.toLowerCase();
+    let p = esAuto ? 0 : 1000;
+    if (baseOrig && (k === idiomaOrig || k === baseOrig || k === `${baseOrig}-orig` || k.startsWith(`${baseOrig}-`))) {
+      p += 400;
+    }
+    if (k.endsWith('-orig')) p += 200;
+    if (k === 'es' || k === 'es-orig' || k.startsWith('es-')) p += 100;
+    else if (k === 'en' || k === 'en-orig' || k.startsWith('en-')) p += 50;
+    p -= k.length * 0.5;
+    return p;
+  };
+
+  const candidatos = [
+    ...filtrar(manuales).map((lang) => ({ lang, tipo: 'manual' as const, score: puntuar(lang, false) })),
+    ...filtrar(automaticos).map((lang) => ({ lang, tipo: 'automatico' as const, score: puntuar(lang, true) })),
+  ].sort((a, b) => b.score - a.score);
+
+  return candidatos[0] ? { lang: candidatos[0].lang, tipo: candidatos[0].tipo } : null;
+}
+
+/**
+ * Extrae subtítulos reales de YouTube a una carpeta temporal (se limpia al terminar).
+ * Sin fallback silencioso a Whisper: si no hay subtítulos, lanza error visible.
+ */
+export async function extraerSubtitulosYoutube(
+  url: string,
+  userData: string,
+  opciones: { avisar?: (msg: string) => void; signal?: AbortSignal } = {},
+): Promise<SubtitulosYoutube> {
+  const limpio = String(url || '').trim();
+  if (!enlaceValido(limpio)) {
+    throw new Error('El enlace tiene que empezar por https://');
+  }
+  const yt = buscarYtDlp(userData);
+  if (!yt) {
+    throw new Error('No se encuentra yt-dlp.exe en las carpetas de CIPHER.');
+  }
+
+  opciones.avisar?.('Leyendo información y subtítulos disponibles del vídeo…');
+  const metaRes = await ejecutarProceso(
+    yt,
+    ['--no-playlist', '--skip-download', '--dump-single-json', '--no-warnings', limpio],
+    undefined,
+    opciones.signal,
+  );
+  if (metaRes.code !== 0) {
+    const raw = extraerLineaErrorYtDlp(metaRes.stderr, metaRes.stdout);
+    throw new Error(explicarErrorDescarga(raw, redDe(limpio)));
+  }
+
+  let meta: any;
+  try {
+    meta = JSON.parse(metaRes.stdout);
+  } catch {
+    throw new Error('No se pudo leer la información del vídeo devuelta por yt-dlp.');
+  }
+
+  const pista = elegirPistaSubtitulo(meta);
+  if (!pista) {
+    const err = new Error(
+      'Este vídeo no tiene subtítulos manuales ni automáticos disponibles. No se hace fallback silencioso a Whisper: habría que transcribir solo el fragmento elegido con Whisper.',
+    );
+    (err as any).sinSubtitulos = true;
+    throw err;
+  }
+
+  const dirTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cipher-mc-sub-'));
+  try {
+    opciones.avisar?.(`Bajando subtítulos (${pista.lang} · ${pista.tipo})…`);
+    const subRes = await ejecutarProceso(
+      yt,
+      [
+        '--no-playlist',
+        '--skip-download',
+        pista.tipo === 'manual' ? '--write-subs' : '--write-auto-subs',
+        '--sub-langs', pista.lang,
+        '--sub-format', 'json3/vtt',
+        '--output', path.join(dirTmp, 'sub.%(ext)s'),
+        limpio,
+      ],
+      undefined,
+      opciones.signal,
+    );
+    if (subRes.code !== 0) {
+      const raw = extraerLineaErrorYtDlp(subRes.stderr, subRes.stdout);
+      throw new Error(explicarErrorDescarga(raw, redDe(limpio)));
+    }
+
+    const archivos = fs.readdirSync(dirTmp).filter((f) => /\.(json3|vtt)$/i.test(f));
+    if (archivos.length === 0) {
+      const err = new Error(
+        'yt-dlp no generó subtítulos para este vídeo. Habría que transcribir solo el fragmento elegido con Whisper.',
+      );
+      (err as any).sinSubtitulos = true;
+      throw err;
+    }
+
+    const elegido = archivos.find((f) => /\.json3$/i.test(f)) || archivos[0];
+    const formato: 'json3' | 'vtt' = /\.json3$/i.test(elegido) ? 'json3' : 'vtt';
+    const contenido = fs.readFileSync(path.join(dirTmp, elegido), 'utf8');
+    const bloques = parsearSubtitulos(contenido, formato);
+    if (bloques.length === 0) {
+      const err = new Error('Los subtítulos descargados quedaron vacíos. Habría que transcribir solo el fragmento con Whisper.');
+      (err as any).sinSubtitulos = true;
+      throw err;
+    }
+
+    const durMeta = Number(meta.duration) || 0;
+    const durBloques = bloques[bloques.length - 1].fin;
+    return {
+      url: limpio,
+      titulo: String(meta.title || 'Vídeo de YouTube'),
+      duracion: durMeta > 0 ? durMeta : durBloques,
+      idiomaOriginal: String(meta.language || ''),
+      idioma: pista.lang,
+      tipo: pista.tipo,
+      formato,
+      miniatura: typeof meta.thumbnail === 'string' ? meta.thumbnail : null,
+      bloques,
+    };
+  } finally {
+    try { fs.rmSync(dirTmp, { recursive: true, force: true }); } catch { /* noop */ }
+  }
+}
+
+/**
+ * Flujo completo de análisis: subtítulos -> bloques de 20 s -> tramos de 40 min con solape ->
+ * Claude por cada tramo -> unión sin duplicados -> validación con transcripción de cada momento.
+ */
+export async function analizarMomentosYoutube(opciones: {
+  url: string;
+  userData: string;
+  minSegundos?: number;
+  maxSegundos?: number;
+  cantidad?: number;
+  proveedor?: string;
+  apiKey?: string;
+  modelo?: string;
+  cliente?: ClienteClaudeMensajes;
+  extraerSubtitulos?: (url: string) => Promise<SubtitulosYoutube>;
+  avisar?: (msg: string) => void;
+  signal?: AbortSignal;
+}): Promise<ResultadoAnalisisMomentos> {
+  const url = String(opciones.url || '').trim();
+  try {
+    const subs = opciones.extraerSubtitulos
+      ? await opciones.extraerSubtitulos(url)
+      : await extraerSubtitulosYoutube(url, opciones.userData, { avisar: opciones.avisar, signal: opciones.signal });
+
+    const fundidos = fundirBloques(subs.bloques, 20);
+    const tramos = partirEnTramos(fundidos, 40, 2);
+    const minSeg = Math.max(15, Number(opciones.minSegundos) || 45);
+    const maxSeg = Math.max(minSeg, Number(opciones.maxSegundos) || 90);
+    const cantidad = Math.max(1, Math.min(8, Number(opciones.cantidad) || 5));
+
+    const resultadosTramos: MomentoCandidato[][] = [];
+    for (let i = 0; i < tramos.length; i++) {
+      const etiquetaMotor = opciones.proveedor === 'antigravity' ? 'Antigravity' : 'Claude';
+      opciones.avisar?.(`Buscando momentos clave con ${etiquetaMotor} (tramo ${i + 1}/${tramos.length})…`);
+      const cands = await pedirMomentos(tramos[i], {
+        proveedor: opciones.proveedor,
+        apiKey: opciones.apiKey,
+        modelo: opciones.modelo,
+        cliente: opciones.cliente,
+        signal: opciones.signal,
+        minSegundos: minSeg,
+        maxSegundos: maxSeg,
+        cantidad,
+        tituloVideo: subs.titulo,
+      });
+      resultadosTramos.push(cands);
+    }
+
+    const unidos = unirTramos(resultadosTramos, cantidad);
+    const validados = validarMomentos(unidos, fundidos, subs.duracion, { min: minSeg, max: maxSeg });
+    const momentos: MomentoAnalizado[] = validados.map((m) => {
+      const textoTramo = subs.bloques
+        .filter((b) => b.fin > m.inicio && b.inicio < m.fin)
+        .map((b) => b.texto)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return { ...m, transcripcion: textoTramo };
+    });
+
+    opciones.avisar?.(`Listo: ${momentos.length} momentos clave encontrados.`);
+    return {
+      success: true,
+      url: subs.url,
+      titulo: subs.titulo,
+      duracion: subs.duracion,
+      miniatura: subs.miniatura,
+      idioma: subs.idioma,
+      tipoSubtitulo: subs.tipo,
+      totalBloques: subs.bloques.length,
+      totalTramos: tramos.length,
+      momentos,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      url,
+      sinSubtitulos: Boolean(err?.sinSubtitulos),
+      error: String(err?.message || err || 'No se pudieron analizar los momentos clave.'),
+    };
+  }
+}
+
+/** Carpeta diaria de momentos descargados: `<userData>/descargas/momentos/YYYY-MM-DD`. */
+export function carpetaMomentosPorDia(userData: string, fecha = new Date()): string {
+  const destino = path.join(userData, 'descargas', 'momentos', diaDe(fecha));
+  fs.mkdirSync(destino, { recursive: true });
+  return destino;
+}
+
+function slugSeguro(texto: string): string {
+  const limpio = String(texto || 'momento')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+  return limpio || 'momento';
+}
+
+/**
+ * Descarga SOLO el tramo `[inicio, fin]` del vídeo de YouTube dentro de `descargas/momentos/YYYY-MM-DD`
+ * y guarda un `.meta.json` al lado con el título, tiempos y transcripción para poder reproducirlo y
+ * reutilizarlo más adelante.
+ */
+export async function descargarTramoMomento(opciones: {
+  url: string;
+  inicio: number;
+  fin: number;
+  titulo?: string;
+  motivo?: string;
+  transcripcion?: string;
+  verificar?: string[];
+  userData: string;
+  ffmpeg?: string;
+  fecha?: Date;
+  avisar?: (msg: string) => void;
+  signal?: AbortSignal;
+}): Promise<ResultadoDescargaMomento> {
+  const url = String(opciones.url || '').trim();
+  try {
+    if (!enlaceValido(url)) {
+      return { success: false, error: 'El enlace tiene que empezar por https://' };
+    }
+    const yt = buscarYtDlp(opciones.userData);
+    if (!yt) {
+      return { success: false, error: 'No se encuentra yt-dlp.exe' };
+    }
+
+    const ahora = opciones.fecha ?? new Date();
+    const carpeta = carpetaMomentosPorDia(opciones.userData, ahora);
+    const p = (n: number) => String(n).padStart(2, '0');
+    const sello = `${ahora.getFullYear()}${p(ahora.getMonth() + 1)}${p(ahora.getDate())}-${p(ahora.getHours())}${p(ahora.getMinutes())}${p(ahora.getSeconds())}`;
+    const slug = slugSeguro(opciones.titulo || 'momento');
+    const base = `${sello}-${slug}-${Math.round(opciones.inicio)}s-${Math.round(opciones.fin)}s`;
+    const plantilla = path.join(carpeta, `${base}.%(ext)s`);
+
+    const argsBase = comandoDescargaTramo(url, opciones.inicio, opciones.fin, plantilla);
+    // Para descargar rápido sin que YouTube estrangule el seek de FFmpeg ni re-codifique AV1:
+    // preferimos HLS (`protocol^=m3u8`, descarga solo los segmentos de 5s del tramo a ~6x tiempo real)
+    // y omitimos `--force-keyframes-at-cuts` en la bajada directa (evita re-codificar AV1 durante minutos).
+    const args: string[] = [];
+    for (let i = 0; i < argsBase.length - 1; i++) {
+      if (argsBase[i] === '--force-keyframes-at-cuts') continue;
+      if (argsBase[i] === '--format' && i + 1 < argsBase.length - 1) {
+        args.push('--format', 'bv[protocol^=m3u8][height<=1080]+ba[protocol^=m3u8]/bv[vcodec^=avc1][height<=1080]+ba[ext=m4a]/bv+ba/b');
+        i++;
+        continue;
+      }
+      args.push(argsBase[i]);
+    }
+    const urlFinal = argsBase[argsBase.length - 1];
+    args.push('--merge-output-format', 'mp4', '--print', 'after_move:__RUTA__%(filepath)s');
+    if (opciones.ffmpeg) args.push('--ffmpeg-location', opciones.ffmpeg);
+    args.push(urlFinal);
+
+    opciones.avisar?.(`Descargando tramo ${formatearHHMMSS(opciones.inicio)}–${formatearHHMMSS(opciones.fin)}…`);
+    let rutaFinal = '';
+    const res = await ejecutarProceso(
+      yt,
+      args,
+      (linea) => {
+        if (linea.startsWith('__RUTA__')) {
+          rutaFinal = linea.slice(8).trim();
+          return;
+        }
+        const pct = linea.match(/\[download\]\s+(\d{1,3}(?:\.\d)?)%/);
+        if (pct) {
+          opciones.avisar?.(`Descargando tramo (${pct[1]}%)…`);
+          return;
+        }
+        const tm = linea.match(/time=(\d{2}:\d{2}:\d{2})/);
+        if (tm) opciones.avisar?.(`Descargando tramo (${tm[1]})…`);
+      },
+      opciones.signal,
+    );
+
+    if (!rutaFinal) {
+      const hallado = fs.readdirSync(carpeta).find((f) => f.startsWith(base) && !/\.(json|part|ytdl)$/i.test(f));
+      if (hallado) rutaFinal = path.join(carpeta, hallado);
+    }
+
+    if (res.code !== 0 || !rutaFinal || !fs.existsSync(rutaFinal)) {
+      const raw = extraerLineaErrorYtDlp(res.stderr, res.stdout);
+      return { success: false, error: explicarErrorDescarga(raw, redDe(url)) };
+    }
+
+    const stats = fs.statSync(rutaFinal);
+    const duracion = redondear(Math.max(0, opciones.fin - opciones.inicio));
+    const metaData = {
+      url,
+      titulo: opciones.titulo || path.basename(rutaFinal),
+      inicio: redondear(opciones.inicio),
+      fin: redondear(opciones.fin),
+      duracion,
+      motivo: opciones.motivo || '',
+      transcripcion: opciones.transcripcion || '',
+      verificar: Array.isArray(opciones.verificar) ? opciones.verificar : [],
+      creadoEn: ahora.toISOString(),
+    };
+    try {
+      fs.writeFileSync(`${rutaFinal}.meta.json`, JSON.stringify(metaData, null, 2), 'utf8');
+    } catch { /* metadata opcional */ }
+
+    const item: MomentoDescargado = {
+      id: path.basename(rutaFinal),
+      nombre: path.basename(rutaFinal),
+      ruta: rutaFinal,
+      dia: diaDe(ahora),
+      bytes: stats.size,
+      ...metaData,
+    };
+    opciones.avisar?.(`Tramo guardado: ${item.nombre}`);
+    return { success: true, item, carpeta };
+  } catch (err: any) {
+    return { success: false, error: String(err?.message || err || 'Error al descargar el tramo.') };
+  }
+}
+
+/** Lista los momentos descargados guardados por día (más nuevos primero). */
+export function listarMomentosDescargados(userData: string): MomentoDescargado[] {
+  const raiz = path.join(userData, 'descargas', 'momentos');
+  const salida: MomentoDescargado[] = [];
+  let dias: string[] = [];
+  try {
+    dias = fs.readdirSync(raiz).sort().reverse();
+  } catch {
+    return salida;
+  }
+
+  for (const dia of dias) {
+    const dirDia = path.join(raiz, dia);
+    let archivos: string[] = [];
+    try {
+      archivos = fs.readdirSync(dirDia).sort().reverse();
+    } catch {
+      continue;
+    }
+    for (const f of archivos) {
+      if (/\.(json|part|ytdl|jpg|jpeg|png)$/i.test(f)) continue;
+      const ruta = path.join(dirDia, f);
+      let bytes = 0;
+      try { bytes = fs.statSync(ruta).size; } catch { continue; }
+      let meta: any = {};
+      try {
+        const metaPath = `${ruta}.meta.json`;
+        if (fs.existsSync(metaPath)) meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      } catch { /* sin metadata */ }
+      salida.push({
+        id: `${dia}/${f}`,
+        nombre: f,
+        ruta,
+        dia,
+        bytes,
+        ...(meta.url ? { url: String(meta.url) } : {}),
+        ...(meta.titulo ? { titulo: String(meta.titulo) } : {}),
+        ...(Number.isFinite(Number(meta.inicio)) ? { inicio: Number(meta.inicio) } : {}),
+        ...(Number.isFinite(Number(meta.fin)) ? { fin: Number(meta.fin) } : {}),
+        ...(Number.isFinite(Number(meta.duracion)) ? { duracion: Number(meta.duracion) } : {}),
+        ...(meta.motivo ? { motivo: String(meta.motivo) } : {}),
+        ...(meta.transcripcion ? { transcripcion: String(meta.transcripcion) } : {}),
+        ...(Array.isArray(meta.verificar) ? { verificar: meta.verificar } : {}),
+        ...(meta.creadoEn ? { creadoEn: String(meta.creadoEn) } : {}),
+      });
+    }
+  }
+  return salida;
+}
+
+// ── FASE 4: GANCHO + CIERRE CRÍTICO CON CONCLUSIONES Y PARALELISMOS ─────────────────
+
+export interface GuionCriticoMomento {
+  gancho: string;
+  cierreCritico: string;
+  conclusiones: string[];
+  paralelismos: string[];
+}
+
+export interface ResultadoGuionCritico {
+  success: boolean;
+  guion?: GuionCriticoMomento;
+  error?: string;
+}
+
+export interface ResultadoEnsambladoComentario {
+  success: boolean;
+  rutaAudio?: string;
+  durGancho?: number;
+  durClip?: number;
+  durCierre?: number;
+  durTotal?: number;
+  error?: string;
+}
+
+function validarGuionCritico(bruto: unknown): GuionCriticoMomento {
+  if (!bruto || typeof bruto !== 'object') {
+    throw new BuildFailure('PLAN_RESPONSE', 'Claude no devolvió un objeto JSON válido para el guion crítico.');
+  }
+  const obj = bruto as any;
+  const gancho = typeof obj.gancho === 'string' ? obj.gancho.trim() : '';
+  const cierreCritico = typeof obj.cierreCritico === 'string' ? obj.cierreCritico.trim() : '';
+  const conclusiones = Array.isArray(obj.conclusiones)
+    ? obj.conclusiones.filter((x: unknown) => typeof x === 'string').map((x: string) => x.trim()).filter(Boolean)
+    : [];
+  const paralelismos = Array.isArray(obj.paralelismos)
+    ? obj.paralelismos.filter((x: unknown) => typeof x === 'string').map((x: string) => x.trim()).filter(Boolean)
+    : [];
+  if (!gancho || !cierreCritico) {
+    throw new BuildFailure('PLAN_RESPONSE', 'El guion crítico devuelto por Claude no contiene "gancho" o "cierreCritico".');
+  }
+  return { gancho, cierreCritico, conclusiones, paralelismos };
+}
+
+/**
+ * Genera el gancho inicial + el cierre crítico (con conclusiones, paralelismos y explicación
+ * propia que aporte valor real) a partir de la transcripción del fragmento elegido.
+ */
+export async function generarGuionCriticoMomento(opciones: {
+  titulo: string;
+  transcripcion: string;
+  duracionFragmento: number;
+  instruccionUsuario?: string;
+  proveedor?: string;
+  apiKey?: string;
+  modelo?: string;
+  cliente?: ClienteClaudeMensajes;
+  signal?: AbortSignal;
+}): Promise<ResultadoGuionCritico> {
+  try {
+    const transcripcion = String(opciones.transcripcion || '').trim();
+    if (!transcripcion) {
+      return { success: false, error: 'Falta la transcripción del fragmento para generar el análisis crítico.' };
+    }
+    const { mensajes, modelo } = await resolverClienteIA({
+      cliente: opciones.cliente,
+      proveedor: opciones.proveedor,
+      apiKey: opciones.apiKey,
+      modelo: opciones.modelo,
+    });
+
+    const durFrag = Math.max(30, Math.min(180, Math.round(Number(opciones.duracionFragmento) || 60)));
+    const palabrasObjetivo = Math.round(durFrag * 2.4);
+
+    const sistema = [
+      'Eres un guionista experto en vídeos de análisis crítico y comentario transformador para YouTube y redes.',
+      'Tu misión es aportar VALOR REAL y análisis original sobre un fragmento de otro vídeo para que el resultado sea contenido transformador y crítico (nunca relleno ni resumen vacío).',
+      'Devuelve ÚNICAMENTE un objeto JSON válido (sin texto fuera del JSON) con este formato exacto:',
+      '{',
+      '  "gancho": "Frase inicial hablada de 5 a 9 segundos (14 a 26 palabras) que enganche y dé contexto antes de mostrar el fragmento.",',
+      `  "cierreCritico": "Guion hablado de aproximadamente ${palabrasObjetivo} palabras (~${durFrag} segundos) en español natural y directo: saca conclusiones propias, hace 1 o 2 paralelismos concretos con otros casos o realidades, y da una explicación crítica que aporte valor real al espectador.",`,
+      '  "conclusiones": ["Conclusión clave 1", "Conclusión clave 2"],',
+      '  "paralelismos": ["Paralelismo concreto 1"]',
+      '}',
+      'Reglas para narración con voz clonada: escribe para ser LEÍDO EN VOZ ALTA, sin emojis, sin asteriscos, sin títulos internos ni listas con viñetas dentro de "gancho" ni "cierreCritico". Si aparecen marcas o términos en inglés difíciles de pronunciar en español, escríbelos de forma natural para que la voz los pronuncie bien.',
+    ].join('\n');
+
+    const extra = opciones.instruccionUsuario?.trim()
+      ? `\nEnfoque pedido por el creador: ${opciones.instruccionUsuario.trim()}`
+      : '';
+    const usuario = `Título del fragmento: ${opciones.titulo || 'Fragmento de YouTube'}\nDuración del fragmento: ${durFrag} segundos${extra}\n\nTranscripción real del fragmento:\n${transcripcion}`;
+
+    const flujo = mensajes.stream(
+      {
+        model: modelo,
+        max_tokens: 4096,
+        system: sistema,
+        messages: [{ role: 'user', content: usuario }],
+      },
+      opciones.signal ? { signal: opciones.signal } : {},
+    );
+    const respuesta: any = await flujo.finalMessage();
+    if (respuesta?.stop_reason === 'refusal') {
+      throw new BuildFailure('PLAN_RESPONSE', 'Claude declinó generar el análisis crítico.');
+    }
+    const contenido: any[] = Array.isArray(respuesta?.content) ? respuesta.content : [];
+    const texto = contenido.filter((b: any) => b?.type === 'text').map((b: any) => String(b.text || '')).join('');
+
+    let parsed: unknown;
+    try {
+      parsed = leerJsonDelModelo(texto);
+    } catch {
+      throw new BuildFailure('PLAN_RESPONSE', 'La respuesta de Claude para el guion crítico no es JSON válido.');
+    }
+    const guion = validarGuionCritico(parsed);
+    return { success: true, guion };
+  } catch (err: any) {
+    return { success: false, error: String(err?.message || err || 'No se pudo generar el guion crítico.') };
+  }
+}
+
+async function medirDuracionMedia(ruta: string): Promise<number> {
+  const res = await ejecutarProceso('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=duration',
+    '-of', 'default=noprint_wrappers=1:nokey=1',
+    ruta,
+  ]);
+  const d = parseFloat(res.stdout.trim());
+  if (!Number.isFinite(d) || d <= 0) throw new Error(`No se pudo medir la duración de ${path.basename(ruta)}`);
+  return redondear(d);
+}
+
+/**
+ * Une en una sola pista maestra de audio (44.1 kHz estéreo MP3):
+ *   1) Gancho (voz clonada) + 2) Audio del fragmento de YouTube + 3) Cierre crítico (voz clonada)
+ * y devuelve las duraciones exactas de cada bloque para colocar el fragmento en el punto exacto del timeline.
+ */
+export async function ensamblarAudioComentarioCritico(opciones: {
+  projectPath: string;
+  rutaGanchoAudio: string;
+  rutaClipVideo: string;
+  rutaCierreAudio: string;
+}): Promise<ResultadoEnsambladoComentario> {
+  try {
+    const { projectPath, rutaGanchoAudio, rutaClipVideo, rutaCierreAudio } = opciones;
+    if (!fs.existsSync(rutaGanchoAudio)) return { success: false, error: 'No existe el audio del gancho.' };
+    if (!fs.existsSync(rutaClipVideo)) return { success: false, error: 'No existe el vídeo del fragmento.' };
+    if (!fs.existsSync(rutaCierreAudio)) return { success: false, error: 'No existe el audio del cierre crítico.' };
+
+    const dirVoices = path.join(projectPath, 'materiales', 'voices');
+    fs.mkdirSync(dirVoices, { recursive: true });
+    const salida = path.join(dirVoices, `comentario-critico-${Date.now()}.mp3`);
+
+    const [durGancho, durClip, durCierre] = await Promise.all([
+      medirDuracionMedia(rutaGanchoAudio),
+      medirDuracionMedia(rutaClipVideo),
+      medirDuracionMedia(rutaCierreAudio),
+    ]);
+
+    const filterComplex = [
+      '[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a0]',
+      '[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a1]',
+      '[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[a2]',
+      '[a0][a1][a2]concat=n=3:v=0:a=1[aout]',
+    ].join(';');
+
+    const res = await ejecutarProceso('ffmpeg', [
+      '-y', '-v', 'error',
+      '-i', rutaGanchoAudio,
+      '-i', rutaClipVideo,
+      '-i', rutaCierreAudio,
+      '-filter_complex', filterComplex,
+      '-map', '[aout]',
+      '-c:a', 'libmp3lame',
+      '-b:a', '192k',
+      salida,
+    ]);
+    if (res.code !== 0 || !fs.existsSync(salida)) {
+      return { success: false, error: `FFmpeg falló al ensamblar el audio: ${res.stderr.slice(0, 200)}` };
+    }
+    const durTotal = await medirDuracionMedia(salida);
+    return { success: true, rutaAudio: salida, durGancho, durClip, durCierre, durTotal };
+  } catch (err: any) {
+    return { success: false, error: String(err?.message || err || 'No se pudo ensamblar el audio.') };
+  }
+}
+
+// ── BLOQUE 1: EDICIÓN RÁPIDA DE CLIP (RECORTE, ZOOM, ESPEJO, CROP) + PORCENTAJES ESCRITOS ──
+
+export interface OpcionesEditarClipMomento {
+  rutaOrigen: string;
+  userData: string;
+  desde?: number;
+  hasta?: number;
+  zoom?: number;
+  espejo?: boolean;
+  formato?: 'original' | '16:9' | '9:16';
+  titulo?: string;
+  motivo?: string;
+  transcripcion?: string;
+  url?: string;
+  verificar?: string[];
+  fecha?: Date;
+}
+
+/**
+ * Aplica recorte inicio/fin, zoom, modo espejo y/o crop 16:9 / 9:16 sobre un clip descargado
+ * y lo guarda como nuevo MP4 en `descargas/momentos/AAAA-MM-DD/` con su `.meta.json`.
+ */
+export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Promise<ResultadoDescargaMomento> {
+  try {
+    const origen = String(opciones.rutaOrigen || '').trim();
+    if (!origen || !fs.existsSync(origen)) {
+      return { success: false, error: 'No se encontró el archivo del clip original.' };
+    }
+    const durOrig = await medirDuracionMedia(origen);
+    const desde = Math.max(0, Math.min(durOrig - 0.5, Number(opciones.desde) || 0));
+    const hastaRaw = Number(opciones.hasta);
+    const hasta = Number.isFinite(hastaRaw) && hastaRaw > desde + 0.4 ? Math.min(durOrig, hastaRaw) : durOrig;
+    const zoom = Math.max(1.0, Math.min(2.0, Number(opciones.zoom) || 1.0));
+    const espejo = Boolean(opciones.espejo);
+    const formato = opciones.formato === '9:16' || opciones.formato === '16:9' ? opciones.formato : 'original';
+
+    const filtros: string[] = [];
+    if (espejo) filtros.push('hflip');
+
+    if (formato === '9:16') {
+      // Crop centrado 9:16 y escala a 1080x1920
+      filtros.push("crop='if(gt(iw/ih,9/16),ih*9/16,iw)':'if(gt(iw/ih,9/16),ih,iw*16/9)'");
+      if (zoom > 1.01) {
+        const z = zoom.toFixed(3);
+        filtros.push(`crop=iw/${z}:ih/${z}:(iw-iw/${z})/2:(ih-ih/${z})/2`);
+      }
+      filtros.push('scale=1080:1920:flags=lanczos');
+    } else if (formato === '16:9') {
+      filtros.push("crop='if(gt(iw/ih,16/9),ih*16/9,iw)':'if(gt(iw/ih,16/9),ih,iw*9/16)'");
+      if (zoom > 1.01) {
+        const z = zoom.toFixed(3);
+        filtros.push(`crop=iw/${z}:ih/${z}:(iw-iw/${z})/2:(ih-ih/${z})/2`);
+      }
+      filtros.push('scale=1920:1080:flags=lanczos');
+    } else if (zoom > 1.01) {
+      const z = zoom.toFixed(3);
+      filtros.push(`crop=iw/${z}:ih/${z}:(iw-iw/${z})/2:(ih-ih/${z})/2`);
+      filtros.push('scale=trunc(iw*2/2):trunc(ih*2/2)');
+    }
+    filtros.push('format=yuv420p');
+
+    const ahora = opciones.fecha ?? new Date();
+    const carpeta = carpetaMomentosPorDia(opciones.userData, ahora);
+    const p = (n: number) => String(n).padStart(2, '0');
+    const sello = `${ahora.getFullYear()}${p(ahora.getMonth() + 1)}${p(ahora.getDate())}-${p(ahora.getHours())}${p(ahora.getMinutes())}${p(ahora.getSeconds())}`;
+    const slug = slugSeguro(opciones.titulo || path.basename(origen, path.extname(origen)));
+    const salida = path.join(carpeta, `${sello}-${slug}-editado.mp4`);
+
+    const args: string[] = ['-y', '-v', 'error'];
+    if (desde > 0.05) args.push('-ss', desde.toFixed(2));
+    args.push('-i', origen);
+    if (hasta < durOrig - 0.05) args.push('-t', (hasta - desde).toFixed(2));
+    args.push(
+      '-vf', filtros.join(','),
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '18',
+      '-c:a', 'aac',
+      '-b:a', '192k',
+      '-movflags', '+faststart',
+      salida,
+    );
+
+    const res = await ejecutarProceso('ffmpeg', args);
+    if (res.code !== 0 || !fs.existsSync(salida)) {
+      return { success: false, error: `FFmpeg falló editando el clip: ${res.stderr.slice(0, 200)}` };
+    }
+
+    const durNueva = await medirDuracionMedia(salida);
+    const stats = fs.statSync(salida);
+    const etiquetas: string[] = [];
+    if (formato !== 'original') etiquetas.push(formato);
+    if (zoom > 1.01) etiquetas.push(`zoom ${zoom.toFixed(1)}x`);
+    if (espejo) etiquetas.push('espejo');
+    const sufijo = etiquetas.length > 0 ? ` (${etiquetas.join(', ')})` : ' (editado)';
+
+    const metaData = {
+      url: opciones.url || '',
+      titulo: `${opciones.titulo || path.basename(origen, path.extname(origen))}${sufijo}`,
+      inicio: redondear(desde),
+      fin: redondear(hasta),
+      duracion: durNueva,
+      motivo: opciones.motivo || '',
+      transcripcion: opciones.transcripcion || '',
+      verificar: Array.isArray(opciones.verificar) ? opciones.verificar : [],
+      creadoEn: ahora.toISOString(),
+    };
+    try {
+      fs.writeFileSync(`${salida}.meta.json`, JSON.stringify(metaData, null, 2), 'utf8');
+    } catch { /* metadata opcional */ }
+
+    const item: MomentoDescargado = {
+      id: `${diaDe(ahora)}/${path.basename(salida)}`,
+      nombre: path.basename(salida),
+      ruta: salida,
+      dia: diaDe(ahora),
+      bytes: stats.size,
+      ...metaData,
+    };
+    return { success: true, item, carpeta };
+  } catch (err: any) {
+    return { success: false, error: String(err?.message || err || 'Error editando el clip.') };
+  }
+}
+
+export interface PorcentajesRespuesta {
+  stock: number;
+  ia: number;
+  visuals: number;
+  motion: number;
+  detective?: number;
+}
+
+/**
+ * Lee porcentajes escritos en español llano para las partes con voz clonada (0% vídeo original).
+ * Ej: "50% stock, 30% ia, 20% visuales, detective 70%".
+ * Devuelve `null` si el texto no menciona ningún porcentaje reconocible.
+ */
+export function parsearPorcentajesEscritos(texto: string): PorcentajesRespuesta | null {
+  const s = String(texto || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!s.trim()) return null;
+
+  const leer = (patrones: string[]): number | undefined => {
+    for (const pat of patrones) {
+      const r1 = new RegExp(`(\\d{1,3})\\s*%?\\s*(?:de\\s+)?(?:${pat})\\b`, 'i');
+      const r2 = new RegExp(`(?:${pat})\\s*(?:al|a|=|:)?\\s*(\\d{1,3})\\s*%?`, 'i');
+      const m = s.match(r1) || s.match(r2);
+      if (m) return Math.max(0, Math.min(100, Number(m[1])));
+    }
+    return undefined;
+  };
+
+  const stock = leer(['stock', 'pexels']);
+  const ia = leer(['ia\\s*fotos?', 'fotos?\\s*ia', 'imagenes?\\s*ia', 'ia']);
+  const visuals = leer(['visuales?', 'graficos?']);
+  const motion = leer(['motion', 'animacion(?:es)?']);
+  const detective = leer(['detective']);
+
+  if (stock === undefined && ia === undefined && visuals === undefined && motion === undefined && detective === undefined) {
+    return null;
+  }
+
+  const baseStock = stock ?? 0;
+  const baseIa = ia ?? 0;
+  const baseVis = visuals ?? 0;
+  const baseMot = motion ?? 0;
+  const suma = baseStock + baseIa + baseVis + baseMot;
+  if (suma === 0) {
+    return { stock: 40, ia: 30, visuals: 30, motion: 0, ...(detective !== undefined ? { detective } : {}) };
+  }
+  const nStock = Math.round((baseStock / suma) * 100);
+  const nIa = Math.round((baseIa / suma) * 100);
+  const nVis = Math.round((baseVis / suma) * 100);
+  const nMot = Math.max(0, 100 - nStock - nIa - nVis);
+  return {
+    stock: nStock,
+    ia: nIa,
+    visuals: nVis,
+    motion: nMot,
+    ...(detective !== undefined ? { detective } : {}),
+  };
+}
+

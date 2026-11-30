@@ -499,18 +499,20 @@ function modeloClaudeParaCli(modelId?: string): string {
   return 'sonnet';
 }
 
-/** Llama a Claude Code CLI (`claude -p`) sin herramientas, usando la sesión activa del PC. */
+/** Llama a Claude Code CLI (`claude -p`) sin herramientas ni plugins/MCP, usando la sesión activa del PC. */
 async function llamarClaudeEditorIA(promptCompleto: string, sistema: string, modelo: string): Promise<string> {
   const args = [
     '-p',
     '--model', modelo,
     '--effort', 'medium',
     '--output-format', 'json',
-    '--tools', '',
+    '--disable-slash-commands',
+    '--strict-mcp-config',
+    '--tools=',
     '--system-prompt', sistema,
   ];
 
-  const env = { ...process.env };
+  const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_CODE_SAFE_MODE: '1' };
   delete env.ANTHROPIC_API_KEY;
   delete env.CLAUDECODE;
 

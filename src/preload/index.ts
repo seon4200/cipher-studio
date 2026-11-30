@@ -82,6 +82,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   sonidosAplicarCambios: (params: any) => ipcRenderer.invoke('sonidos-aplicar-cambios', params),
   // Módulo D: parche de voz por tramo: ver src/main/parche-voz.ts
   vozParchearTramo: (params: any) => ipcRenderer.invoke('voz-parchear-tramo', params),
+  // Momentos clave de YouTube: ver src/main/momentos-clave.ts
+  momentosAnalizar: (params: any) => ipcRenderer.invoke('momentos-analizar', params),
+  momentosDescargar: (params: any) => ipcRenderer.invoke('momentos-descargar', params),
+  momentosListar: () => ipcRenderer.invoke('momentos-listar'),
+  momentosGenerarGuionCritico: (params: any) => ipcRenderer.invoke('momentos-generar-guion-critico', params),
+  momentosEnsamblarComentario: (params: any) => ipcRenderer.invoke('momentos-ensamblar-comentario', params),
+  momentosEditarClip: (params: any) => ipcRenderer.invoke('momentos-editar-clip', params),
+  onMomentosProgreso: (callback: (mensaje: string) => void) => {
+    const listener = (_event: any, value: any) => callback(String(value))
+    ipcRenderer.on('momentos-progreso', listener)
+    return () => { ipcRenderer.removeListener('momentos-progreso', listener) }
+  },
   // Estilo Detective de «Crear IA»: ver src/main/visuals/detective.ts
   detectiveCrear: (params: any) => ipcRenderer.invoke('detective-crear', params),
   detectiveCancelar: () => ipcRenderer.invoke('detective-cancelar'),
