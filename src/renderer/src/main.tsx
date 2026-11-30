@@ -238,6 +238,17 @@ function App() {
   const [cropRect, setCropRect] = useState({ left: 10, top: 10, right: 10, bottom: 10 })
   const [activeCrop, setActiveCrop] = useState<{ left: number; top: number; right: number; bottom: number } | null>(null)
   const [isMirrored, setIsMirrored] = useState(false)
+  const [pantallaDividida, setPantallaDividida] = useState<{
+    activo: boolean;
+    rutaYoutube?: string;
+    tituloArriba?: string;
+    subtituloArriba?: string;
+    inicioYoutube?: number;
+    finYoutube?: number;
+    espejo?: boolean;
+  }>({ activo: false, tituloArriba: '', subtituloArriba: '', espejo: false });
+  const [mostrarPanelDividida, setMostrarPanelDividida] = useState(false);
+  const splitTopVideoRef = React.useRef<HTMLVideoElement | null>(null);
   // SUBTITULOS: `isSubtitling` es solo "el apartado esta abierto" (como `isCropping`); lo que se
   // guarda en el proyecto es `subtitulos`, igual que `activeCrop`.
   const [isSubtitling, setIsSubtitling] = useState(false)
@@ -2268,6 +2279,24 @@ const GRAFICOS_VISIBLES = true;
     }
   };
 
+  // Sincronización en vivo del vídeo superior de Pantalla Dividida (0 ms de desfase)
+  useEffect(() => {
+    const v = splitTopVideoRef.current;
+    if (!v || !pantallaDividida.activo || !pantallaDividida.rutaYoutube) return;
+    const ini = Number(pantallaDividida.inicioYoutube) || 0;
+    const fin = Number(pantallaDividida.finYoutube) || 0;
+    const dentro = fin <= ini || (currentTimeForUI >= ini - 0.05 && currentTimeForUI <= fin + 0.05);
+    const objetivo = Math.max(0, currentTimeForUI - ini);
+    if (Math.abs((v.currentTime || 0) - objetivo) > 0.22) {
+      try { v.currentTime = objetivo; } catch { /* ignore */ }
+    }
+    if (isPlaying && dentro) {
+      if (v.paused) v.play().catch(() => {});
+    } else {
+      if (!v.paused) v.pause();
+    }
+  }, [pantallaDividida.activo, pantallaDividida.rutaYoutube, pantallaDividida.inicioYoutube, pantallaDividida.finYoutube, currentTimeForUI, isPlaying]);
+
   // Sync global timecode string representation
   useEffect(() => {
     const hrs = Math.floor(currentTimeForUI / 3600)
@@ -3007,6 +3036,7 @@ const GRAFICOS_VISIBLES = true;
     // El pan se guarda como FRACCION, no en pixeles: en crudo significaria otra cosa con la
     // ventana a otro tamano. Es la misma forma que ya consume el export.
     ajustesVideo: construirAjustesVideo(),
+    pantallaDividida,
     // Los subtitulos (estilo, colores y posicion en % del cuadro). Va tambien en las DOS listas
     // de dependencias de abajo: es justo el olvido que dejo `selectedTransitions` sin guardar.
     subtitulos,
@@ -3174,6 +3204,11 @@ const GRAFICOS_VISIBLES = true;
         // los valores por defecto (apagados): no cambia nada de lo que ya funcionaba.
         // Un proyecto guardado antes del mando de tamaño no trae el campo: se queda al 100 %, como se veía.
         setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ? { tamano: 100, ...loadedData.subtitulos } : {}) });
+        setPantallaDividida(
+          loadedData.pantallaDividida && typeof loadedData.pantallaDividida === 'object'
+            ? { activo: false, tituloArriba: '', subtituloArriba: '', espejo: false, ...loadedData.pantallaDividida }
+            : { activo: false, tituloArriba: '', subtituloArriba: '', espejo: false },
+        );
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         setDetectiveInstrucciones(typeof loadedData.detectiveInstrucciones === 'string' ? loadedData.detectiveInstrucciones : '');
         setEditandoElementoId(null);
@@ -3535,6 +3570,11 @@ const GRAFICOS_VISIBLES = true;
         // los valores por defecto (apagados): no cambia nada de lo que ya funcionaba.
         // Un proyecto guardado antes del mando de tamaño no trae el campo: se queda al 100 %, como se veía.
         setSubtitulos({ ...CONFIG_SUBTITULOS_POR_DEFECTO, ...(loadedData.subtitulos ? { tamano: 100, ...loadedData.subtitulos } : {}) });
+        setPantallaDividida(
+          loadedData.pantallaDividida && typeof loadedData.pantallaDividida === 'object'
+            ? { activo: false, tituloArriba: '', subtituloArriba: '', espejo: false, ...loadedData.pantallaDividida }
+            : { activo: false, tituloArriba: '', subtituloArriba: '', espejo: false },
+        );
         setGraphicsPercent(!GRAFICOS_VISIBLES || loadedData.graphicsPercent == null || loadedData.graphicsPercent < 0 ? 0 : loadedData.graphicsPercent);
         setDetectiveInstrucciones(typeof loadedData.detectiveInstrucciones === 'string' ? loadedData.detectiveInstrucciones : '');
         setEditandoElementoId(null);
@@ -3760,6 +3800,7 @@ const GRAFICOS_VISIBLES = true;
         assignedTransitions: assignedTransitions,
         transitionDuration: transitionDuration,
         ajustesVideo: construirAjustesVideo(),
+    pantallaDividida,
         // Los subtitulos se mandan desde aqui y no se leen del project-state: el autoguardado
         // tarda 2 s, y exportar justo despues de mover el bloque grabaria la posicion vieja.
         subtitulos,
@@ -5105,6 +5146,45 @@ const GRAFICOS_VISIBLES = true;
         cambioTimeline = true;
         const nFrames = acc.frames ?? Math.round(duracion * 30);
         aplicadas.push(`Imagen Web/IA "${acc.descripcion || 'escena'}" (${inicio.toFixed(2)}s–${fin.toFixed(2)}s · ${nFrames} fotogramas) colocada en Video v1`);
+      } else if (acc.tipo === 'reemplazar_por_visual') {
+        if (!acc.rutaRenderizada) {
+          avisos.push(`No se pudo renderizar el Visual "${acc.titulo || ''}".`);
+          continue;
+        }
+        const objetivo =
+          (acc.clipId ? nextTimeline.find((c) => c.id === acc.clipId && c.type !== 'audio' && c.type !== 'graphic') : undefined) ??
+          (acc.segundo !== undefined
+            ? nextTimeline.find(
+                (c) =>
+                  c.type !== 'audio' &&
+                  c.type !== 'graphic' &&
+                  c.category !== 'v2_overlay' &&
+                  acc.segundo! >= c.startSeconds &&
+                  acc.segundo! < c.startSeconds + c.durationSeconds,
+              )
+            : undefined);
+        if (!objetivo) {
+          avisos.push(`No encontré el clip para reemplazar por Visual (${acc.clipId || `${acc.segundo}s`}).`);
+          continue;
+        }
+        const urlVis = rutaAUrl(acc.rutaRenderizada);
+        const nombreVis = `Visual ${acc.plantillaId || ''}: ${acc.titulo || 'Plantilla'}`.trim();
+        nextTimeline = nextTimeline.map((c) =>
+          c.id === objetivo.id
+            ? {
+                ...c,
+                name: nombreVis,
+                category: 'visual' as const,
+                path: acc.rutaRenderizada,
+                url: urlVis,
+                segmentStartOffset: 0,
+              }
+            : c,
+        );
+        cambioTimeline = true;
+        aplicadas.push(
+          `Clip en ${objetivo.startSeconds.toFixed(1)}s sustituido por ${nombreVis} (${acc.imagenesUsadas || 1} foto${(acc.imagenesUsadas || 1) === 1 ? '' : 's'})`,
+        );
       } else if (acc.tipo === 'quitar_capa') {
         const objetivo =
           (acc.capaId ? nextCapas.find((c) => c.id === acc.capaId) : undefined) ??
@@ -9132,15 +9212,71 @@ const GRAFICOS_VISIBLES = true;
                   muted
                   preload='auto'
                 />
+                {/* ── PANTALLA DIVIDIDA: Cabecera negra con título gancho + Vídeo YouTube arriba con difuminado central ── */}
+                {pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube && (
+                  <>
+                    <div
+                      className="absolute inset-x-0 top-0 pointer-events-none flex flex-col items-center justify-center px-3 text-center"
+                      style={{
+                        height: '18%',
+                        zIndex: 15,
+                        background: 'linear-gradient(to bottom, #000000 72%, rgba(0,0,0,0) 100%)',
+                      }}
+                    >
+                      {pantallaDividida.tituloArriba && (
+                        <div className="text-white font-black uppercase tracking-tight leading-tight text-[15px] drop-shadow">
+                          {pantallaDividida.tituloArriba}
+                        </div>
+                      )}
+                      {pantallaDividida.subtituloArriba && (
+                        <div className="text-slate-200/90 italic text-[11px] leading-tight mt-0.5 drop-shadow">
+                          {pantallaDividida.subtituloArriba}
+                        </div>
+                      )}
+                    </div>
+                    <div
+                      className="absolute inset-x-0 pointer-events-none overflow-hidden"
+                      style={{
+                        top: '14%',
+                        height: '43%',
+                        zIndex: 12,
+                        WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, black 10%, black 74%, transparent 100%)',
+                        maskImage: 'linear-gradient(to bottom, transparent 0%, black 10%, black 74%, transparent 100%)',
+                      }}
+                    >
+                      <video
+                        ref={splitTopVideoRef}
+                        src={rutaAUrl(pantallaDividida.rutaYoutube)}
+                        muted
+                        playsInline
+                        controls={false}
+                        className="w-full h-full object-cover select-none pointer-events-none"
+                        style={{
+                          transform: pantallaDividida.espejo ? 'scaleX(-1)' : 'none',
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div
                   style={{
                     position: 'absolute',
-                    inset: 0,
+                    left: 0,
+                    right: 0,
+                    top: pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube ? '48%' : 0,
+                    bottom: 0,
                     width: '100%',
-                    height: '100%',
+                    height: pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube ? '52%' : '100%',
                     opacity: mainVideoOpacity,
                     transition: mainVideoTransition,
-                    zIndex: 9
+                    zIndex: 9,
+                    ...(pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube
+                      ? {
+                          WebkitMaskImage: 'linear-gradient(to top, black 78%, transparent 100%)',
+                          maskImage: 'linear-gradient(to top, black 78%, transparent 100%)',
+                        }
+                      : {}),
                   }}
                   className="pointer-events-none"
                 >
@@ -9170,12 +9306,21 @@ const GRAFICOS_VISIBLES = true;
                 <div
                   style={{
                     position: 'absolute',
-                    inset: 0,
+                    left: 0,
+                    right: 0,
+                    top: pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube ? '48%' : 0,
+                    bottom: 0,
                     width: '100%',
-                    height: '100%',
+                    height: pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube ? '52%' : '100%',
                     opacity: video2Opacity,
                     transition: video2Transition,
-                    zIndex: 10
+                    zIndex: 10,
+                    ...(pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube
+                      ? {
+                          WebkitMaskImage: 'linear-gradient(to top, black 78%, transparent 100%)',
+                          maskImage: 'linear-gradient(to top, black 78%, transparent 100%)',
+                        }
+                      : {}),
                   }}
                   className="pointer-events-none"
                 >
@@ -9351,7 +9496,12 @@ const GRAFICOS_VISIBLES = true;
                        key={activeGraphicClip.id}
                        muted
                        playsInline
-                       className="absolute inset-0 w-full h-full object-contain z-20 select-none pointer-events-none"
+                       className="absolute inset-x-0 w-full object-contain z-20 select-none pointer-events-none"
+                       style={
+                         pantallaDividida.activo && aspectRatio === 'vertical' && pantallaDividida.rutaYoutube
+                           ? { top: '48%', height: '52%' }
+                           : { top: 0, height: '100%' }
+                       }
                      />
                    ) : (
                      <div 
@@ -10695,6 +10845,106 @@ const GRAFICOS_VISIBLES = true;
               <FlipHorizontal className="h-3.5 w-3.5" />
               <span>Espejo</span>
             </button>
+
+            {/* Pantalla Dividida (YouTube arriba + CIPHER abajo con difuminado central) */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  if (!pantallaDividida.activo) {
+                    const origClip =
+                      timelineVideoClips.find((c) => c.type === 'video' && c.category === 'original' && c.path) ||
+                      clips.find((c) => c.type === 'video' && c.path);
+                    const iniYt = origClip && 'startSeconds' in origClip
+                      ? Math.max(0, Number((origClip as any).startSeconds || 0) - Number((origClip as any).segmentStartOffset || 0))
+                      : 0;
+                    const durYt = origClip ? Number(origClip.durationSeconds) || 0 : 0;
+                    setPantallaDividida((prev) => ({
+                      ...prev,
+                      activo: true,
+                      rutaYoutube: prev.rutaYoutube || origClip?.path || '',
+                      inicioYoutube: prev.inicioYoutube ?? iniYt,
+                      finYoutube: prev.finYoutube ?? (durYt > 0 ? iniYt + durYt : 0),
+                      tituloArriba: prev.tituloArriba || (origClip?.name || 'LO QUE NO TE CUENTAN').slice(0, 34).toUpperCase(),
+                      subtituloArriba: prev.subtituloArriba || '(análisis real)',
+                    }));
+                    setMostrarPanelDividida(true);
+                  } else {
+                    setMostrarPanelDividida((v) => !v);
+                  }
+                  setIsDirty(true);
+                }}
+                className={`flex items-center space-x-1 transition-all active:scale-95 ${
+                  pantallaDividida.activo
+                    ? 'text-purple-400 hover:text-purple-300 font-bold'
+                    : 'text-slate-300 hover:text-purple-400 cursor-pointer'
+                }`}
+                title="Formato Pantalla Dividida: YouTube arriba + CIPHER abajo difuminados en el centro"
+              >
+                <span className="text-xs leading-none">⬓</span>
+                <span>Dividida</span>
+              </button>
+              {mostrarPanelDividida && (
+                <div className="absolute bottom-8 left-0 z-50 w-72 rounded-xl border border-purple-500/40 bg-[#18181c] p-3 shadow-2xl space-y-2 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-purple-300">Pantalla Dividida (difuminada)</span>
+                    <button
+                      onClick={() => setMostrarPanelDividida(false)}
+                      className="text-slate-400 hover:text-white px-1"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <label className="flex items-center justify-between text-slate-200 cursor-pointer">
+                    <span>Activar pantalla dividida</span>
+                    <input
+                      type="checkbox"
+                      checked={pantallaDividida.activo}
+                      onChange={(e) => {
+                        setPantallaDividida((p) => ({ ...p, activo: e.target.checked }));
+                        setIsDirty(true);
+                      }}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between text-slate-200 cursor-pointer">
+                    <span>Espejo en vídeo de arriba</span>
+                    <input
+                      type="checkbox"
+                      checked={!!pantallaDividida.espejo}
+                      onChange={(e) => {
+                        setPantallaDividida((p) => ({ ...p, espejo: e.target.checked }));
+                        setIsDirty(true);
+                      }}
+                    />
+                  </label>
+                  <div>
+                    <div className="text-[10px] text-slate-400 mb-0.5">Título arriba (mayúsculas negrita)</div>
+                    <input
+                      type="text"
+                      value={pantallaDividida.tituloArriba || ''}
+                      onChange={(e) => {
+                        setPantallaDividida((p) => ({ ...p, tituloArriba: e.target.value }));
+                        setIsDirty(true);
+                      }}
+                      placeholder="PARECÍA CIENCIA"
+                      className="w-full rounded bg-[#0f0f13] border border-slate-700 px-2 py-1 text-white text-[11px]"
+                    />
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-slate-400 mb-0.5">Subtítulo (cursiva)</div>
+                    <input
+                      type="text"
+                      value={pantallaDividida.subtituloArriba || ''}
+                      onChange={(e) => {
+                        setPantallaDividida((p) => ({ ...p, subtituloArriba: e.target.value }));
+                        setIsDirty(true);
+                      }}
+                      placeholder="(era publicidad)"
+                      className="w-full rounded bg-[#0f0f13] border border-slate-700 px-2 py-1 text-slate-200 italic text-[11px]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Crop */}
             <button 

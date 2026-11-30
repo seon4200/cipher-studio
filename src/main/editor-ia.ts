@@ -8,6 +8,7 @@ import { buscarAgy, falloDeAgy, preguntarAgy } from './director/agy';
 import { command, probe } from './build/media';
 import { buscarEnFuentes, fuentesPara, type CandidatoImagen } from './visuals/fuentes-imagen';
 import { generarClipImagenIaParaTramo } from './visuals/imagenes-ia';
+import { renderizarVisualPuntualConImagenes } from './visuals/visual-puntual';
 
 /**
  * EDITOR IA POR INSTRUCCIONES (Módulo A).
@@ -72,11 +73,23 @@ export type AccionEditorIA =
       inicio: number;
       fin: number;
       prompt: string;
+      consultaWeb?: string;
       descripcion?: string;
       rutaGenerada?: string;
       duracionExacta?: number;
       frames?: number;
       muestras?: string[];
+    }
+  | {
+      tipo: 'reemplazar_por_visual';
+      clipId?: string;
+      segundo?: number;
+      titulo: string;
+      rotulos?: string[];
+      consultasImagenes: string[];
+      rutaRenderizada?: string;
+      plantillaId?: string;
+      imagenesUsadas?: number;
     }
   | {
       tipo: 'quitar_capa';
@@ -170,6 +183,7 @@ export type AccionEditorIA =
 
 export interface SolicitudEditorIA {
   projectPath: string;
+  userDataPath?: string;
   instruccion: string;
   adjuntos?: AdjuntoEditorIA[];
   historial?: MensajeHistorialEditorIA[];
@@ -509,7 +523,10 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
    - "rafaga": ráfaga ultrarrápida de fotos a pantalla completa con micro-zoom (ritmo ~0.25–0.35s).
    - "orden": imágenes apareciendo en cuadrícula ordenada y limpia.
    - "sobre_video": tarjetas de imagen apareciendo encima del vídeo de fondo real de ese tramo.)
-- {"tipo": "generar_imagen_ia", "inicio": 12.0, "fin": 15.0, "prompt": "Minimalist glowing neon line-art illustration on deep matte dark background, subtle perspective grid floor, cyan/rose/amber luminous outlines, symbolic object or clean human silhouette, no text, no watermark...", "descripcion": "Descripción corta en español"}
+- {"tipo": "generar_imagen_ia", "inicio": 12.0, "fin": 15.0, "consultaWeb": "polygraph lie detector dark", "prompt": "Minimalist glowing neon line-art illustration on deep matte dark background, subtle perspective grid floor, cyan/rose/amber luminous outlines, symbolic object or clean human silhouette, no text, no watermark...", "descripcion": "Descripción corta en español"}
+  (Coloca la imagen —primero busca foto real en Brave/Wikimedia/Pexels usando consultaWeb, y si no hay crea neón IA— directamente en Video v1 reemplazando CUALQUIER clip que esté en ese tramo: sea stock, visual, imagen o original.)
+- {"tipo": "reemplazar_por_visual", "clipId": "id-del-clip", "segundo": 24.5, "titulo": "Título breve en español", "rotulos": ["Etiqueta 1", "Etiqueta 2"], "consultasImagenes": ["consulta 1 en inglés", "consulta 2 en inglés"]}
+  (SUSTITUYE un clip concreto de Video v1 —PUEDE SER CUALQUIER CLIP: stock, visual, imagen IA o vídeo original— por una plantilla REAL de Visuales del catálogo CON IMÁGENES reales buscadas en internet, SIN repetir plantilla y SIN rehacer el resto del montaje ni tocar la voz/Detective/capas. Úsala cuando John pida cambiar uno o varios clips por Visuales con imágenes, ya sea en segundos concretos o repartidos/aleatorios sobre el vídeo.)
   (Genera UNA ilustración minimalista de líneas neón luminosas / siluetas con NVIDIA FLUX.1-schnell y la anima con zoom suave cubriendo exactamente inicio–fin sin mover la voz. NUNCA pidas rostros ni manos fotorrealistas.)
 - {"tipo": "reemplazar_clip", "clipId": "id-del-clip-v1", "segundo": 2.5, "rutaArchivo": "ruta-exacta-adjunto", "nombre": "opcional"}
 - {"tipo": "agregar_capa", "rutaArchivo": "ruta-exacta-adjunto", "inicio": 18.0, "duracion": 3.0, "nombre": "opcional", "zoom": 1.0, "reemplazarHueco": true}
@@ -858,6 +875,7 @@ async function validarYSanearAcciones(
   vertical: boolean,
   duracionTotal: number,
   clipsVideo: Array<{ id: string; startSeconds: number; durationSeconds: number; path?: string; segmentStartOffset?: number }>,
+  userDataPath?: string,
 ): Promise<AccionEditorIA[]> {
   if (!Array.isArray(brutas)) return [];
 
@@ -903,6 +921,8 @@ async function validarYSanearAcciones(
   };
 
   const limpias: AccionEditorIA[] = [];
+  const plantillasVisualesUsadas = new Set<string>();
+  const rutaUserData = userDataPath || path.join(process.env.APPDATA || os.homedir(), 'cipher-studio');
   for (const raw of brutas.slice(0, 20)) {
     if (!raw || typeof raw !== 'object') continue;
     const a = raw as Record<string, unknown>;
@@ -986,14 +1006,16 @@ async function validarYSanearAcciones(
       const inicio = Number(a.inicio);
       const fin = Number(a.fin);
       const promptImg = typeof a.prompt === 'string' ? a.prompt.trim() : '';
-      if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin - inicio < 0.3 || promptImg.length < 8) continue;
-      const descripcion = typeof a.descripcion === 'string' && a.descripcion.trim() ? a.descripcion.trim().slice(0, 80) : 'Imagen IA realista';
+      const consultaWeb = typeof a.consultaWeb === 'string' ? a.consultaWeb.trim().slice(0, 80) : '';
+      if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin - inicio < 0.3 || (promptImg.length < 8 && consultaWeb.length < 3)) continue;
+      const descripcion = typeof a.descripcion === 'string' && a.descripcion.trim() ? a.descripcion.trim().slice(0, 80) : 'Imagen Web/IA';
       try {
         const gen = await generarClipImagenIaParaTramo({
           projectPath,
           inicio,
           fin,
-          prompt: promptImg,
+          consultaWeb: consultaWeb || descripcion,
+          prompt: promptImg || `Minimalist glowing neon line-art illustration on deep matte dark black-navy background, ${descripcion}, no text, no watermark`,
           descripcion,
           vertical,
         });
@@ -1002,6 +1024,7 @@ async function validarYSanearAcciones(
           inicio: gen.inicio,
           fin: gen.fin,
           prompt: promptImg,
+          ...(consultaWeb ? { consultaWeb } : {}),
           descripcion: gen.descripcion,
           rutaGenerada: gen.rutaVideo,
           duracionExacta: gen.duracion,
@@ -1009,7 +1032,61 @@ async function validarYSanearAcciones(
           muestras: [gen.rutaImagen],
         });
       } catch {
-        // Si falla FLUX en esta acción, omitir sin romper el resto
+        // Si falla en esta acción, omitir sin romper el resto
+      }
+    } else if (tipo === 'reemplazar_por_visual') {
+      const clipId = typeof a.clipId === 'string' && a.clipId.trim() ? a.clipId.trim() : undefined;
+      const segundo = Number.isFinite(Number(a.segundo)) ? Math.max(0, Number(a.segundo)) : undefined;
+      if (!clipId && segundo === undefined) continue;
+      const objetivo =
+        (clipId ? clipsVideo.find((c) => c.id === clipId) : undefined) ??
+        (segundo !== undefined
+          ? clipsVideo.find((c) => segundo >= c.startSeconds && segundo < c.startSeconds + c.durationSeconds)
+          : undefined);
+      const durClip = objetivo ? Math.max(1.0, Number(objetivo.durationSeconds) || 3.2) : 3.2;
+      const titulo = typeof a.titulo === 'string' && a.titulo.trim() ? a.titulo.trim().slice(0, 60) : 'Dato clave';
+      const rotulos = Array.isArray(a.rotulos)
+        ? a.rotulos.map((x) => String(x || '').trim().slice(0, 36)).filter(Boolean).slice(0, 4)
+        : undefined;
+      const consultasImagenes = Array.isArray(a.consultasImagenes)
+        ? a.consultasImagenes.map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean).slice(0, 4)
+        : [];
+      if (!consultasImagenes.length) consultasImagenes.push(titulo);
+      try {
+        let sinTituloVisual = false;
+        try {
+          const stPath = path.join(projectPath, 'project-state.json');
+          if (fs.existsSync(stPath)) {
+            const stJson = JSON.parse(fs.readFileSync(stPath, 'utf8'));
+            sinTituloVisual = Boolean(stJson?.pantallaDividida?.activo);
+          }
+        } catch { /* ignore */ }
+        const rv = await renderizarVisualPuntualConImagenes({
+          userDataPath: rutaUserData,
+          projectPath,
+          vertical,
+          duracion: durClip,
+          titulo,
+          sinTitulo: sinTituloVisual,
+          rotulos,
+          consultasImagenes,
+          plantillasUsadas: plantillasVisualesUsadas,
+        });
+        if (rv.ok && rv.rutaVideo) {
+          limpias.push({
+            tipo: 'reemplazar_por_visual',
+            ...(clipId ? { clipId } : {}),
+            ...(segundo !== undefined ? { segundo } : {}),
+            titulo,
+            ...(rotulos ? { rotulos } : {}),
+            consultasImagenes,
+            rutaRenderizada: rv.rutaVideo,
+            plantillaId: rv.plantillaId,
+            imagenesUsadas: rv.imagenesUsadas,
+          });
+        }
+      } catch {
+        // Si falla esta plantilla puntual, seguir con las demás
       }
     } else if (tipo === 'quitar_capa') {
       const capaId = typeof a.capaId === 'string' && a.capaId.trim() ? a.capaId.trim() : undefined;
@@ -1246,6 +1323,7 @@ export async function ejecutarEditorIA(req: SolicitudEditorIA): Promise<Resultad
       vertical,
       duracionTotal,
       clipsVideo,
+      req.userDataPath,
     );
 
     // Registrar historial ligero en editor-ia-media/historial.jsonl para diagnóstico

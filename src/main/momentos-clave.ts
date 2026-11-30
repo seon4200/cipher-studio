@@ -1310,7 +1310,7 @@ export async function generarGuionCriticoMomento(opciones: {
       'Tu misión es abrir con un GANCHO irresistible y cerrar con un análisis original que aporte VALOR REAL (nunca relleno ni resumen vacío).',
       'Devuelve ÚNICAMENTE un objeto JSON válido (sin texto fuera del JSON) con este formato exacto:',
       '{',
-      '  "gancho": "UNA frase o dos muy cortas (4 a 7 segundos, 12 a 22 palabras) que abra un bucle de curiosidad, contraste fuerte o revelación incómoda para que nadie pase el vídeo. NUNCA saludes, NUNCA digas hoy vamos a ver, NUNCA hagas spoiler del remate.",',
+      '  "gancho": "UNA sola frase cortante y directa (MÁXIMO 3 a 5 segundos, 8 a 14 palabras) que abra curiosidad o contraste fuerte al instante. NUNCA pases de 14 palabras, NUNCA saludes, NUNCA digas hoy vamos a ver, NUNCA hagas spoiler del remate.",',
       `  "cierreCritico": "Guion hablado de aproximadamente ${palabrasObjetivo} palabras en español natural y directo: saca conclusiones propias, hace 1 o 2 paralelismos concretos con otros casos o realidades, y da una explicación crítica sustanciosa que aporte valor real al espectador.",`,
       '  "conclusiones": ["Conclusión clave 1", "Conclusión clave 2"],',
       '  "paralelismos": ["Paralelismo concreto 1"]',
@@ -1374,6 +1374,8 @@ export async function ensamblarAudioComentarioCritico(opciones: {
   rutaGanchoAudio: string;
   rutaClipVideo: string;
   rutaCierreAudio: string;
+  /** Modo espejo horizontal (`hflip`) sobre el clip de YouTube — siempre manual (por defecto false). */
+  espejo?: boolean;
 }): Promise<ResultadoEnsambladoComentario> {
   try {
     const { projectPath, rutaGanchoAudio, rutaClipVideo, rutaCierreAudio } = opciones;
@@ -1385,16 +1387,22 @@ export async function ensamblarAudioComentarioCritico(opciones: {
     fs.mkdirSync(dirVoices, { recursive: true });
     const salida = path.join(dirVoices, `comentario-critico-${Date.now()}.mp3`);
 
-    const [durGancho, durClip, durCierre] = await Promise.all([
+    const [durGancho, durClipOrig, durCierre] = await Promise.all([
       medirDuracionMedia(rutaGanchoAudio),
       medirDuracionMedia(rutaClipVideo),
       medirDuracionMedia(rutaCierreAudio),
     ]);
 
+    // Transformación sutil y estable SIEMPRE en el fragmento de YouTube:
+    // - Velocidad +3.02% (1.015 * 1.015) + cambio de tono +1.5% casi imperceptible + EQ cálido + loudnorm
+    // - Misma velocidad exacta en vídeo (`setpts=PTS/1.030225`) para mantener sincronización 0.000s
+    const factorTono = 1.015;
+    const factorTempo = 1.015;
+    const factorVelocidadTotal = factorTono * factorTempo; // 1.030225
     const pausaSeg = 0.4;
     const filterComplex = [
       `[0:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${pausaSeg}[a0]`,
-      `[1:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${pausaSeg}[a1]`,
+      `[1:a]aresample=44100,asetrate=${Math.round(44100 * factorTono)},aresample=44100,atempo=${factorTempo},highpass=f=65,equalizer=f=3200:t=q:w=1.5:g=1.5,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11,apad=pad_dur=${pausaSeg}[a1]`,
       '[2:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,loudnorm=I=-16:TP=-1.5:LRA=11[a2]',
       '[a0][a1][a2]concat=n=3:v=0:a=1[aout]',
     ].join(';');
@@ -1415,14 +1423,38 @@ export async function ensamblarAudioComentarioCritico(opciones: {
     }
     const durTotal = await medirDuracionMedia(salida);
 
-    // Crear copia muda (-an -c:v copy, ~0.2s) del fragmento para Video v1 y evitar doble audio/eco en Preview y Export
+    // Crear copia muda del fragmento para Video v1 con:
+    // - Misma velocidad exacta (`setpts=PTS/1.030225`) para 0.000s de desfase labial
+    // - Filtro sutil oscuro/opaco editorial (`eq` + `vignette`) estable siempre
+    // - Modo espejo (`hflip`) SOLO si el usuario lo pidió manualmente (`opciones.espejo`)
     let rutaClipMudo: string | undefined;
+    let durClipReal = redondear(durClipOrig / factorVelocidadTotal);
     try {
       const dirOrig = path.join(projectPath, 'materiales', 'originales');
       fs.mkdirSync(dirOrig, { recursive: true });
       const mudo = path.join(dirOrig, `yt-mudo-${Date.now()}.mp4`);
-      const rMudo = await ejecutarProceso('ffmpeg', ['-y', '-v', 'error', '-i', rutaClipVideo, '-an', '-c:v', 'copy', mudo]);
-      if (rMudo.code === 0 && fs.existsSync(mudo)) rutaClipMudo = mudo;
+      const filtrosVideo = [
+        `setpts=PTS/${factorVelocidadTotal.toFixed(6)}`,
+        ...(opciones.espejo ? ['hflip'] : []),
+        'eq=brightness=-0.06:contrast=1.07:saturation=0.92',
+        'vignette=PI/5',
+        'format=yuv420p',
+      ];
+      const rMudo = await ejecutarProceso('ffmpeg', [
+        '-y', '-v', 'error',
+        '-i', rutaClipVideo,
+        '-an',
+        '-vf', filtrosVideo.join(','),
+        '-c:v', 'libx264',
+        '-preset', 'veryfast',
+        '-crf', '19',
+        '-movflags', '+faststart',
+        mudo,
+      ]);
+      if (rMudo.code === 0 && fs.existsSync(mudo)) {
+        rutaClipMudo = mudo;
+        durClipReal = await medirDuracionMedia(mudo);
+      }
     } catch { /* si falla, se usa el clip original */ }
 
     return {
@@ -1430,7 +1462,7 @@ export async function ensamblarAudioComentarioCritico(opciones: {
       rutaAudio: salida,
       ...(rutaClipMudo ? { rutaClipMudo } : {}),
       durGancho: redondear(durGancho + pausaSeg),
-      durClip: redondear(durClip + pausaSeg),
+      durClip: redondear(durClipReal + pausaSeg),
       durCierre,
       durTotal,
     };

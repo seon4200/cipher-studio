@@ -3149,7 +3149,7 @@ ipcMain.handle('abrir-carpeta-descargas', async (_e, { carpeta }) => {
 // PANEL DE TENDENCIAS: lee Cipher Noticias en solo lectura y guarda los votos en userData.
 registrarTendencias(ipcMain, { userData: () => app.getPath('userData'), mostrarEnCarpeta: f => shell.showItemInFolder(f), copiar: t => clipboard.writeText(t) })
 
-ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, projectPath, subtitulos, segmentosVoz, segmentosOriginal, musica, capas, sonidos }) => {
+ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspectRatio, resolution, format, quality, assignedTransitions, transitionDuration, ajustesVideo, pantallaDividida, projectPath, subtitulos, segmentosVoz, segmentosOriginal, musica, capas, sonidos }) => {
   try {
     if (projectPath) requireBuildProject(event.sender, projectPath);
     let aspectRatio = requestedAspectRatio;
@@ -3841,6 +3841,72 @@ ipcMain.handle('export-video', async (event, { clips, aspectRatio: requestedAspe
       }
     }
 
+    // ─── PANTALLA DIVIDIDA (YouTube arriba + CIPHER abajo difuminados en el centro + cabecera negra) ───
+    if (pantallaDividida?.activo && pantallaDividida?.rutaYoutube && fs.existsSync(pantallaDividida.rutaYoutube) && requestedAspectRatio === 'vertical') {
+      event.sender.send('export-progress', {
+        step: 'subtitling', current: videoClipsOnly.length, total: videoClipsOnly.length,
+        message: 'Componiendo Pantalla Dividida con difuminado central...'
+      });
+      try {
+        const tmpSplit = filePath.replace(/(\.[^.]+)$/, '.split-tmp$1');
+        const iniYt = Math.max(0, Number(pantallaDividida.inicioYoutube) || 0);
+        const hflip = pantallaDividida.espejo ? 'hflip,' : '';
+        const escTxt = (s: string) =>
+          String(s || '')
+            .replace(/\\/g, '\\\\')
+            .replace(/:/g, '\\:')
+            .replace(/'/g, "\\'")
+            .replace(/%/g, '\\%');
+        const tit = escTxt(String(pantallaDividida.tituloArriba || '').trim().toUpperCase().slice(0, 40));
+        const sub = escTxt(String(pantallaDividida.subtituloArriba || '').trim().slice(0, 50));
+
+        const filtros: string[] = [
+          'color=c=black:s=1080x1920:r=30[bg]',
+          // Abajo: montaje CIPHER (1080x1000 en y=920) con difuminado suave de 90px en el borde superior
+          `[0:v]scale=1080:1000:force_original_aspect_ratio=increase,crop=1080:1000,format=yuva420p,geq=lum='p(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='if(lt(Y,90),255*Y/90,255)'[bot]`,
+          // Arriba: vídeo YouTube (1080x820 en y=270) sincronizado desde iniYt con difuminado superior e inferior
+          `[1:v]${hflip}scale=1080:820:force_original_aspect_ratio=increase,crop=1080:820,tpad=start_duration=${iniYt.toFixed(3)}:start_mode=clone,format=yuva420p,geq=lum='p(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':a='if(lt(Y,70),255*Y/70,if(gt(Y,H-110),255*(H-Y)/110,255))'[top]`,
+          '[bg][bot]overlay=0:920:shortest=1[m1]',
+          '[m1][top]overlay=0:270:shortest=1[m2]',
+        ];
+        let lastLabel = '[m2]';
+        if (tit) {
+          filtros.push(`${lastLabel}drawtext=text='${tit}':fontcolor=white:fontsize=54:x=(w-text_w)/2:y=95[m3]`);
+          lastLabel = '[m3]';
+        }
+        if (sub) {
+          filtros.push(`${lastLabel}drawtext=text='${sub}':fontcolor=0xdddddd:fontsize=34:x=(w-text_w)/2:y=168[m4]`);
+          lastLabel = '[m4]';
+        }
+        filtros.push(`${lastLabel}format=yuv420p[vout]`);
+
+        const { command: runCmd } = await import('./build/media');
+        await runCmd(
+          'ffmpeg',
+          [
+            '-y', '-v', 'error',
+            '-i', filePath,
+            '-i', pantallaDividida.rutaYoutube,
+            '-filter_complex', filtros.join(';'),
+            '-map', '[vout]',
+            '-map', '0:a?',
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+            '-c:a', 'copy',
+            '-movflags', '+faststart',
+            tmpSplit,
+          ],
+          undefined,
+          600_000,
+        );
+        if (fs.existsSync(tmpSplit) && fs.statSync(tmpSplit).size > 50_000) {
+          await fs.promises.rename(tmpSplit, filePath);
+          await writeDebugLog('[EXPORT] Pantalla Dividida compuesta con éxito.');
+        }
+      } catch (e: any) {
+        await writeDebugLog(`[EXPORT] AVISO: falló la pasada de Pantalla Dividida — ${e?.message || e}`);
+      }
+    }
+
     // ─── SUBTITULOS: la ultima pasada, encima de todo ───
     // Va DESPUES del concat a proposito: dentro de cada clip, cada transicion se llevaria el
     // texto por delante. Si estan apagados no se hace nada y el archivo sale igual que siempre.
@@ -4521,7 +4587,7 @@ ipcMain.handle('editor-ia-ejecutar', async (event, params: import('./editor-ia')
   try {
     requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
     const EIA = await import('./editor-ia');
-    const r = await EIA.ejecutarEditorIA(params);
+    const r = await EIA.ejecutarEditorIA({ ...params, userDataPath: app.getPath('userData') });
     await writeDebugLog(`[EDITOR-IA] ${r.motorUsado}: ${r.success ? `${r.acciones.length} acciones` : 'ERROR: ' + r.error}`);
     return r;
   } catch (error: any) {
@@ -4693,7 +4759,7 @@ ipcMain.handle('momentos-generar-guion-critico', async (event, params: { titulo:
     return { success: false, error: String(error?.message || error) };
   }
 });
-ipcMain.handle('momentos-ensamblar-comentario', async (event, params: { projectPath: string; rutaGanchoAudio: string; rutaClipVideo: string; rutaCierreAudio: string }) => {
+ipcMain.handle('momentos-ensamblar-comentario', async (event, params: { projectPath: string; rutaGanchoAudio: string; rutaClipVideo: string; rutaCierreAudio: string; espejo?: boolean }) => {
   try {
     requireCipherWindow(event);
     requireBuildProject(event.sender, params.projectPath);
