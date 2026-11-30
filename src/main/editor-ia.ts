@@ -145,6 +145,10 @@ export type AccionEditorIA =
       desde: number;
       hasta: number;
       textoNuevo: string;
+      voz?: string;
+    }
+  | {
+      tipo: 'restaurar_voz_original';
     }
   | {
       tipo: 'ejecutar_paso';
@@ -182,6 +186,8 @@ export interface SolicitudEditorIA {
     graphicsPercent?: number;
     transitionsPercent?: number;
     subtitulos?: { activo?: boolean; estiloId?: string; tamano?: number; y?: number };
+    vozActual?: string;
+    vocesDisponibles?: Array<{ id: string; nombre: string }>;
   };
 }
 
@@ -406,15 +412,20 @@ async function construirContextoProyecto(req: SolicitudEditorIA): Promise<{
     }
   }
 
+  if (vivo?.vozActual || (vivo?.vocesDisponibles && vivo.vocesDisponibles.length > 0)) {
+    const listaVoces = (vivo.vocesDisponibles || []).slice(0, 25).map((v) => v.nombre).join(', ');
+    lineas.push(`Voz actual del proyecto: ${vivo.vozActual || 'desconocida'}${listaVoces ? ` | Voces disponibles: ${listaVoces}` : ''}`);
+  }
+
   if (segmentos.length > 0) {
-    lineas.push(`\n=== GUION / VOZ (transcripción): ${segmentos.length} frases ===`);
-    for (const seg of segmentos.slice(0, 50)) {
+    lineas.push(`\n=== GUION / VOZ (transcripción completa): ${segmentos.length} frases ===`);
+    for (const seg of segmentos.slice(0, 120)) {
       const s0 = Number(seg.start) || 0;
       const s1 = Number(seg.end) || 0;
-      lineas.push(`- ${s0.toFixed(1)}s–${s1.toFixed(1)}s: "${String(seg.text || '').trim().slice(0, 110)}"`);
+      lineas.push(`- ${s0.toFixed(1)}s–${s1.toFixed(1)}s: "${String(seg.text || '').replace(/\s+/g, ' ').trim()}"`);
     }
-    if (segmentos.length > 50) {
-      lineas.push(`... (+${segmentos.length - 50} frases más)`);
+    if (segmentos.length > 120) {
+      lineas.push(`... (+${segmentos.length - 120} frases más)`);
     }
   }
 
@@ -472,8 +483,10 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
   (Cambia la atmósfera/música de fondo solo en ese tramo: nostalgia=cálido/cómodo, subida=aceleración/arranque, impacto=beat moderno/acción, synthwave=retro 80s enérgico, epica=taiko/conflicto, descubrimiento=marimba misteriosa, silencio=corte dramático 1–2s.)
 - {"tipo": "rafaga_sonido", "desde": 0.0, "hasta": 3.0, "paso": 0.28, "estilo": "collage" | "rafaga"}
   (Coloca sonidos rítmicos de disparo de cámara / tarjeta / swipe sincronizados con cada foto de un collage o ráfaga.)
-- {"tipo": "parchear_voz", "desde": 22.0, "hasta": 27.0, "textoNuevo": "Frase reescrita natural y de duración similar en español."}
-  (Re-narra ÚNICAMENTE el tramo [desde, hasta] usando automáticamente la misma voz del proyecto y lo empalma sin desfasar el vídeo. IMPORTANTE: usa SIEMPRE los tiempos de "GUION / VOZ" que corresponden a la voz actual, NO toques tramos que John no pidió, y si corriges nombres en inglés que la voz pronuncia mal, escríbelos fonéticamente en español — ej. "Ópen Ei Ái", "Antrópic", "Clod", "Chat Ge Pe Te" — para que salgan bien pronunciados.)
+- {"tipo": "parchear_voz", "desde": 22.0, "hasta": 27.0, "textoNuevo": "Frase reescrita natural y de duración similar en español.", "voz": "(opcional: solo si John pide una voz concreta por nombre, ej. de 'Voces disponibles')"}
+  (Re-narra ÚNICAMENTE el tramo [desde, hasta] usando automáticamente la misma voz del proyecto y lo empalma sin desfasar el vídeo. Omite "voz" salvo que John nombre explícitamente qué voz usar. IMPORTANTE: usa SIEMPRE los tiempos de "GUION / VOZ" que corresponden a la voz actual, NO toques tramos que John no pidió, y si corriges nombres en inglés que la voz pronuncia mal, escríbelos fonéticamente en español — ej. "Ópen Ei Ái", "Antrópic", "Clod", "Chat Ge Pe Te" — para que salgan bien pronunciados.)
+- {"tipo": "restaurar_voz_original"}
+  (Revierte TODOS los parches de voz y restaura la narración original limpia del proyecto sin tocar ningún clip de vídeo, capa, gráfico ni sonido. Úsala siempre que John diga "deshaz los cambios de la voz", "vuelve al audio original" o "quita los parches de voz".)
 - {"tipo": "configurar_sonidos", "activo": true, "cama": "nostalgia" | "subida" | "impacto" | "synthwave" | "epica" | "descubrimiento" | "misterio" | "tension" | "calma" | "animo" | "triste" | "ninguna"}
   (Activa/desactiva sonidos o cambia la cama sonora base del vídeo.)
 - {"tipo": "ejecutar_paso", "paso": "montaje" | "detective" | "transiciones"}`;
@@ -1049,13 +1062,17 @@ async function validarYSanearAcciones(
       const desde = Number(a.desde);
       const hasta = Number(a.hasta);
       const textoNuevo = typeof a.textoNuevo === 'string' ? a.textoNuevo.trim() : '';
+      const voz = typeof a.voz === 'string' && a.voz.trim() ? a.voz.trim().slice(0, 80) : undefined;
       if (!Number.isFinite(desde) || !Number.isFinite(hasta) || hasta - desde < 0.35 || !textoNuevo) continue;
       limpias.push({
         tipo: 'parchear_voz',
         desde: Math.max(0, Math.round(desde * 100) / 100),
         hasta: Math.round(hasta * 100) / 100,
         textoNuevo: textoNuevo.slice(0, 600),
+        ...(voz ? { voz } : {}),
       });
+    } else if (tipo === 'restaurar_voz_original') {
+      limpias.push({ tipo: 'restaurar_voz_original' });
     } else if (tipo === 'ejecutar_paso') {
       if (a.paso === 'montaje' || a.paso === 'detective' || a.paso === 'transiciones') {
         limpias.push({ tipo: 'ejecutar_paso', paso: a.paso });

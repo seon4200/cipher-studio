@@ -112,6 +112,7 @@ interface TimelineClip {
 interface GeneratedVoiceVersion {
   id: string;
   timestamp: number;
+  voiceId?: string;
   speaker: string;
   model: string;
   speed: number;
@@ -2421,6 +2422,8 @@ const GRAFICOS_VISIBLES = true;
     const clonada = voiceId.startsWith('omnivoice:');
     localStorage.setItem(clonada ? 'voz_ultima_omnivoice' : 'voz_ultima_elevenlabs', voiceId);
     setMotorVoz(clonada ? 'omnivoice' : 'elevenlabs');
+    const vozObj = [...elevenLabsVoices, ...omniVoces].find((v: any) => v?.voice_id === voiceId);
+    if (vozObj?.name) setVoiceSpeaker(String(vozObj.name));
   };
 
   // ── VOCES CLONADAS (OmniVoice, en la PC de tarjeta gráfica) ─────────────────────────────
@@ -4712,6 +4715,17 @@ const GRAFICOS_VISIBLES = true;
         tamano: subtitulos.tamano,
         y: subtitulos.y,
       },
+      vozActual: (() => {
+        const todas = [...elevenLabsVoices, ...omniVoces];
+        const orig = generatedVoices[0];
+        const porId = (orig?.voiceId || selectedVoiceId)
+          ? todas.find((v: any) => v?.voice_id === (orig?.voiceId || selectedVoiceId))
+          : null;
+        return String(porId?.name || orig?.speaker || voiceSpeaker || '');
+      })(),
+      vocesDisponibles: [...elevenLabsVoices, ...omniVoces]
+        .filter((v: any) => v?.voice_id && v?.name)
+        .map((v: any) => ({ id: String(v.voice_id), nombre: String(v.name) })),
     };
   };
 
@@ -4729,7 +4743,7 @@ const GRAFICOS_VISIBLES = true;
     const sonidosRafagas: Array<{ desde: number; hasta: number; paso?: number; tipo?: 'collage' | 'rafaga' }> = [];
     const sonidosTramosCama: Array<{ desde: number; hasta: number; cama: import('../../main/sonidos-export').NombreCamaSonido | 'silencio' }> = [];
     let sonidoCama: import('../../main/sonidos-export').NombreCamaSonido | 'ninguna' | undefined;
-    const parchesVoz: Array<{ desde: number; hasta: number; textoNuevo: string }> = [];
+    const parchesVoz: Array<{ desde: number; hasta: number; textoNuevo: string; voz?: string }> = [];
 
     // Recorta limpiamente cualquier capa que pise [inicio, fin] SIN borrar la parte que queda fuera del hueco.
     const recortarHuecoEnCapas = (lista: Capa[], inicio: number, fin: number): Capa[] => {
@@ -4974,7 +4988,20 @@ const GRAFICOS_VISIBLES = true;
         sonidosRafagas.push({ desde: acc.desde, hasta: acc.hasta, paso: acc.paso, tipo: acc.estilo || 'collage' });
         aplicadas.push(`Ráfaga de sonidos (${acc.estilo || 'collage'}) de ${acc.desde.toFixed(1)}s a ${acc.hasta.toFixed(1)}s`);
       } else if (acc.tipo === 'parchear_voz') {
-        parchesVoz.push({ desde: acc.desde, hasta: acc.hasta, textoNuevo: acc.textoNuevo });
+        parchesVoz.push({ desde: acc.desde, hasta: acc.hasta, textoNuevo: acc.textoNuevo, ...(acc.voz ? { voz: acc.voz } : {}) });
+      } else if (acc.tipo === 'restaurar_voz_original') {
+        const vozOrig = generatedVoices[0];
+        const rutaOrig = vozOrig?.filePath;
+        const audioClip = nextTimeline.find((c) => c.type === 'audio');
+        if (!rutaOrig || !audioClip) {
+          avisos.push('No se encontró la grabación original guardada para restaurar.');
+          continue;
+        }
+        nextTimeline = nextTimeline.map((c) =>
+          c.id === audioClip.id ? { ...c, path: rutaOrig, url: rutaAUrl(rutaOrig) } : c,
+        );
+        cambioTimeline = true;
+        aplicadas.push('Voz original restaurada (sin tocar clips de vídeo ni capas)');
       } else if (acc.tipo === 'instruir_detective') {
         instruccionesDetective.push(acc.instruccion);
       } else if (acc.tipo === 'ejecutar_paso') {
@@ -4992,6 +5019,29 @@ const GRAFICOS_VISIBLES = true;
       setIsDirty(true);
     }
 
+    const normVoz = (s: string) =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const todasLasVoces = [...elevenLabsVoices, ...omniVoces];
+    const buscarVozPorNombreOId = (consulta: string) => {
+      const q = normVoz(consulta);
+      if (!q || q === 'clon de mi voz voz del video') return null;
+      const exacta = todasLasVoces.find(
+        (v: any) => String(v?.voice_id || '') === consulta.trim() || normVoz(String(v?.name || '')) === q,
+      );
+      if (exacta) return exacta;
+      const parcial = todasLasVoces.find((v: any) => {
+        const n = normVoz(String(v?.name || ''));
+        return n && (n.includes(q) || q.includes(n));
+      });
+      if (parcial) return parcial;
+      const palabrasQ = q.split(' ').filter((w) => w.length >= 3 && w !== 'voz' && w !== 'del' && w !== 'con');
+      if (!palabrasQ.length) return null;
+      return todasLasVoces.find((v: any) => {
+        const n = normVoz(String(v?.name || ''));
+        return palabrasQ.every((w) => n.includes(w));
+      }) || null;
+    };
+
     for (const pv of parchesVoz) {
       const proyecto = activeProjectPathRef.current;
       const audioClip = nextTimeline.find((c) => c.type === 'audio' && c.path);
@@ -4999,13 +5049,29 @@ const GRAFICOS_VISIBLES = true;
         avisos.push('No se encontró pista de voz activa para aplicar el parche.');
         continue;
       }
-      // Usar SIEMPRE la misma voz con la que se generó la narración original de este proyecto
+      // Prioridad de voz: 1) voz pedida explícitamente por John, 2) voiceId guardado del proyecto, 3) speaker real guardado, 4) voz seleccionada en el editor
       const vozOriginalProy = generatedVoices[0];
-      const speakerOrig = String(vozOriginalProy?.speaker || '').trim().toLowerCase();
-      const vozMatch = speakerOrig
-        ? [...elevenLabsVoices, ...omniVoces].find((v: any) => String(v?.name || '').trim().toLowerCase() === speakerOrig)
-        : null;
-      const voiceIdEfectivo = String((vozMatch as any)?.voice_id || selectedVoiceId || '');
+      let voiceIdEfectivo = '';
+      let nombreVozUsada = '';
+      if (pv.voz) {
+        const pedida = buscarVozPorNombreOId(pv.voz);
+        if (!pedida?.voice_id) {
+          const disponibles = todasLasVoces.slice(0, 12).map((v: any) => v?.name).filter(Boolean).join(', ');
+          avisos.push(`No encontré la voz "${pv.voz}". Voces disponibles: ${disponibles || 'ninguna cargada'}.`);
+          continue;
+        }
+        voiceIdEfectivo = String(pedida.voice_id);
+        nombreVozUsada = String(pedida.name || pv.voz);
+      } else if (vozOriginalProy?.voiceId) {
+        voiceIdEfectivo = String(vozOriginalProy.voiceId);
+        const encontrada = todasLasVoces.find((v: any) => v?.voice_id === voiceIdEfectivo);
+        nombreVozUsada = String(encontrada?.name || vozOriginalProy.speaker || voiceIdEfectivo);
+      } else {
+        const vozMatch = vozOriginalProy?.speaker ? buscarVozPorNombreOId(String(vozOriginalProy.speaker)) : null;
+        voiceIdEfectivo = String((vozMatch as any)?.voice_id || selectedVoiceId || '');
+        const encontrada = todasLasVoces.find((v: any) => v?.voice_id === voiceIdEfectivo);
+        nombreVozUsada = String(encontrada?.name || voiceIdEfectivo);
+      }
       const segsBase = newAudioSegments.length > 0 ? newAudioSegments : transcriptSegments;
       const rPv = await window.electronAPI.vozParchearTramo({
         projectPath: proyecto,
@@ -5037,7 +5103,7 @@ const GRAFICOS_VISIBLES = true;
       });
       setIsDirty(true);
       aplicadas.push(
-        `Voz parcheada (${(rPv.tA ?? pv.desde).toFixed(1)}s–${(rPv.tB ?? pv.hasta).toFixed(1)}s): "${pv.textoNuevo.slice(0, 60)}"`,
+        `Voz parcheada (${(rPv.tA ?? pv.desde).toFixed(1)}s–${(rPv.tB ?? pv.hasta).toFixed(1)}s · voz "${nombreVozUsada}"): "${pv.textoNuevo.slice(0, 60)}"`,
       );
       if (rPv.aviso) avisos.push(rPv.aviso);
       if (sonidosExport) void refrescarPreviewSonidos(nextTimeline);
@@ -5266,10 +5332,13 @@ const GRAFICOS_VISIBLES = true;
           ? res.durationSeconds
           : Math.max(2, Math.ceil(textoParaVoz.split(/\s+/).filter(Boolean).length / 2.5));
 
+        const vozObjActual = [...elevenLabsVoices, ...omniVoces].find((v: any) => v?.voice_id === selectedVoiceId);
+        const nombreVozReal = String(vozObjActual?.name || voiceSpeaker || 'Voz');
         const newVersion: GeneratedVoiceVersion = {
           id: `voice-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
           timestamp: Date.now(),
-          speaker: voiceSpeaker,
+          voiceId: selectedVoiceId,
+          speaker: nombreVozReal,
           model: voiceModel,
           speed: voiceSpeed,
           stability: voiceStability,
@@ -5280,7 +5349,7 @@ const GRAFICOS_VISIBLES = true;
         }
         const libraryClip: Clip = {
           id: newVersion.id,
-          name: `Voz - ${voiceSpeaker} (${new Date(newVersion.timestamp).toLocaleTimeString()})`,
+          name: `Voz - ${nombreVozReal} (${new Date(newVersion.timestamp).toLocaleTimeString()})`,
           duration: formatTimeMinutesSeconds(durationSecs),
           durationSeconds: durationSecs,
           type: 'audio',
