@@ -313,7 +313,7 @@ def _llamar_ia_detective(sistema, pedido, modelo, esfuerzo, timeout_s=300):
         raise err_claude
 
 
-def _llamar_claude_bloque(bloque_frases, n_bloque, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt):
+def _llamar_claude_bloque(bloque_frases, n_bloque, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt, extra_reglas=''):
     sistema = ("Eres el director de los elementos gráficos «Detective» de un vídeo vertical en español. Los elementos van ENCIMA del "
                "vídeo (nombres, lugares, cifras, fechas, conceptos, fuentes, listas, preguntas), sin fondos. Respondes SOLO un JSON.")
     aviso_mapa = ("\n- AVISO DEL MAPA: en las frases con \"fondo\": \"motion:mapa\", el vídeo de fondo ya es un mapa animado que muestra "
@@ -331,7 +331,7 @@ REGLAS:
 - «palabra» es la palabra de la frase donde entra el elemento (tal cual se oye).
 - «textos»: cortos (máx. 4 palabras cada uno), en español neutro, sacados de lo que dice la frase. No inventes cifras, nombres,
   fechas ni fuentes que la voz no diga (las cifras dichas en palabras en la voz, como «doscientas mil», sí puedes ponerlas en número). Mismo número de textos que el ejemplo de la pieza.
-- Varía las piezas todo lo posible.{aviso_mapa}
+- Varía las piezas todo lo posible.{aviso_mapa}{extra_reglas}
 {('INSTRUCCIONES DE JOHN (mandan sobre lo anterior si chocan):' + chr(10) + instrucciones) if instrucciones.strip() else ''}
 
 Formato: {{"elementos":[{{"frase":0,"palabra":"...","pieza":"...","textos":["..."],"por":"motivo corto"}}]}}"""
@@ -373,7 +373,7 @@ def unidades_por_clip(F, tramos):
     return unidades
 
 
-def pedir_a_claude(U, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_path=None):
+def pedir_a_claude(U, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_path=None, mult=1, extra_reglas=''):
     elegibles = []
     for i, f in enumerate(U):
         tr = f.get('tramo') or ((clip_en(tramos, (f['a'] + f['b']) / 2) or clip_en(tramos, f['a'] + 0.05)) if tramos else None)
@@ -397,9 +397,9 @@ def pedir_a_claude(U, pct, instrucciones, modelo, esfuerzo, tramos=None, estado_
     for idx_b, b in enumerate(bloques):
         if len(bloques) > 1:
             avisa(f'Claude elige elementos (bloque {idx_b + 1}/{len(bloques)})…')
-        n_b = max(1, min(len(b), round(len(b) * pct / 100)))
+        n_b = max(1, min(len(b) * max(1, mult), round(len(b) * pct / 100) * max(1, mult)))
         hay_mapa = any(x.get('fondo') == 'motion:mapa' for x in b)
-        todos.extend(_llamar_claude_bloque(b, n_b, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt))
+        todos.extend(_llamar_claude_bloque(b, n_b, instrucciones, modelo, esfuerzo, hay_mapa, cat_txt, extra_reglas))
     return todos
 
 
@@ -487,6 +487,72 @@ def colocar(elementos, tramos, total, pct):
     return out, usado
 
 
+def _espacio_libre(out, a, tramo, respiro):
+    """Primer sitio libre desde `a` dentro del clip `tramo`: (inicio, límite) o None. Nunca pisa a otro elemento."""
+    s = max(a, tramo['a'])
+    for _ in range(len(out) + 2):
+        mov = False
+        for el in out:
+            if el['inicio'] - respiro < s < el['fin'] + respiro:
+                s = el['fin'] + respiro; mov = True
+        if not mov: break
+    if s >= tramo['b'] - 0.05: return None
+    sig = [el['inicio'] for el in out if el['inicio'] >= s - 0.001]
+    return s, min(tramo['b'], (min(sig) - respiro) if sig else tramo['b'])
+
+
+def completar(out, cand, tramos, objetivo, respiro=0.05, dur_min=0.85):
+    """Mete elementos candidatos SOLO en los huecos libres, sin tocar los que ya hay, hasta llegar al objetivo (segundos)."""
+    usado = sum(el['fin'] - el['inicio'] for el in out); nuevos = []
+    fam_n = {}
+    for el in out:
+        f = K.FICHAS.get(el['pieza'], {}).get('id', el['pieza']); fam_n[f] = fam_n.get(f, 0) + 1
+    tope_ficha = max(5, round((len(out) + len(cand)) / 6))
+    for e in sorted(cand, key=lambda x: x['a']):
+        if usado >= objetivo: break
+        x = clip_en(tramos, e['a'] + 0.05)
+        if not x: continue
+        sitio = _espacio_libre(out + nuevos, e['a'], x, respiro)
+        if not sitio: continue
+        a, lim = sitio
+        if lim - a < dur_min: continue
+        fam = K.FICHAS.get(e['pieza'], {}).get('id', e['pieza'])
+        if fam_n.get(fam, 0) >= tope_ficha: continue
+        b = min(lim, a + DUR_MAX, max(e['fin_frase'], a + dur_min))
+        if b - a < dur_min - 0.02: continue
+        fam_n[fam] = fam_n.get(fam, 0) + 1; usado += b - a
+        nuevos.append(dict(id='', pieza=e['pieza'], textos=e['textos'], inicio=round(a, 2), fin=round(b, 2),
+                           dy=0, frase=e['frase_texto'], por=e.get('por', ''), sobre=x['clip'].get('category')))
+    return nuevos
+
+
+def estirar(out, tramos, objetivo, max_dur=6.0, respiro=0.05):
+    """Alarga cada elemento hacia el hueco siguiente (sin pisar a nadie ni salirse del clip) hasta llegar al objetivo (segundos)."""
+    usado = sum(el['fin'] - el['inicio'] for el in out)
+    ordenados = sorted(out, key=lambda x: x['inicio'])
+    for i, el in enumerate(ordenados):
+        if usado >= objetivo: break
+        x = clip_en(tramos, el['inicio'] + 0.05)
+        if not x: continue
+        sig = ordenados[i + 1]['inicio'] - respiro if i + 1 < len(ordenados) else x['b']
+        lim = min(x['b'], sig, el['inicio'] + max_dur)
+        add = min(lim - el['fin'], objetivo - usado)
+        if add > 0.05:
+            el['fin'] = round(el['fin'] + add, 2); usado += add
+    return usado
+
+
+def objetivo_segundos(tramos, total, pct):
+    """La barra Detective % es % del TIEMPO del vídeo. Si no hay tantos clips permitidos, tope = 97 % de lo que sí se puede cubrir."""
+    elegible = sum(max(0.0, t['b'] - t['a']) for t in tramos)
+    return min(total * pct / 100.0, elegible * 0.97)
+
+
+def renumerar(elementos):
+    for i, el in enumerate(sorted(elementos, key=lambda x: x['inicio'])):
+        el['id'] = f"el-{i + 1:03d}"
+
+
 def contenido(el):
     p = K.INV[el['pieza']]
     return dict(textos=list(el['textos']) + [None] * max(0, len(p['textos']) - len(el['textos'])), fotos=[],
@@ -557,7 +623,17 @@ def crear():
         extra = [e for e in por_reglas(U, pct) if validar(e, U, tramos=tramos, estado_path=estado_p) is None]
         validos += [e for e in extra if all(abs(e['a'] - v['a']) > 1.0 for v in validos)]
     elementos, usado = colocar(validos, tramos, total, pct)
+    # La barra es % del TIEMPO del vídeo: si faltan segundos, primero se llenan huecos con más elementos y luego se alargan los que hay.
+    objetivo = objetivo_segundos(tramos, total, pct)
+    if pct > 0 and usado < objetivo - 0.5:
+        avisa(f'cobertura {usado:.0f} s de {objetivo:.0f} s pedidos: completando huecos…')
+        usadas = {v.get('frase') for v in validos}
+        rel = [e for e in por_reglas(U, 100) if e.get('frase') not in usadas and validar(e, U, tramos=tramos, estado_path=estado_p) is None]
+        elementos += completar(elementos, rel, tramos, objetivo)
+        usado = estirar(elementos, tramos, objetivo)
+    renumerar(elementos)
     elementos = [el for el in elementos if ubicar(el, tramos)]
+    usado = sum(el['fin'] - el['inicio'] for el in elementos)
     avisa(f'{len(elementos)} elementos ({usado:.1f} s de {total:.1f} s), {len(rechazados)} rechazados; dibujando…')
     for i, el in enumerate(elementos):
         dibujar(el, destino); avisa(f'dibujado {i + 1}/{len(elementos)}: {el["pieza"]}')
@@ -691,9 +767,90 @@ REGLAS:
               elementos=len(nuevos), redibujados=len(cambiados))
 
 
+_NUMS_TXT = {'un': 1, 'uno': 1, 'una': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5}
+
+
+def _por_clip(instr):
+    """«3 por clip», «dos elementos por click»… → 3, 2. Sin pedido claro, 1."""
+    m = re.search(r'(\d+|un|uno|una|dos|tres|cuatro|cinco)\s+(?:elementos?\s+|cosas\s+|pegatinas\s+)?por\s+(?:cada\s+)?(?:clip|clic|click|frase|escena)', norm(instr))
+    if not m: return 1
+    v = m.group(1)
+    return max(1, min(5, int(v) if v.isdigit() else _NUMS_TXT.get(v, 1)))
+
+
+def agregar():
+    """SOLO SUMA: respeta todos los elementos que ya hay (ni los borra ni los mueve) y llena los huecos libres según la instrucción de John."""
+    estado_p, destino = ARG.get('estado'), ARG.get('destino')
+    if not (estado_p and destino): resultado(False, 'faltan --estado= o --destino=')
+    ruta = os.path.join(destino, 'manifiesto.json')
+    if not os.path.exists(ruta): resultado(False, 'aún no hay elementos Detective; usa «Generar» primero')
+    man = json.load(open(ruta, encoding='utf-8'))
+    estado = json.load(open(estado_p, encoding='utf-8'))
+    instrucciones = open(ARG['instrucciones'], encoding='utf-8').read().strip() if ARG.get('instrucciones') and os.path.exists(ARG['instrucciones']) else ''
+    tramos = tramos_permitidos(estado)
+    if not tramos: resultado(False, 'el montaje no tiene original, stock ni Motion mapa donde poner elementos')
+    F = frases_del_estado(estado, destino)
+    if not F: resultado(False, 'no hay palabras con tiempo de la voz')
+    U = unidades_por_clip(F, tramos) or F
+    total = max(f['b'] for f in F)
+    actuales = [dict(el) for el in (man.get('elementos') or [])]
+    ocupado = sorted((float(el['inicio']), float(el['fin'])) for el in actuales)
+    mult = _por_clip(instrucciones)
+
+    # Unidades = el trozo libre más largo de cada clip (≥ 0.85 s)
+    Ulibre = []
+    for u in U:
+        huecos, cur = [], u['a']
+        for (i0, f0) in ocupado:
+            if f0 <= cur or i0 >= u['b']: continue
+            if i0 - cur >= 0.85: huecos.append((cur, i0 - 0.05))
+            cur = max(cur, f0 + 0.05)
+        if u['b'] - cur >= 0.85: huecos.append((cur, u['b']))
+        if not huecos: continue
+        a, b = max(huecos, key=lambda h: h[1] - h[0])
+        pals = [w for w in u['palabras'] if float(w['a']) >= a - 0.05 and float(w['a']) < b - 0.3] or u['palabras']
+        Ulibre.append(dict(u, a=a, b=b, palabras=pals))
+    if not Ulibre: resultado(False, 'no quedan huecos libres para agregar elementos (todo el vídeo ya tiene algo encima)')
+    libre_total = sum(u['b'] - u['a'] for u in Ulibre)
+    usado_antes = sum(b - a for a, b in ocupado)
+    pct_pedido = ARG.get('pct')
+    objetivo = (objetivo_segundos(tramos, total, int(float(pct_pedido))) - usado_antes) if pct_pedido else libre_total * 0.8
+    avisa(f'{len(Ulibre)} huecos libres ({libre_total:.0f} s); agregando {mult} por clip como máximo…')
+
+    ya_textos = sorted({t for el in actuales for t in (el.get('textos') or [])})[:60]
+    extra = ("\n- MODO AGREGAR: el vídeo YA tiene elementos. La lista de frases trae SOLO los tramos libres. Tu trabajo es SUMAR elementos nuevos, "
+             "no repetir los que ya hay. Textos ya usados (no los repitas): " + json.dumps(ya_textos, ensure_ascii=False) +
+             ("\n- John pide hasta " + str(mult) + " elementos por clip: puedes repetir el índice «frase» con palabras distintas." if mult > 1 else '') +
+             "\n- Si John pide un tipo (más íconos, más texto, más listas, más cifras), elige piezas de ESE tipo del catálogo.")
+    director = ARG.get('director', 'claude'); propuestos = []; quien = 'reglas'
+    try:
+        avisa('Claude elige los elementos nuevos…')
+        propuestos = pedir_a_claude(Ulibre, 100, instrucciones, ARG.get('modelo', 'claude-haiku-5-5'), ARG.get('esfuerzo', 'medium'),
+                                    tramos=tramos, estado_path=estado_p, mult=mult, extra_reglas=extra)
+        quien = director
+    except Exception as e:
+        avisa(f'Claude no respondió ({str(e)[:160]}); uso las reglas')
+    if not propuestos: propuestos = por_reglas(Ulibre, 100); quien = 'reglas'
+    validos = [e for e in propuestos if validar(e, Ulibre, tramos=tramos, estado_path=estado_p) is None]
+    nuevos = completar(actuales, validos, tramos, max(objetivo, 0.9))
+    if not nuevos: resultado(False, 'no se pudo colocar ningún elemento nuevo en los huecos libres')
+    maxid = max([int(m.group(1)) for el in actuales for m in [re.match(r'el-(\d+)$', str(el.get('id')))] if m] or [0])
+    nuevos = [el for el in nuevos if ubicar(el, tramos)]
+    for k, el in enumerate(nuevos):
+        el['id'] = f'el-{maxid + k + 1:03d}'; el['agregado'] = True
+        dibujar(el, destino); avisa(f'dibujado nuevo {k + 1}/{len(nuevos)}: {el["pieza"]}')
+    man['elementos'] = sorted((man.get('elementos') or []) + nuevos, key=lambda x: float(x['inicio']))
+    man['instrucciones'] = instrucciones
+    json.dump(man, open(ruta, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    cobertura = round(100 * sum(float(el['fin']) - float(el['inicio']) for el in man['elementos']) / total)
+    resultado(True, f'{len(nuevos)} elementos nuevos agregados (ahora {len(man["elementos"])}; {cobertura} % del vídeo)',
+              elementos=len(man['elementos']), agregados=len(nuevos))
+
+
 if __name__ == '__main__':
     orden = sys.argv[1] if len(sys.argv) > 1 else ''
     if orden == 'crear': crear()
     elif orden == 'dibujar': redibujar()
     elif orden == 'instruir': instruir()
-    else: resultado(False, 'orden desconocida: usa crear, dibujar o instruir')
+    elif orden == 'agregar': agregar()
+    else: resultado(False, 'orden desconocida: usa crear, dibujar, instruir o agregar')

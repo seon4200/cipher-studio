@@ -4064,7 +4064,19 @@ const GRAFICOS_VISIBLES = true;
             pct: graphicsPercent,
             instrucciones: detectiveInstrucciones.trim() || undefined,
           });
-          if (activeProjectPathRef.current !== project) return;
+          if (activeProjectPathRef.current !== project) {
+            // John cambió de proyecto mientras Detective dibujaba: NO se pierde; se guarda en el proyecto donde se pidió.
+            if (dgRes && dgRes.success && dgRes.manifiesto) {
+              try {
+                await window.electronAPI.detectiveGraficosGuardarEnProyecto({
+                  projectPath: project,
+                  versionId,
+                  clips: elementosAClips(dgRes.manifiesto.elementos || []),
+                });
+              } catch (e) { /* si falla, los elementos siguen en su carpeta; se pueden regenerar */ }
+            }
+            return;
+          }
           if (dgRes && dgRes.success && dgRes.manifiesto) {
             setDetectiveGraficos(dgRes.manifiesto);
             if (Array.isArray(dgRes.catalogo)) setCatalogoDetective(dgRes.catalogo);
@@ -4849,9 +4861,12 @@ const GRAFICOS_VISIBLES = true;
     }
   };
 
-  const aplicarInstruccionConClaude = async (instruccionForzada?: string) => {
+  const aplicarInstruccionConClaude = async (instruccionForzada?: string, modoForzado?: 'agregar') => {
     const proyecto = activeProjectPathRef.current;
-    const inst = (instruccionForzada ?? detectiveInstrucciones).trim();
+    let inst = (instruccionForzada ?? detectiveInstrucciones).trim();
+    // El Editor IA manda «[AGREGAR] …» cuando John pide SUMAR cosas (más íconos, más texto…) sin tocar lo que ya hay.
+    let modo: 'agregar' | undefined = modoForzado;
+    if (/^\[AGREGAR\]\s*/i.test(inst)) { modo = 'agregar'; inst = inst.replace(/^\[AGREGAR\]\s*/i, '').trim(); }
     if (!proyecto || !inst) return;
     if (instruccionForzada) setDetectiveInstrucciones(inst);
     const hayElementos = timelineClipsRef.current.some(c => c.type === 'graphic');
@@ -4861,18 +4876,24 @@ const GRAFICOS_VISIBLES = true;
     }
     setIsGeneratingAssets(true);
     setGenerationError('');
-    setDetectiveGraficosOcupado('Claude aplicando tu instrucción…');
+    setDetectiveGraficosOcupado(modo === 'agregar' ? 'Claude agregando elementos nuevos…' : 'Claude aplicando tu instrucción…');
     const quitar = window.electronAPI.onDetectiveGraficosProgreso?.(m => {
       setDetectiveGraficosOcupado(m);
       setVisualsProgress({ stage: 'rendering', message: '🕵️ ' + m });
     });
     try {
       const manActual = manifiestoDesdeTimeline();
-      const r = await window.electronAPI.detectiveGraficosInstruir({
-        projectPath: proyecto,
-        instrucciones: inst,
-        manifiesto: manActual,
-      });
+      const r = modo === 'agregar'
+        ? await window.electronAPI.detectiveGraficosAgregar({
+            projectPath: proyecto,
+            instrucciones: inst,
+            manifiesto: manActual,
+          })
+        : await window.electronAPI.detectiveGraficosInstruir({
+            projectPath: proyecto,
+            instrucciones: inst,
+            manifiesto: manActual,
+          });
       if (activeProjectPathRef.current !== proyecto) return;
       if (!r || !r.success || !r.manifiesto) {
         setGenerationError('Detective gráficos: ' + ((r && (r.error || r.motivo)) || 'Claude no pudo aplicar el cambio'));
@@ -4883,7 +4904,7 @@ const GRAFICOS_VISIBLES = true;
       const nuevosClips = elementosAClips(r.manifiesto.elementos || [], Date.now(), true);
       const nextTimeline = [...nonGraphic, ...nuevosClips];
       setTimelineVideoClips(nextTimeline);
-      pushMilestone('Instrucción Detective aplicada', { timelineVideoClips: nextTimeline });
+      pushMilestone(modo === 'agregar' ? 'Detective: elementos agregados' : 'Instrucción Detective aplicada', { timelineVideoClips: nextTimeline });
       setIsDirty(true);
     } catch (e: any) {
       setGenerationError('Detective gráficos: ' + (e?.message || String(e)));
@@ -5302,7 +5323,7 @@ const GRAFICOS_VISIBLES = true;
       } else if (acc.tipo === 'crear_video_critico') {
         videosCriticos.push(acc);
       } else if (acc.tipo === 'instruir_detective') {
-        instruccionesDetective.push(acc.instruccion);
+        instruccionesDetective.push(acc.modo === 'agregar' ? '[AGREGAR] ' + acc.instruccion : acc.instruccion);
       } else if (acc.tipo === 'ejecutar_paso') {
         pasosPendientes.push(acc.paso);
       }
@@ -5422,14 +5443,16 @@ const GRAFICOS_VISIBLES = true;
         if (pedida?.voice_id) {
           voiceIdCritico = String(pedida.voice_id);
           nombreVozCritico = String(pedida.name || vc.voz);
-        } else if (omniVoces.length > 0 && /omni|clon|grave/i.test(vc.voz)) {
-          voiceIdCritico = String((omniVoces[0] as any).voice_id);
-          nombreVozCritico = String((omniVoces[0] as any).name || 'OmniVoice');
-        } else if (voiceIdCritico) {
-          avisos.push(`No encontré la voz exacta "${vc.voz}"; uso la seleccionada "${nombreVozCritico || voiceIdCritico}".`);
-        } else if (todasLasVoces.length > 0) {
-          voiceIdCritico = String((todasLasVoces[0] as any).voice_id);
-          nombreVozCritico = String((todasLasVoces[0] as any).name || voiceIdCritico);
+        } else if (normVoz(vc.voz) === 'clon de mi voz voz del video' || !normVoz(vc.voz)) {
+          // Pedido genérico («mi voz», «la voz del vídeo»): se usa la voz que John tiene seleccionada.
+        } else {
+          // Pidió una voz con nombre y no existe: NO se cambia por otra en silencio.
+          const nombres = (todasLasVoces as any[]).map((v: any) => String(v?.name || '')).filter(Boolean).slice(0, 12).join(', ');
+          const msgVoz = `No encontré la voz "${vc.voz}", así que NO creé el vídeo crítico para no usar otra voz sin avisarte. ${
+            nombres ? 'Voces disponibles: ' + nombres + '.' : 'No hay voces a la vista: si es una voz clonada, enciende la PC de tarjeta gráfica y pulsa Actualizar en Voces clonadas.'}`;
+          setGenerationError(msgVoz);
+          avisos.push(msgVoz);
+          continue;
         }
       } else {
         const enc = todasLasVoces.find((v: any) => v?.voice_id === voiceIdCritico);
@@ -8218,6 +8241,15 @@ const GRAFICOS_VISIBLES = true;
                             </button>
                             <button
                               type="button"
+                              onClick={() => void aplicarInstruccionConClaude(undefined, 'agregar')}
+                              disabled={!activeProjectPath || !detectiveInstrucciones.trim() || isGeneratingAssets || !!detectiveGraficosOcupado}
+                              className="text-[9px] px-2 py-0.5 rounded bg-[#2c2c2e] hover:bg-emerald-600/30 border border-[#3a3a3c] hover:border-emerald-500/40 text-emerald-300 font-semibold disabled:opacity-40 cursor-pointer"
+                              title="Solo SUMA elementos nuevos en los huecos libres (más íconos, más texto, 2 por clip…). No borra ni mueve los que ya tienes."
+                            >
+                              Agregar más
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => void aplicarInstruccionConClaude()}
                               disabled={!activeProjectPath || !detectiveInstrucciones.trim() || isGeneratingAssets || !!detectiveGraficosOcupado}
                               className="text-[9px] px-2 py-0.5 rounded bg-cyan-600/80 hover:bg-cyan-500 text-white font-semibold disabled:opacity-40 cursor-pointer"
@@ -8231,7 +8263,7 @@ const GRAFICOS_VISIBLES = true;
                           value={detectiveInstrucciones}
                           onChange={(e) => setDetectiveInstrucciones(e.target.value)}
                           rows={2}
-                          placeholder="Ej: «cambia el color del elemento 3 a rojo» o «pon un sello en 0:12»"
+                          placeholder="Ej: «cambia el color del elemento 3 a rojo» (Aplicar) · «más íconos y más texto, 2 por clip» (Agregar más)"
                           className="w-full bg-[#0D0D0F]/80 border border-[#3a3a3c] focus:border-cyan-500/60 rounded-lg px-2 py-1 text-[10px] text-slate-200 outline-none resize-y"
                         />
                       </div>

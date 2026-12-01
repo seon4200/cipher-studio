@@ -112,6 +112,7 @@ export type AccionEditorIA =
   | {
       tipo: 'instruir_detective';
       instruccion: string;
+      modo?: 'agregar';
     }
   | {
       tipo: 'ajustar_subtitulos';
@@ -542,7 +543,8 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
 - {"tipo": "quitar_capa", "capaId": "id-capa", "segundo": 18.0}
 - {"tipo": "cortar_clip", "segundo": 5.0}
 - {"tipo": "configurar_mezcla", "original": 0, "stock": 70, "visuals": 0, "motion": 30, "motionEstilo": "mapa", "detectivePct": 80}
-- {"tipo": "instruir_detective", "instruccion": "orden clara SOLO sobre elementos gráficos de Detective (flechas, subrayados, cajas, etiquetas, sellos, listas, colores — sin solapar tiempos)"}
+- {"tipo": "instruir_detective", "instruccion": "orden clara SOLO sobre elementos gráficos de Detective (flechas, subrayados, cajas, etiquetas, sellos, listas, colores — sin solapar tiempos)", "modo": "agregar"}
+  ("modo": "agregar" SOLO cuando John pide SUMAR más elementos ("pon más íconos", "más texto", "2 por clip", "se ve vacío, agrega más") SIN borrar ni cambiar los que ya hay: llena los huecos libres. Sin "modo" = editar los elementos existentes (cambiar color, mover, borrar uno).)
   (IMPORTANTE: Detective gráficos son SOLO elementos gráficos encima del vídeo — flechas, subrayados, cajas, tarjetas, iconos, sellos — NO generan imágenes IA ni fondos neón. Las imágenes neón minimalistas las hace "IA Fotos" / "generar_imagen_ia", nunca las metas en instruir_detective.)
 - {"tipo": "ajustar_subtitulos", "activo": true, "estiloId": "acento", "tamano": 110, "y": 78}
 - {"tipo": "ajustar_transiciones", "porcentaje": 50}
@@ -1142,7 +1144,7 @@ async function validarYSanearAcciones(
     } else if (tipo === 'instruir_detective') {
       const instruccion = typeof a.instruccion === 'string' ? a.instruccion.trim() : '';
       if (!instruccion) continue;
-      limpias.push({ tipo: 'instruir_detective', instruccion: instruccion.slice(0, 800) });
+      limpias.push({ tipo: 'instruir_detective', instruccion: instruccion.slice(0, 800), ...(a.modo === 'agregar' ? { modo: 'agregar' as const } : {}) });
     } else if (tipo === 'ajustar_subtitulos') {
       const activo = typeof a.activo === 'boolean' ? a.activo : undefined;
       const rawEstilo = a.estiloId ?? a.estilo;

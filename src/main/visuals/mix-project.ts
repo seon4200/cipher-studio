@@ -36,8 +36,9 @@ import { filtroDeVelocidad } from '../export-entrada'
  * Una escena mas corta que el minimo se deja entera: alargarla exigiria robarle tiempo a la
  * siguiente y descuadrar la narracion, que es peor que un clip corto.
  */
-const MAX_TROZO = Math.round(3.5 * 30);   // 105 cuadros, el techo pedido
-const IDEAL_TROZO = Math.round(2.8 * 30);  // 84 cuadros, el centro de la banda 2,2-3,5
+const MAX_TROZO = Math.round(3.0 * 30);   // 90 cuadros, el techo pedido (antes 3,5 s)
+const MIN_TROZO = Math.round(1.5 * 30);   // 45 cuadros: solo se baja de 2 s al partir una escena para respetar el techo
+const IDEAL_TROZO = Math.round(2.5 * 30);  // 75 cuadros, el centro de la banda 2,0-3,0
 export function repartirEnTrozos(total: number): number[] {
   if (total <= MAX_TROZO) return [total];
   // SE ELIGE EL NUMERO DE TROZOS QUE MAS ACERCA CADA UNO AL IDEAL, en vez de llenar hasta el
@@ -46,7 +47,7 @@ export function repartirEnTrozos(total: number): number[] {
   // del techo mas de lo que 2,15s se queda corto.
   let n = 1;
   let mejor = Infinity;
-  for (let k = 1; k <= Math.ceil(total / 30); k++) {
+  for (let k = Math.ceil(total / MAX_TROZO); k <= Math.max(1, Math.floor(total / MIN_TROZO)); k++) {
     const desvio = Math.abs(total / k - IDEAL_TROZO);
     if (desvio < mejor) { mejor = desvio; n = k; }
   }
@@ -320,7 +321,7 @@ export async function buildLocalMix(projectPath: string, mix: SourceMix, opcione
     // no esta en el mapa y se corta como hoy. Ver `encuadre-corte.ts`.
     const encuadres = await encuadrarCortes(projectPath, cortes, state.aspectRatio || '9:16', folder)
     const { resultados, errores } = await conConcurrencia(cortes, async corte =>
-      // El tope de Visuales: los trozos ahora llegan a 3,5s y el de construccion son 3.
+      // El tope de Visuales: los trozos llegan a 3 s (igual que el de construccion).
       cutMedia(corte.fichero, corte.output, corte.desde, corte.frames,
         // 'center' recorta llenando el cuadro; 'fit' metia barras negras y ademas no es
         // un encuadre valido cuando la fuente no trae ya la relacion de salida.

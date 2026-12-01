@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   detectiveGraficosLeer: (params: any) => ipcRenderer.invoke('detective-graficos-leer', params),
   detectiveGraficosRedibujar: (params: any) => ipcRenderer.invoke('detective-graficos-redibujar', params),
   detectiveGraficosInstruir: (params: any) => ipcRenderer.invoke('detective-graficos-instruir', params),
+  detectiveGraficosAgregar: (params: any) => ipcRenderer.invoke('detective-graficos-agregar', params),
+  detectiveGraficosGuardarEnProyecto: (params: any) => ipcRenderer.invoke('detective-graficos-guardar-en-proyecto', params),
   onDetectiveGraficosProgreso: (callback: (mensaje: string) => void) => {
     const listener = (_event: any, value: any) => callback(String(value))
     ipcRenderer.on('detective-graficos-progreso', listener)

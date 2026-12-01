@@ -4594,6 +4594,45 @@ ipcMain.handle('detective-graficos-instruir', async (event, params: { projectPat
     return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto };
   } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
 });
+// Guarda los elementos Detective en el proyecto donde se pidieron aunque John ya haya abierto otro (no se pierden).
+ipcMain.handle('detective-graficos-guardar-en-proyecto', async (event, params: { projectPath: string; versionId?: string; clips: any[] }) => {
+  try {
+    requireCipherWindow(event);
+    const ruta = path.join(String(params.projectPath || ''), 'project-state.json');
+    if (!params.projectPath || !fs.existsSync(ruta)) return { success: false, error: 'No existe el proyecto.' };
+    const estado = JSON.parse(await fs.promises.readFile(ruta, 'utf8'));
+    const clips = Array.isArray(params.clips) ? params.clips : [];
+    const conGraficos = (lista: any[]) => [...(Array.isArray(lista) ? lista : []).filter((c: any) => c?.type !== 'graphic'), ...clips];
+    estado.timelineVideoClips = conGraficos(estado.timelineVideoClips);
+    if (Array.isArray(estado.timelineVersions)) {
+      estado.timelineVersions = estado.timelineVersions.map((v: any) =>
+        v?.id === (params.versionId || estado.activeVersionId) ? { ...v, timelineVideoClips: conGraficos(v.timelineVideoClips) } : v);
+    }
+    const tmp = ruta + '.' + Date.now() + '.tmp';
+    await fs.promises.writeFile(tmp, JSON.stringify(estado), 'utf8');
+    await fs.promises.rename(tmp, ruta);
+    await writeDebugLog('[DETECTIVE-GRAFICOS] guardado en proyecto no activo: ' + params.projectPath + ' (' + clips.length + ' elementos)');
+    return { success: true };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle('detective-graficos-agregar', async (event, params: { projectPath: string; instrucciones: string; pct?: number; manifiesto?: any }) => {
+  try {
+    requireCipherWindow(event); requireBuildProject(event.sender, params.projectPath);
+    const DG = await import('./visuals/detective-graficos');
+    const r = await DG.agregarDetectiveGraficos({
+      projectPath: params.projectPath,
+      instrucciones: String(params.instrucciones || ''),
+      pct: typeof params.pct === 'number' ? params.pct : undefined,
+      manifiesto: params.manifiesto,
+      avisar: (m) => {
+        void writeDebugLog('[DETECTIVE-GRAFICOS] ' + m);
+        try { event.sender.send('detective-graficos-progreso', m); } catch (e) { /* ventana cerrada */ }
+      },
+    });
+    await writeDebugLog('[DETECTIVE-GRAFICOS] agregar: ' + (r.ok ? 'hecho: ' : 'AVISO: ') + r.motivo);
+    return { success: r.ok, error: r.ok ? undefined : r.motivo, motivo: r.motivo, manifiesto: r.manifiesto };
+  } catch (error: any) { return { success: false, error: String(error?.message || error) }; }
+});
 // ─── EDITOR IA POR INSTRUCCIONES (Módulo A): src/main/editor-ia.ts ───
 ipcMain.handle('editor-ia-ejecutar', async (event, params: import('./editor-ia').SolicitudEditorIA) => {
   try {

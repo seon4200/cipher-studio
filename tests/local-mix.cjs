@@ -163,7 +163,7 @@ test('una escena de 8 s se reparte en planos que no pasan del techo', async () =
   const tr = p.scenes[0].placements;
   assert.ok(tr.length >= 2, 'ocho segundos no pueden ser un solo plano: ' + JSON.stringify(tr.map(x => x.frames)));
   for (const x of tr) {
-    assert.ok(x.frames <= 105, 'un plano de ' + (x.frames / 30).toFixed(1) + ' s pasa del techo de 3,5 s');
+    assert.ok(x.frames <= 90, 'un plano de ' + (x.frames / 30).toFixed(1) + ' s pasa del techo de 3 s');
     assert.ok(x.frames >= 60, 'un plano de ' + (x.frames / 30).toFixed(1) + ' s no llega al mínimo de 2 s');
   }
   assert.equal(tr.reduce((n, x) => n + x.frames, 0), 240, 'la escena tiene que quedar cubierta entera');
@@ -313,7 +313,7 @@ test('con DOS clips y una sola fuente, la escena larga se parte en dos planos di
   const planos = p.scenes[0].placements;
   assert.equal(planos.length, 2, 'se montó en ' + planos.length + ' plano(s): ' +
     JSON.stringify(planos.map(x => [x.source, x.frames])));
-  assert.ok(planos.every(x => x.frames <= 105), 'algún plano pasa del techo de 3,5 s: ' +
+  assert.ok(planos.every(x => x.frames <= 90), 'algún plano pasa del techo de 3 s: ' +
     planos.map(x => (x.frames / 30).toFixed(1) + 's').join(' + '));
   // Y son clips DISTINTOS: dos trozos del mismo serían el mismo vídeo corriendo, que es lo que
   // esto viene a evitar.

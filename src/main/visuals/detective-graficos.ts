@@ -238,6 +238,34 @@ export async function instruirDetectiveGraficos(o: {
   return { ok: true, motivo: r.motivo, manifiesto: man || undefined };
 }
 
+export async function agregarDetectiveGraficos(o: {
+  projectPath: string;
+  instrucciones: string;
+  pct?: number;
+  manifiesto?: ManifiestoDetectiveGraficos;
+  avisar?: (m: string) => void;
+}): Promise<{ ok: boolean; motivo: string; manifiesto?: ManifiestoDetectiveGraficos }> {
+  const avisar = o.avisar ?? (() => {});
+  const destino = carpetaDetectiveGraficos(o.projectPath);
+  await fs.promises.mkdir(destino, { recursive: true });
+  if (o.manifiesto) {
+    await escribirAtomico(rutaManifiesto(o.projectPath), JSON.stringify(o.manifiesto, null, 1));
+  }
+  if (!fs.existsSync(rutaManifiesto(o.projectPath))) {
+    return { ok: false, motivo: 'Aún no hay elementos Detective generados; usa «Construir montaje» o «Regenerar» primero.' };
+  }
+  const estado = path.join(o.projectPath, 'project-state.json');
+  if (!fs.existsSync(estado)) return { ok: false, motivo: 'No existe project-state.json en el proyecto.' };
+  const rutaInst = path.join(destino, '_instrucciones.txt');
+  await fs.promises.writeFile(rutaInst, (o.instrucciones || '').trim(), 'utf8');
+  const args = ['agregar', `--estado=${estado}`, `--destino=${destino}`, `--instrucciones=${rutaInst}`];
+  if (typeof o.pct === 'number') args.push(`--pct=${Math.max(0, Math.min(100, Math.round(o.pct)))}`);
+  const r = await ejecutarGraficosPy(args, avisar);
+  if (!r.ok) return { ok: false, motivo: r.motivo };
+  const man = await leerDetectiveGraficos(o.projectPath);
+  return { ok: true, motivo: r.motivo, manifiesto: man || undefined };
+}
+
 /**
  * EL EXPORT: pega los elementos de Detective gráficos encima del MP4 ya montado
  * (igual que `pegarPegatinas`: después de las capas, antes de los sonidos, la música y los subtítulos).

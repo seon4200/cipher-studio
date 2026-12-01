@@ -161,7 +161,7 @@ const cupoDeEscenas = (porcentaje: number, vivas: number) =>
   Math.max(TOPE_RACHA_ESCENAS, Math.ceil((porcentaje / 100) * Math.max(1, vivas)))
 
 /**
- * EL TECHO DE UN PLANO EN PANTALLA: 3,5 SEGUNDOS.
+ * EL TECHO DE UN PLANO EN PANTALLA: 3 SEGUNDOS (antes 3,5).
  *
  * `mix-project.ts` ya parte en bloques de 3,5 s lo que se DIBUJA en la pista, pero eso es solo
  * la pista: si la escena entera la cubre un unico recurso, los tres bloques son el MISMO video
@@ -170,7 +170,13 @@ const cupoDeEscenas = (porcentaje: number, vivas: number) =>
  * repetidos, sino trozos largos cortados a ojo. En sus palabras: "muestra 6 u 8 segundos
  * seguidos de un mismo video y la regla no se respeta".
  */
-const TECHO_PLANO_FRAMES = 105
+const TECHO_PLANO_FRAMES = 90
+
+/**
+ * EL TECHO AHORA ES 3,0 s (antes 3,5 s). Para poder cumplirlo, una escena de 3,2 a 4 s se parte en dos planos de 1,6 a 2 s:
+ * solo al PARTIR se baja del mínimo de 2 s hasta 1,5 s (decisión de John, 01-12-2026). El resto del montaje sigue con 2 s.
+ */
+const MIN_PLANO_PARTIDO_FRAMES = 45
 
 export async function planLocalMix(
   scenes: MixScene[], mix: SourceMix, resolve: ResolveMixResources, fps = 30,
@@ -343,7 +349,7 @@ export async function planLocalMix(
       // Y SE INTERCALAN: dos planos seguidos de la misma fuente serian otra vez el mismo video
       // corriendo, asi que se ordenan alternando y la repetida queda separada.
       const planosTecho = Math.min(Math.ceil(scene.frames / TECHO_PLANO_FRAMES),
-        Math.floor(scene.frames / MIN_PLACEMENT_FRAMES))
+        Math.floor(scene.frames / MIN_PLANO_PARTIDO_FRAMES))
       // PERO NO SE REPARTE SI LA FUENTE QUE GANA VA APURADA.
       //
       // `urgencia` es cuota pendiente dividida entre el material que le queda de aqui al final.
@@ -457,7 +463,7 @@ export async function planLocalMix(
     if (!ordenDeLaEscena) {
       const seLoLlevaTodo = initial.findIndex(n => n === scene.frames)
       const planos = Math.min(Math.ceil(scene.frames / TECHO_PLANO_FRAMES),
-        Math.floor(scene.frames / MIN_PLACEMENT_FRAMES))
+        Math.floor(scene.frames / MIN_PLANO_PARTIDO_FRAMES))
       if (seLoLlevaTodo >= 0 && planos >= 2) {
         const fuente = MIX_SOURCES[seLoLlevaTodo]
         const cabenEnUno = Math.floor(scene.frames / planos)
