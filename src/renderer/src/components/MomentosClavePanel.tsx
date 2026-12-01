@@ -18,6 +18,8 @@ import {
   ZoomIn,
   Crop,
   Save,
+  Undo2,
+  Move,
 } from 'lucide-react';
 import type {
   GuionCriticoMomento,
@@ -100,19 +102,212 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
   const [okCritico, setOkCritico] = useState('');
   const [montarAuto, setMontarAuto] = useState(true);
 
-  // Bloque 1: Editor rápido del clip dentro del modal (recorte, zoom, espejo, crop)
+  // Bloque 1: Editor rápido del clip dentro del modal (recorte, zoom, mover/pan, espejo, crop arrastrable y Ctrl+Z)
   const [edDesde, setEdDesde] = useState<string>('0');
   const [edHasta, setEdHasta] = useState<string>('');
   const [edZoom, setEdZoom] = useState<number>(1.0);
+  const [edPan, setEdPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [edCrop, setEdCrop] = useState<{ left: number; top: number; right: number; bottom: number } | null>(null);
+  const [edCropping, setEdCropping] = useState<boolean>(false);
+  const [edCropDraft, setEdCropDraft] = useState<{ left: number; top: number; right: number; bottom: number }>({
+    left: 8,
+    top: 8,
+    right: 8,
+    bottom: 8,
+  });
   const [edEspejo, setEdEspejo] = useState<boolean>(false);
   const [edFormato, setEdFormato] = useState<'original' | '16:9' | '9:16'>('original');
   const [guardandoEdicion, setGuardandoEdicion] = useState<boolean>(false);
   const [msgEdicion, setMsgEdicion] = useState<string>('');
+  const [arrastrandoPan, setArrastrandoPan] = useState<boolean>(false);
+  const [usarWhisper, setUsarWhisper] = useState<boolean>(false);
+  const [importandoCorto, setImportandoCorto] = useState<boolean>(false);
+  const modalVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const modalPreviewRef = React.useRef<HTMLDivElement | null>(null);
+
+  type SnapshotEdicion = {
+    edDesde: string;
+    edHasta: string;
+    edZoom: number;
+    edPan: { x: number; y: number };
+    edCrop: { left: number; top: number; right: number; bottom: number } | null;
+    edEspejo: boolean;
+    edFormato: 'original' | '16:9' | '9:16';
+    clipsParaEscuchar: MomentoDescargado[];
+    seleccionadosModal: Record<string, boolean>;
+    clipReproduciendo: string | null;
+  };
+  const [histEdicion, setHistEdicion] = useState<SnapshotEdicion[]>([]);
+
+  const capturarSnapshot = (): SnapshotEdicion => ({
+    edDesde,
+    edHasta,
+    edZoom,
+    edPan: { ...edPan },
+    edCrop: edCrop ? { ...edCrop } : null,
+    edEspejo,
+    edFormato,
+    clipsParaEscuchar: [...clipsParaEscuchar],
+    seleccionadosModal: { ...seleccionadosModal },
+    clipReproduciendo,
+  });
+
+  const pushHistEdicion = () => {
+    const snap = capturarSnapshot();
+    setHistEdicion((prev) => [...prev.slice(-24), snap]);
+  };
+
+  const deshacerEdicion = () => {
+    setHistEdicion((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setEdDesde(last.edDesde);
+      setEdHasta(last.edHasta);
+      setEdZoom(last.edZoom);
+      setEdPan(last.edPan);
+      setEdCrop(last.edCrop);
+      setEdCropping(false);
+      setEdEspejo(last.edEspejo);
+      setEdFormato(last.edFormato);
+      setClipsParaEscuchar(last.clipsParaEscuchar);
+      setSeleccionadosModal(last.seleccionadosModal);
+      setClipReproduciendo(last.clipReproduciendo);
+      setMsgEdicion('Cambio deshecho (Ctrl+Z)');
+      return prev.slice(0, -1);
+    });
+  };
+
+  useEffect(() => {
+    if (!modalAbierto) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        const activo = document.activeElement as HTMLElement | null;
+        const tipo = (activo?.getAttribute('type') || '').toLowerCase();
+        const escribiendoTexto =
+          activo?.tagName === 'TEXTAREA' ||
+          (activo?.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'number'].includes(tipo));
+        if (escribiendoTexto) return;
+        e.preventDefault();
+        deshacerEdicion();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalAbierto, histEdicion.length]);
+
+  const handlePanMouseDown = (e: React.MouseEvent) => {
+    if (edCropping || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pushHistEdicion();
+    setArrastrandoPan(true);
+    const startX = e.clientX - edPan.x;
+    const startY = e.clientY - edPan.y;
+    const onMove = (mv: MouseEvent) => {
+      setEdPan({ x: mv.clientX - startX, y: mv.clientY - startY });
+    };
+    const onUp = () => {
+      setArrastrandoPan(false);
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const handleCropHandleMouseDown = (
+    e: React.MouseEvent,
+    handle: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right',
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const container = modalPreviewRef.current;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+    const onMove = (mv: MouseEvent) => {
+      const xp = ((mv.clientX - rect.left) / rect.width) * 100;
+      const yp = ((mv.clientY - rect.top) / rect.height) * 100;
+      setEdCropDraft((prev) => {
+        let { left, right, top, bottom } = prev;
+        if (handle === 'top-left') {
+          left = Math.max(0, Math.min(100 - right - 12, xp));
+          top = Math.max(0, Math.min(100 - bottom - 12, yp));
+        } else if (handle === 'top-right') {
+          right = Math.max(0, Math.min(100 - left - 12, 100 - xp));
+          top = Math.max(0, Math.min(100 - bottom - 12, yp));
+        } else if (handle === 'bottom-left') {
+          left = Math.max(0, Math.min(100 - right - 12, xp));
+          bottom = Math.max(0, Math.min(100 - top - 12, 100 - yp));
+        } else {
+          right = Math.max(0, Math.min(100 - left - 12, 100 - xp));
+          bottom = Math.max(0, Math.min(100 - top - 12, 100 - yp));
+        }
+        return {
+          left: Math.round(left * 10) / 10,
+          right: Math.round(right * 10) / 10,
+          top: Math.round(top * 10) / 10,
+          bottom: Math.round(bottom * 10) / 10,
+        };
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const handleImportarCorto = async (desdeArchivoLocal = false, urlForzada?: string, forzarWhisper?: boolean) => {
+    if (!window.electronAPI?.momentosImportarCorto || importandoCorto || analizando || descargando) return;
+    setError('');
+    setProgreso('');
+    const urlUsar = String(urlForzada ?? url).trim();
+    const conWhisper = forzarWhisper !== undefined ? forzarWhisper : usarWhisper;
+    let rutaLocal: string | undefined;
+    if (desdeArchivoLocal) {
+      const pick = await window.electronAPI.momentosElegirLocal?.();
+      if (!pick?.success || !pick.ruta) return;
+      rutaLocal = pick.ruta;
+    } else if (!urlUsar) {
+      setError('Pega primero el enlace de TikTok, Instagram, Facebook o YouTube.');
+      return;
+    }
+    setImportandoCorto(true);
+    setProgreso(desdeArchivoLocal ? 'Importando vídeo local…' : 'Descargando vídeo corto…');
+    try {
+      const r = await window.electronAPI.momentosImportarCorto({
+        url: desdeArchivoLocal ? undefined : urlUsar,
+        rutaLocal,
+        usarWhisper: conWhisper,
+        recortarRelleno: true,
+      });
+      if (!r?.success || !r.item) {
+        setError(r?.error || 'No se pudo importar el vídeo.');
+        return;
+      }
+      await cargarGuardados();
+      const nuevo = r.item;
+      setClipsParaEscuchar([nuevo]);
+      setSeleccionadosModal({ [nuevo.ruta]: true });
+      setClipReproduciendo(nuevo.ruta);
+      resetEdicionParaClip(nuevo);
+      setModalAbierto(true);
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setImportandoCorto(false);
+      setProgreso('');
+    }
+  };
 
   const resetEdicionParaClip = (clip: MomentoDescargado | undefined) => {
     setEdDesde('0');
     setEdHasta(clip?.duracion ? String(Math.round(clip.duracion * 10) / 10) : '');
     setEdZoom(1.0);
+    setEdPan({ x: 0, y: 0 });
+    setEdCrop(null);
+    setEdCropping(false);
     setEdEspejo(false);
     setEdFormato('original');
     setMsgEdicion('');
@@ -120,14 +315,21 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
 
   const guardarClipEditado = async (clip: MomentoDescargado) => {
     if (!window.electronAPI?.momentosEditarClip || guardandoEdicion) return;
+    pushHistEdicion();
     setGuardandoEdicion(true);
     setMsgEdicion('');
     try {
+      const box = modalVideoRef.current || modalPreviewRef.current;
+      const panXFrac = box?.clientWidth ? edPan.x / box.clientWidth : 0;
+      const panYFrac = box?.clientHeight ? edPan.y / box.clientHeight : 0;
       const r = await window.electronAPI.momentosEditarClip({
         rutaOrigen: clip.ruta,
         desde: Math.max(0, Number(edDesde) || 0),
         hasta: edHasta.trim() ? Number(edHasta) : undefined,
         zoom: edZoom,
+        panXFrac,
+        panYFrac,
+        crop: edCrop,
         espejo: edEspejo,
         formato: edFormato,
         titulo: clip.titulo || clip.nombre,
@@ -142,10 +344,11 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
       }
       const nuevo = r.item;
       setClipsParaEscuchar((prev) => [nuevo, ...prev]);
-      setSeleccionadosModal((prev) => ({ ...prev, [nuevo.ruta]: true }));
+      // Seleccionar SOLO el tramo recién recortado para usar ese tramo solamente
+      setSeleccionadosModal({ [nuevo.ruta]: true });
       setClipReproduciendo(nuevo.ruta);
       resetEdicionParaClip(nuevo);
-      setMsgEdicion(`Guardado: ${nuevo.nombre}`);
+      setMsgEdicion(`Tramo listo y seleccionado: ${nuevo.nombre}`);
       await cargarGuardados();
     } finally {
       setGuardandoEdicion(false);
@@ -230,13 +433,27 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
   useEffect(() => {
     if (urlInicial && autoAnalizarKey) {
       setUrl(urlInicial);
-      void handleAnalizar(urlInicial);
+      const esRedSocial = /(?:tiktok\.com|instagram\.com|facebook\.com|fb\.watch)/i.test(urlInicial);
+      if (esRedSocial) {
+        setUsarWhisper(true);
+        void handleImportarCorto(false, urlInicial, true);
+      } else {
+        void handleAnalizar(urlInicial);
+      }
     }
   }, [urlInicial, autoAnalizarKey]);
 
   const handleAnalizar = async (urlForzada?: string) => {
     const limpio = String(urlForzada ?? url).trim();
     if (!limpio || analizando || descargando) return;
+    // TikTok / Instagram / Facebook no tienen subtítulos: van directo a descarga + Whisper.
+    // Y si John marcó «Usar Whisper», también se usa Whisper en vez de exigir subtítulos.
+    const esRedSocial = /(?:tiktok\.com|instagram\.com|facebook\.com|fb\.watch)/i.test(limpio);
+    if (esRedSocial || usarWhisper) {
+      if (!usarWhisper) setUsarWhisper(true);
+      await handleImportarCorto(false, limpio, true);
+      return;
+    }
     setError('');
     setProgreso('Conectando con YouTube…');
     setAnalizando(true);
@@ -394,12 +611,45 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
           />
           <button
             onClick={() => void handleAnalizar()}
-            disabled={!url.trim() || analizando || descargando}
+            disabled={!url.trim() || analizando || descargando || importandoCorto}
             className="px-2.5 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] disabled:opacity-40 flex items-center gap-1 flex-shrink-0"
           >
             {analizando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
             <span>Analizar</span>
           </button>
+        </div>
+        {/* Vídeos cortos (TikTok / Instagram / Facebook / MP4 local) + Whisper opcional */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-[#2c2c2e] text-[10px]">
+          <label className="flex items-center gap-1.5 text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={usarWhisper}
+              onChange={(e) => setUsarWhisper(e.target.checked)}
+              disabled={analizando || descargando || importandoCorto}
+              className="accent-purple-500"
+            />
+            <span>Usar Whisper (TikTok / IG / FB / sin subtítulos)</span>
+          </label>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void handleImportarCorto(false)}
+              disabled={!url.trim() || analizando || descargando || importandoCorto}
+              className="px-2 py-1 rounded bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/50 text-purple-200 font-semibold disabled:opacity-40"
+              title="Descargar enlace corto (TikTok / Instagram / Facebook / YouTube) y transcribir si Whisper está marcado"
+            >
+              {importandoCorto ? 'Importando…' : 'Importar corto'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleImportarCorto(true)}
+              disabled={analizando || descargando || importandoCorto}
+              className="px-2 py-1 rounded bg-[#252529] hover:bg-[#323238] border border-[#3a3a3c] text-slate-200 font-semibold disabled:opacity-40"
+              title="Subir un vídeo MP4 de tu PC para recortar, aplicar zoom/espejo y transcribir con Whisper"
+            >
+              Subir MP4
+            </button>
+          </div>
         </div>
         {progreso && (
           <div className="flex items-center gap-1.5 text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 rounded px-2 py-1">
@@ -614,36 +864,159 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
                   if (!activo) return null;
                   return (
                     <>
-                      <div className="w-full max-h-[360px] rounded-lg bg-black border border-[#2c2c2e] overflow-hidden flex items-center justify-center">
-                        <video
-                          key={activo.ruta}
-                          src={rutaAUrlLocal(activo.ruta)}
-                          controls
-                          autoPlay
-                          style={{
-                            transform: `scale(${edZoom}) ${edEspejo ? 'scaleX(-1)' : ''}`.trim(),
-                            aspectRatio: edFormato === '9:16' ? '9 / 16' : edFormato === '16:9' ? '16 / 9' : undefined,
-                            objectFit: edFormato !== 'original' ? 'cover' : 'contain',
-                          }}
-                          className="max-h-[360px] max-w-full transition-transform duration-150"
-                        />
+                      <div
+                        onWheel={(e) => {
+                          e.preventDefault();
+                          const delta = e.deltaY < 0 ? 0.1 : -0.1;
+                          setEdZoom((z) => {
+                            const nz = Math.max(1.0, Math.min(2.5, Math.round((z + delta) * 100) / 100));
+                            if (nz <= 1.01) setEdPan({ x: 0, y: 0 });
+                            return nz;
+                          });
+                        }}
+                        className="relative w-full h-[360px] rounded-lg bg-black border border-[#2c2c2e] overflow-hidden flex items-center justify-center select-none"
+                      >
+                        <div
+                          ref={modalPreviewRef}
+                          className="relative inline-flex items-center justify-center max-h-[360px] max-w-full overflow-hidden"
+                        >
+                          <video
+                            ref={modalVideoRef}
+                            key={activo.ruta}
+                            src={rutaAUrlLocal(activo.ruta)}
+                            controls
+                            autoPlay
+                            style={{
+                              transform: `translate(${edPan.x}px, ${edPan.y}px) scale(${edZoom}) ${edEspejo ? 'scaleX(-1)' : ''}`.trim(),
+                              clipPath: edCrop
+                                ? `inset(${edCrop.top}% ${edCrop.right}% ${edCrop.bottom}% ${edCrop.left}%)`
+                                : 'none',
+                              aspectRatio: edFormato === '9:16' ? '9 / 16' : edFormato === '16:9' ? '16 / 9' : undefined,
+                              objectFit: edFormato !== 'original' ? 'cover' : 'contain',
+                            }}
+                            className="max-h-[360px] max-w-full transition-transform duration-75"
+                          />
+                          {/* Zona superior arrastrable para mover/reencuadrar sin tapar los controles de play/volumen */}
+                          {!edCropping && (
+                            <div
+                              onMouseDown={handlePanMouseDown}
+                              style={{ cursor: arrastrandoPan ? 'grabbing' : 'grab' }}
+                              title="Arrastra para mover / reencuadrar el vídeo (o usa la rueda del ratón para zoom)"
+                              className="absolute inset-x-0 top-0 bottom-11 z-10"
+                            />
+                          )}
+                          {/* Caja interactiva de Crop arrastrable sobre el área exacta del vídeo */}
+                          {edCropping && (
+                            <div className="absolute inset-0 z-20 pointer-events-none">
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  top: `${edCropDraft.top}%`,
+                                  bottom: `${edCropDraft.bottom}%`,
+                                  left: `${edCropDraft.left}%`,
+                                  right: `${edCropDraft.right}%`,
+                                  border: '2px solid #38bdf8',
+                                  boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.55)',
+                                }}
+                                className="pointer-events-auto"
+                              >
+                                {(['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const).map((h) => (
+                                  <div
+                                    key={h}
+                                    onMouseDown={(e) => handleCropHandleMouseDown(e, h)}
+                                    className="w-3.5 h-3.5 bg-sky-400 border-2 border-white rounded-full absolute shadow"
+                                    style={{
+                                      top: h.includes('top') ? '-7px' : undefined,
+                                      bottom: h.includes('bottom') ? '-7px' : undefined,
+                                      left: h.includes('left') ? '-7px' : undefined,
+                                      right: h.includes('right') ? '-7px' : undefined,
+                                      cursor:
+                                        h === 'top-left' || h === 'bottom-right' ? 'nwse-resize' : 'nesw-resize',
+                                    }}
+                                  />
+                                ))}
+                                <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      pushHistEdicion();
+                                      setEdCrop({ ...edCropDraft });
+                                      setEdCropping(false);
+                                      setMsgEdicion('Crop aplicado en vista previa (dale a Aplicar y usar este clip para guardarlo)');
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold shadow"
+                                  >
+                                    ✓ Aplicar crop
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEdCropping(false)}
+                                    className="px-2 py-0.5 rounded bg-[#252529] hover:bg-[#323238] text-slate-200 text-[10px] border border-[#3a3a3c] shadow"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Barra rápida de edición del clip: Recorte, Zoom, Espejo, Crop y Guardar */}
+                      {/* Barra rápida de edición del clip: Recorte, Zoom, Mover, Espejo, Crop, Ctrl+Z y Guardar */}
                       <div className="rounded-lg bg-[#1C1C1E] border border-[#2c2c2e] p-2.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="text-[11px] font-semibold text-white flex items-center gap-1.5">
                             <Scissors className="h-3.5 w-3.5 text-sky-400" />
                             <span>Ajuste rápido del clip (antes de usar)</span>
                           </div>
-                          <button
-                            onClick={() => void guardarClipEditado(activo)}
-                            disabled={guardandoEdicion}
-                            className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold disabled:opacity-40 flex items-center gap-1"
-                          >
-                            {guardandoEdicion ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                            <span>{guardandoEdicion ? 'Guardando…' : 'Guardar clip editado'}</span>
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={deshacerEdicion}
+                              disabled={histEdicion.length === 0 || guardandoEdicion}
+                              className="px-2 py-1 rounded bg-[#252529] hover:bg-[#323238] border border-[#3a3a3c] text-slate-200 text-[10px] disabled:opacity-35 flex items-center gap-1"
+                              title="Deshacer último cambio (Ctrl+Z)"
+                            >
+                              <Undo2 className="h-3 w-3" />
+                              <span>Deshacer</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const t = modalVideoRef.current?.currentTime;
+                                if (typeof t === 'number' && Number.isFinite(t)) {
+                                  pushHistEdicion();
+                                  setEdDesde((Math.round(t * 10) / 10).toString());
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-[#252529] hover:bg-[#323238] border border-[#3a3a3c] text-slate-200 text-[10px]"
+                              title="Marcar el segundo actual del reproductor como inicio del tramo"
+                            >
+                              [ Inicio aquí
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const t = modalVideoRef.current?.currentTime;
+                                if (typeof t === 'number' && Number.isFinite(t)) {
+                                  pushHistEdicion();
+                                  setEdHasta((Math.round(t * 10) / 10).toString());
+                                }
+                              }}
+                              className="px-2 py-1 rounded bg-[#252529] hover:bg-[#323238] border border-[#3a3a3c] text-slate-200 text-[10px]"
+                              title="Marcar el segundo actual del reproductor como fin del tramo"
+                            >
+                              Fin aquí ]
+                            </button>
+                            <button
+                              onClick={() => void guardarClipEditado(activo)}
+                              disabled={guardandoEdicion}
+                              className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold disabled:opacity-40 flex items-center gap-1"
+                            >
+                              {guardandoEdicion ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                              <span>{guardandoEdicion ? 'Aplicando…' : 'Aplicar y usar este clip'}</span>
+                            </button>
+                          </div>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
                           <label className="space-y-0.5">
@@ -670,43 +1043,124 @@ export const MomentosClavePanel: React.FC<MomentosClavePanelProps> = ({
                             />
                           </label>
                           <label className="space-y-0.5">
-                            <span className="text-slate-400 flex items-center gap-1"><ZoomIn className="h-3 w-3" /> Zoom ({edZoom.toFixed(1)}x)</span>
+                            <span className="text-slate-400 flex items-center justify-between">
+                              <span className="flex items-center gap-1"><ZoomIn className="h-3 w-3" /> Zoom ({edZoom.toFixed(1)}x)</span>
+                              {(edZoom !== 1 || edPan.x !== 0 || edPan.y !== 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    pushHistEdicion();
+                                    setEdZoom(1.0);
+                                    setEdPan({ x: 0, y: 0 });
+                                  }}
+                                  className="text-sky-400 hover:text-sky-300"
+                                >
+                                  Reset
+                                </button>
+                              )}
+                            </span>
                             <input
                               type="range"
                               min={1}
-                              max={1.8}
+                              max={2.5}
                               step={0.05}
                               value={edZoom}
-                              onChange={(e) => setEdZoom(Number(e.target.value))}
+                              onMouseDown={pushHistEdicion}
+                              onChange={(e) => {
+                                const nz = Number(e.target.value);
+                                setEdZoom(nz);
+                                if (nz <= 1.01) setEdPan({ x: 0, y: 0 });
+                              }}
                               className="w-full accent-sky-400 mt-1"
                             />
                           </label>
                           <div className="space-y-0.5">
-                            <span className="text-slate-400 flex items-center gap-1"><Crop className="h-3 w-3" /> Crop / Espejo</span>
-                            <div className="flex items-center gap-1">
-                              <select
-                                value={edFormato}
-                                onChange={(e) => setEdFormato(e.target.value as any)}
-                                className="flex-1 bg-[#141416] border border-[#3a3a3c] rounded px-1 py-1 text-white text-[10px]"
-                              >
-                                <option value="original">Original</option>
-                                <option value="9:16">9:16</option>
-                                <option value="16:9">16:9</option>
-                              </select>
+                            <span className="text-slate-400 flex items-center gap-1">Formato / Encuadre</span>
+                            <select
+                              value={edFormato}
+                              onChange={(e) => {
+                                pushHistEdicion();
+                                setEdFormato(e.target.value as any);
+                              }}
+                              className="w-full bg-[#141416] border border-[#3a3a3c] rounded px-1.5 py-1 text-white text-[10px]"
+                            >
+                              <option value="original">Original</option>
+                              <option value="9:16">9:16 (Vertical)</option>
+                              <option value="16:9">16:9 (Horizontal)</option>
+                            </select>
+                          </div>
+                        </div>
+                        {/* Fila de herramientas visuales: Crop arrastrable, Mover/Centrar, Modo Espejo */}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[#2c2c2e] text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!edCropping) {
+                                setEdCropDraft(edCrop ? { ...edCrop } : { left: 8, top: 8, right: 8, bottom: 8 });
+                                setEdCropping(true);
+                              } else {
+                                setEdCropping(false);
+                              }
+                            }}
+                            className={`px-2 py-1 rounded border flex items-center gap-1 font-medium ${
+                              edCropping || edCrop
+                                ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                                : 'bg-[#141416] border-[#3a3a3c] text-slate-300 hover:text-white'
+                            }`}
+                            title="Recortar bordes del vídeo (arrastra las esquinas)"
+                          >
+                            <Crop className="h-3 w-3" />
+                            <span>{edCropping ? 'Editando Crop…' : edCrop ? 'Crop activo' : 'Crop'}</span>
+                          </button>
+                          {edCrop && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                pushHistEdicion();
+                                setEdCrop(null);
+                                setEdCropping(false);
+                              }}
+                              className="px-1.5 py-1 rounded bg-[#252529] border border-[#3a3a3c] text-slate-300 hover:text-white"
+                            >
+                              Reset Crop
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pushHistEdicion();
+                              setEdEspejo((v) => !v);
+                            }}
+                            title="Modo espejo (voltear horizontalmente)"
+                            className={`px-2 py-1 rounded border flex items-center gap-1 font-medium ${
+                              edEspejo
+                                ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                                : 'bg-[#141416] border-[#3a3a3c] text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <FlipHorizontal className="h-3 w-3" />
+                            <span>Espejo{edEspejo ? ' ✓' : ''}</span>
+                          </button>
+                          <span className="text-slate-400 flex items-center gap-1 ml-auto">
+                            <Move className="h-3 w-3 text-slate-400" />
+                            <span>
+                              {edPan.x !== 0 || edPan.y !== 0
+                                ? `Movido (${Math.round(edPan.x)}, ${Math.round(edPan.y)}px)`
+                                : 'Arrastra el vídeo para mover'}
+                            </span>
+                            {(edPan.x !== 0 || edPan.y !== 0) && (
                               <button
                                 type="button"
-                                onClick={() => setEdEspejo((v) => !v)}
-                                title="Modo espejo (voltear horizontal)"
-                                className={`p-1 rounded border ${
-                                  edEspejo
-                                    ? 'bg-sky-500/20 border-sky-400 text-sky-300'
-                                    : 'bg-[#141416] border-[#3a3a3c] text-slate-400 hover:text-white'
-                                }`}
+                                onClick={() => {
+                                  pushHistEdicion();
+                                  setEdPan({ x: 0, y: 0 });
+                                }}
+                                className="text-sky-400 hover:text-sky-300 ml-1"
                               >
-                                <FlipHorizontal className="h-3.5 w-3.5" />
+                                Centrar
                               </button>
-                            </div>
-                          </div>
+                            )}
+                          </span>
                         </div>
                         {msgEdicion && (
                           <div className={`text-[10px] ${msgEdicion.startsWith('Error') ? 'text-amber-300' : 'text-emerald-300'}`}>

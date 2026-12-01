@@ -89,6 +89,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   momentosGenerarGuionCritico: (params: any) => ipcRenderer.invoke('momentos-generar-guion-critico', params),
   momentosEnsamblarComentario: (params: any) => ipcRenderer.invoke('momentos-ensamblar-comentario', params),
   momentosEditarClip: (params: any) => ipcRenderer.invoke('momentos-editar-clip', params),
+  momentosElegirLocal: () => ipcRenderer.invoke('momentos-elegir-local'),
+  momentosImportarCorto: (params: { url?: string; rutaLocal?: string; usarWhisper?: boolean; recortarRelleno?: boolean }) =>
+    ipcRenderer.invoke('momentos-importar-corto', params),
   onMomentosProgreso: (callback: (mensaje: string) => void) => {
     const listener = (_event: any, value: any) => callback(String(value))
     ipcRenderer.on('momentos-progreso', listener)

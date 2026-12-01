@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process';
 import Anthropic from '@anthropic-ai/sdk';
 import { BuildFailure } from './build/media';
 import { buscarAgy, falloDeAgy, preguntarAgy } from './director/agy';
+import { construirAjustes } from './ajustes-video';
 import { buscarYtDlp, diaDe, enlaceValido, explicarErrorDescarga, redDe } from './descargas';
 
 export interface BloqueSubtitulo {
@@ -480,19 +481,27 @@ async function resolverClienteIA(o: {
   if (o.cliente) {
     return { mensajes: o.cliente, modelo: o.modelo || MODELO_MOMENTOS_POR_DEFECTO };
   }
-  if (proveedor === 'antigravity') {
-    const binario = buscarAgy();
-    if (!binario) {
+  const binarioAgy = buscarAgy();
+  const usarAgy =
+    proveedor === 'antigravity' ||
+    (binarioAgy && proveedor !== 'anthropic');
+
+  if (usarAgy) {
+    if (!binarioAgy) {
       throw new BuildFailure('CREDENTIALS', 'No encuentro el comando `agy` (Antigravity) instalado en esta PC.');
     }
-    const modeloAgy = o.modelo?.trim() || 'gemini-4-carbon';
+    const modRaw = String(o.modelo || '').trim();
+    const modeloAgy =
+      proveedor === 'antigravity' && modRaw && !modRaw.startsWith('deepseek')
+        ? modRaw
+        : 'gemini-4-hydrogen-medium';
     const mensajesAgy: ClienteClaudeMensajes = {
       stream(params: any) {
         const sistema = typeof params?.system === 'string' ? params.system : '';
         const msgs = Array.isArray(params?.messages) ? params.messages : [];
         const usuario = msgs.map((m: any) => (typeof m?.content === 'string' ? m.content : JSON.stringify(m?.content))).join('\n');
         const prompt = sistema ? `${sistema}\n\n${usuario}` : usuario;
-        const pendiente = preguntarAgy({ binario, modelo: modeloAgy, prompt, plazoMs: 180_000 });
+        const pendiente = preguntarAgy({ binario: binarioAgy, modelo: modeloAgy, prompt, plazoMs: 180_000 });
         return {
           async finalMessage() {
             const r = await pendiente;
@@ -509,6 +518,9 @@ async function resolverClienteIA(o: {
   const apiKey = o.apiKey ?? process.env.ANTHROPIC_API_KEY;
   const porCli = process.env.CIPHER_CLAUDE_TRANSPORTE === 'cli';
   if (!porCli && !apiKey) {
+    if (binarioAgy) {
+      return resolverClienteIA({ proveedor: 'antigravity', modelo: 'gemini-4-hydrogen-medium' });
+    }
     throw new BuildFailure(
       'CREDENTIALS',
       'Falta ANTHROPIC_API_KEY o cambia el Motor IA a Antigravity (agy) para analizar sin créditos de Claude.',
@@ -1473,12 +1485,34 @@ export async function ensamblarAudioComentarioCritico(opciones: {
 
 // ── BLOQUE 1: EDICIÓN RÁPIDA DE CLIP (RECORTE, ZOOM, ESPEJO, CROP) + PORCENTAJES ESCRITOS ──
 
+async function medirDimensionesMedia(ruta: string): Promise<{ width: number; height: number }> {
+  try {
+    const res = await ejecutarProceso('ffprobe', [
+      '-v', 'error',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=width,height',
+      '-of', 'csv=p=0:s=x',
+      ruta,
+    ]);
+    const m = res.stdout.trim().match(/^(\d+)x(\d+)/);
+    if (m) {
+      const w = Math.max(2, Math.round(Number(m[1]) / 2) * 2);
+      const h = Math.max(2, Math.round(Number(m[2]) / 2) * 2);
+      return { width: w, height: h };
+    }
+  } catch { /* fallback 1080x1920 */ }
+  return { width: 1080, height: 1920 };
+}
+
 export interface OpcionesEditarClipMomento {
   rutaOrigen: string;
   userData: string;
   desde?: number;
   hasta?: number;
   zoom?: number;
+  panXFrac?: number;
+  panYFrac?: number;
+  crop?: { left: number; top: number; right: number; bottom: number } | null;
   espejo?: boolean;
   formato?: 'original' | '16:9' | '9:16';
   titulo?: string;
@@ -1490,8 +1524,8 @@ export interface OpcionesEditarClipMomento {
 }
 
 /**
- * Aplica recorte inicio/fin, zoom, modo espejo y/o crop 16:9 / 9:16 sobre un clip descargado
- * y lo guarda como nuevo MP4 en `descargas/momentos/AAAA-MM-DD/` con su `.meta.json`.
+ * Aplica recorte inicio/fin, crop libre, zoom, desplazamiento (pan), modo espejo y/o formato 16:9 / 9:16
+ * sobre un clip descargado y lo guarda como nuevo MP4 en `descargas/momentos/AAAA-MM-DD/` con su `.meta.json`.
  */
 export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Promise<ResultadoDescargaMomento> {
   try {
@@ -1503,34 +1537,40 @@ export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Pr
     const desde = Math.max(0, Math.min(durOrig - 0.5, Number(opciones.desde) || 0));
     const hastaRaw = Number(opciones.hasta);
     const hasta = Number.isFinite(hastaRaw) && hastaRaw > desde + 0.4 ? Math.min(durOrig, hastaRaw) : durOrig;
-    const zoom = Math.max(1.0, Math.min(2.0, Number(opciones.zoom) || 1.0));
+    const zoom = Math.max(1.0, Math.min(3.0, Number(opciones.zoom) || 1.0));
+    const panXFrac = Number.isFinite(Number(opciones.panXFrac)) ? Number(opciones.panXFrac) : 0;
+    const panYFrac = Number.isFinite(Number(opciones.panYFrac)) ? Number(opciones.panYFrac) : 0;
     const espejo = Boolean(opciones.espejo);
     const formato = opciones.formato === '9:16' || opciones.formato === '16:9' ? opciones.formato : 'original';
 
-    const filtros: string[] = [];
-    if (espejo) filtros.push('hflip');
+    const dims = await medirDimensionesMedia(origen);
+    const W = formato === '9:16' ? 1080 : formato === '16:9' ? 1920 : dims.width;
+    const H = formato === '9:16' ? 1920 : formato === '16:9' ? 1080 : dims.height;
 
+    const baseFiltros: string[] = [];
     if (formato === '9:16') {
-      // Crop centrado 9:16 y escala a 1080x1920
-      filtros.push("crop='if(gt(iw/ih,9/16),ih*9/16,iw)':'if(gt(iw/ih,9/16),ih,iw*16/9)'");
-      if (zoom > 1.01) {
-        const z = zoom.toFixed(3);
-        filtros.push(`crop=iw/${z}:ih/${z}:(iw-iw/${z})/2:(ih-ih/${z})/2`);
-      }
-      filtros.push('scale=1080:1920:flags=lanczos');
+      baseFiltros.push("crop='if(gt(iw/ih,9/16),ih*9/16,iw)':'if(gt(iw/ih,9/16),ih,iw*16/9)'");
+      baseFiltros.push(`scale=${W}:${H}:flags=lanczos`);
     } else if (formato === '16:9') {
-      filtros.push("crop='if(gt(iw/ih,16/9),ih*16/9,iw)':'if(gt(iw/ih,16/9),ih,iw*9/16)'");
-      if (zoom > 1.01) {
-        const z = zoom.toFixed(3);
-        filtros.push(`crop=iw/${z}:ih/${z}:(iw-iw/${z})/2:(ih-ih/${z})/2`);
-      }
-      filtros.push('scale=1920:1080:flags=lanczos');
-    } else if (zoom > 1.01) {
-      const z = zoom.toFixed(3);
-      filtros.push(`crop=iw/${z}:ih/${z}:(iw-iw/${z})/2:(ih-ih/${z})/2`);
-      filtros.push('scale=trunc(iw*2/2):trunc(ih*2/2)');
+      baseFiltros.push("crop='if(gt(iw/ih,16/9),ih*16/9,iw)':'if(gt(iw/ih,16/9),ih,iw*9/16)'");
+      baseFiltros.push(`scale=${W}:${H}:flags=lanczos`);
+    } else {
+      baseFiltros.push(`scale=${W}:${H}:flags=lanczos`);
     }
-    filtros.push('format=yuv420p');
+
+    const cadenaAjustes = construirAjustes(
+      {
+        crop: opciones.crop ?? null,
+        zoom,
+        panXFrac,
+        panYFrac,
+        isMirrored: espejo,
+        background: 'blur',
+      },
+      W,
+      H,
+    );
+    const vfFinal = baseFiltros.join(',') + cadenaAjustes;
 
     const ahora = opciones.fecha ?? new Date();
     const carpeta = carpetaMomentosPorDia(opciones.userData, ahora);
@@ -1544,7 +1584,8 @@ export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Pr
     args.push('-i', origen);
     if (hasta < durOrig - 0.05) args.push('-t', (hasta - desde).toFixed(2));
     args.push(
-      '-vf', filtros.join(','),
+      '-vf', vfFinal,
+      '-pix_fmt', 'yuv420p',
       '-c:v', 'libx264',
       '-preset', 'veryfast',
       '-crf', '18',
@@ -1567,6 +1608,30 @@ export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Pr
     if (espejo) etiquetas.push('espejo');
     const sufijo = etiquetas.length > 0 ? ` (${etiquetas.join(', ')})` : ' (editado)';
 
+    // Si el .meta.json original tenía segmentos con tiempos (ej. de Whisper), recortar la transcripción al tramo exacto [desde, hasta]
+    let transcripcionFinal = opciones.transcripcion || '';
+    let segmentosRecortados: Array<{ start: number; end: number; text: string }> | undefined;
+    try {
+      const metaOrigPath = `${origen}.meta.json`;
+      if (fs.existsSync(metaOrigPath)) {
+        const metaOrig = JSON.parse(fs.readFileSync(metaOrigPath, 'utf8'));
+        if (Array.isArray(metaOrig?.segmentos) && metaOrig.segmentos.length > 0) {
+          const filtrados = metaOrig.segmentos
+            .filter((s: any) => Number(s.end) > desde + 0.05 && Number(s.start) < hasta - 0.05)
+            .map((s: any) => ({
+              start: redondear(Math.max(0, Number(s.start) - desde)),
+              end: redondear(Math.min(durNueva, Number(s.end) - desde)),
+              text: String(s.text || '').trim(),
+            }))
+            .filter((s: any) => s.text && s.end > s.start);
+          if (filtrados.length > 0) {
+            segmentosRecortados = filtrados;
+            transcripcionFinal = filtrados.map((s: any) => s.text).join(' ');
+          }
+        }
+      }
+    } catch { /* conservar transcripción recibida */ }
+
     const metaData = {
       url: opciones.url || '',
       titulo: `${opciones.titulo || path.basename(origen, path.extname(origen))}${sufijo}`,
@@ -1574,7 +1639,8 @@ export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Pr
       fin: redondear(hasta),
       duracion: durNueva,
       motivo: opciones.motivo || '',
-      transcripcion: opciones.transcripcion || '',
+      transcripcion: transcripcionFinal,
+      ...(segmentosRecortados ? { segmentos: segmentosRecortados } : {}),
       verificar: Array.isArray(opciones.verificar) ? opciones.verificar : [],
       creadoEn: ahora.toISOString(),
     };
@@ -1593,6 +1659,199 @@ export async function editarClipMomento(opciones: OpcionesEditarClipMomento): Pr
     return { success: true, item, carpeta };
   } catch (err: any) {
     return { success: false, error: String(err?.message || err || 'Error editando el clip.') };
+  }
+}
+
+export interface OpcionesImportarVideoCorto {
+  url?: string;
+  rutaLocal?: string;
+  userData: string;
+  usarWhisper?: boolean;
+  recortarRelleno?: boolean;
+  transcribir?: (ruta: string) => Promise<{
+    ok: boolean;
+    segmentos?: Array<{ start: number; end: number; text: string }>;
+    texto?: string;
+    error?: string;
+  }>;
+  avisar?: (msg: string) => void;
+  fecha?: Date;
+}
+
+/**
+ * Descarga un vídeo corto de TikTok / Instagram / Facebook / YouTube (o importa un MP4 local),
+ * opcionalmente lo transcribe con Whisper (solo si el usuario marcó `usarWhisper`), recorta
+ * silencios/relleno en bordes si dura <= 95 s, y lo guarda listo en `descargas/momentos/AAAA-MM-DD/`.
+ */
+export async function importarVideoCortoConWhisper(
+  opciones: OpcionesImportarVideoCorto,
+): Promise<ResultadoDescargaMomento> {
+  try {
+    const ahora = opciones.fecha ?? new Date();
+    const carpeta = carpetaMomentosPorDia(opciones.userData, ahora);
+    const p = (n: number) => String(n).padStart(2, '0');
+    const sello = `${ahora.getFullYear()}${p(ahora.getMonth() + 1)}${p(ahora.getDate())}-${p(ahora.getHours())}${p(ahora.getMinutes())}${p(ahora.getSeconds())}`;
+
+    let rutaMp4 = '';
+    let tituloBase = 'Vídeo corto';
+    const urlLimpia = String(opciones.url || '').trim();
+    const localLimpio = String(opciones.rutaLocal || '').trim();
+
+    if (localLimpio) {
+      if (!fs.existsSync(localLimpio)) {
+        return { success: false, error: 'El archivo local elegido no existe.' };
+      }
+      tituloBase = path.basename(localLimpio, path.extname(localLimpio));
+      const slug = slugSeguro(tituloBase);
+      rutaMp4 = path.join(carpeta, `${sello}-${slug}.mp4`);
+      opciones.avisar?.('Copiando vídeo local a la carpeta de momentos…');
+      if (path.extname(localLimpio).toLowerCase() === '.mp4') {
+        fs.copyFileSync(localLimpio, rutaMp4);
+      } else {
+        const rConv = await ejecutarProceso('ffmpeg', [
+          '-y', '-v', 'error', '-i', localLimpio,
+          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+          '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', rutaMp4,
+        ]);
+        if (rConv.code !== 0 || !fs.existsSync(rutaMp4)) {
+          return { success: false, error: 'No se pudo convertir el vídeo local a MP4.' };
+        }
+      }
+    } else if (urlLimpia) {
+      if (!enlaceValido(urlLimpia)) {
+        return { success: false, error: 'El enlace tiene que empezar por https://' };
+      }
+      const yt = buscarYtDlp(opciones.userData);
+      if (!yt) {
+        return { success: false, error: 'No se encuentra yt-dlp.exe en las carpetas de CIPHER.' };
+      }
+      opciones.avisar?.('Descargando vídeo (TikTok / Instagram / Facebook / YouTube)…');
+      const plantilla = path.join(carpeta, `${sello}-corto.%(ext)s`);
+      const rDl = await ejecutarProceso(yt, [
+        '--no-playlist',
+        '--no-warnings',
+        '--retries', '2',
+        '--fragment-retries', '2',
+        '--format', 'bv+ba/b',
+        '-S', 'res:1080',
+        '--merge-output-format', 'mp4',
+        '-o', plantilla,
+        '--print', 'after_move:__RUTA__%(filepath)s',
+        urlLimpia,
+      ]);
+      const matchRuta = `${rDl.stdout}\n${rDl.stderr}`.match(/__RUTA__(.+)/);
+      const rutaImpresa = matchRuta ? matchRuta[1].trim() : '';
+      const esperado = path.join(carpeta, `${sello}-corto.mp4`);
+      const rutaDescargada = rutaImpresa && fs.existsSync(rutaImpresa)
+        ? rutaImpresa
+        : (fs.existsSync(esperado) ? esperado : '');
+      if (rDl.code !== 0 || !rutaDescargada) {
+        const msgLim = explicarErrorDescarga(rDl.stderr || rDl.stdout, redDe(urlLimpia));
+        return { success: false, error: `No se pudo descargar el enlace: ${msgLim}` };
+      }
+      if (!rutaDescargada.toLowerCase().endsWith('.mp4')) {
+        const rConv = await ejecutarProceso('ffmpeg', [
+          '-y', '-v', 'error', '-i', rutaDescargada,
+          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+          '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
+          esperado,
+        ]);
+        if (rConv.code !== 0 || !fs.existsSync(esperado)) {
+          return { success: false, error: 'Se descargó el vídeo pero falló la conversión a MP4.' };
+        }
+        rutaMp4 = esperado;
+      } else {
+        rutaMp4 = rutaDescargada;
+      }
+      try {
+        const u = new URL(urlLimpia);
+        tituloBase = `Clip ${u.hostname.replace(/^www\./, '')}`;
+      } catch {
+        tituloBase = 'Clip descargado';
+      }
+    } else {
+      return { success: false, error: 'Pega un enlace o elige un archivo MP4 local.' };
+    }
+
+    let duracion = await medirDuracionMedia(rutaMp4);
+    let transcripcion = '';
+    let segmentos: Array<{ start: number; end: number; text: string }> = [];
+
+    if (opciones.usarWhisper && opciones.transcribir) {
+      opciones.avisar?.('Transcribiendo audio con Whisper…');
+      const rW = await opciones.transcribir(rutaMp4);
+      if (rW?.ok) {
+        segmentos = Array.isArray(rW.segmentos)
+          ? rW.segmentos
+              .map((s) => ({
+                start: redondear(Number(s.start) || 0),
+                end: redondear(Number(s.end) || 0),
+                text: String(s.text || '').trim(),
+              }))
+              .filter((s) => s.text && s.end > s.start)
+          : [];
+        transcripcion = (rW.texto || segmentos.map((s) => s.text).join(' ')).trim();
+      } else if (rW?.error) {
+        opciones.avisar?.(`Aviso Whisper: ${rW.error.slice(0, 120)}`);
+      }
+    }
+
+    // Si es vídeo corto (<= 95 s) con transcripción Whisper, recortar silencio/relleno muerto al inicio/final
+    if (opciones.recortarRelleno !== false && duracion <= 95 && segmentos.length >= 1) {
+      const iniVoz = Math.max(0, segmentos[0].start - 0.25);
+      const finVoz = Math.min(duracion, segmentos[segmentos.length - 1].end + 0.35);
+      if ((iniVoz > 0.6 || duracion - finVoz > 0.8) && finVoz - iniVoz >= 4.0) {
+        opciones.avisar?.(`Recortando relleno inicial/final (${iniVoz.toFixed(1)}s–${finVoz.toFixed(1)}s)…`);
+        const tmpRec = rutaMp4.replace(/\.mp4$/i, '-rec.mp4');
+        const rRec = await ejecutarProceso('ffmpeg', [
+          '-y', '-v', 'error',
+          '-ss', iniVoz.toFixed(2),
+          '-i', rutaMp4,
+          '-t', (finVoz - iniVoz).toFixed(2),
+          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+          '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
+          tmpRec,
+        ]);
+        if (rRec.code === 0 && fs.existsSync(tmpRec)) {
+          fs.renameSync(tmpRec, rutaMp4);
+          duracion = await medirDuracionMedia(rutaMp4);
+          segmentos = segmentos.map((s) => ({
+            start: redondear(Math.max(0, s.start - iniVoz)),
+            end: redondear(Math.min(duracion, s.end - iniVoz)),
+            text: s.text,
+          }));
+        }
+      }
+    }
+
+    const stats = fs.statSync(rutaMp4);
+    const metaData = {
+      url: urlLimpia,
+      titulo: tituloBase,
+      inicio: 0,
+      fin: duracion,
+      duracion,
+      motivo: opciones.usarWhisper ? 'Importado con Whisper (vídeo corto / red social)' : 'Importado para edición manual',
+      transcripcion,
+      ...(segmentos.length > 0 ? { segmentos } : {}),
+      verificar: [] as string[],
+      creadoEn: ahora.toISOString(),
+    };
+    try {
+      fs.writeFileSync(`${rutaMp4}.meta.json`, JSON.stringify(metaData, null, 2), 'utf8');
+    } catch { /* metadata opcional */ }
+
+    const item: MomentoDescargado = {
+      id: `${diaDe(ahora)}/${path.basename(rutaMp4)}`,
+      nombre: path.basename(rutaMp4),
+      ruta: rutaMp4,
+      dia: diaDe(ahora),
+      bytes: stats.size,
+      ...metaData,
+    };
+    return { success: true, item, carpeta };
+  } catch (err: any) {
+    return { success: false, error: String(err?.message || err || 'Error importando el vídeo corto.') };
   }
 }
 

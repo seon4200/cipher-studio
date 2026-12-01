@@ -4242,7 +4242,19 @@ async function verificadorParaStock(estadoProyecto: any, avisar: (m: string) => 
   if (titular.hay) {
     try {
       let principal = await titular.crear();
-      await comprobarVerificacion(principal);          // la prueba inicial, como a cualquier otro
+      let nombreTitular = titular.nombre;
+      try {
+        await comprobarVerificacion(principal);          // la prueba inicial, como a cualquier otro
+      } catch (errTit: any) {
+        if (elegido === 'jev' && process.env.DEEPSEEK_API_KEY) {
+          avisar('stock: Jev falló (' + String(errTit?.message || errTit).slice(0, 90) + '); cambio automático a DeepSeek.');
+          principal = await (await import('./visuals/verificador-deepseek')).crearVerificadorDeepseek({ avisar });
+          nombreTitular = 'DeepSeek';
+          await comprobarVerificacion(principal);
+        } else {
+          throw errTit;
+        }
+      }
       // "Los dos" es MEDIR, no cambiar: decide DeepSeek, que es lo de siempre, y Jev solo se anota.
       // Si Jev no esta o no pasa su prueba, se sigue con DeepSeek solo y el video sale igual.
       // SE ANOTA SIEMPRE, no solo en "los dos". Con un verificador solo, Cipher no guardaba ni un
@@ -4264,14 +4276,14 @@ async function verificadorParaStock(estadoProyecto: any, avisar: (m: string) => 
         avisar('stock: falta la clave de Jev, así que no hay con quién comparar; mira DeepSeek solo. Se guarda con scripts/set-jev-key.ps1');
       }
       principal = (await import('./visuals/verificador-los-dos')).verificadorLosDos({
-        decide: principal, sombra, nombreDecide: sombra ? 'deepseek' : titular.nombre.toLowerCase(),
+        decide: principal, sombra, nombreDecide: sombra ? 'deepseek' : nombreTitular.toLowerCase(),
         nombreSombra: 'jev', carpeta: carpetaMedicion, avisar });
       const reserva = await delDirector().catch(() => undefined);
       const nombreReserva = estadoProyecto.directorProviderId === 'anthropic' ? 'Claude'
         : estadoProyecto.directorProviderId === 'chatgpt' ? 'ChatGPT' : 'Gemini';
-      avisar('stock: verifica ' + titular.nombre + (reserva ? ' (reserva: ' + nombreReserva + ')' : ''));
+      avisar('stock: verifica ' + nombreTitular + (reserva ? ' (reserva: ' + nombreReserva + ')' : ''));
       return (await import('./visuals/verificador-con-reserva')).verificadorConReserva({
-        principal, reserva, avisar, nombrePrincipal: titular.nombre, nombreReserva });
+        principal, reserva, avisar, nombrePrincipal: nombreTitular, nombreReserva });
     } catch (error: any) {
       // Caido ANTES de empezar (sin saldo, sin red): se dice y se sigue como siempre.
       avisar('stock: ' + titular.nombre + ' no está disponible (' + String(error?.message || error).slice(0, 120) + '); se sigue con el proveedor del director');
@@ -4780,6 +4792,56 @@ ipcMain.handle('momentos-editar-clip', async (event, params: Omit<import('./mome
       userData: app.getPath('userData'),
     });
     await writeDebugLog(`[MOMENTOS] editar-clip ${r.success ? `OK ${r.item?.nombre}` : 'ERROR: ' + r.error}`);
+    return r;
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-elegir-local', async (event) => {
+  try {
+    requireCipherWindow(event);
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const opts = {
+      title: 'Elegir vídeo corto (TikTok, Instagram, Facebook o MP4)',
+      properties: ['openFile' as const],
+      filters: [{ name: 'Vídeos', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths?.length) return { success: false, canceled: true };
+    return { success: true, ruta: r.filePaths[0] };
+  } catch (error: any) {
+    return { success: false, error: String(error?.message || error) };
+  }
+});
+ipcMain.handle('momentos-importar-corto', async (event, params: { url?: string; rutaLocal?: string; usarWhisper?: boolean; recortarRelleno?: boolean }) => {
+  try {
+    requireCipherWindow(event);
+    loadEnv();
+    const MC = await import('./momentos-clave');
+    const r = await MC.importarVideoCortoConWhisper({
+      url: params?.url,
+      rutaLocal: params?.rutaLocal,
+      userData: app.getPath('userData'),
+      usarWhisper: Boolean(params?.usarWhisper),
+      recortarRelleno: params?.recortarRelleno !== false,
+      transcribir: params?.usarWhisper
+        ? async (rutaAudio: string) => {
+            const rw = await transcribirConWhisper(rutaAudio, { wordTimestamps: false });
+            if (!rw.ok) return { ok: false, error: rw.error || 'Error en Whisper' };
+            if (!rw.datos) return { ok: false, error: 'Whisper no devolvió datos.' };
+            const segs = Array.isArray(rw.datos.segments)
+              ? rw.datos.segments.map((s: any) => ({
+                  start: Number(s.start) || 0,
+                  end: Number(s.end) || 0,
+                  text: String(s.text || '').trim(),
+                }))
+              : [];
+            return { ok: true, segmentos: segs, texto: String(rw.datos.text || '').trim() };
+          }
+        : undefined,
+      avisar: (m) => { try { event.sender.send('momentos-progreso', m); } catch { /* ventana cerrada */ } },
+    });
+    await writeDebugLog(`[MOMENTOS] importar-corto ${r.success ? `OK ${r.item?.nombre}` : 'ERROR: ' + r.error}`);
     return r;
   } catch (error: any) {
     return { success: false, error: String(error?.message || error) };

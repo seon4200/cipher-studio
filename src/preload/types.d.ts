@@ -175,6 +175,8 @@ export interface IElectronAPI {
   momentosGenerarGuionCritico: (params: { titulo: string; transcripcion: string; duracionFragmento: number; instruccionUsuario?: string; investigar?: boolean; proveedor?: string; modelo?: string }) => Promise<import('../main/momentos-clave').ResultadoGuionCritico>;
   momentosEnsamblarComentario: (params: { projectPath: string; rutaGanchoAudio: string; rutaClipVideo: string; rutaCierreAudio: string; espejo?: boolean }) => Promise<import('../main/momentos-clave').ResultadoEnsambladoComentario>;
   momentosEditarClip: (params: Omit<import('../main/momentos-clave').OpcionesEditarClipMomento, 'userData'>) => Promise<import('../main/momentos-clave').ResultadoDescargaMomento>;
+  momentosElegirLocal: () => Promise<{ success: boolean; canceled?: boolean; ruta?: string; error?: string }>;
+  momentosImportarCorto: (params: { url?: string; rutaLocal?: string; usarWhisper?: boolean; recortarRelleno?: boolean }) => Promise<import('../main/momentos-clave').ResultadoDescargaMomento>;
   onMomentosProgreso: (callback: (mensaje: string) => void) => () => void;
   buildLocalMix: (params: { projectPath: string; mix: import('../shared/local-mix').SourceMix; cierre?: string }) => Promise<{ success: boolean; plan?: any; clips?: any[]; manifestPath?: string; error?: string }>;
   /** Seguir tras un apagón: el estado de «Crear con IA» en `crear-ia.json` del proyecto. */

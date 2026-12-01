@@ -408,6 +408,14 @@ export async function directVisualsFromProject(options: {
         try {
           const avisa = (m: string) => options.onProgress?.({ stage: 'director', message: m });
           let principal = await titular.crear(avisa);
+          if (elegido === 'jev' && process.env.DEEPSEEK_API_KEY) {
+            try {
+              await comprobarVerificacion(principal);
+            } catch (errJev: any) {
+              avisa('Jev no tiene saldo o falló (' + String(errJev?.message || errJev).slice(0, 90) + '); cambio automático a DeepSeek.');
+              principal = await (await import('./verificador-deepseek')).crearVerificadorDeepseek({ avisar: avisa });
+            }
+          }
           // "Los dos" es MEDIR, no cambiar: decide DeepSeek y Jev solo se anota. Si Jev falta o se
           // cae, se sigue con DeepSeek solo y el video sale exactamente igual.
           // SE ANOTA SIEMPRE, no solo en "los dos": sin esto, con un verificador solo no queda ni

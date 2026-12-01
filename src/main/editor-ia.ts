@@ -175,6 +175,9 @@ export type AccionEditorIA =
       cierreCritico?: string;
       porcentajesRespuesta?: { stock?: number; ia?: number; visuals?: number; motion?: number; detective?: number };
       montarAutomatico?: boolean;
+      pantallaDividida?: boolean;
+      tituloArriba?: string;
+      subtituloArriba?: string;
     }
   | {
       tipo: 'ejecutar_paso';
@@ -439,6 +442,12 @@ async function construirContextoProyecto(req: SolicitudEditorIA): Promise<{
     }
   }
 
+  if (segmentos.length >= 6 && clipsVideo.length < Math.max(4, Math.floor(segmentos.length / 2))) {
+    lineas.push(
+      `\n⚠️ MONTAJE PRINCIPAL PENDIENTE: Hay ${segmentos.length} frases de voz listas pero solo ${clipsVideo.length} clip(s) en Video v1. Si John pide "continúa", "termina", "revisa" o "construye", DEBES devolver {"tipo":"ejecutar_paso","paso":"montaje"} (junto con detective / transiciones si aplica). NO intentes parchar todo el vídeo con crear_escena_libre ni generar_imagen_ia.`,
+    );
+  }
+
   if (vivo?.vozActual || (vivo?.vocesDisponibles && vivo.vocesDisponibles.length > 0)) {
     const listaVoces = (vivo.vocesDisponibles || []).slice(0, 25).map((v) => v.nombre).join(', ');
     lineas.push(`Voz actual del proyecto: ${vivo.vozActual || 'desconocida'}${listaVoces ? ` | Voces disponibles: ${listaVoces}` : ''}`);
@@ -549,11 +558,12 @@ CATÁLOGO DE ACCIONES DISPONIBLES:
   (Re-narra ÚNICAMENTE el tramo [desde, hasta] usando automáticamente la misma voz del proyecto y lo empalma sin desfasar el vídeo. Omite "voz" salvo que John nombre explícitamente qué voz usar. IMPORTANTE: usa SIEMPRE los tiempos de "GUION / VOZ" que corresponden a la voz actual, NO toques tramos que John no pidió, y si corriges nombres en inglés que la voz pronuncia mal, escríbelos fonéticamente en español — ej. "Ópen Ei Ái", "Antrópic", "Clod", "Chat Ge Pe Te" — para que salgan bien pronunciados.)
 - {"tipo": "restaurar_voz_original"}
   (Revierte TODOS los parches de voz y restaura la narración original limpia del proyecto sin tocar ningún clip de vídeo, capa, gráfico ni sonido. Úsala siempre que John diga "deshaz los cambios de la voz", "vuelve al audio original" o "quita los parches de voz".)
-- {"tipo": "crear_video_critico", "clipRuta": "ruta del clip de YouTube", "enfoque": "ángulo, crítica o paralelismos pedidos por John", "investigar": true, "voz": "nombre exacto de la voz pedida (ej. de Voces disponibles)", "porcentajesRespuesta": {"stock": 40, "ia": 30, "visuals": 30, "motion": 0, "detective": 90}, "montarAutomatico": true}
-  (USA ESTA ACCIÓN cuando haya un clip de YouTube en "CLIPS DE YOUTUBE CON TRANSCRIPCIÓN GUARDADA" o adjunto y John pida crear un vídeo de respuesta/análisis con intro/gancho con su voz clonada + el fragmento + cierre crítico con conclusiones/paralelismos/investigación. El sistema investiga el tema con datos reales, escribe Gancho + Cierre, pule la fonética, narra con la voz pedida, aplica los sliders manuales al fragmento de YouTube y usa porcentajesRespuesta SIN vídeo original para Intro+Cierre, dejando el proyecto listo para seguir editando.)
+- {"tipo": "crear_video_critico", "clipRuta": "ruta del clip de YouTube/TikTok", "enfoque": "ángulo, crítica o paralelismos pedidos por John", "investigar": true, "voz": "nombre exacto de la voz pedida (ej. de Voces disponibles)", "porcentajesRespuesta": {"stock": 40, "ia": 30, "visuals": 30, "motion": 0, "detective": 90}, "montarAutomatico": true, "pantallaDividida": false, "tituloArriba": "TÍTULO CORTO EN MAYÚSCULAS", "subtituloArriba": "(subtítulo corto)"}
+  (USA ESTA ACCIÓN cuando haya un clip descargado en "CLIPS DE YOUTUBE CON TRANSCRIPCIÓN GUARDADA" o adjunto y John pida crear un vídeo de respuesta/análisis —incluso si lo repite con "sí continúa lánzala" cuando el proyecto aún tiene 0.0s sin montar—. Si John pide que el vídeo original salga arriba y abajo se construya el montaje CIPHER / pantalla dividida / difuminado, pon "pantallaDividida": true junto con "tituloArriba" y "subtituloArriba". El sistema investiga el tema con datos reales, escribe Gancho + Cierre, pule la fonética, narra con la voz pedida y construye el montaje dejando el proyecto listo.)
 - {"tipo": "configurar_sonidos", "activo": true, "cama": "nostalgia" | "subida" | "impacto" | "synthwave" | "epica" | "descubrimiento" | "misterio" | "tension" | "calma" | "animo" | "triste" | "ninguna"}
   (Activa/desactiva sonidos o cambia la cama sonora base del vídeo.)
-- {"tipo": "ejecutar_paso", "paso": "montaje" | "detective" | "transiciones"}`;
+- {"tipo": "ejecutar_paso", "paso": "montaje" | "detective" | "transiciones"}
+  (NUNCA emitas "ejecutar_paso" de "montaje" cuando el proyecto tiene 0.0s sin voz ni guion todavía: usa primero "crear_video_critico" si hay clip, o avisa que falta generar la voz.)`;
 }
 
 function modeloClaudeParaCli(modelId?: string): string {
@@ -1243,6 +1253,9 @@ async function validarYSanearAcciones(
         ...(typeof a.cierreCritico === 'string' && a.cierreCritico.trim() ? { cierreCritico: a.cierreCritico.trim().slice(0, 3000) } : {}),
         ...(porcentajesRespuesta && Object.keys(porcentajesRespuesta).length > 0 ? { porcentajesRespuesta } : {}),
         montarAutomatico: a.montarAutomatico !== false,
+        ...(a.pantallaDividida === true ? { pantallaDividida: true } : {}),
+        ...(typeof a.tituloArriba === 'string' && a.tituloArriba.trim() ? { tituloArriba: a.tituloArriba.trim().slice(0, 50) } : {}),
+        ...(typeof a.subtituloArriba === 'string' && a.subtituloArriba.trim() ? { subtituloArriba: a.subtituloArriba.trim().slice(0, 60) } : {}),
       });
     } else if (tipo === 'ejecutar_paso') {
       if (a.paso === 'montaje' || a.paso === 'detective' || a.paso === 'transiciones') {
@@ -1292,7 +1305,7 @@ export async function ejecutarEditorIA(req: SolicitudEditorIA): Promise<Resultad
           error: 'No encuentro `agy` instalado. Instálalo o cambia el motor a Claude en el panel de Motor IA.',
         };
       }
-      const modeloAgy = req.modelId?.trim() || 'gemini-4-carbon';
+      const modeloAgy = req.modelId?.trim() || 'gemini-4-hydrogen-medium';
       motorUsado = `Antigravity (${modeloAgy})`;
       const r = await preguntarAgy({
         binario,

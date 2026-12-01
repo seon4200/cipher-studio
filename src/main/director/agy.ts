@@ -142,6 +142,7 @@ export async function preguntarAgy(o: {
   esquema?: unknown;
   plazoMs: number;
   signal?: AbortSignal;
+  _reintentoModelo?: boolean;
 }): Promise<ResultadoAgy> {
   const raiz = await fsp.mkdtemp(path.join(os.tmpdir(), 'cipher-agy-'));
   const espacio = path.join(raiz, 'espacio');
@@ -156,8 +157,9 @@ export async function preguntarAgy(o: {
     args.push('--json-schema', fichero);
   }
   const inicio = Date.now();
+  let resultado: ResultadoAgy;
   try {
-    return await new Promise<ResultadoAgy>((resolver, rechazar) => {
+    resultado = await new Promise<ResultadoAgy>((resolver, rechazar) => {
       let hijo: ChildProcess;
       try { hijo = lanzar(o.binario, args, espacio, 'pipe'); }
       catch (e) { rechazar(e); return; }
@@ -218,6 +220,16 @@ export async function preguntarAgy(o: {
   } finally {
     await fsp.rm(raiz, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 }).catch(() => {});
   }
+  // Si el modelo guardado en un proyecto viejo no existe en la cuenta activa de `agy`,
+  // reintentar automáticamente con un modelo válido de la cuenta (`gemini-4-hydrogen-medium`).
+  if (!o._reintentoModelo && !o.argsPrevios?.length && resultado.estado !== 'SUCCESS') {
+    const txt = (resultado.error + ' ' + resultado.avisos).toLowerCase();
+    if (/invalid model|not recognized|not (found|available|supported)|available models/.test(txt)) {
+      const respaldo = o.modelo === 'gemini-4-hydrogen-medium' ? 'gemini-3.8-flash-medium' : 'gemini-4-hydrogen-medium';
+      return preguntarAgy({ ...o, modelo: respaldo, _reintentoModelo: true });
+    }
+  }
+  return resultado;
 }
 
 /** Lo que salio mal, dicho para John; null si `agy` contesto bien. */

@@ -333,7 +333,7 @@ Responde SOLO con JSON válido:
   const llamarAgy = async (): Promise<string> => {
     const binario = buscarAgy();
     if (!binario) throw new Error('No encuentro `agy` (Antigravity) instalado.');
-    const modeloAgy = o.modelo?.trim() || 'gemini-4-carbon-medium';
+    const modeloAgy = o.modelo?.trim() || 'gemini-4-hydrogen-medium';
     const r = await preguntarAgy({
       binario,
       modelo: modeloAgy,

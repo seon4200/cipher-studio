@@ -53,7 +53,7 @@ const SUGERENCIAS_RAPIDAS = [
 
 function etiquetaMotorActivo(providerId: string, modelId: string): string {
   const p = String(providerId || 'anthropic').toLowerCase();
-  if (p === 'antigravity') return `Antigravity · ${modelId || 'gemini-4-carbon-medium'}`;
+  if (p === 'antigravity') return `Antigravity · ${modelId || 'gemini-4-hydrogen-medium'}`;
   const m = String(modelId || '').toLowerCase().includes('haiku') ? 'haiku' : 'sonnet';
   return `Claude Code · ${m}`;
 }
@@ -152,8 +152,9 @@ export const EditorIAPanel: React.FC<EditorIAPanelProps> = ({
   const enviar = async (instruccionForzada?: string) => {
     const orden = (instruccionForzada ?? texto).trim();
     if (!orden || enviando) return;
-    // Si John pega un enlace de YouTube directamente en Chat IA, abrir automáticamente Momentos YT y analizarlo
-    const mYt = orden.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?[^\s]+|youtu\.be\/[^\s]+|youtube\.com\/shorts\/[^\s]+)/i);
+    // Si John pega un enlace de YouTube, TikTok, Instagram o Facebook directamente en Chat IA,
+    // abrir automáticamente Momentos YT y descargarlo/analizarlo
+    const mYt = orden.match(/https?:\/\/(?:www\.|m\.|vm\.|vt\.)?(?:youtube\.com\/(?:watch\?[^\s]+|shorts\/[^\s]+)|youtu\.be\/[^\s]+|tiktok\.com\/[^\s]+|instagram\.com\/(?:reel|p|tv)\/[^\s]+|facebook\.com\/[^\s]+|fb\.watch\/[^\s]+)/i);
     if (mYt && mYt[0]) {
       const urlLimpia = mYt[0].replace(/[),.;]+$/, '');
       setTexto('');

@@ -30,15 +30,17 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
  * Un modelo fuera de esta lista no se respeta, ni aqui ni en el director.
  */
 export const MODELOS_ANTIGRAVITY: readonly { id: string; nombre: string }[] = [
-  { id: 'claude-sonnet-5-5-medium', nombre: 'Claude Sonnet 5.5 (Antigravity)' },
-  { id: 'claude-opus-5-5-medium', nombre: 'Claude Opus 5.5 (Antigravity)' },
+  { id: 'gemini-4-hydrogen-medium', nombre: 'Gemini 4 Hydrogen (Medium)' },
+  { id: 'gemini-4-hydrogen-high', nombre: 'Gemini 4 Hydrogen (High)' },
+  { id: 'gemini-3.8-flash-medium', nombre: 'Gemini 3.8 Flash (Medium)' },
+  { id: 'gemini-3.8-flash-high', nombre: 'Gemini 3.8 Flash (High)' },
+  { id: 'gemini-4-carbon-medium', nombre: 'Gemini 4 Carbon' },
   { id: 'gemini-4-argon-medium', nombre: 'Gemini 4 Argon' },
   { id: 'gemini-4-neon-medium', nombre: 'Gemini 4 Neon' },
-  { id: 'gemini-4-carbon-medium', nombre: 'Gemini 4 Carbon' },
-  { id: 'gemini-4-hydrogen-medium', nombre: 'Gemini 4 Hydrogen' },
-  { id: 'gemini-3.8-flash-medium', nombre: 'Gemini 3.8 Flash (rápido)' },
+  { id: 'claude-sonnet-5-5-medium', nombre: 'Claude Sonnet 5.5 (Antigravity)' },
+  { id: 'claude-opus-5-5-medium', nombre: 'Claude Opus 5.5 (Antigravity)' },
 ];
-export const DEFAULT_ANTIGRAVITY_MODEL = 'claude-sonnet-5-5-medium';
+export const DEFAULT_ANTIGRAVITY_MODEL = 'gemini-4-hydrogen-medium';
 export const esModeloAntigravity = (modelo: unknown): modelo is string =>
   typeof modelo === 'string' && MODELOS_ANTIGRAVITY.some(m => m.id === modelo);
 

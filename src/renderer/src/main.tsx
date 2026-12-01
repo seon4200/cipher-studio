@@ -5414,24 +5414,31 @@ const GRAFICOS_VISIBLES = true;
         avisos.push('Abre o crea un proyecto antes de crear el vídeo crítico.');
         continue;
       }
-      // 1) Resolver voz pedida por nombre o voz seleccionada actual
+      // 1) Resolver voz pedida por nombre o voz seleccionada actual (sin bloquear si cambia ligeramente el nombre)
       let voiceIdCritico = selectedVoiceId;
       let nombreVozCritico = voiceSpeaker;
       if (vc.voz) {
         const pedida = buscarVozPorNombreOId(vc.voz);
-        if (!pedida?.voice_id) {
-          const disp = todasLasVoces.slice(0, 12).map((v: any) => v?.name).filter(Boolean).join(', ');
-          avisos.push(`No encontré la voz "${vc.voz}". Voces disponibles: ${disp || 'ninguna cargada'}.`);
-          continue;
+        if (pedida?.voice_id) {
+          voiceIdCritico = String(pedida.voice_id);
+          nombreVozCritico = String(pedida.name || vc.voz);
+        } else if (omniVoces.length > 0 && /omni|clon|grave/i.test(vc.voz)) {
+          voiceIdCritico = String((omniVoces[0] as any).voice_id);
+          nombreVozCritico = String((omniVoces[0] as any).name || 'OmniVoice');
+        } else if (voiceIdCritico) {
+          avisos.push(`No encontré la voz exacta "${vc.voz}"; uso la seleccionada "${nombreVozCritico || voiceIdCritico}".`);
+        } else if (todasLasVoces.length > 0) {
+          voiceIdCritico = String((todasLasVoces[0] as any).voice_id);
+          nombreVozCritico = String((todasLasVoces[0] as any).name || voiceIdCritico);
         }
-        voiceIdCritico = String(pedida.voice_id);
-        nombreVozCritico = String(pedida.name || vc.voz);
       } else {
         const enc = todasLasVoces.find((v: any) => v?.voice_id === voiceIdCritico);
         if (enc?.name) nombreVozCritico = String(enc.name);
       }
       if (!voiceIdCritico) {
-        avisos.push('Selecciona una voz en la pestaña + Voz antes de crear el vídeo crítico.');
+        const msgVoz = 'Selecciona o crea primero una voz en la pestaña + Voz para narrar el gancho y el cierre.';
+        setGenerationError(msgVoz);
+        avisos.push(msgVoz);
         continue;
       }
 
@@ -5650,6 +5657,25 @@ const GRAFICOS_VISIBLES = true;
       const updatedVoices = [nuevaVoz, ...generatedVoices];
       setGeneratedVoices(updatedVoices);
       setTimelineVideoClips(nextTimeline);
+      timelineClipsRef.current = nextTimeline;
+      if (vc.pantallaDividida && aspectRatio === 'vertical') {
+        const titSplit =
+          String(vc.tituloArriba || ganchoLimpio || vc.titulo || 'LO QUE NO TE CUENTAN')
+            .split(/[.!?]/)[0]
+            .trim()
+            .slice(0, 38)
+            .toUpperCase();
+        const subSplit = String(vc.subtituloArriba || '(análisis real)').trim().slice(0, 50);
+        setPantallaDividida({
+          activo: true,
+          rutaYoutube: clipVideoParaV1,
+          inicioYoutube: durG,
+          finYoutube: Math.round((durG + durC) * 1000) / 1000,
+          tituloArriba: titSplit,
+          subtituloArriba: subSplit,
+          espejo: false,
+        });
+      }
       pushMilestone(`Vídeo crítico (${nombreVozCritico})`, {
         aiScript: guionCompleto,
         newAudioSegments: todosSegs as any,
@@ -5858,6 +5884,10 @@ const GRAFICOS_VISIBLES = true;
         for (const paso of unicosOrdenados) {
           try {
             if (paso === 'montaje') {
+              if (newAudioSegments.length === 0 && transcriptSegments.length === 0) {
+                setGenerationError('Aún no hay voz ni transcripción en este proyecto para construir el montaje. Pega primero el enlace en Momentos YT o genera la voz.');
+                break;
+              }
               await handleSaveProjectDirectly();
               await handleLocalMixBuildRef.current();
               await esperar(400);
@@ -7979,7 +8009,7 @@ const GRAFICOS_VISIBLES = true;
                       onClick={async () => {
                         const orden = introInstrucciones.trim() || 'Usa los clips/imágenes adjuntos de la mejor forma posible en el vídeo sin mover la voz.';
                         // Si la instrucción incluye un enlace de YouTube, abrir directamente Momentos YT y analizarlo
-                        const mYt = orden.match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/watch\?[^\s]+|youtu\.be\/[^\s]+|youtube\.com\/shorts\/[^\s]+)/i);
+                        const mYt = orden.match(/https?:\/\/(?:www\.|m\.|vm\.|vt\.)?(?:youtube\.com\/(?:watch\?[^\s]+|shorts\/[^\s]+)|youtu\.be\/[^\s]+|tiktok\.com\/[^\s]+|instagram\.com\/(?:reel|p|tv)\/[^\s]+|facebook\.com\/[^\s]+|fb\.watch\/[^\s]+)/i);
                         if (mYt && mYt[0]) {
                           setGenerationError('');
                           setEditorIAYtUrl(mYt[0].replace(/[),.;]+$/, ''));

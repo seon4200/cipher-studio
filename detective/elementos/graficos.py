@@ -238,7 +238,7 @@ def _buscar_agy():
     return None
 
 
-def _llamar_agy(sistema, pedido, modelo_agy='claude-sonnet-5-5-medium', timeout_s=300):
+def _llamar_agy(sistema, pedido, modelo_agy='gemini-4-hydrogen-medium', timeout_s=300, _reintentado=False):
     binario = _buscar_agy()
     if not binario:
         raise RuntimeError('No se encontró agy.exe (Antigravity)')
@@ -259,6 +259,7 @@ def _llamar_agy(sistema, pedido, modelo_agy='claude-sonnet-5-5-medium', timeout_
         r = subprocess.run(args, input=entrada, capture_output=True, text=True, encoding='utf-8',
                            errors='replace', timeout=timeout_s, cwd=tmp_dir)
         texto = ''
+        detalle_err = ''
         for linea in (r.stdout or '').splitlines():
             t = linea.strip()
             if not t:
@@ -272,10 +273,16 @@ def _llamar_agy(sistema, pedido, modelo_agy='claude-sonnet-5-5-medium', timeout_
                     res = ev['result']
                     if res.get('status') == 'SUCCESS' and res.get('response'):
                         texto = str(res['response'])
+                    elif res.get('error'):
+                        detalle_err = str(res['error'])
                 elif 'status' in ev and ev.get('status') == 'SUCCESS' and ev.get('response'):
                     texto = str(ev['response'])
         if not texto.strip():
-            raise RuntimeError(f'Antigravity no devolvió respuesta ({(r.stderr or r.stdout)[:160]})')
+            msg = (detalle_err + ' ' + (r.stderr or r.stdout)).lower()
+            if not _reintentado and any(k in msg for k in ('invalid model', 'not recognized', 'not available', 'available models')):
+                respaldo = 'gemini-3.8-flash-medium' if modelo_agy == 'gemini-4-hydrogen-medium' else 'gemini-4-hydrogen-medium'
+                return _llamar_agy(sistema, pedido, modelo_agy=respaldo, timeout_s=timeout_s, _reintentado=True)
+            raise RuntimeError(f'Antigravity no devolvió respuesta ({(detalle_err or r.stderr or r.stdout)[:160]})')
         return texto
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -285,7 +292,7 @@ def _llamar_ia_detective(sistema, pedido, modelo, esfuerzo, timeout_s=300):
     # Si se pidió Antigravity o si Claude falla (p. ej. sin créditos), usa agy.exe automáticamente
     director_arg = str(ARG.get('director', 'claude')).lower()
     if director_arg == 'antigravity':
-        modelo_agy = modelo if ('-' in str(modelo) and not str(modelo).startswith('claude-haiku')) else 'claude-sonnet-5-5-medium'
+        modelo_agy = modelo if ('-' in str(modelo) and not str(modelo).startswith('claude-haiku')) else 'gemini-4-hydrogen-medium'
         return _llamar_agy(sistema, pedido, modelo_agy=modelo_agy, timeout_s=timeout_s)
     exe = shutil.which('claude') or 'claude'
     env = dict(os.environ)
@@ -302,7 +309,7 @@ def _llamar_ia_detective(sistema, pedido, modelo, esfuerzo, timeout_s=300):
     except Exception as err_claude:
         if _buscar_agy():
             avisa('Claude no disponible; usando Antigravity (agy) para Detective…')
-            return _llamar_agy(sistema, pedido, modelo_agy='claude-sonnet-5-5-medium', timeout_s=timeout_s)
+            return _llamar_agy(sistema, pedido, modelo_agy='gemini-4-hydrogen-medium', timeout_s=timeout_s)
         raise err_claude
 
 
